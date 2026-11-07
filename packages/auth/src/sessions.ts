@@ -1,0 +1,369 @@
+import { createHash, randomUUID } from 'node:crypto'
+import type { Context, MiddlewareHandler } from 'hono'
+import { getContext, tryGetContext } from 'hono/context-storage'
+import {
+  deleteCookie,
+  getSignedCookie,
+  setSignedCookie as setHonoSignedCookie
+} from 'hono/cookie'
+import type { CookieOptions } from 'hono/utils/cookie'
+import type { Kysely } from 'kysely'
+import { isEmpty, parseDuration } from '@ditojs/utils'
+import type { MikroAdapter } from '@ditojs/mikro'
+import type { DitoEnv } from '@ditojs/server'
+import { createAuthError } from './authentication.ts'
+import {
+  getUserIdentifier,
+  parseUserIdentifier,
+  type AuthUser,
+  type UserSource
+} from './users.ts'
+
+// Sessions in the `session` table, with their id in a signed cookie.
+
+declare module '@ditojs/server' {
+  interface DitoVariables {
+    session: Session
+  }
+}
+
+export interface CreateSessionsOptions<U extends AuthUser = any> {
+  // The adapter of the API, such as `createMikroAdapter(orm)`, for the
+  // `session` table. Sessions load before and save after the actions, so they
+  // use its Kysely outside of the request's transaction.
+  adapter: Pick<MikroAdapter, 'getPoolKysely'>
+  // The secrets that sign the cookie. The first one signs, and all of them
+  // verify, so secrets can rotate.
+  secrets: string[]
+  // The cookie name. By default, the source's lowercased name and `.sess`,
+  // such as `admin.sess`.
+  cookieName?: string
+  // In milliseconds or as a duration such as `'24h'`.
+  expiresAfter: number | string
+  // The source of the users that log in to these sessions.
+  source: UserSource<U>
+}
+
+// The options with `cookieName` set and `expiresAfter` parsed.
+interface SessionOptions extends CreateSessionsOptions {
+  cookieName: string
+  expiresAfter: number
+}
+
+// The value of a session, stored as JSON. The app may add its own keys.
+interface SessionValue {
+  [key: string]: any
+  // The user and the fingerprint of their password.
+  passport?: { user: string; passwordFingerprint: string | null }
+  confirmedAccess?: { user: string; expires: number }
+  pendingLogin?: { user: string; expires: number }
+}
+
+interface LoadedSession {
+  id: string | null
+  value: SessionValue
+}
+
+// What apps use of the session of a request.
+export type Session = Pick<
+  RequestSession,
+  | 'value'
+  | 'login'
+  | 'logout'
+  | 'getUser'
+  | 'checkConfirmedAccess'
+>
+
+// The session of a request. Handlers change `value` in place.
+export class RequestSession {
+  value: SessionValue
+  #c: Context
+  #id: string | null
+  #options: SessionOptions
+  // The value as loaded, to tell whether it changed.
+  #loadedJson: string
+  #regenerating = false
+  #destroying = false
+  #refreshedFingerprint: string | null = null
+  #user: Promise<AuthUser | null> | null = null
+
+  constructor(
+    c: Context,
+    { id, value }: LoadedSession,
+    options: SessionOptions
+  ) {
+    this.value = value
+    this.#c = c
+    this.#id = id
+    this.#options = options
+    this.#loadedJson = JSON.stringify(value)
+  }
+
+  // Give the session a new id when it's saved, against session fixation.
+  regenerate() {
+    this.#regenerating = true
+  }
+
+  get source() {
+    return this.#options.source
+  }
+
+  login(user: AuthUser) {
+    this.value.passport = {
+      user: getUserIdentifier(this.source, user),
+      passwordFingerprint: getPasswordFingerprint(user.hash)
+    }
+    this.#regenerating = true
+    this.#destroying = false
+    this.#user = Promise.resolve(user)
+  }
+
+  // Clear the whole session, not just the user.
+  logout() {
+    this.value = {}
+    this.#destroying = true
+    this.#user = null
+  }
+
+  // The user of the session, once per request.
+  getUser<U extends AuthUser = any>(): Promise<U | null> {
+    this.#user ??= this.#findUser()
+    return this.#user as Promise<U | null>
+  }
+
+  async #findUser() {
+    const { source } = this
+    const { passport } = this.value
+    const parsed = parseUserIdentifier(passport?.user)
+    if (!passport || parsed?.name !== source.name) return null
+    const user: AuthUser | null = await source.findById(parsed.id)
+    if (
+      user &&
+      passport.passwordFingerprint === getPasswordFingerprint(user.hash)
+    ) {
+      return user
+    }
+    // The user doesn't exist, or changed the password since the login.
+    delete this.value.passport
+    return null
+  }
+
+  // Keep the session of the request after the user changed the password,
+  // while the user's other sessions end.
+  refreshFingerprint(user: AuthUser) {
+    if (this.value.passport?.user === getUserIdentifier(this.source, user)) {
+      this.#refreshedFingerprint = getPasswordFingerprint(user.hash)
+    }
+  }
+
+  confirmAccess(user: AuthUser, duration: number) {
+    this.value.confirmedAccess = {
+      user: getUserIdentifier(this.source, user),
+      expires: Date.now() + duration
+    }
+  }
+
+  // Resolve to the user, or throw 401 without a login, and 403 with
+  // `confirmationRequired` without confirmed access, which makes the admin
+  // confirm the access and send the request again.
+  async checkConfirmedAccess<U extends AuthUser = any>() {
+    const user = await this.getUser<U>()
+    if (!user) throw createAuthError('Unauthorized Access')
+    const { confirmedAccess } = this.value
+    if (!(
+      confirmedAccess?.user === getUserIdentifier(this.source, user) &&
+      confirmedAccess.expires > Date.now()
+    )) {
+      throw createAuthError('Confirmation required', 403, {
+        confirmationRequired: true
+      })
+    }
+    return user
+  }
+
+  // Save the session and set the cookie, if anything changed.
+  async commit() {
+    const { adapter, secrets, cookieName, expiresAfter } = this.#options
+    const database = adapter.getPoolKysely()
+    const c = this.#c
+    let id = this.#id
+    // A failed write keeps the old hash, and so the old fingerprint:
+    if (this.#refreshedFingerprint && this.value.passport && !c.error) {
+      this.value.passport.passwordFingerprint = this.#refreshedFingerprint
+    }
+    if (this.#destroying) {
+      if (id) await deleteSession(database, id)
+      deleteCookie(c, cookieName, { secure: isSecure(c) })
+      return
+    }
+    if (this.#regenerating && id) {
+      await deleteSession(database, id)
+      id = null
+    }
+    const hasChanged = (
+      JSON.stringify(this.value) !== this.#loadedJson ||
+      this.#regenerating
+    )
+    if (!hasChanged || (!id && isEmpty(this.value))) return
+    const expires = new Date(Date.now() + expiresAfter)
+    const values = { value: JSON.stringify(this.value), expires_at: expires }
+    if (id) {
+      const { numUpdatedRows } = await database
+        .updateTable('session')
+        .set(values)
+        .where('id', '=', id)
+        .executeTakeFirst()
+      // A session that a parallel request ended stays ended, and its cookie
+      // as it is, as a parallel login may have replaced it:
+      if (numUpdatedRows === 0n) return
+    } else {
+      id = randomUUID()
+      await database
+        .insertInto('session')
+        .values({ id, ...values })
+        .execute()
+    }
+    await setHonoSignedCookie(c, cookieName, id, secrets[0], {
+      ...getCookieDefaults(c),
+      expires
+    })
+  }
+}
+
+export function createSessions<U extends AuthUser>(
+  options: CreateSessionsOptions<U>
+) {
+  const {
+    adapter,
+    secrets,
+    source,
+    cookieName = `${source.name.toLowerCase()}.sess`
+  } = options
+  const sessionOptions = {
+    ...options,
+    cookieName,
+    expiresAfter: parseDuration(options.expiresAfter)
+  }
+  if (secrets.length === 0) {
+    throw new Error('Unable to sign cookies without secrets.')
+  }
+
+  // The value of a cookie that one of `secrets` signed, or null.
+  async function readCookie(c: Context, name: string) {
+    for (const secret of secrets) {
+      const value = await getSignedCookie(c, secret, name)
+      if (value) return value
+    }
+    return null
+  }
+
+  // The session of the request's cookie, if it hasn't expired.
+  async function load(c: Context): Promise<LoadedSession> {
+    const id = await readCookie(c, cookieName)
+    const row = id
+      ? await adapter
+          .getPoolKysely()
+          .selectFrom('session')
+          .select('value')
+          .where('id', '=', id)
+          .where('expires_at', '>', new Date())
+          .executeTakeFirst()
+      : null
+    return row
+      ? { id: id as string, value: row.value }
+      : { id: null, value: {} }
+  }
+
+  // The Hono middleware, which runs before the API, as `app.use()`. An action
+  // can run it too, with `c.var.session` as another user's session up to the
+  // end of the action. The previous session comes back after that.
+  const middleware: MiddlewareHandler = async (c, next) => {
+    const previous = c.var.session
+    const session = new RequestSession(c, await load(c), sessionOptions)
+    c.set('session', session)
+    try {
+      await next()
+    } finally {
+      c.set('session', previous)
+      // Save also when the action throws, so used challenges and codes stay
+      // used:
+      await session.commit()
+    }
+  }
+
+  return {
+    middleware,
+
+    // The app's own cookies, in the running request:
+    readSignedCookie: (name: string) => readCookie(getContext(), name),
+
+    // Set a cookie with the defaults of the session's cookie, which also ends
+    // with the session's lifetime:
+    setSignedCookie(name: string, value: string, options?: CookieOptions) {
+      const c = getContext()
+      return setHonoSignedCookie(c, name, value, secrets[0], {
+        ...getCookieDefaults(c),
+        expires: new Date(Date.now() + sessionOptions.expiresAfter),
+        ...options
+      })
+    },
+
+    // Cookies with their own `path` or `domain` need these in `options` too.
+    deleteSignedCookie(name: string, options?: CookieOptions) {
+      const c = getContext()
+      deleteCookie(c, name, { secure: isSecure(c), ...options })
+    },
+
+    // The session's user, for `createApi()` and `createAdmin()`.
+    getUser: ({ c }: { c: Context }) => getSession(c).getUser<U>()
+  }
+}
+
+// Delete the expired sessions of all users, who share the `session` table. The
+// `jobs` of the kit run this.
+export async function deleteExpiredSessions(
+  adapter: Pick<MikroAdapter, 'getPoolKysely'>
+) {
+  await adapter
+    .getPoolKysely()
+    .deleteFrom('session')
+    .where('expires_at', '<', new Date())
+    .execute()
+}
+
+// The session of the request, from the middleware of `createSessions()`.
+export function getSession(c: Context) {
+  const { session } = c.var
+  if (!session) {
+    throw new Error('Unable to use sessions without their middleware.')
+  }
+  return session as RequestSession
+}
+
+// The session of the running request, if there is one.
+export function findSession() {
+  return tryGetContext<DitoEnv>()?.var.session as RequestSession | undefined
+}
+
+// The session of the running request.
+export function useSession(): Session {
+  return getSession(getContext())
+}
+
+function isSecure(c: Context) {
+  return new URL(c.req.url).protocol === 'https:'
+}
+
+function getCookieDefaults(c: Context): CookieOptions {
+  return { sameSite: 'Lax', secure: isSecure(c), httpOnly: true }
+}
+
+function deleteSession(database: Kysely<any>, id: string) {
+  return database.deleteFrom('session').where('id', '=', id).execute()
+}
+
+// Sessions keep a hash of the password hash, so a password change ends the
+// other sessions of the user.
+export function getPasswordFingerprint(hash: string | null | undefined) {
+  return hash ? createHash('sha256').update(hash).digest('base64url') : null
+}
