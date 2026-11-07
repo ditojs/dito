@@ -1,0 +1,159 @@
+import {
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse
+} from '@simplewebauthn/server'
+import aaguids from 'aaguids'
+import type { Context } from 'hono'
+import { createAuthError, authenticationTimeout } from './authentication.ts'
+import type { Credential, Credentials } from './credentials.ts'
+import { getSession } from './sessions.ts'
+import type { AuthUser } from './users.ts'
+
+// Passkeys as discoverable WebAuthn credentials of type `passkey`.
+
+export interface PasskeysOptions {
+  // The domain that the passkeys belong to. By default, the request's host.
+  domain?: string
+  // The origins of the pages that may use the passkeys. By default, the
+  // request's origin, so an admin on another host sets them.
+  origins?: string[]
+}
+
+interface CreatePasskeysOptions extends PasskeysOptions {
+  // The name that the browser shows.
+  name?: string
+  credentials: Credentials
+}
+
+export function createPasskeys({
+  name,
+  domain,
+  origins,
+  credentials
+}: CreatePasskeysOptions) {
+  if (!name) throw new Error('Unable to use passkeys without a `name`.')
+  const getDomain = (c: Context) => domain ?? new URL(c.req.url).hostname
+
+  const getExpectations = (c: Context) => ({
+    expectedRPID: getDomain(c),
+    expectedOrigin: origins ?? new URL(c.req.url).origin
+  })
+
+  return {
+    async createAuthenticationOptions(c: Context) {
+      // Passkeys are discoverable, so the browser offers them without a
+      // username.
+      const options = await generateAuthenticationOptions({
+        rpID: getDomain(c),
+        userVerification: 'required'
+      })
+      storeChallenge(c, 'authentication', options)
+      return options
+    },
+
+    // Consume the challenge also without a credential.
+    async verifyAuthentication(
+      c: Context,
+      credential: Credential | null,
+      response: any
+    ) {
+      const challenge = consumeChallenge(c, 'authentication')
+      if (!credential) throw createAuthError('Passkey is incorrect')
+      const { verified, authenticationInfo } = await Promise.try(() =>
+        verifyAuthenticationResponse({
+          response,
+          expectedChallenge: challenge,
+          ...getExpectations(c),
+          credential: {
+            id: credential.key!,
+            publicKey: Buffer.from(credential.data.publicKey, 'base64url'),
+            counter: credential.data.counter,
+            transports: credential.data.transports
+          }
+        })
+      ).catch(() => ({ verified: false, authenticationInfo: null }))
+      if (!verified) throw createAuthError('Passkey is incorrect')
+      await credentials.update(credential.id, {
+        data: { ...credential.data, counter: authenticationInfo!.newCounter },
+        lastUsedAt: new Date()
+      })
+    },
+
+    async createRegistrationOptions(
+      c: Context,
+      username: string,
+      existing: Credential[]
+    ) {
+      const options = await generateRegistrationOptions({
+        rpName: name,
+        rpID: getDomain(c),
+        userName: username,
+        // The same authenticator isn't registered twice.
+        excludeCredentials: existing.map(({ key, data }) => ({
+          id: key!,
+          transports: data.transports
+        })),
+        authenticatorSelection: {
+          residentKey: 'required',
+          userVerification: 'required'
+        }
+      })
+      storeChallenge(c, 'registration', options)
+      return options
+    },
+
+    async verifyRegistration(c: Context, user: AuthUser, response: any) {
+      const challenge = consumeChallenge(c, 'registration')
+      const { verified, registrationInfo } = await Promise.try(() =>
+        verifyRegistrationResponse({
+          response,
+          expectedChallenge: challenge,
+          ...getExpectations(c)
+        })
+      ).catch(error => {
+        // Failed verifications are bad requests, not server errors.
+        throw createAuthError(error.message, 400)
+      })
+      if (!verified || !registrationInfo) {
+        throw createAuthError('Passkey is incorrect', 400)
+      }
+      const { credential, aaguid } = registrationInfo
+      return credentials.insert(user, 'passkey', {
+        key: credential.id,
+        // Name the passkey after its provider. Anonymous providers send an
+        // all-zero AAGUID, which isn't listed.
+        name: aaguids[aaguid] ?? 'Passkey',
+        data: {
+          publicKey: Buffer.from(credential.publicKey).toString('base64url'),
+          counter: credential.counter,
+          transports: credential.transports
+        }
+      })
+    }
+  }
+}
+
+// Keep the challenges of registrations and authentications apart, so that
+// confirming the access with a passkey doesn't end a pending registration.
+// Each challenge can be used once.
+function storeChallenge(
+  c: Context,
+  type: string,
+  { challenge }: { challenge: string }
+) {
+  getSession(c).value[`${type}Challenge`] = {
+    challenge,
+    expires: Date.now() + authenticationTimeout
+  }
+}
+
+function consumeChallenge(c: Context, type: string) {
+  const { value } = getSession(c)
+  const key = `${type}Challenge`
+  const { challenge, expires } = value[key] ?? {}
+  delete value[key]
+  if (challenge && expires > Date.now()) return challenge as string
+  throw createAuthError('Missing or expired passkey challenge', 400)
+}
