@@ -9,6 +9,7 @@ import { Model } from '../models/index.js'
 import { Service } from '../services/index.js'
 import { Storage } from '../storage/index.js'
 import { DiskStorage } from '../storage/DiskStorage.js'
+import * as bundledModels from './__fixtures__/bundledModels.js'
 import { ResponseError } from '../errors/index.js'
 import {
   createTestKnex,
@@ -289,6 +290,12 @@ describe('Application', () => {
       } finally {
         info.mockRestore()
       }
+    })
+
+    it('restores the names of classes in module namespaces', () => {
+      const app = createApp()
+      app.addModels(bundledModels)
+      expect(app.getModel('Admin')?.name).toBe('Admin')
     })
 
     it('adds single models', () => {
