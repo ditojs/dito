@@ -223,7 +223,8 @@ export class Application extends Koa {
     // imported through `vite.config.js`.
     // NOTE: This only happens when `Application` is imported into
     // `admin.vite.config.js` in order to call `app.defineAdminViteConfig()`
-    if (isPlainObject(modules)) {
+    // Also in module namespaces, e.g. of `import * as models`:
+    if (isPlainObject(modules) || isModule(modules)) {
       for (const [key, module] of Object.entries(modules)) {
         if (
           module &&
