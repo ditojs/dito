@@ -126,13 +126,17 @@ export default {
         const verticalLabelsByIndices = []
         for (const row of rows.value) {
           // Compact labels display next to their components, so only count the
-          // ones of containers higher than one line.
-          const hasLabelsInRow = row.some(
-            index => (
-              renderedPositions.value[index]?.height > 2 &&
-              props.entries[index].isLabelled
+          // ones of containers higher than one line, or of collapsible ones,
+          // which are one line high while collapsed:
+          const hasLabelsInRow = row.some(index => {
+            const { schema, isLabelled } = props.entries[index]
+            const position = renderedPositions.value[index]
+            return (
+              isLabelled &&
+              !!position &&
+              (position.height > 2 || !!schema.collapsible)
             )
-          )
+          })
           for (const index of row) {
             verticalLabelsByIndices[index] = hasLabelsInRow
           }
