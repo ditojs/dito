@@ -241,10 +241,9 @@ export default DitoObjectType
     margin-left: $form-spacing;
   }
 
-  // The buttons of empty objects, like the ones in the footer of lists, aligned
-  // by the padding of the frame instead of the inset of `DitoLabelButtons`:
-  > .dito-label-buttons:last-child {
-    margin: 0 0 0 auto;
+  // The buttons of empty objects, like the ones in the footer of lists:
+  > .dito-label-buttons {
+    margin-left: auto;
   }
 
   // Align the text of rendered items with the text of their buttons:

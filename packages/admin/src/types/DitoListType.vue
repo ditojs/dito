@@ -27,7 +27,7 @@
       :scopes="scopes"
       :context="context"
     )
-    DitoLabelButtons(
+    DitoLabelButtons.dito-list__label-buttons(
       v-if="hasClipboard"
       :labelId="labelId"
     )
@@ -547,6 +547,12 @@ export default DitoListType
     #{$self}__pagination {
       margin-left: auto;
     }
+  }
+
+  // Inset the buttons like the ones in the cells of the table, in the header
+  // and in the row of the label:
+  &__label-buttons:last-child {
+    margin-right: $form-spacing + $border-width;
   }
 
   &.dito-component--single {
