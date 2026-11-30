@@ -29,16 +29,16 @@
   "dependencies": {
     "@ditojs/utils": "workspace:^",
     "@vitejs/plugin-vue": "^6.0.11",
-    "autoprefixer": "^10.7.0",
+    "autoprefixer": "^10.7.1",
     "mime": "^4.1.2",
     "mini-svg-data-uri": "^1.4.4",
     "minimist": "^1.2.8",
-    "postcss": "^8.5.33",
+    "postcss": "^8.5.34",
     "postcss-html": "^2.0.1",
     "postcss-scss": "^4.0.9",
     "pug": "^3.0.4",
     "sass": "^1.108.2",
-    "vite": "^8.3.8",
+    "vite": "^8.4.0",
     "vue": "^3.5.46"
   }
 }

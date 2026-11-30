@@ -15,7 +15,7 @@
     "@ditojs/admin": "workspace:^",
     "@ditojs/server": "workspace:^",
     "@ditojs/utils": "workspace:^",
-    "@electric-sql/pglite": "^0.6.0",
+    "@electric-sql/pglite": "^0.6.1",
     "typescript": "^6.0.3",
     "vue": "^3.5.46"
   },
@@ -25,8 +25,8 @@
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.2.0",
     "knex": "^3.3.0",
-    "objection": "^4.4.4",
+    "objection": "^4.4.5",
     "otpauth": "^9.6.0",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
