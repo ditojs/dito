@@ -43,7 +43,6 @@
       align="start"
       :sideOffset="2"
       @open-auto-focus="keepInputFocused"
-      @close-auto-focus="keepInputFocused"
       @interact-outside="onInteractOutside"
     )
       ColorAreaRoot(
@@ -219,8 +218,8 @@ const DitoColorType = {
       placement,
       getChannelName,
 
-      // reka-ui focuses the popup when it opens, and the button when it
-      // closes, which a focused input prevents:
+      // reka-ui focuses the popup when it opens, which a focused input
+      // prevents:
       keepInputFocused(event) {
         if (focused.value) {
           event.preventDefault()

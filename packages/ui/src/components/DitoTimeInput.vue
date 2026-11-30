@@ -54,7 +54,6 @@
       align="start"
       :sideOffset="2"
       @open-auto-focus="onOpenAutoFocus"
-      @close-auto-focus="onCloseAutoFocus"
       @interact-outside="onInteractOutside"
     )
       DitoTimePanel(
@@ -163,19 +162,12 @@ export default {
       }
     },
 
-    // reka-ui focuses the popup when it opens, and the button when it closes,
-    // which a focused part prevents. The button opens it with the focus in the
-    // first part instead:
+    // reka-ui focuses the popup when it opens. A focused part keeps the focus,
+    // and the button opens it with the focus in the first part instead:
     onOpenAutoFocus(event) {
       event.preventDefault()
-      if (!this.hasFocusedPart()) {
+      if (!findSegment(this.$refs.parts, document.activeElement)) {
         this.focus()
-      }
-    },
-
-    onCloseAutoFocus(event) {
-      if (this.hasFocusedPart()) {
-        event.preventDefault()
       }
     },
 
@@ -186,10 +178,6 @@ export default {
       if (this.$el.contains(target) && !target.closest('button')) {
         event.preventDefault()
       }
-    },
-
-    hasFocusedPart() {
-      return !!findSegment(this.$refs.parts, document.activeElement)
     },
 
     // Show the start of clipped parts again once the focus leaves the field,

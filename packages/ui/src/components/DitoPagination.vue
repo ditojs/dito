@@ -41,11 +41,7 @@ PaginationRoot.dito-pagination(
         :aria-label="`Page ${getJumpPage(items, index)}`"
         @click="currentPage = getJumpPage(items, index)"
       )
-    //- reka-ui only disables the button on the last page, not past it:
-    PaginationNext.dito-button.dito-pagination__next(
-      aria-label="Next page"
-      :disabled="currentPage >= numPages"
-    )
+    PaginationNext.dito-button.dito-pagination__next(aria-label="Next page")
       DitoIcon(name="arrow")
 </template>
 

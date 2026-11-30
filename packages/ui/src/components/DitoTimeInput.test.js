@@ -99,6 +99,16 @@ describe('DitoTimeInput', () => {
     expect(findPanel().exists()).toBe(true)
   })
 
+  it('closes the time panel on clicks outside of the field', async () => {
+    mountTimeInput({ props: { modelValue: new Time(9, 15) } })
+    await focusPart(0)
+    document.body.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true })
+    )
+    await flushPromises()
+    expect(findPanel().exists()).toBe(false)
+  })
+
   it('shows the parts of the time in the panel, and sets picked ones', async () => {
     mountTimeInput({
       props: { modelValue: new Time(9, 15, 30), granularity: 'second' }
