@@ -288,6 +288,18 @@ export const projects = createWidgetView<Project>(
                         signer: { type: 'text', label: 'Signer' }
                       }
                     }
+                  },
+                  // A section with a clipboard below the object, whose
+                  // clipboard ends in line with it:
+                  handover: {
+                    type: 'section',
+                    label: 'Handover',
+                    nested: true,
+                    collapsible: true,
+                    clipboard: true,
+                    fields: {
+                      recipient: { type: 'text', label: 'Recipient' }
+                    }
                   }
                 }
               }

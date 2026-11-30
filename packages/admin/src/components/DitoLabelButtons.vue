@@ -5,7 +5,9 @@ Teleport(
   :disabled="!target"
   defer
 )
-  .dito-label-buttons
+  .dito-label-buttons(
+    v-bind="$attrs"
+  )
     slot
 </template>
 
@@ -13,6 +15,9 @@ Teleport(
 import { computed } from 'vue'
 
 export default {
+  // Teleport roots don't receive attributes, e.g. the classes of their owners:
+  inheritAttrs: false,
+
   props: {
     // The id of the label, see `fieldProps`:
     labelId: { type: String, default: null }
@@ -41,11 +46,6 @@ export default {
 
   &:empty {
     display: none;
-  }
-
-  // Inset the buttons like the ones in the cells of the component's table:
-  &:last-child {
-    margin-right: $form-spacing + $border-width;
   }
 
   .dito-label__buttons > & {

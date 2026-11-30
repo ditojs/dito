@@ -13,6 +13,7 @@ export interface Milestone {
   review?: { reviewer?: string | null } | null
   approval?: { approver?: string | null } | null
   signoff?: { signer?: string | null } | null
+  handover?: { recipient?: string | null } | null
 }
 
 export interface Phase {

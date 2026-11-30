@@ -133,6 +133,44 @@ test.describe('screenshots', () => {
     })
   })
 
+  // The buttons of an object in the row of its label end in line with the
+  // clipboard in the header of a section below it:
+  test('object and section with clipboards', async ({ page, url }) => {
+    await page.goto(`${url}/admin/projects/1/planning/milestones/0`)
+    await expect(page.getByLabel('Signer', { exact: true })).toHaveValue(
+      'Alan'
+    )
+    const containers = page.locator('.dito-container')
+    const object = containers
+      .filter({ has: page.locator('.dito-object') })
+      .last()
+    const section = containers
+      .filter({ has: page.locator('.dito-section') })
+      .last()
+    await section.scrollIntoViewIfNeeded()
+    // Inlined forms show the buttons in their header only on hover:
+    await section.hover()
+    const objectButtons = (await object
+      .locator('.dito-label-buttons')
+      .boundingBox())!
+    const sectionClipboard = (await section
+      .locator('.dito-clipboard')
+      .boundingBox())!
+    expect(objectButtons.x + objectButtons.width).toBe(
+      sectionClipboard.x + sectionClipboard.width
+    )
+    const top = (await object.boundingBox())!
+    const bottom = (await section.boundingBox())!
+    await expectScreenshot(page, 'object-section-clipboards.png', {
+      clip: {
+        x: top.x,
+        y: top.y,
+        width: top.width,
+        height: bottom.y + bottom.height - top.y
+      }
+    })
+  })
+
   test('nested form of a new item', async ({ page, url }) => {
     await page.goto(`${url}/admin/projects/1/planning/milestones/create`)
     await expect(page.getByLabel('Title', { exact: true })).toBeVisible()
