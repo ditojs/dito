@@ -37,6 +37,7 @@ export const projects = createWidgetView<Project>(
     paginate: 2,
     form: {
       type: 'form',
+      clipboard: true,
       tabs: {
         main: {
           type: 'tab',
@@ -108,6 +109,7 @@ export const projects = createWidgetView<Project>(
         details: {
           type: 'tab',
           label: 'Details',
+          clipboard: true,
           fields: {
             notes: {
               type: 'markup',
@@ -190,6 +192,7 @@ export const projects = createWidgetView<Project>(
         planning: {
           type: 'tab',
           label: 'Planning',
+          clipboard: true,
           fields: {
             contacts: {
               type: 'list',

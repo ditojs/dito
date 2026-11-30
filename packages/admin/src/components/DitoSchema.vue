@@ -38,6 +38,22 @@ slot(name="prepend")
         :collapsed="!opened"
         @toggle="collapsed => (opened = !collapsed)"
       )
+      //- The clipboard of the selected tab, before the tabs. Tabs without one
+      //- show the idle clipboard of another tab, so that the tabs don't move:
+      DitoClipboard.dito-schema-header__tab-buttons(
+        v-if="clipboardTabSchema"
+        :class="{ 'dito-clipboard--header': isTopLevelSchema }"
+        :idle="idle || !isTabSelected(clipboardTabSchema.name)"
+        :clipboard="clipboardTabSchema.clipboard"
+        :name="tabClipboardName"
+        :label="getLabelText(clipboardTabSchema)"
+        :title="getLabelText(clipboardTabSchema)"
+        :hasData="hasData"
+        :getData="() => getClipboardData(clipboardTabSchema)"
+        :getUploadEntries="getClipboardUploadEntries"
+        :createContext="createContext"
+        @paste="pasteData"
+      )
       Transition(
         v-if="tabs"
         name="dito-fade"
@@ -361,6 +377,21 @@ export default {
     )
 
     const isTabSelected = tab => selectedTab.value === tab
+    const clipboardName = computed(() =>
+      getClipboardName(props.schema, unref(sourceSchema))
+    )
+    // The tab whose clipboard the header shows: the selected one, or else the
+    // first one with a clipboard, idle, so that the tabs don't move:
+    const clipboardTabSchema = computed(() => {
+      const schemas = Object.values(renderedTabs.value ?? {}).filter(
+        schema => schema.clipboard
+      )
+      return (
+        schemas.find(schema => isTabSelected(schema.name)) ??
+        schemas[0] ??
+        null
+      )
+    })
 
     const selectTab = tab => {
       selectedTab.value = tab
@@ -505,6 +536,7 @@ export default {
       isClaimingRoute,
       tabs,
       hasTabs,
+      getLabelText,
       hasData,
       hasLabel,
       renderedTabs,
@@ -535,8 +567,14 @@ export default {
         () => (props.headedByLabel ? null : (props.schema?.clipboard ?? null))
       ),
 
-      clipboardName: computed(() =>
-        getClipboardName(props.schema, unref(sourceSchema))
+      clipboardName,
+      clipboardTabSchema,
+      // Copies of tabs paste only into the same tab of forms of the same name:
+      tabClipboardName: computed(
+        () => (
+          clipboardTabSchema.value.clipboard.name ??
+          `${clipboardName.value}.${clipboardTabSchema.value.name}`
+        )
       ),
 
       // The item label of the form, as its header shows it, or the form label:
@@ -586,9 +624,11 @@ export default {
         })
       },
 
-      getClipboardData() {
+      // Tabs copy only the values of their own fields, which paste like a copy
+      // of the form that lacks the others:
+      getClipboardData(schema = props.dataSchema) {
         return toClipboard(
-          props.dataSchema,
+          schema,
           unref(sourceSchema),
           props.data,
           props.dataPath,
@@ -743,6 +783,15 @@ export default {
 
     &:last-child {
       margin-right: auto;
+    }
+  }
+
+  &__tab-buttons {
+    flex-shrink: 0;
+    margin-left: auto;
+
+    + #{$self}__tabs {
+      margin-left: 0;
     }
   }
 

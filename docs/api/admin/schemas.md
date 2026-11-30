@@ -1387,11 +1387,12 @@ saved an item.
 `tabs` of views, forms and sections map names to tab schemas: the options of
 a form or view without `tabs` and `type`, plus:
 
-| Option       | Type                   | Default            | Description                 |
-| ------------ | ---------------------- | ------------------ | --------------------------- |
-| `type`       | `'tab'`                |                    | Required.                   |
-| `label`      | `string`               | the labelized name | The label of the tab.       |
-| `defaultTab` | `SchemaValue<boolean>` | the first tab      | Selects this tab initially. |
+| Option       | Type                            | Default            | Description                                            |
+| ------------ | ------------------------------- | ------------------ | ------------------------------------------------------ |
+| `type`       | `'tab'`                         |                    | Required.                                              |
+| `label`      | `string`                        | the labelized name | The label of the tab.                                  |
+| `defaultTab` | `SchemaValue<boolean>`          | the first tab      | Selects this tab initially.                            |
+| `clipboard`  | [`ClipboardConfig`](#clipboard) |                    | Adds copy and paste buttons for the fields of the tab. |
 
 The selected tab of a view or form is named in the URL after its path, e.g.
 `/admin/books/1/metadata`, and the forms of the sources in a tab open below it.
@@ -1422,8 +1423,9 @@ options.
 ### Clipboard
 
 `clipboard` of views, forms, sections and objects adds copy and paste buttons
-to their header, of lists to the header of their items, and of
-[uploads](#upload) to the header of their files:
+to their header, of [tabs](#tabs) to the header before the tabs, of lists to
+the header of their items, and of [uploads](#upload) to the header of their
+files:
 
 ```ts
 type ClipboardConfig =
@@ -1494,3 +1496,10 @@ clipboard: {
   })
 }
 ```
+
+The buttons of tabs copy and paste the fields of the selected tab, and leave
+the other fields as they are. Their copies are named after the form and the
+tab, e.g. `books.metadata`, unless the tab sets `clipboard.name`. Tabs
+without a clipboard keep the room of the buttons, so that the tabs don't move.
+A form with a clipboard of its own and of its tabs shows both, which leaves
+little room for the tabs on phones.
