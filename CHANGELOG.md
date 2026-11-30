@@ -3,6 +3,37 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 7.1.0 (2026-11-30)
+
+### Behaviour changes
+
+- **server:** The peer dependency `objection` is `^4.4.5`.
+- **admin:** The labels of fields inside sections, objects and list items are no longer bold, so that the labels of the items and of the fields at the root of a form stand out above them.
+- **admin:** The peers require their latest versions, e.g. `vue-router`
+  `^5.5.3` and the `@tiptap` packages `^3.35.1`.
+- **ui:** Read-only text fields show their value as text, aligned with their label, without the box of an input. They show the outline of focused fields when focused.
+
+### New
+
+- **admin:** `clipboard` on tabs adds copy and paste buttons for the fields of the selected tab to the header, before the tabs, see [Clipboard](docs/api/admin/schemas.md#clipboard).
+
+### Fixes
+
+- **server:** Classes in module namespaces, as passed with `import * as models`, get back their names when bundlers rename them, e.g. `Admin$1` when Vite bundles the admin's config.
+- **admin:** Collapsed and empty objects keep no gap below the buttons in their label row, so that collapsed objects stack evenly with buttons or without.
+- **admin:** Collapsible sections and objects keep their label on top while collapsed, so that they don't move when they collapse at the top of a pane.
+- **admin:** The chevrons of collapsible sections and of the toggles of all items of lists sit at the start of their labels, like those of collapsible objects, so that all labels start at the same edge.
+- **admin:** Infos keep the same distance from the text of their label as its other parts, instead of twice that.
+- **admin:** Selecting another tab leaves the open form of a tree item in the previous tab, so that the URL names the selected tab and later edits don't switch back to the form. Tree forms edit their items in place, so their changes are kept until the form is saved.
+- **admin**, **ui:** `time` fields and `DitoTimeInput` show their
+  `placeholder` again, like date fields. Empty date fields without
+  `placeholder` show their parts again, like time fields. The class
+  `.dito-date-picker__placeholder` is now `.dito-date-segments__placeholder`,
+  for apps that style it.
+- **ui:** The button of an attached menu keeps its bottom corners square while open, also in groups of round buttons such as the clipboard of the admin's header.
+- **ui:** Tab moves on from time and date-time fields with an open time panel,
+  instead of focusing the lists of the panel.
+
 ## 7.0.0 (2026-11-26)
 
 ### Behaviour changes
