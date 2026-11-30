@@ -115,6 +115,12 @@ test.describe('screenshots', () => {
     })
     await page.getByRole('button', { name: 'Sign-off', exact: true }).click()
     await expect(signer).toHaveCount(0)
+    // Without a frame below, the label keeps no gap for its buttons, so that
+    // collapsed objects stack evenly, with buttons or without:
+    const label = container.locator(':scope > .dito-label')
+    expect(await label.evaluate(el => getComputedStyle(el).marginBottom)).toBe(
+      '0px'
+    )
     await expectScreenshot(page, 'object-collapsed.png', {
       clip: (await container.boundingBox())!
     })

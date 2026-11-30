@@ -190,8 +190,11 @@ export default {
   }
 
   // Keep the round buttons at the end of the label apart from the component,
-  // like the buttons in the headers of forms:
-  &:has(> #{$self}__buttons > .dito-label-buttons:not(:empty)) {
+  // like the buttons in the headers of forms, unless it draws no frame, as
+  // collapsed and empty objects don't:
+  &:has(> #{$self}__buttons > .dito-label-buttons:not(:empty)):not(
+      :has(+ .dito-object--empty)
+    ) {
     margin-bottom: $form-spacing-half;
   }
 
