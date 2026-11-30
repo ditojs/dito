@@ -58,7 +58,8 @@ export default {
         {
           'dito-input--focus': this.focused,
           'dito-input--has-errors': hasErrors(this.$attrs),
-          'dito-input--disabled': this.disabled
+          'dito-input--disabled': this.disabled,
+          'dito-input--readonly': this.readonly
         }
       ]
     },
@@ -141,6 +142,10 @@ export default {
 
   &--disabled {
     @extend %field--disabled;
+  }
+
+  &--readonly {
+    @extend %field--readonly;
   }
 
   input {
