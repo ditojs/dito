@@ -223,7 +223,7 @@ describe('AdminController', () => {
           id,
           path.join(root, 'index.js')
         )
-        return (await pluginContainer.load(resolved.id)) === ''
+        return (await pluginContainer.load(resolved.id))?.code === ''
           ? 'empty'
           : path.relative(dir, resolved.id)
       }
