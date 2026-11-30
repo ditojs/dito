@@ -284,6 +284,12 @@ export default {
     margin: 0;
   }
 
+  // The labels of fields inside sections, objects and list items are lighter
+  // than the labels of what holds them:
+  &:not(&--padding-root) > .dito-container > .dito-label label {
+    font-weight: normal;
+  }
+
   &__break {
     // `&_break` is rendered as <span> so we can use the
     // `.dito-container:first-of-type` selector to match the first container
