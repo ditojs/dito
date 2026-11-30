@@ -228,7 +228,7 @@ export default DitoObjectType
   box-sizing: border-box;
   min-width: min-content;
   // The frame closes with the content, as `TransitionHeight` does:
-  transition-property: padding, border-width;
+  transition-property: padding-block, border-block-width;
   transition-duration: 0.15s;
   transition-timing-function: $ease-out-quart;
 
@@ -253,10 +253,11 @@ export default DitoObjectType
   }
 
   // Frames with nothing in them aren't drawn, e.g. of collapsed objects, which
-  // only show the label of their field:
+  // only show the label of their field. Only their height closes, so that their
+  // content keeps its width while they open:
   &--empty {
-    padding: 0;
-    border-width: 0;
+    padding-block: 0;
+    border-block-width: 0;
   }
 }
 </style>
