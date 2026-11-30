@@ -3,9 +3,12 @@
 .dito-time-panel(
   @mousedown.prevent
 )
+  //- Browsers focus scrollable lists with Tab, but the parts of the field
+  //- already edit the time with the keyboard:
   ul.dito-time-panel__column(
     v-for="column in columns"
     :key="column.name"
+    tabindex="-1"
     role="listbox"
     :aria-label="column.label"
   )
