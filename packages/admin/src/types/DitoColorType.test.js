@@ -289,6 +289,21 @@ describe('DitoColorType', () => {
     expect(field.find('.dito-color__popup').exists()).toBe(true)
   })
 
+  it('keeps the focus in the input when the picker closes on Escape', async () => {
+    const { findField, settle } = await mountSchema({
+      schema: { fields: { background: { type: 'color' } } }
+    })
+    const field = findField('background')
+    const input = field.find('input')
+    input.element.focus()
+    await settle()
+    expect(field.find('.dito-color__popup').exists()).toBe(true)
+    await input.trigger('keydown', { key: 'Escape' })
+    await settle()
+    expect(field.find('.dito-color__popup').exists()).toBe(false)
+    expect(document.activeElement).toBe(input.element)
+  })
+
   it(`doesn't open the picker of readonly fields`, async () => {
     const { findField, settle } = await mountSchema({
       schema: { fields: { background: { type: 'color', readonly: true } } }

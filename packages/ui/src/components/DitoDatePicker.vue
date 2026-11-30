@@ -62,7 +62,6 @@
       :align="activePanel === 'time' ? 'end' : 'start'"
       :sideOffset="2"
       @open-auto-focus="keepPartFocused"
-      @close-auto-focus="keepPartFocused"
       @interact-outside="onInteractOutside"
     )
       DitoTimePanel(
@@ -353,8 +352,8 @@ export default {
       }
     },
 
-    // reka-ui focuses the calendar when the popup opens, and the button when
-    // it closes, which a focused part prevents:
+    // reka-ui focuses the calendar when the popup opens, which a focused part
+    // prevents:
     keepPartFocused(event) {
       if (findSegment(this.$refs.parts, document.activeElement)) {
         event.preventDefault()

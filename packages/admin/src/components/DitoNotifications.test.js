@@ -145,6 +145,20 @@ describe('DitoNotifications', () => {
     await vi.waitFor(() => expect(findNotifications()).toHaveLength(0))
   })
 
+  it('stays open on Escape keys that close dialogs', async () => {
+    const admin = await mountAdmin({ views: {} })
+    admin.root.$refs.notifications.notify({ text: 'Saved' })
+    const promise = admin.context.showDialog({
+      fields: { title: { type: 'text' } },
+      buttons: { cancel: {} }
+    })
+    await flushPromises()
+    pressEscape(document.querySelector('.dito-dialog input'))
+    expect(await promise).toBe(undefined)
+    await flushPromises()
+    expect(findNotifications()[0].dataset.state).toBe('open')
+  })
+
   it('titles and logs notifications of unknown types as errors', async () => {
     const notifications = await mountNotifications()
     notifications.notify({ type: 'reminder', text: 'Return Emma' })

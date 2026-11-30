@@ -143,7 +143,7 @@ test.describe('multiselect', () => {
     await expect(page.getByRole('option', { name: 'Triangle' })).toBeVisible()
     // The internal search would match the "r" in "Circle" and "Square" too:
     await shape.fill('r')
-    await expect(page.getByRole('option')).toHaveCount(0)
+    await expect(page.getByRole('option')).toHaveText(['No options'])
   })
 
   test('keeps values that searches filter out', async ({ page, url }) => {

@@ -14,7 +14,6 @@ ToastProvider(disableSwipe)
         :type="notification.type === 'error' ? 'foreground' : 'background'"
         :duration="notification.duration"
         @click="notification.open = false"
-        @escape-key-down="onEscapeKeyDown"
       )
         //- Clips the notification while its height opens and closes:
         .dito-notification__inner
@@ -128,14 +127,6 @@ export default {
               duration
             }
           ]
-        }
-      },
-
-      // reka-ui closes toasts on any Escape key, also the ones that close
-      // dialogs. Only close them when the focus is in the notifications:
-      onEscapeKeyDown(event) {
-        if (!event.target.closest('.dito-notifications__viewport')) {
-          event.preventDefault()
         }
       },
 
