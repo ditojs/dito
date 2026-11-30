@@ -9,7 +9,7 @@ describe('DitoSchemaPane', () => {
   // other in rows of `columns` containers, each three lines high without
   // padding, at a font size of 16px, and move the ones of `offsets` down by
   // their offset:
-  function stubLayout({ offsets = {}, columns = Infinity } = {}) {
+  function stubLayout({ offsets = {}, heights = {}, columns = Infinity } = {}) {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
       function () {
         const index = +(this.dataset.index ?? 0)
@@ -17,7 +17,7 @@ describe('DitoSchemaPane', () => {
           x: (index % columns) * 100,
           y: offsets[index] ?? 0,
           width: 100,
-          height: 64
+          height: heights[index] ?? 64
         }
       }
     )
@@ -35,6 +35,29 @@ describe('DitoSchemaPane', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('keeps the labels of collapsed containers on top', async () => {
+    // Collapsed sections only show their label, in one line:
+    stubLayout({ heights: { 0: 32 } })
+    const { wrapper, findContainer } = await mountSchema({
+      schema: {
+        fields: {
+          details: {
+            type: 'section',
+            label: 'Details',
+            collapsible: true,
+            collapsed: true,
+            fields: { title: { type: 'text', label: 'Title' } }
+          }
+        }
+      },
+      data: { title: 'Emma' }
+    })
+    await measureRows(wrapper)
+    expect(
+      findContainer('details').classes('dito-container--label-vertical')
+    ).toBe(true)
   })
 
   it('aligns the components in rows with labels to the labels', async () => {
