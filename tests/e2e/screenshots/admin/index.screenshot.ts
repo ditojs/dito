@@ -113,8 +113,15 @@ test.describe('screenshots', () => {
     await expectScreenshot(page, 'object-collapsible.png', {
       clip: (await container.boundingBox())!
     })
+    const object = container.locator('.dito-object')
+    const getPaddingLeft = () =>
+      object.evaluate(element => getComputedStyle(element).paddingLeft)
+    const paddingLeft = await getPaddingLeft()
     await page.getByRole('button', { name: 'Sign-off', exact: true }).click()
     await expect(signer).toHaveCount(0)
+    // Only the height of the frame closes, so that its content keeps its width
+    // while it opens again:
+    expect(await getPaddingLeft()).toBe(paddingLeft)
     // Without a frame below, the label keeps no gap for its buttons, so that
     // collapsed objects stack evenly, with buttons or without:
     const label = container.locator(':scope > .dito-label')
