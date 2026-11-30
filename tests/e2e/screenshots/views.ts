@@ -343,7 +343,12 @@ export const projects = createWidgetView<Project>(
               nested: true,
               fields: {
                 phone: { type: 'text', label: 'Phone', width: '1/2' },
-                email: { type: 'email', label: 'Contact Email', width: '1/2' }
+                email: {
+                  type: 'email',
+                  label: 'Contact Email',
+                  width: '1/2',
+                  readonly: true
+                }
               }
             },
             files: {

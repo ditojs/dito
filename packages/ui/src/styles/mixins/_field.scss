@@ -14,6 +14,20 @@
     border-color: $color-error;
   }
 
+  // Read-only values read as text, still selectable, aligned with their label:
+  &[readonly],
+  &--readonly {
+    // Less padding than editable fields, so that the focused border doesn't
+    // reach the fields next to it:
+    $padding: 3px;
+
+    border-color: transparent;
+    background: transparent;
+    margin: 0 calc(-1 * (#{$padding} + #{$border-width}));
+    padding-left: $padding;
+    padding-right: $padding;
+  }
+
   &--disabled {
     color: $color-disabled;
     pointer-events: none;
