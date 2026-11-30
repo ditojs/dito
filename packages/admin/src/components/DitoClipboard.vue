@@ -23,12 +23,12 @@
       @change="onSelectFile"
     )
     DitoButton.dito-button--copy(
-      title="Copy Data"
+      :title="title ? `Copy '${title}'` : 'Copy Data'"
       :disabled="!hasData"
       @click="onCopy"
     )
     DitoButton.dito-button--paste(
-      title="Paste Data"
+      :title="title ? `Paste '${title}'` : 'Paste Data'"
       :disabled="!isPasteEnabled"
       @click="onPaste"
     )
@@ -75,6 +75,8 @@ export default {
     type: { type: String, default: undefined },
     // The text to name downloads after, or else `name`:
     label: { type: String, default: null },
+    // The name of what the buttons copy and paste in their titles, e.g. a tab:
+    title: { type: String, default: null },
     hasData: { type: Boolean, required: true },
     // A function, to only serialize the data when copying:
     getData: { type: Function, required: true },
