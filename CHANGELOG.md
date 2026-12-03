@@ -3,6 +3,22 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 7.1.1 (2026-12-03)
+
+### Behaviour changes
+
+- **admin**, **ui:** The peer dependency `reka-ui` is `^2.12.0`.
+  - Multiselects show "No options" and "Loading…" as a disabled option, so
+    tests that find options by their role find it too.
+
+### Fixes
+
+- **admin:** The buttons of objects in the row of their label end at the edge of
+  the frame, like the clipboards of sections, instead of inset like the ones of
+  lists.
+- **admin:** Collapsible objects keep the width of their content while they open
+  and close, instead of animating their side padding.
+
 ## 7.1.0 (2026-11-30)
 
 ### Behaviour changes
