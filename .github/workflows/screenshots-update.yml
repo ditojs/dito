@@ -1,0 +1,48 @@
+name: Update Screenshots
+
+# Renders new screenshot baselines on CI for pull requests with the label
+# `update screenshots`, in the browser of the Playwright Docker image as the
+# `screenshots` job of `ci.yml` does, but without emulating amd64. Changed
+# baselines are uploaded with their paths in the repo, to be committed with:
+# gh run download <run-id> -n screenshot-baselines -D .
+on:
+  pull_request:
+    types: [labeled, synchronize]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    if: ${{ contains(github.event.pull_request.labels.*.name, 'update screenshots') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @ditojs/tests screenshots --update-snapshots
+      - id: baselines
+        run: |
+          git ls-files --modified --others --exclude-standard \
+            -- '*/__screenshots__/*' > changed.txt
+          rsync --files-from=changed.txt . baselines/
+          if [ -s changed.txt ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - if: ${{ steps.baselines.outputs.changed }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-baselines
+          path: baselines/
+          retention-days: 7
+      # Fail as long as the baselines differ, so that the label can't stand in
+      # for committed baselines:
+      - if: ${{ steps.baselines.outputs.changed }}
+        run: |
+          echo "::error::Baselines changed, commit them with: gh run download ${{ github.run_id }} -n screenshot-baselines -D ."
+          cat changed.txt
+          exit 1

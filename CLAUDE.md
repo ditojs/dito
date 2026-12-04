@@ -46,6 +46,10 @@ pnpm test
 pnpm -C tests screenshots
 pnpm -C tests screenshots --update-snapshots
 
+# Or let CI render them: the label `update screenshots` on a pull request
+# uploads changed baselines, see `.github/workflows/screenshots-update.yml`.
+gh run download <run-id> -n screenshot-baselines -D .
+
 # Start the app of an e2e scenario (a directory in tests/e2e) as its tests do,
 # with the data of its `beforeEach`, at http://localhost:8080/admin/ until
 # Ctrl+C. Scenarios with `api.users` log in with their own users, e.g. `ada`
