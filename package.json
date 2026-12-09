@@ -15,7 +15,7 @@
     "release": "lerna version",
     "test": "pnpm -r --parallel --include-workspace-root run /^test:/",
     "test:unit": "vitest --run",
-    "types": "tsc -p tsconfig.types.json && tsc -p packages/admin",
+    "types": "tsc -p tsconfig.types.json && vue-tsc -p packages/admin && vue-tsc -p packages/ui",
     "dist:check": "pnpm -C packages/ui run build && pnpm -C packages/admin run build && node scripts/check-dist.js",
     "eslint": "NODE_ENV=production eslint packages/*/src packages/*/types tests",
     "eslint:fix": "pnpm run eslint --fix",
@@ -90,7 +90,8 @@
     "stylelint-scss": "^7.5.0",
     "vitest": "^5.1.2",
     "vue-eslint-parser": "^10.4.2",
-    "vue-eslint-parser-template-tokenizer-pug": "^1.0.0"
+    "vue-eslint-parser-template-tokenizer-pug": "^1.0.0",
+    "vue-tsc": "^3.4.1"
   },
   "packageManager": "pnpm@12.9.0"
 }

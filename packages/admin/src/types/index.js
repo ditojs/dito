@@ -1,5 +1,7 @@
 // NOTE: Importing the types defines them and registers their components.
 
+import './switch.ts'
+
 export { default as DitoButtonType } from './DitoButtonType.vue'
 export { default as DitoCheckboxType } from './DitoCheckboxType.vue'
 export { default as DitoCheckboxesType } from './DitoCheckboxesType.vue'

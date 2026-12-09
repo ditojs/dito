@@ -134,6 +134,21 @@ export default [
     }
   },
   {
+    // Parse `<script setup lang="ts">`:
+    files: ['**/*.vue'],
+
+    languageOptions: {
+      parserOptions: {
+        parser: tsParser
+      }
+    },
+
+    rules: {
+      // Optional props in TypeScript are `undefined` without a default:
+      'vue/require-default-prop': 'off'
+    }
+  },
+  {
     files: ['tests/**/*.ts'],
 
     languageOptions: {

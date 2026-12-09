@@ -4,7 +4,7 @@
 TabsRoot(
   asChild
   activationMode="manual"
-  :modelValue="modelValue"
+  :modelValue="modelValue ?? ''"
   @update:modelValue="key => $emit('update:modelValue', key)"
 )
   TabsList(asChild)
@@ -34,73 +34,63 @@ TabsRoot(
         ) {{ getLabelText(tabSchema, key) }}
 </template>
 
-<script>
+<script setup lang="ts">
 import { inject, nextTick, useTemplateRef, watch } from 'vue'
 import { TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { useSchemaValue } from '../composables/useSchemaValue.ts'
 import { useScrollMask } from '../composables/useScrollMask.ts'
 import { componentPathKey } from '../utils/keys.ts'
+import type { Context } from '../utils/schema/types.ts'
+import type { Schema } from '../utils/types.ts'
 
-export default {
-  components: { TabsList, TabsRoot, TabsTrigger },
-  emits: ['update:modelValue'],
+const { modelValue, context } = defineProps<{
+  tabs?: Record<string, Schema>
+  modelValue?: string | null
+  // The context of the schema, for the callbacks of the tabs:
+  context: Context
+}>()
 
-  props: {
-    tabs: { type: Object, default: null },
-    modelValue: { type: String, default: null },
-    // The context of the schema, for the callbacks of the tabs:
-    context: { type: Object, required: true }
-  },
+defineEmits<{
+  'update:modelValue': [key: string | number]
+}>()
 
-  setup(props) {
-    // Identify tabs through the component path of their schema, like panes:
-    const schemaComponentPath = inject(componentPathKey)
-    const getTabId = key =>
-      `${schemaComponentPath.node.componentPath}-tab-${key}`
+// Identify tabs through the component path of their schema, like panes:
+const schemaComponentPath = inject(componentPathKey)!
+const getTabId = (key?: string | null) =>
+  `${schemaComponentPath.node.componentPath}-tab-${key}`
+const getTabPanelId = (key: string) =>
+  `${schemaComponentPath.node.componentPath}-tabpanel-${key}`
+const { getLabelText } = useSchemaValue(context)
 
-    // The tabs scroll where the header is too narrow for them:
-    const element = useTemplateRef('element')
-    const {
-      isMaskedStart,
-      isMaskedEnd,
-      update: updateMasks
-    } = useScrollMask(element)
-    // Scroll the selected tab into view, clear of the fades, but not the tabs
-    // themselves, as `scrollIntoView()` would:
-    watch(
-      () => props.modelValue,
-      async key => {
-        await nextTick()
-        const tab = document.getElementById(getTabId(key))
-        if (tab) {
-          const bounds = element.value.getBoundingClientRect()
-          const { left, right } = tab.getBoundingClientRect()
-          const padding = parseFloat(
-            getComputedStyle(element.value).scrollPaddingLeft
-          )
-          const offset = (
-            Math.min(left - bounds.left - padding, 0) +
-            Math.max(right - bounds.right + padding, 0)
-          )
-          element.value.scrollLeft += offset
-        }
-      },
-      { immediate: true, flush: 'post' }
-    )
-
-    return {
-      getTabId,
-      isMaskedStart,
-      isMaskedEnd,
-      updateMasks,
-      getLabelText: useSchemaValue(props.context).getLabelText,
-
-      getTabPanelId(key) {
-        return `${schemaComponentPath.node.componentPath}-tabpanel-${key}`
-      }
+// The tabs scroll where the header is too narrow for them:
+const element = useTemplateRef<HTMLElement>('element')
+const {
+  isMaskedStart,
+  isMaskedEnd,
+  update: updateMasks
+} = useScrollMask(element)
+// Scroll the selected tab into view, clear of the fades, but not the tabs
+// themselves, as `scrollIntoView()` would:
+watch(
+  () => modelValue,
+  async key => {
+    await nextTick()
+    const tab = document.getElementById(getTabId(key))
+    if (tab) {
+      const bounds = element.value!.getBoundingClientRect()
+      const { left, right } = tab.getBoundingClientRect()
+      const padding = parseFloat(
+        getComputedStyle(element.value!).scrollPaddingLeft
+      )
+      const offset = (
+        Math.min(left - bounds.left - padding, 0) +
+        Math.max(right - bounds.right + padding, 0)
+      )
+      element.value!.scrollLeft += offset
     }
-  }
-}
+  },
+  { immediate: true, flush: 'post' }
+)
 </script>
 
 <style lang="scss">

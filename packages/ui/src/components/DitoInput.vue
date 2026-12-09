@@ -24,105 +24,104 @@
   slot(name="suffix")
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, ref, useAttrs, useTemplateRef, watch } from 'vue'
 import { hasErrors } from '../utils/element.js'
 
-export default {
-  emits: ['update:modelValue'],
-  inheritAttrs: false,
+defineOptions({ inheritAttrs: false })
 
-  props: {
-    modelValue: { type: [String, Number], default: null },
-    type: { type: String, default: 'text' },
-    id: { type: String, default: null },
-    name: { type: String, default: null },
-    title: { type: String, default: null },
-    disabled: { type: Boolean, default: false },
-    readonly: { type: Boolean, default: false },
-    autofocus: { type: Boolean, default: false },
-    focused: { type: Boolean, default: false },
-    placeholder: { type: String, default: null },
-    autocomplete: { type: String, default: 'off' }
-  },
+const {
+  modelValue = null,
+  type = 'text',
+  disabled = false,
+  readonly = false,
+  focused = false,
+  autocomplete = 'off'
+} = defineProps<{
+  modelValue?: string | number | null
+  type?: string
+  id?: string
+  name?: string
+  title?: string
+  disabled?: boolean
+  readonly?: boolean
+  autofocus?: boolean
+  focused?: boolean
+  placeholder?: string
+  autocomplete?: string
+}>()
 
-  data() {
-    return {
-      currentValue: this.modelValue
-    }
-  },
+const emit = defineEmits<{
+  'update:modelValue': [value: string | number | null]
+}>()
 
-  computed: {
-    classes() {
-      return [
-        this.$attrs.class,
-        {
-          'dito-input--focus': this.focused,
-          'dito-input--has-errors': hasErrors(this.$attrs),
-          'dito-input--disabled': this.disabled,
-          'dito-input--readonly': this.readonly
-        }
-      ]
-    },
+const attrs = useAttrs()
+const input = useTemplateRef<HTMLInputElement>('input')
+const currentValue = ref(modelValue)
 
-    attributes() {
-      // `size` is bound separately, see the `size` computed property.
-      const { class: _class, size: _size, ...attributes } = this.$attrs
-      return attributes
-    },
+const classes = computed(() => [
+  attrs.class,
+  {
+    'dito-input--focus': focused,
+    'dito-input--has-errors': hasErrors(attrs),
+    'dito-input--disabled': disabled,
+    'dito-input--readonly': readonly
+  }
+])
 
-    input() {
-      return this.$refs.input
-    },
+const attributes = computed(() => {
+  // `size` is bound separately, see the `size` computed property.
+  const { class: _class, size: _size, ...attributes } = attrs
+  return attributes
+})
 
-    size() {
-      // Unless a size is provided, fit the longest of the min & max settings.
-      // Bound as an attribute, as Vue sets a missing `size` property to `0`,
-      // which throws:
-      const { size, min, max } = this.$attrs
-      const getLength = value => (value != null ? `${value}`.length : 0)
-      return size || Math.max(getLength(min), getLength(max)) || undefined
-    }
-  },
+const size = computed(() => {
+  // Unless a size is provided, fit the longest of the min & max settings.
+  // Bound as an attribute, as Vue sets a missing `size` property to `0`,
+  // which throws:
+  const size = attrs.size as string | number | undefined
+  const { min, max } = attrs
+  const getLength = (value: unknown) => (value != null ? `${value}`.length : 0)
+  return size || Math.max(getLength(min), getLength(max)) || undefined
+})
 
-  watch: {
-    modelValue(to, from) {
-      if (to !== from) {
-        this.currentValue = to
-      }
-    },
+watch(
+  () => modelValue,
+  value => {
+    currentValue.value = value
+  }
+)
 
-    currentValue(currentValue) {
-      if (currentValue !== this.modelValue) {
-        this.$emit('update:modelValue', currentValue)
-      }
-    }
-  },
+watch(currentValue, currentValue => {
+  if (currentValue !== modelValue) {
+    emit('update:modelValue', currentValue)
+  }
+})
 
-  methods: {
-    focus() {
-      this.input.focus()
-    },
+function focus() {
+  input.value!.focus()
+}
 
-    blur() {
-      this.input.blur()
-    },
+function blur() {
+  input.value!.blur()
+}
 
-    onMouseDown(event) {
-      if (event.target === this.input) {
-        // When directly clicking the input, do not propagate the event and
-        // avoid `preventDefault()` below, to keep supporting selection.
-        event.stopPropagation()
-      } else {
-        // When clicking outside the input, e.g. on affixes, bring the focus
-        // back to the input.
-        if (!this.disabled && !this.readonly) {
-          this.focus()
-          event.preventDefault()
-        }
-      }
+function onMouseDown(event: MouseEvent) {
+  if (event.target === input.value) {
+    // When directly clicking the input, do not propagate the event and
+    // avoid `preventDefault()` below, to keep supporting selection.
+    event.stopPropagation()
+  } else {
+    // When clicking outside the input, e.g. on affixes, bring the focus
+    // back to the input.
+    if (!disabled && !readonly) {
+      focus()
+      event.preventDefault()
     }
   }
 }
+
+defineExpose({ focus, blur })
 </script>
 
 <style lang="scss">
