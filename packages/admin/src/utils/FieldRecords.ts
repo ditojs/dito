@@ -2,7 +2,7 @@ import {
   effectScope,
   computed,
   watch,
-  watchEffect,
+  watchPostEffect,
   shallowRef,
   toRaw,
   isProxy,
@@ -163,7 +163,7 @@ export class FieldRecords {
         }
       }
       record.writeComputedValue = () => write(currentResult.value)
-      watch(currentResult, write, modelWatchOptions)
+      watch(currentResult, write)
       record.writeComputedValue()
     })
     return scope
@@ -250,7 +250,7 @@ export class FieldRecords {
         }
       )
       // The options are requested while rendering, so write after it:
-      watchEffect(() => {
+      watchPostEffect(() => {
         const options = resolver.value
         if (isArray(options)) {
           const { entry } = record
@@ -275,7 +275,7 @@ export class FieldRecords {
             )
           }
         }
-      }, modelWatchOptions)
+      })
     })
     return scope
   }
@@ -445,10 +445,6 @@ function copyContainersHolding(
   ancestorValues.delete(value)
   return copy ?? value
 }
-
-// Write derived values after mounting, or the `mounted` hooks of `v-model`
-// restore the values that inputs had then (vuejs/core#15774):
-const modelWatchOptions = { flush: 'post' } as const
 
 const optionsNotLoaded = Symbol('optionsNotLoaded')
 
