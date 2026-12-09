@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { reactive } from 'vue'
 import { hyphenate } from '@ditojs/utils'
-import SchemaContext from '../../SchemaContext.js'
+import SchemaContext from '../../SchemaContext.ts'
 import { defineType } from './types.ts'
 import {
   getAllPanelEntries,
@@ -17,7 +17,7 @@ import {
   isEmptySchema,
   getNamedSchemas,
   getButtonSchemas
-} from './lookup.js'
+} from './lookup.ts'
 
 // Define minimal types, as the actual type components can't be
 // imported without a Vue SFC compiler:

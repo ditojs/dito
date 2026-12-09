@@ -1,15 +1,15 @@
 import { asArray, clone, isArray, isObject } from '@ditojs/utils'
-import SchemaContext from '../SchemaContext.js'
-import { createTemporaryId, isTemporaryId } from './data.js'
-import { getText } from './html.js'
-import { deserializeData } from './schema/data.js'
-import { getLabel } from './schema/value.js'
+import SchemaContext from '../SchemaContext.ts'
+import { createTemporaryId, isTemporaryId } from './data.ts'
+import { getText } from './html.ts'
+import { deserializeData } from './schema/data.ts'
+import { getLabel } from './schema/value.ts'
 import { findValuesForLabel, getRelateKey } from './schema/options.ts'
 import {
   walkData,
   getReferenceSchema,
   type FieldEntry
-} from './schema/walk.js'
+} from './schema/walk.ts'
 import type { Services } from './services.ts'
 import type { Data, Schema } from './types.ts'
 

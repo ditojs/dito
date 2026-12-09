@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { toRaw } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { hyphenate, html } from '@ditojs/utils'
-import { setupView } from '../utils/schema/setup.js'
+import { setupView } from '../utils/schema/setup.ts'
 import { mountSchema, mountForm, enterValue } from '../test/mount.js'
 import DitoSectionType from './DitoSectionType.vue'
 

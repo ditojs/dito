@@ -5,22 +5,22 @@ import {
   getFormSchemas,
   getNamedSchemas,
   hasFormSchema
-} from './schema/lookup.js'
+} from './schema/lookup.ts'
 import {
   getSchemaPath,
   isInlined,
   isListSource,
   isMenu,
   iterateSchemaComponents
-} from './schema/structure.js'
-import { getItemId } from './schema/data.js'
-import { findItemIndexById } from './schema/item.js'
+} from './schema/structure.ts'
+import { getItemId } from './schema/data.ts'
+import { findItemIndexById } from './schema/item.ts'
 import {
   getSourceType,
   getTypeDescriptor,
   getChildSourceSchemas
 } from './schema/types.ts'
-import { appendDataPath, getRelativeDataPath } from './data.js'
+import { appendDataPath, getRelativeDataPath } from './data.ts'
 import type { ItemLocation, RouteClaim } from './RouteContext.ts'
 import type { SourceContext } from './SourceContext.ts'
 import type { Api, Schema } from './types.ts'
@@ -250,7 +250,8 @@ export function getSourcePath(
   api: Pick<Api, 'normalizePath'>
 ): string {
   const segments = parseDataPath(componentPath)
-  const name = segments.pop()
+  // Component paths have at least one segment:
+  const name = segments.pop()!
   return [
     ...segments.map((segment: string) => api.normalizePath(segment)),
     getSchemaPath(schema, name, api)

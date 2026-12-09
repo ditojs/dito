@@ -1,12 +1,12 @@
 import { vi } from 'vitest'
-import appState from '../appState.js'
+import appState from '../appState.ts'
 import { mountForm } from '../test/mount.js'
 import {
   getClipboardData,
   hasClipboardData,
   copyClipboardData,
   readClipboardData
-} from './clipboard.js'
+} from './clipboard.ts'
 
 // Returns a promise with its `resolve()` function, to control the order in
 // which reads of the clipboard resolve.

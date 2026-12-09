@@ -1,4 +1,4 @@
-import verbs from './verbs.js'
+import verbs from './verbs.ts'
 
 describe('verbs', () => {
   it('maps the verbs and their past forms to themselves', () => {

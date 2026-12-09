@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import SchemaContext from '../SchemaContext.js'
+import SchemaContext from '../SchemaContext.ts'
 import { SchemaEvents } from './SchemaEvents.ts'
 
 describe('SchemaEvents', () => {

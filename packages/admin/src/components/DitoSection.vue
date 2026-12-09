@@ -2,7 +2,7 @@
 import { h, provide } from 'vue'
 import DitoContainer from './DitoContainer.vue'
 import { useWidget, widgetProps } from '../composables/useWidget.ts'
-import { appendDataPath } from '../utils/data.js'
+import { appendDataPath } from '../utils/data.ts'
 import { propertyScopeKey } from '../utils/keys.ts'
 
 // Lays out widgets in a section, of the object of its `name` if it's nested,

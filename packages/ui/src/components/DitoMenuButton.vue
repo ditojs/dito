@@ -50,7 +50,7 @@ import {
 } from 'reka-ui'
 import DitoButton from './DitoButton.vue'
 import DitoIcon from './DitoIcon.vue'
-import { usePopupPlacement } from '../utils/vue.js'
+import { usePopupPlacement } from '../utils/vue.ts'
 
 // A button that opens a menu of `items`, built on reka-ui's `DropdownMenu`,
 // and emits `select` with the chosen item. Attributes go to the button.

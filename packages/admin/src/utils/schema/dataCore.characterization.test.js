@@ -1,8 +1,8 @@
 import { nextTick, reactive } from 'vue'
-import SchemaContext from '../../SchemaContext.js'
+import SchemaContext from '../../SchemaContext.ts'
 // Importing the types defines them, so the walk sees their descriptors:
 import '../../types/index.js'
-import { setupForm } from './setup.js'
+import { setupForm } from './setup.ts'
 import {
   initializeData,
   deserializeData,
@@ -10,7 +10,7 @@ import {
   isDataPathExcluded,
   getItemDisplayValue,
   getDataValidationErrors
-} from './data.js'
+} from './data.ts'
 import { DataModel } from '../DataModel.ts'
 import { mergeData } from '../mergeData.ts'
 import {

@@ -26,8 +26,8 @@ import { useRouter } from 'vue-router'
 import { DitoButton, DitoMenuButton } from '@ditojs/ui/src'
 import { useSchemaContext } from '../composables/useSchemaContext.ts'
 import { useSchemaValue } from '../composables/useSchemaValue.ts'
-import { isInlined } from '../utils/schema/structure.js'
-import { getCreatableForms } from '../utils/schema/data.js'
+import { isInlined } from '../utils/schema/structure.ts'
+import { getCreatableForms } from '../utils/schema/data.ts'
 
 export default {
   components: { DitoButton, DitoMenuButton },

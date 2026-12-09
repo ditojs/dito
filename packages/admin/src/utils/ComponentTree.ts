@@ -6,11 +6,11 @@ import {
   type ComputedRef
 } from 'vue'
 import { isArray, isObject, parseDataPath } from '@ditojs/utils'
-import SchemaContext from '../SchemaContext.js'
+import SchemaContext from '../SchemaContext.ts'
 import { getChildStore } from '../composables/useStore.ts'
-import { ItemStores } from './ItemStores.js'
-import { appendDataPath, getRelativeDataPath } from './data.js'
-import { hasResource } from './resource.js'
+import { ItemStores } from './ItemStores.ts'
+import { appendDataPath, getRelativeDataPath } from './data.ts'
+import { hasResource } from './resource.ts'
 import {
   claimSourceRoute,
   getItemKey,
@@ -18,20 +18,20 @@ import {
   getSourcePath,
   ViewNode
 } from './RouteTree.ts'
-import { getItemUid } from './schema/data.js'
+import { getItemUid } from './schema/data.ts'
 import {
   getFormSchemas,
   getItemFormSchemaFromForms,
   getNamedSchemas,
   getViewSchema,
   hasFormSchema
-} from './schema/lookup.js'
+} from './schema/lookup.ts'
 import {
   isInlined,
   isListSource,
   isPanel,
   isSingleFieldView
-} from './schema/structure.js'
+} from './schema/structure.ts'
 import {
   getChildSourceSchemas,
   getSourceType,
@@ -41,12 +41,12 @@ import {
   callOrLog,
   getSchemaValue,
   shouldRenderSchema
-} from './schema/value.js'
+} from './schema/value.ts'
 import {
   getFieldNodes,
   getItemNodes,
   getSchemaSource
-} from './schema/walk.js'
+} from './schema/walk.ts'
 import type { DataContext } from './DataContext.ts'
 import type { RouteClaim, RouteContext, TabClaim } from './RouteContext.ts'
 import type { SourceRoute } from './RouteTree.ts'
@@ -905,7 +905,7 @@ export class ComponentNode {
     const node: ComponentNode = new ComponentNode(this.tree, this, {
       getStore: store =>
         ItemStores.getFromStore(store).getStore(
-          this.schema,
+          this.schema!,
           getItem(),
           Number(node.key)
         ),

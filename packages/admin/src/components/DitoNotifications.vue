@@ -37,7 +37,7 @@ import {
 } from 'reka-ui'
 import { asArray, isString, isHtml, escapeHtml } from '@ditojs/utils'
 import { adminContextKey } from '../utils/keys.ts'
-import { getText } from '../utils/html.js'
+import { getText } from '../utils/html.ts'
 
 // Detect opening tags of formatted text passed as plain strings:
 function isLikelyMarkup(paragraph) {

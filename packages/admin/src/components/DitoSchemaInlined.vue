@@ -51,7 +51,7 @@ DitoSchema.dito-schema-inlined(
 <script>
 import { computed, ref } from 'vue'
 import { useServices } from '../composables/useSchemaContext.ts'
-import { isCompact } from '../utils/schema/structure.js'
+import { isCompact } from '../utils/schema/structure.ts'
 
 export default {
   emits: ['delete', 'move', 'toggle'],

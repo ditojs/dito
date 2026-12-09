@@ -1,4 +1,4 @@
-import { FileDropTargets } from './FileDropTargets.js'
+import { FileDropTargets } from './FileDropTargets.ts'
 
 // Creates a drag event of `type` on `target`, with the types of the dragged
 // data, as browsers do.

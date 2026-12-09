@@ -1,6 +1,6 @@
 import { labelize, html } from '@ditojs/utils'
 import DitoConfirmMessage from '../components/DitoConfirmMessage.vue'
-import { getHtml, getText } from './html.js'
+import { getHtml, getText } from './html.ts'
 import { getVerbs } from './services.ts'
 
 export const transientNote = html([

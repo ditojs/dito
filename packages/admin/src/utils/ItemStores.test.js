@@ -1,5 +1,5 @@
 import { isReactive } from 'vue'
-import { ItemStores } from './ItemStores.js'
+import { ItemStores } from './ItemStores.ts'
 import '../types/index.js'
 
 describe('ItemStores', () => {

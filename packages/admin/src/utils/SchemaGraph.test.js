@@ -1,4 +1,4 @@
-import { SchemaGraph } from './SchemaGraph.js'
+import { SchemaGraph } from './SchemaGraph.ts'
 
 // A library with shelves of books, where each book can relate to one of the
 // library's authors, either through the options of the library's own `authors`

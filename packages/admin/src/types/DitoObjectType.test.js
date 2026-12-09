@@ -1,5 +1,5 @@
 import { h } from 'vue'
-import { copyClipboardData } from '../utils/clipboard.js'
+import { copyClipboardData } from '../utils/clipboard.ts'
 import { flushPromises } from '@vue/test-utils'
 import {
   mountSchema,

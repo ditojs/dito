@@ -6,7 +6,7 @@ import {
   getReferenceSchema,
   getSchemaSource,
   walkData
-} from './schema/walk.js'
+} from './schema/walk.ts'
 import type { Services } from './services.ts'
 import type { Data, Schema } from './types.ts'
 

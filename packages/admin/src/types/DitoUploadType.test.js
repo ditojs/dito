@@ -9,7 +9,7 @@ import {
   stubConfirm,
   unmountAdmin
 } from '../test/mount.js'
-import { copyClipboardData, getClipboardData } from '../utils/clipboard.js'
+import { copyClipboardData, getClipboardData } from '../utils/clipboard.ts'
 import { transientNote } from '../utils/dialogs.js'
 
 const cover = { name: 'cover.png', size: 2_500_000, type: 'image/png' }

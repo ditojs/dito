@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { reactive, nextTick } from 'vue'
-import SchemaContext from './SchemaContext.js'
+import SchemaContext from './SchemaContext.ts'
 import { defineType } from './utils/schema/types.ts'
 import { mountSchema } from './test/mount.js'
 

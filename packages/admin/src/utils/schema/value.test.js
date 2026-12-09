@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import SchemaContext from '../../SchemaContext.js'
+import SchemaContext from '../../SchemaContext.ts'
 import { defineType } from './types.ts'
 import {
   nestableTraits,
@@ -13,7 +13,7 @@ import {
   resolveValue,
   getMultipleValue,
   parseEditedValue
-} from './value.js'
+} from './value.ts'
 
 // Define minimal types, as the actual type components can't be
 // imported without a Vue SFC compiler:

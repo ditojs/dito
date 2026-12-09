@@ -81,10 +81,10 @@ import {
 import { isString, isNumber, isFunction } from '@ditojs/utils'
 import { useContainerField } from '../composables/useField.ts'
 import { getTypeComponent, getTypeDescriptor } from '../utils/schema/types.ts'
-import { omitsSpacing, isPanel } from '../utils/schema/structure.js'
-import { getAllPanelEntries } from '../utils/schema/lookup.js'
-import { getDataKeywords } from '../utils/schema/properties.js'
-import { parseFraction } from '../utils/math.js'
+import { omitsSpacing, isPanel } from '../utils/schema/structure.ts'
+import { getAllPanelEntries } from '../utils/schema/lookup.ts'
+import { getDataKeywords } from '../utils/schema/properties.ts'
+import { parseFraction } from '../utils/math.ts'
 import {
   accumulatedBasisKey,
   labelToggleKey,

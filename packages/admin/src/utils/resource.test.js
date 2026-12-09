@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { hasResource, getResource, getMemberResource } from './resource.js'
+import { hasResource, getResource, getMemberResource } from './resource.ts'
 
 describe('getResource()', () => {
   it('converts paths to resources', () => {

@@ -23,9 +23,9 @@ import {
   useServices,
   useSchemaContext
 } from '../composables/useSchemaContext.ts'
-import { appendDataPath } from '../utils/data.js'
-import { getHtml } from '../utils/html.js'
-import { getItemDisplayValue } from '../utils/schema/data.js'
+import { appendDataPath } from '../utils/data.ts'
+import { getHtml } from '../utils/html.ts'
+import { getItemDisplayValue } from '../utils/schema/data.ts'
 
 export default {
   props: {

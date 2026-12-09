@@ -3,7 +3,7 @@
 // model loads, see `DitoClipboard.test.js`:
 import '../types/index.js'
 import { fromClipboard } from './fromClipboard.ts'
-import { serializeData } from './schema/data.js'
+import { serializeData } from './schema/data.ts'
 
 const text = { type: 'text' }
 

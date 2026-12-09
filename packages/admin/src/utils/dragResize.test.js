@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { startDragResize, resizeByArrowKey } from './dragResize.js'
+import { startDragResize, resizeByArrowKey } from './dragResize.ts'
 
 function createResizable() {
   const element = document.createElement('div')

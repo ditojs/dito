@@ -1,4 +1,4 @@
-import { formatQuery, isPathWithin } from './route.js'
+import { formatQuery, isPathWithin } from './route.ts'
 
 describe('formatQuery()', () => {
   it('formats objects and entries', () => {

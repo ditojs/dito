@@ -1,4 +1,4 @@
-import AdminUser from './AdminUser.js'
+import AdminUser from './AdminUser.ts'
 
 function createUser(roles) {
   return Object.assign(new AdminUser(), { roles })

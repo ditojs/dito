@@ -8,7 +8,7 @@ import {
   filterComponents,
   getFiltersDataErrors,
   applyNestedSchemaDefaults
-} from './filter.js'
+} from './filter.ts'
 
 // The filters of a list of books, covering the built-in filter types as well
 // as custom filters with their own components:

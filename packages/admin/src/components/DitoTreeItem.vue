@@ -116,16 +116,16 @@ import { useSchemaContext } from '../composables/useSchemaContext.ts'
 import { useSchemaEvents } from '../composables/useSchemaEvents.ts'
 import { useSchemaValue } from '../composables/useSchemaValue.ts'
 import { useComponentPath } from '../composables/useComponentPath.ts'
-import { getRelativeDataPath } from '../utils/data.js'
+import { getRelativeDataPath } from '../utils/data.ts'
 import {
   getItemFormSchema,
   getNamedSchemas,
   hasFormSchema
-} from '../utils/schema/lookup.js'
-import { getItemUid } from '../utils/schema/data.js'
-import { getText } from '../utils/html.js'
+} from '../utils/schema/lookup.ts'
+import { getItemUid } from '../utils/schema/data.ts'
+import { getText } from '../utils/html.ts'
 import { confirmAndRemove } from '../utils/dialogs.js'
-import { isPathWithin } from '../utils/route.js'
+import { isPathWithin } from '../utils/route.ts'
 
 // Items report the changes of their children to the tree list as `change`.
 export default {

@@ -11,10 +11,10 @@ import {
   parseDataPath,
   getValueAtDataPath
 } from '@ditojs/utils'
-import { getRelativeDataPath } from './data.js'
-import { getOriginal } from './uid.js'
-import { isEmptySchema } from './schema/lookup.js'
-import { walkData, type DataEntry } from './schema/walk.js'
+import { getRelativeDataPath } from './data.ts'
+import { getOriginal } from './uid.ts'
+import { isEmptySchema } from './schema/lookup.ts'
+import { walkData, type DataEntry } from './schema/walk.ts'
 import { WeakEntryMap, type FieldKey } from './EntryMap.ts'
 import type { DataModel } from './DataModel.ts'
 

@@ -1,5 +1,5 @@
 import { computed, inject } from 'vue'
-import SchemaContext from '../SchemaContext.js'
+import SchemaContext from '../SchemaContext.ts'
 import { SchemaEvents } from '../utils/SchemaEvents.ts'
 import {
   waitUntilDataModelSettled,

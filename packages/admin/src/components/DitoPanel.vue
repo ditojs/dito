@@ -43,7 +43,7 @@ component.dito-panel(
 <script>
 import { computed, inject, provide, reactive, toRefs } from 'vue'
 import { isFunction, clone } from '@ditojs/utils'
-import SchemaContext from '../SchemaContext.js'
+import SchemaContext from '../SchemaContext.ts'
 import { useContainer } from '../composables/useContainer.ts'
 import { useSchemaContext } from '../composables/useSchemaContext.ts'
 import { useSchemaValue } from '../composables/useSchemaValue.ts'
@@ -52,15 +52,15 @@ import {
   useComponentPath
 } from '../composables/useComponentPath.ts'
 import { schemaContextKey, visibleKey } from '../utils/keys.ts'
-import { getButtonSchemas } from '../utils/schema/lookup.js'
-import { shouldRenderComponents } from '../utils/schema/value.js'
-import { hasNestedData } from '../utils/schema/structure.js'
+import { getButtonSchemas } from '../utils/schema/lookup.ts'
+import { shouldRenderComponents } from '../utils/schema/value.ts'
+import { hasNestedData } from '../utils/schema/structure.ts'
 import {
   appendDataPath,
   getLastDataPathName,
   getRelativeDataPath,
   toModelData
-} from '../utils/data.js'
+} from '../utils/data.ts'
 import { getRootData } from '../utils/services.ts'
 
 export default {

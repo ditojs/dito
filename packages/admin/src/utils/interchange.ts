@@ -1,6 +1,6 @@
 import { asArray, isArray, isObject, isString } from '@ditojs/utils'
-import { walkData, type DataEntry } from './schema/walk.js'
-import { fetchBlob } from './request.js'
+import { walkData, type DataEntry } from './schema/walk.ts'
+import { fetchBlob } from './request.ts'
 import { getResourceUrl } from './services.ts'
 import { isAcceptedFile, type UploadLimits } from './upload.ts'
 import type { Services } from './services.ts'

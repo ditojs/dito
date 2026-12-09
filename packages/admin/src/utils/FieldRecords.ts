@@ -10,21 +10,21 @@ import {
   type ShallowRef
 } from 'vue'
 import { isArray, isPlainObject, isString, equals } from '@ditojs/utils'
-import SchemaContext from '../SchemaContext.js'
-import { DataSchemaResolver } from './DataSchemaResolver.js'
-import { toModelData, getParentDataPath, getRelativeDataPath } from './data.js'
+import SchemaContext from '../SchemaContext.ts'
+import { DataSchemaResolver } from './DataSchemaResolver.ts'
+import { toModelData, getParentDataPath, getRelativeDataPath } from './data.ts'
 import { getOptionsDataSchema } from './schema/types.ts'
-import { getComputedValue } from './schema/data.js'
+import { getComputedValue } from './schema/data.ts'
 import {
   hasComputedValueSource,
   getMultipleValue,
   getEditedValue,
   parseEditedValue
-} from './schema/value.js'
-import { walkData, type DataEntry } from './schema/walk.js'
+} from './schema/value.ts'
+import { walkData, type DataEntry } from './schema/walk.ts'
 import { getOptionsSettings, getReplacedValue } from './schema/options.ts'
 import { EntryMap } from './EntryMap.ts'
-import { getErrorMessage } from './request.js'
+import { getErrorMessage } from './request.ts'
 import type { DataModel } from './DataModel.ts'
 import type { Schema } from './types.ts'
 
@@ -353,7 +353,8 @@ export class FieldRecords {
     const valueData = { ...data, [name]: value }
     walkData(form, valueData, {
       ...this.model.walkOptions,
-      dataPath: getParentDataPath(dataPath),
+      // The data model walks with data paths:
+      dataPath: getParentDataPath(dataPath!),
       shouldSkipIrrelevant: true,
       shouldSkipSourcesWithResource: true,
       visit: nestedEntry => {
@@ -467,7 +468,7 @@ function createFieldRecord(entry: FieldEntry): FieldRecord {
 function getLoadErrorMessage(error: any): string {
   return (
     getErrorMessage(error) ||
-    (isString(error) && error) ||
+    (isString(error) && `${error}`) ||
     'Unable to load the options.'
   )
 }

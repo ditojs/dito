@@ -10,8 +10,8 @@ import {
   watch
 } from 'vue'
 import { useRouter, type RouteRecordNormalized } from 'vue-router'
-import { isPathWithin, navigate } from '../utils/route.js'
-import { getSchemaPath, isPage } from '../utils/schema/structure.js'
+import { isPathWithin, navigate } from '../utils/route.ts'
+import { getSchemaPath, isPage } from '../utils/schema/structure.ts'
 import { adminContextKey, routeContextKey } from '../utils/keys.ts'
 import { LoadingTracker } from '../utils/LoadingTracker.ts'
 import { MenuNode } from '../utils/RouteTree.ts'

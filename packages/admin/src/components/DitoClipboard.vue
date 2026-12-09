@@ -55,7 +55,7 @@ import {
   copyClipboardData,
   readClipboardData,
   watchClipboardData
-} from '../utils/clipboard.js'
+} from '../utils/clipboard.ts'
 import {
   createInterchangeZip,
   readInterchangeData,

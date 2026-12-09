@@ -7,11 +7,11 @@ import {
   toValue,
   watch
 } from 'vue'
-import { setupForm, checkFormProperties } from '../utils/schema/setup.js'
-import { getItemId } from '../utils/schema/data.js'
-import { hasSubmitButton } from '../utils/schema/lookup.js'
+import { setupForm, checkFormProperties } from '../utils/schema/setup.ts'
+import { getItemId } from '../utils/schema/data.ts'
+import { hasSubmitButton } from '../utils/schema/lookup.ts'
 import { hasRoutedForms, ViewNode } from '../utils/RouteTree.ts'
-import { isPage } from '../utils/schema/structure.js'
+import { isPage } from '../utils/schema/structure.ts'
 import {
   adminContextKey,
   componentPathKey,

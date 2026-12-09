@@ -159,7 +159,7 @@ import { useOptions } from '../composables/useOptions.ts'
 import DitoInputAffixes from '../components/DitoInputAffixes.vue'
 import DitoOptionsEditButtons from '../components/DitoOptionsEditButtons.vue'
 import DitoSpinner from '../components/DitoSpinner.vue'
-import { getDataKeywords } from '../utils/schema/properties.js'
+import { getDataKeywords } from '../utils/schema/properties.ts'
 import { isArray, isBoolean, isObject } from '@ditojs/utils'
 
 const maxRenderedOptions = 200

@@ -25,7 +25,7 @@
 </template>
 
 <script>
-import { hasErrors } from '../utils/element.js'
+import { hasErrors } from '../utils/element.ts'
 
 export default {
   emits: ['update:modelValue'],

@@ -1,5 +1,5 @@
 import { keywords } from '@ditojs/schema'
-import * as validatorExports from './index.js'
+import * as validatorExports from './index.ts'
 
 const validators = { ...validatorExports }
 

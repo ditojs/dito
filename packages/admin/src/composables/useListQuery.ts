@@ -1,9 +1,9 @@
 import { computed, markRaw, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { asArray, isString } from '@ditojs/utils'
-import { ListQuery } from '../utils/ListQuery.js'
-import { getNamedSchemas } from '../utils/schema/lookup.js'
-import { isListSource } from '../utils/schema/structure.js'
+import { ListQuery } from '../utils/ListQuery.ts'
+import { getNamedSchemas } from '../utils/schema/lookup.ts'
+import { isListSource } from '../utils/schema/structure.ts'
 import type { Schema } from '../utils/types.ts'
 import type { FieldProps } from './useField.ts'
 import type { useSchemaValue } from './useSchemaValue.ts'
@@ -31,12 +31,8 @@ export function useListQuery(
   }
 ) {
   const router = useRouter()
-  const columns = computed(
-    () => getNamedSchemas(props.schema.columns) as Record<string, Schema> | null
-  )
-  const scopes = computed(
-    () => getNamedSchemas(props.schema.scopes) as Record<string, Schema> | null
-  )
+  const columns = computed(() => getNamedSchemas(props.schema.columns))
+  const scopes = computed(() => getNamedSchemas(props.schema.scopes))
 
   const defaultScope = computed(() => {
     const values = Object.values(scopes.value ?? {})

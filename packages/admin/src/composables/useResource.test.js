@@ -7,7 +7,7 @@ import {
   unmountAdmin
 } from '../test/mount.js'
 import DitoButtonType from '../types/DitoButtonType.vue'
-import { RequestError } from '../utils/request.js'
+import { RequestError } from '../utils/request.ts'
 
 // Returns a request that is pending until `resolve()` or `reject()` is called,
 // or until its signal aborts, like `fetch()` does.

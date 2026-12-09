@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { watch } from 'vue'
 import { mountAdmin, isForm } from '../test/mount.js'
-import { ViewRegistry } from './ViewRegistry.js'
+import { ViewRegistry } from './ViewRegistry.ts'
 import DitoView from '../components/DitoView.vue'
 
 describe('ViewRegistry', () => {

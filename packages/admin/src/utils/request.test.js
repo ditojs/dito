@@ -9,7 +9,7 @@ import {
   getRequestCacheKey,
   getErrorMessage,
   RequestError
-} from './request.js'
+} from './request.ts'
 
 function createApi(settings = {}) {
   const api = { url: 'https://example.com/api', ...settings }

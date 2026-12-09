@@ -1,8 +1,8 @@
 import { nextTick } from 'vue'
 import { format as formatValue, isString } from '@ditojs/utils'
-import defaultVerbs from '../verbs.js'
-import { getResource, getMemberResource } from './resource.js'
-import { getRequestCacheKey } from './request.js'
+import defaultVerbs from '../verbs.ts'
+import { getResource, getMemberResource } from './resource.ts'
+import { getRequestCacheKey } from './request.ts'
 import type { AdminContext } from './AdminContext.ts'
 import type { DataContext } from './DataContext.ts'
 import type { ResourceContext } from './ResourceContext.ts'
@@ -244,9 +244,10 @@ function getResourceRequest(
       child: resource
     }) ?? null
   })
-  const url = api.resources.any(resolved)
+  const url = resolved && api.resources.any(resolved)
   return {
     method: resolved?.method,
-    url: url ? api.getApiUrl({ url, query: resolved.query }) : null
+    // Only resolved resources have a URL:
+    url: url ? api.getApiUrl({ url, query: resolved!.query }) : null
   }
 }

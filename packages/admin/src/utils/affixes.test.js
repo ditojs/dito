@@ -1,4 +1,4 @@
-import { getInputAffixesProps } from './affixes.js'
+import { getInputAffixesProps } from './affixes.ts'
 
 function getProps(component) {
   return getInputAffixesProps({

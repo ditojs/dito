@@ -43,7 +43,7 @@ import {
   PopoverTrigger
 } from 'reka-ui'
 import { usePopupPlacement } from '@ditojs/ui/src'
-import { getHtml } from '../utils/html.js'
+import { getHtml } from '../utils/html.ts'
 
 // An info button that shows `info` in a popup.
 export default {

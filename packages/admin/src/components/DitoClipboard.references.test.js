@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { copyClipboardData, getClipboardData } from '../utils/clipboard.js'
+import { copyClipboardData, getClipboardData } from '../utils/clipboard.ts'
 import { mountForm } from '../test/mount.js'
 
 function getNotificationTexts() {

@@ -7,8 +7,8 @@ import {
   isString,
   labelize
 } from '@ditojs/utils'
-import { getSchemaValue } from './value.js'
-import { createTemporaryId, isReference } from '../data.js'
+import { getSchemaValue } from './value.ts'
+import { createTemporaryId, isReference } from '../data.ts'
 import type { Context } from './types.ts'
 import type { Schema } from '../types.ts'
 

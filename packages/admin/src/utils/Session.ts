@@ -1,6 +1,6 @@
 import type { ShallowRef } from 'vue'
 import { startAuthentication } from '@simplewebauthn/browser'
-import AdminUser from '../AdminUser.js'
+import AdminUser from '../AdminUser.ts'
 import {
   createLoginDialog,
   createCodeDialog,
@@ -9,8 +9,8 @@ import {
   createConfirmAccessDialog,
   createInvalidPasswordNotification,
   isPasskeyPromptCancelled
-} from '../dialogs/authentication.js'
-import type { ViewRegistry } from './ViewRegistry.js'
+} from '../dialogs/authentication.ts'
+import type { ViewRegistry } from './ViewRegistry.ts'
 import type { AdminContext } from './AdminContext.ts'
 import type { Api } from './types.ts'
 import type { RequestMethodResponse } from '../../types/index.d.ts'
@@ -167,7 +167,8 @@ export class Session {
     >(
       createConfirmAccessDialog(
         this.#adminContext.authentication,
-        this.#adminContext.user
+        // Only logged-in users confirm their access:
+        this.#adminContext.user!
       )
     )
     if (data) {

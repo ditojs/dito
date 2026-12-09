@@ -14,7 +14,8 @@ export function useDomEvents() {
       type: string | Record<string, Handler>,
       handler?: Handler
     ): { remove(): void } {
-      const events = isObject(type) ? type : { [type]: handler }
+      // A single event comes with its handler:
+      const events = isObject(type) ? type : { [type]: handler! }
       return addEvents(element, events, { signal: controller.signal })
     }
   }

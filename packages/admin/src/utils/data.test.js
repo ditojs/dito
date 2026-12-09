@@ -11,7 +11,7 @@ import {
   createTemporaryId,
   isTemporaryId,
   isReference
-} from './data.js'
+} from './data.ts'
 
 describe('getRelativeDataPath()', () => {
   it('returns the part of the data path inside the parent data path', () => {

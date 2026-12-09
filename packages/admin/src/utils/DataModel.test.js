@@ -12,10 +12,10 @@ import { defineType } from './schema/types.ts'
 // Importing the types defines them, so the model sees their descriptors:
 import '../types/index.js'
 import { DataModel } from './DataModel.ts'
-import { cloneWithUids } from './uid.js'
+import { cloneWithUids } from './uid.ts'
 
 // `setupForm()` needs the admin's API, see `getFormSchemas()`:
-vi.mock('./schema/setup.js', () => ({ setupForm: async form => form }))
+vi.mock('./schema/setup.ts', () => ({ setupForm: async form => form }))
 
 function createDataModel(schema, data, options) {
   const dataModel = new DataModel({

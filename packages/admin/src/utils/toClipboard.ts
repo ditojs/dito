@@ -1,5 +1,5 @@
-import { serializeData } from './schema/data.js'
-import { walkData, getReferenceSchema } from './schema/walk.js'
+import { serializeData } from './schema/data.ts'
+import { walkData, getReferenceSchema } from './schema/walk.ts'
 import type { Services } from './services.ts'
 import type { Data, Schema } from './types.ts'
 

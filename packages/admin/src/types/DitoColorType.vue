@@ -124,7 +124,7 @@ import { defineType } from '../utils/schema/types.ts'
 import { colorTraits } from './traits.ts'
 import { fieldProps, useField } from '../composables/useField.ts'
 import DitoInputAffixes from '../components/DitoInputAffixes.vue'
-import { createChangeOnceEdited } from '../utils/changeOnceEdited.js'
+import { createChangeOnceEdited } from '../utils/changeOnceEdited.ts'
 
 // @vue/component
 const DitoColorType = {

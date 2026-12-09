@@ -8,7 +8,7 @@ import {
   stubConfirm,
   isForm
 } from '../test/mount.js'
-import { RequestError } from '../utils/request.js'
+import { RequestError } from '../utils/request.ts'
 import DitoButtonType from '../types/DitoButtonType.vue'
 
 // How forms load and save their item through their resource, as they do now.

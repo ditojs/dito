@@ -1,6 +1,6 @@
 import { mergeData } from './mergeData.ts'
-import { getItemUid } from './schema/data.js'
-import { cloneWithUids } from './uid.js'
+import { getItemUid } from './schema/data.ts'
+import { cloneWithUids } from './uid.ts'
 import { defineType } from './schema/types.ts'
 
 // Define minimal types, as the actual type components can't be imported

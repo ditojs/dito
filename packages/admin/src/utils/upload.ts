@@ -1,5 +1,5 @@
 import { asArray, isRegExp, isString, parseFileSize } from '@ditojs/utils'
-import { getSchemaValue } from './schema/value.js'
+import { getSchemaValue } from './schema/value.ts'
 import type { Context } from './schema/types.ts'
 import type { Schema } from './types.ts'
 

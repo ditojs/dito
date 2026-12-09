@@ -188,9 +188,9 @@ import {
   focusSegment,
   getSegmentClasses,
   isEnteredSegment
-} from './dateSegments.js'
-import { hasErrors } from '../utils/element.js'
-import { usePopupPlacement } from '../utils/vue.js'
+} from './dateSegments.ts'
+import { hasErrors } from '../utils/element.ts'
+import { usePopupPlacement } from '../utils/vue.ts'
 
 // A date field with a calendar in a popup, built on reka-ui's `DatePicker`,
 // with dates of `@internationalized/date` as values. While a part of the time

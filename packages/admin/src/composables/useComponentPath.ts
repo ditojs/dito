@@ -7,7 +7,7 @@ import {
   watch,
   type Ref
 } from 'vue'
-import { getRelativeDataPath } from '../utils/data.js'
+import { getRelativeDataPath } from '../utils/data.ts'
 import { componentPathKey, dataContextKey } from '../utils/keys.ts'
 import type { ComponentNode, Mounted } from '../utils/ComponentTree.ts'
 

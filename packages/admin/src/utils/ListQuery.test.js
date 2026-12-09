@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { ListQuery } from './ListQuery.js'
+import { ListQuery } from './ListQuery.ts'
 
 function createListQuery({
   routeQuery = {},

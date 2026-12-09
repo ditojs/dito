@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { createChangeOnceEdited } from './changeOnceEdited.js'
+import { createChangeOnceEdited } from './changeOnceEdited.ts'
 
 function createTracker() {
   const state = { isEditing: true }

@@ -7,11 +7,11 @@ import { defineType } from './types.ts'
 import {
   getValueValidationErrors,
   getMatchingValidationErrors
-} from './validation.js'
-import { getDataValidationErrors } from './data.js'
+} from './validation.ts'
+import { getDataValidationErrors } from './data.ts'
 
 // `setupForm()` needs the admin's API, see `getFormSchemas()`:
-vi.mock('./setup.js', () => ({ setupForm: async form => form }))
+vi.mock('./setup.ts', () => ({ setupForm: async form => form }))
 
 // Define minimal types, as the actual type components can't be
 // imported without a Vue SFC compiler:

@@ -1,4 +1,4 @@
-import { parseUserAgent } from './agent.js'
+import { parseUserAgent } from './agent.ts'
 
 describe('parseUserAgent()', () => {
   it('detects Chrome on macOS, without also reporting WebKit', () => {

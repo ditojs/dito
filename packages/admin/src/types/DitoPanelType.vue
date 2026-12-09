@@ -2,7 +2,7 @@
 import { defineType } from '../utils/schema/types.ts'
 import { nestableTraits } from './traits.ts'
 import { fieldProps, useField } from '../composables/useField.ts'
-import { setupSchemaComponents } from '../utils/schema/setup.js'
+import { setupSchemaComponents } from '../utils/schema/setup.ts'
 
 // @vue/component
 const DitoPanelType = {
