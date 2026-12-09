@@ -134,6 +134,26 @@ export default [
     }
   },
   {
+    // Parse `<script setup lang="ts">`:
+    files: ['**/*.vue'],
+
+    languageOptions: {
+      parserOptions: {
+        parser: tsParser
+      }
+    },
+
+    rules: {
+      // Optional props in TypeScript are `undefined` without a default:
+      'vue/require-default-prop': 'off',
+      // The base rule takes the parameters of function types for arguments:
+      'no-unused-vars': [
+        isProduction ? 'error' : 'warn',
+        { args: 'none', ignoreRestSiblings: true }
+      ]
+    }
+  },
+  {
     files: ['tests/**/*.ts'],
 
     languageOptions: {

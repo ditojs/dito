@@ -47,6 +47,7 @@
     "@ditojs/schema": "workspace:^",
     "@ditojs/ui": "workspace:^",
     "@ditojs/utils": "workspace:^",
+    "@types/sortablejs": "^1.15.9",
     "type-fest": "^6.0.3"
   },
   "peerDependencies": {

@@ -13,14 +13,12 @@ nav.dito-header(:aria-busy="isLoading")
   slot
 </template>
 
-<script>
-export default {
-  props: {
-    // `null` disables the spinner:
-    spinner: { type: Object, default: undefined },
-    isLoading: { type: Boolean, default: false }
-  }
-}
+<script setup lang="ts">
+defineProps<{
+  // `null` disables the spinner:
+  spinner?: { size?: string; color?: string } | null
+  isLoading?: boolean
+}>()
 </script>
 
 <style lang="scss">

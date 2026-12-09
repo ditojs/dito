@@ -19,35 +19,27 @@ DitoContainer(
     slot
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, inject } from 'vue'
 import { useComponentPath } from '../composables/useComponentPath.ts'
 import { layoutKey } from '../utils/keys.ts'
 
 // Places a component of a layout section, as its pane would render it:
-const DitoSchemaField = {
-  props: {
-    name: { type: String, required: true }
-  },
+const { name } = defineProps<{
+  name: string
+}>()
 
-  setup(props) {
-    const layout = inject(layoutKey, null)
-    if (!layout) {
-      throw new Error(
-        `Unable to place '${props.name}' outside of sections with 'component'.`
-      )
-    }
-    // Fields in the slots of other fields continue the path of the pane:
-    useComponentPath(
-      () => layout.props.dataPath,
-      () => layout.node.value
-    )
-    return {
-      pane: layout.props,
-      entry: computed(() => layout.getEntry(props.name))
-    }
-  }
+const layout = inject(layoutKey, null)
+if (!layout) {
+  throw new Error(
+    `Unable to place '${name}' outside of sections with 'component'.`
+  )
 }
-
-export default DitoSchemaField
+// Fields in the slots of other fields continue the path of the pane:
+useComponentPath(
+  () => layout.props.dataPath,
+  () => layout.node.value
+)
+const pane = layout.props
+const entry = computed(() => layout.getEntry(name))
 </script>

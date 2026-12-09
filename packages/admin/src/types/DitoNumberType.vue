@@ -24,33 +24,16 @@ DitoInput.dito-number(
     )
 </template>
 
-<script>
-import { defineType } from '../utils/schema/types.ts'
-import { numberTraits } from './traits.ts'
+<script setup lang="ts">
 import { fieldProps, useField } from '../composables/useField.ts'
 import { useNumber } from '../composables/useNumber.ts'
 import DitoInputAffixes from '../components/DitoInputAffixes.vue'
 import { DitoInput } from '@ditojs/ui/src'
 
-// @vue/component
-const DitoNumberType = {
-  components: { DitoInput, DitoInputAffixes },
-  props: fieldProps,
-
-  setup(props) {
-    const field = useField(props, { nativeField: true, textField: true })
-    return { ...field, ...useNumber(props, field) }
-  }
-}
-
-defineType({
-  type: ['number', 'integer'],
-  component: DitoNumberType,
-  hasInputAffixes: true,
-  ...numberTraits
-})
-
-export default DitoNumberType
+const props = defineProps(fieldProps)
+const field = useField(props, { nativeField: true, textField: true })
+const { componentPath, attributes, inputAffixesProps, clear } = field
+const { settings, stepValue, inputValue } = useNumber(props, field)
 </script>
 
 <style lang="scss">

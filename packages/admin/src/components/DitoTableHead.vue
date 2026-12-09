@@ -8,7 +8,7 @@ thead.dito-table-head
         v-if="shouldRenderSchema(column)"
         scope="col"
         :class="getColumnClass(column)"
-        :aria-sort="column.sortable ? getSortState(column) : null"
+        :aria-sort="column.sortable ? getSortState(column) : undefined"
       )
         DitoButton(
           v-if="column.sortable"
@@ -27,62 +27,59 @@ thead.dito-table-head
       span
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed } from 'vue'
 import { DitoButton } from '@ditojs/ui/src'
 import { hyphenate } from '@ditojs/utils'
 import { useSchemaValue } from '../composables/useSchemaValue.ts'
+import type { ListQuery } from '../utils/ListQuery.ts'
+import type { Context } from '../utils/schema/types.ts'
+import type { Schema } from '../utils/types.ts'
 
-export default {
-  components: { DitoButton },
+const { listQuery, context } = defineProps<{
+  listQuery: ListQuery
+  columns: Record<string, Schema>
+  hasEditButtons: boolean
+  // For the callbacks of the columns, like for the cells:
+  context: Context
+}>()
 
-  props: {
-    listQuery: { type: Object, required: true },
-    columns: { type: Object, required: true },
-    hasEditButtons: { type: Boolean, required: true },
-    // For the callbacks of the columns, like for the cells:
-    context: { type: Object, required: true }
-  },
+const sort = computed(() => {
+  const [name, order] = (listQuery.query.order || '').split(/\s+/)
+  return { name, order }
+})
 
-  setup(props) {
-    const sort = computed(() => {
-      const [name, order] = (props.listQuery.query.order || '').split(/\s+/)
-      return { name, order }
-    })
+const { getLabelText, shouldRenderSchema } = useSchemaValue(context)
 
-    return {
-      ...useSchemaValue(props.context),
+function getColumnClass(column: Schema) {
+  return `dito-column--${hyphenate(column.name)}`
+}
 
-      getColumnClass(column) {
-        return `dito-column--${hyphenate(column.name)}`
-      },
+function getSortClass(column: Schema) {
+  const { name, order } = sort.value
+  return name === column.name
+    ? `dito-button--selected dito-button--order-${order}`
+    : null
+}
 
-      getSortClass(column) {
-        const { name, order } = sort.value
-        return name === column.name
-          ? `dito-button--selected dito-button--order-${order}`
-          : null
-      },
-
-      getSortState(column) {
-        const { name, order } = sort.value
-        const states = { asc: 'ascending', desc: 'descending' }
-        return states[name === column.name && order] || 'none'
-      },
-
-      sortByColumn(column) {
-        const { name, order } = sort.value
-        // Toggle order if the same column is clicked again.
-        const newOrder =
-          name === column.name && order === 'asc' ? 'desc' : 'asc'
-        // Sorting resets the page, as the sorted list has other pages.
-        props.listQuery.update(
-          { order: `${column.name} ${newOrder}` },
-          { resetPage: true }
-        )
-      }
-    }
+function getSortState(column: Schema) {
+  const { name, order } = sort.value
+  const states: Record<string, 'ascending' | 'descending'> = {
+    asc: 'ascending',
+    desc: 'descending'
   }
+  return states[name === column.name && order] || 'none'
+}
+
+function sortByColumn(column: Schema) {
+  const { name, order } = sort.value
+  // Toggle order if the same column is clicked again.
+  const newOrder = name === column.name && order === 'asc' ? 'desc' : 'asc'
+  // Sorting resets the page, as the sorted list has other pages.
+  listQuery.update(
+    { order: `${column.name} ${newOrder}` },
+    { resetPage: true }
+  )
 }
 </script>
 

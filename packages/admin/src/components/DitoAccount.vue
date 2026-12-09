@@ -4,51 +4,41 @@
     :items="items"
     @select="onSelectMenuItem"
   )
-    span {{ adminContext.user.username }}
+    span {{ adminContext.user?.username }}
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { DitoMenuButton } from '@ditojs/ui/src'
 import { adminContextKey } from '../utils/keys.ts'
 import { showSecurityDialog } from '../dialogs/security.js'
 
-export default {
-  components: { DitoMenuButton },
+const adminContext = inject(adminContextKey)!
+const router = useRouter()
+const settingsRoute = computed(
+  () => adminContext.routeTree?.getViewRoute('accountSettings') ?? null
+)
+const { hasPasswordChange, hasPasskeys, hasTotp } = adminContext.authentication
+const items = computed(() =>
+  [
+    settingsRoute.value && { value: 'settings', label: 'Settings' },
+    (hasPasswordChange || hasPasskeys || hasTotp) && {
+      value: 'security',
+      label: 'Security'
+    },
+    { value: 'logout', label: 'Sign Out' }
+  ].filter(item => !!item)
+)
 
-  setup() {
-    const adminContext = inject(adminContextKey)
-    const router = useRouter()
-    const settingsRoute = computed(
-      () => adminContext.routeTree?.getViewRoute('accountSettings') ?? null
-    )
-    const { hasPasswordChange, hasPasskeys, hasTotp } =
-      adminContext.authentication
-    return {
-      adminContext,
-      items: computed(() =>
-        [
-          settingsRoute.value && { value: 'settings', label: 'Settings' },
-          (hasPasswordChange || hasPasskeys || hasTotp) && {
-            value: 'security',
-            label: 'Security'
-          },
-          { value: 'logout', label: 'Sign Out' }
-        ].filter(Boolean)
-      ),
-
-      onSelectMenuItem({ value }) {
-        if (value === 'settings') {
-          // Navigate to the path, which also opens the view's object form:
-          router.push(router.resolve(settingsRoute.value).path)
-        } else if (value === 'security') {
-          showSecurityDialog(adminContext)
-        } else if (value === 'logout') {
-          adminContext.session.logout()
-        }
-      }
-    }
+function onSelectMenuItem({ value }: { value: string }) {
+  if (value === 'settings') {
+    // Navigate to the path, which also opens the view's object form:
+    router.push(router.resolve(settingsRoute.value!).path)
+  } else if (value === 'security') {
+    showSecurityDialog(adminContext)
+  } else if (value === 'logout') {
+    adminContext.session.logout()
   }
 }
 </script>

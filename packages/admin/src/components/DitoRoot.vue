@@ -89,14 +89,14 @@
           :sideOffset="2"
           hideWhenDetached
         )
-          span#dito-tooltip {{ tooltip.anchor.dataset.tooltip }}
+          span#dito-tooltip {{ tooltip.anchor?.dataset.tooltip }}
           TooltipArrow.dito-tooltip__arrow(
             :width="16"
             :height="8"
           )
 </template>
 
-<script>
+<script setup lang="ts">
 import {
   computed,
   inject,
@@ -121,6 +121,9 @@ import appState from '../appState.ts'
 import { useDomEvents } from '../composables/useDomEvents.ts'
 import { useSidebar } from '../composables/useSidebar.ts'
 import DitoDialog from './DitoDialog.vue'
+import type DitoNavigation from './DitoNavigation.vue'
+import type DitoNotifications from './DitoNotifications.vue'
+import type DitoSidebar from './DitoSidebar.vue'
 import {
   applySchemaDefaults,
   setupSchemaComponents
@@ -128,167 +131,165 @@ import {
 import { hasRoutedForms } from '../utils/RouteTree.ts'
 import { FileDropTargets } from '../utils/FileDropTargets.ts'
 import { adminContextKey, fileDropTargetsKey } from '../utils/keys.ts'
+import type {
+  DialogOptions,
+  DialogsAndNotifications
+} from '../utils/AdminContext.ts'
 
-export default {
-  components: {
-    DitoDialog,
-    TooltipArrow,
-    TooltipContent,
-    TooltipPortal,
-    TooltipProvider,
-    TooltipRoot,
-    TooltipTrigger
-  },
+type Dialog = DialogOptions & { promise: { resolve: (value: any) => void } }
 
-  props: {
-    options: { type: Object, default: () => ({}) }
-  },
-
-  setup() {
-    const adminContext = inject(adminContextKey)
-    const { domOn } = useDomEvents()
-    const root = useTemplateRef('root')
-    const notifications = useTemplateRef('notifications')
-    const dialogs = reactive({})
-    // The anchor stays set after closing, for the text of the leaving tooltip:
-    const tooltip = reactive({ anchor: null, open: false })
-    // The trigger renders no element, so describe the open tooltip's anchor:
-    watch(
-      () => (tooltip.open ? tooltip.anchor : null),
-      (anchor, previous) => {
-        previous?.removeAttribute('aria-describedby')
-        anchor?.setAttribute('aria-describedby', 'dito-tooltip')
-      }
-    )
-    // The files dragged over the admin, for the uploads to drop them on:
-    const fileDropTargets = markRaw(new FileDropTargets())
-    provide(fileDropTargetsKey, fileDropTargets)
-    // The login link shows without a user once the session started:
-    const hasSessionStarted = ref(false)
-    const navigation = useTemplateRef('navigation')
-    const menu = useSidebar({
-      name: 'menu',
-      breakpoint: 800,
-      region: computed(() => navigation.value?.content),
-      button: useTemplateRef('menuButton')
-    })
-    const aside = useTemplateRef('aside')
-    const sidebar = useSidebar({
-      name: 'sidebar',
-      // The form needs the room first, so the sidebar hides before the menu:
-      breakpoint: 1200,
-      region: computed(() => aside.value?.region),
-      button: useTemplateRef('sidebarButton')
-    })
-    // The overlay sidebar keeps the room of its header, which the page's
-    // content reaches under, up to the root's edge. CSS can't know the
-    // header's width, so measure the room whenever the root's columns change:
-    let sidebarObserver = null
-
-    const showDialog = async ({ fields, buttons, data, settings }) => {
-      // Resolve async schemas first, so that their errors reject:
-      const schema = { type: 'dialog', fields, buttons }
-      const { api } = adminContext
-      applySchemaDefaults(api, schema)
-      await setupSchemaComponents(api, schema)
-      if (hasRoutedForms(schema)) {
-        throw new Error('Dialogs do not support components that produce routes')
-      }
-      return new Promise(resolve => {
-        const key = `dialog-${++dialogId}`
-        dialogs[key] = {
-          fields: schema.fields,
-          buttons,
-          data,
-          settings,
-          promise: { resolve }
-        }
-      })
-    }
-
-    const notify = options => notifications.value.notify(options)
-
-    adminContext.attachDialogsAndNotifications({ showDialog, notify })
-    onUnmounted(() => sidebarObserver.disconnect())
-
-    onMounted(async () => {
-      const sidebarElement = aside.value.$el
-      sidebarObserver = new ResizeObserver(() => {
-        const { right } = root.value.getBoundingClientRect()
-        const { left } = sidebarElement.getBoundingClientRect()
-        root.value.style.setProperty('--dito-sidebar-room', `${right - left}px`)
-      })
-      for (const column of root.value.children) {
-        sidebarObserver.observe(column)
-      }
-      const showTooltip = event => {
-        const anchor = event.target.closest('[data-tooltip]')
-        if (anchor) {
-          tooltip.anchor = anchor
-        }
-        tooltip.open = !!anchor
-      }
-      const hideTooltip = () => {
-        tooltip.open = false
-      }
-      domOn(root.value, {
-        // Touches don't hover, so nothing would hide the tooltip again:
-        pointerover: event => (
-          event.pointerType !== 'touch' && showTooltip(event)
-        ),
-        pointerleave: hideTooltip,
-        focusin: showTooltip,
-        focusout: hideTooltip
-      })
-      // The uploads handle the dropped files, the root only the overlay:
-      domOn(document, fileDropTargets.getDocumentEventHandlers())
-
-      // Warn about unsaved changes, also the ones being submitted, as
-      // `beforeunload` can't wait for them:
-      domOn(window, {
-        beforeunload: event => {
-          if (adminContext.routes.some(route => route.isDirty)) {
-            event.preventDefault()
-            // Required by older browsers to show the warning:
-            event.returnValue = ''
-          }
-        }
-      })
-
-      try {
-        await adminContext.session.start()
-      } catch (error) {
-        console.error(error)
-      }
-      hasSessionStarted.value = true
-    })
-
-    return {
-      adminContext,
-      appState,
-      dialogs,
-      fileDropTargets,
-      hasSessionStarted,
-      menu,
-      sidebar,
-      tooltip,
-      // Everything behind the topmost dialog is inert, so that it can't be
-      // selected, focused or clicked:
-      topDialogKey: computed(() => Object.keys(dialogs).at(-1) ?? null),
-      pageClasses: computed(() => ({
-        'dito-page--wide': adminContext.isWidePage,
-        'dito-page--overlay-sidebar': sidebar.isOverlay,
-        'dito-page--sliding-sidebar': sidebar.isSliding
-      })),
-
-      removeDialog(key) {
-        delete dialogs[key]
-      }
-    }
+withDefaults(
+  defineProps<{
+    options?: { spinner?: { size?: string; color?: string } | null }
+  }>(),
+  {
+    options: () => ({})
   }
+)
+
+const adminContext = inject(adminContextKey)!
+const { domOn } = useDomEvents()
+const root = useTemplateRef<HTMLElement>('root')
+const notifications =
+  useTemplateRef<InstanceType<typeof DitoNotifications>>('notifications')
+const dialogs = reactive<Record<string, Dialog>>({})
+let dialogId = 0
+// The anchor stays set after closing, for the text of the leaving tooltip:
+const tooltip = reactive<{ anchor?: HTMLElement; open: boolean }>({
+  open: false
+})
+// The trigger renders no element, so describe the open tooltip's anchor:
+watch(
+  () => (tooltip.open ? tooltip.anchor : null),
+  (anchor, previous) => {
+    previous?.removeAttribute('aria-describedby')
+    anchor?.setAttribute('aria-describedby', 'dito-tooltip')
+  }
+)
+// The files dragged over the admin, for the uploads to drop them on:
+const fileDropTargets = markRaw(new FileDropTargets())
+provide(fileDropTargetsKey, fileDropTargets)
+// The login link shows without a user once the session started:
+const hasSessionStarted = ref(false)
+const navigation =
+  useTemplateRef<InstanceType<typeof DitoNavigation>>('navigation')
+const menu = useSidebar({
+  name: 'menu',
+  breakpoint: 800,
+  region: computed(() => navigation.value?.content),
+  button: useTemplateRef<HTMLElement>('menuButton')
+})
+const aside = useTemplateRef<InstanceType<typeof DitoSidebar>>('aside')
+const sidebar = useSidebar({
+  name: 'sidebar',
+  // The form needs the room first, so the sidebar hides before the menu:
+  breakpoint: 1200,
+  region: computed(() => aside.value?.region),
+  button: useTemplateRef<HTMLElement>('sidebarButton')
+})
+// The overlay sidebar keeps the room of its header, which the page's
+// content reaches under, up to the root's edge. CSS can't know the
+// header's width, so measure the room whenever the root's columns change:
+let sidebarObserver: ResizeObserver | null = null
+
+const showDialog: DialogsAndNotifications['showDialog'] = async ({
+  fields,
+  buttons,
+  data,
+  settings
+}) => {
+  // Resolve async schemas first, so that their errors reject:
+  const schema = { type: 'dialog', fields, buttons }
+  const { api } = adminContext
+  applySchemaDefaults(api, schema)
+  await setupSchemaComponents(api, schema)
+  if (hasRoutedForms(schema)) {
+    throw new Error('Dialogs do not support components that produce routes')
+  }
+  return new Promise(resolve => {
+    const key = `dialog-${++dialogId}`
+    dialogs[key] = {
+      fields: schema.fields,
+      buttons,
+      data,
+      settings,
+      promise: { resolve }
+    }
+  })
 }
 
-let dialogId = 0
+const notify: DialogsAndNotifications['notify'] = options =>
+  notifications.value!.notify(options)
+
+adminContext.attachDialogsAndNotifications({ showDialog, notify })
+onUnmounted(() => sidebarObserver!.disconnect())
+
+onMounted(async () => {
+  const sidebarElement = aside.value!.$el
+  sidebarObserver = new ResizeObserver(() => {
+    const { right } = root.value!.getBoundingClientRect()
+    const { left } = sidebarElement.getBoundingClientRect()
+    root.value!.style.setProperty('--dito-sidebar-room', `${right - left}px`)
+  })
+  for (const column of root.value!.children) {
+    sidebarObserver.observe(column)
+  }
+  const showTooltip = (event: Event) => {
+    const anchor = (event.target as Element).closest<HTMLElement>(
+      '[data-tooltip]'
+    )
+    if (anchor) {
+      tooltip.anchor = anchor
+    }
+    tooltip.open = !!anchor
+  }
+  const hideTooltip = () => {
+    tooltip.open = false
+  }
+  domOn(root.value!, {
+    // Touches don't hover, so nothing would hide the tooltip again:
+    pointerover: (event: PointerEvent) => (
+      event.pointerType !== 'touch' && showTooltip(event)
+    ),
+    pointerleave: hideTooltip,
+    focusin: showTooltip,
+    focusout: hideTooltip
+  })
+  // The uploads handle the dropped files, the root only the overlay:
+  domOn(document, fileDropTargets.getDocumentEventHandlers())
+
+  // Warn about unsaved changes, also the ones being submitted, as
+  // `beforeunload` can't wait for them:
+  domOn(window, {
+    beforeunload: (event: BeforeUnloadEvent) => {
+      if (adminContext.routes.some(route => route.isDirty)) {
+        event.preventDefault()
+        // Required by older browsers to show the warning:
+        event.returnValue = ''
+      }
+    }
+  })
+
+  try {
+    await adminContext.session.start()
+  } catch (error) {
+    console.error(error)
+  }
+  hasSessionStarted.value = true
+})
+
+// Everything behind the topmost dialog is inert, so that it can't be
+// selected, focused or clicked:
+const topDialogKey = computed(() => Object.keys(dialogs).at(-1) ?? null)
+const pageClasses = computed(() => ({
+  'dito-page--wide': adminContext.isWidePage,
+  'dito-page--overlay-sidebar': sidebar.isOverlay,
+  'dito-page--sliding-sidebar': sidebar.isSliding
+}))
+
+function removeDialog(key: string) {
+  delete dialogs[key]
+}
 </script>
 
 <style lang="scss">

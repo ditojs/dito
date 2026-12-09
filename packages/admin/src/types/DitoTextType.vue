@@ -21,10 +21,8 @@ DitoInput.dito-text(
     )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed } from 'vue'
-import { defineType } from '../utils/schema/types.ts'
-import { textTraits } from './traits.ts'
 import { fieldProps, useField } from '../composables/useField.ts'
 import DitoInputAffixes from '../components/DitoInputAffixes.vue'
 import { DitoInput } from '@ditojs/ui/src'
@@ -32,80 +30,35 @@ import { DitoInput } from '@ditojs/ui/src'
 const maskedPassword = '****************'
 
 // The input types of the types that browsers don't know:
-const inputTypes = {
+const inputTypes: Record<string, string> = {
   creditcard: 'text',
   hostname: 'text',
   domain: 'text'
 }
 
-// @vue/component
-const DitoTextType = {
-  components: { DitoInput, DitoInputAffixes },
-  props: fieldProps,
+const props = defineProps(fieldProps)
+const {
+  componentPath,
+  value,
+  focused,
+  attributes,
+  inputAffixesProps,
+  clear
+} = useField(props, { nativeField: true, textField: true })
 
-  setup(props) {
-    const field = useField(props, { nativeField: true, textField: true })
-    const { value, focused } = field
-    return {
-      ...field,
-      inputValue: computed({
-        get() {
-          return (
-            props.schema.type === 'password' &&
-            value.value === undefined &&
-            !focused.value
-          )
-            ? maskedPassword
-            : value.value
-        },
-
-        set(inputValue) {
-          value.value = inputValue
-        }
-      }),
-      inputTypes
-    }
-  }
-}
-
-defineType({
-  type: [
-    'text',
-    'email',
-    'url',
-    'hostname',
-    'domain',
-    'tel',
-    'password',
-    'creditcard'
-  ],
-  component: DitoTextType,
-  hasInputAffixes: true,
-  ...textTraits,
-
-  getProperty({ type }) {
-    // The formats of the server, which lacks `domain` and `creditcard`:
-    const format = {
-      email: 'email',
-      url: 'uri',
-      hostname: 'hostname',
-      password: 'password'
-    }[type]
-    return format ? { type: 'string', format } : { type: 'string' }
+const inputValue = computed({
+  get() {
+    return (
+      props.schema.type === 'password' &&
+      value.value === undefined &&
+      !focused.value
+    )
+      ? maskedPassword
+      : value.value
   },
 
-  getValidations({ schema }) {
-    const validationName = {
-      email: 'email',
-      url: 'url',
-      hostname: 'hostname',
-      domain: 'domain',
-      password: 'password',
-      creditcard: 'creditcard'
-    }[schema.type]
-    return validationName ? { [validationName]: true } : {}
+  set(inputValue) {
+    value.value = inputValue
   }
 })
-
-export default DitoTextType
 </script>

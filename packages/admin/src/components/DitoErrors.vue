@@ -11,13 +11,11 @@
     ) {{ error }}
 </template>
 
-<script>
-export default {
-  props: {
-    id: { type: String, default: null },
-    errors: { type: Array, default: null }
-  }
-}
+<script setup lang="ts">
+defineProps<{
+  id?: string
+  errors?: string[] | null
+}>()
 </script>
 
 <style lang="scss">

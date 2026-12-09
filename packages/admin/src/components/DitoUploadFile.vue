@@ -17,50 +17,50 @@
   span.dito-upload-file__name {{ file.name }}
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-export default {
-  props: {
-    file: { type: Object, required: true },
-    // The file object of the upload component while the file is being added:
-    upload: { type: Object, default: null },
-    thumbnail: { type: String, default: null },
-    thumbnailUrl: { type: String, default: null }
-  },
+const {
+  file,
+  upload = null,
+  thumbnail = null,
+  thumbnailUrl = null
+} = defineProps<{
+  file: Record<string, any>
+  // The file object of the upload component while the file is being added:
+  upload?: Record<string, any> | null
+  thumbnail?: string | null
+  thumbnailUrl?: string | null
+}>()
 
-  setup(props) {
-    const uploadUrl = ref(null)
+const uploadUrl = ref<string | null>(null)
 
-    watch(
-      () => props.upload?.file,
-      file => {
-        if (props.thumbnail && file?.type.startsWith('image/')) {
-          const reader = new FileReader()
-          reader.onload = () => {
-            uploadUrl.value = reader.result
-          }
-          reader.readAsDataURL(file)
-        } else {
-          uploadUrl.value = null
-        }
-      },
-      { immediate: true }
-    )
-
-    return {
-      type: computed(
-        () => (
-          types[props.file.type] ||
-          props.file.name.split('.').pop().toUpperCase()
-        )
-      ),
-      imageUrl: computed(() => uploadUrl.value || props.thumbnailUrl)
+watch(
+  () => upload?.file,
+  file => {
+    if (thumbnail && file?.type.startsWith('image/')) {
+      const reader = new FileReader()
+      reader.onload = () => {
+        uploadUrl.value = reader.result as string
+      }
+      reader.readAsDataURL(file)
+    } else {
+      uploadUrl.value = null
     }
-  }
-}
+  },
+  { immediate: true }
+)
 
-const types = {
+const type = computed(
+  () => (
+    types[file.type] ||
+    file.name.split('.').pop().toUpperCase()
+  )
+)
+
+const imageUrl = computed(() => uploadUrl.value || thumbnailUrl)
+
+const types: Record<string, string> = {
   'text/plain': 'TXT',
   'text/html': 'HTML',
   'text/css': 'CSS',

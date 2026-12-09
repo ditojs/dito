@@ -14,35 +14,30 @@ DitoButton(
 )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, nextTick, useTemplateRef } from 'vue'
 import { DitoButton } from '@ditojs/ui/src'
 import { useServices } from '../composables/useSchemaContext.ts'
 import { getVerbs } from '../utils/services.ts'
 
-export default {
-  components: { DitoButton },
-  emits: ['move'],
+const { disabled = false } = defineProps<{
+  disabled?: boolean
+}>()
 
-  props: {
-    disabled: { type: Boolean, default: false }
-  },
+const emit = defineEmits<{
+  move: [delta: number]
+}>()
 
-  setup(props, { emit }) {
-    const services = useServices()
-    const handle = useTemplateRef('handle')
-    return {
-      verbs: computed(() => getVerbs(services)),
+const services = useServices()
+const handle = useTemplateRef<InstanceType<typeof DitoButton>>('handle')
+const verbs = computed(() => getVerbs(services))
 
-      async move(delta) {
-        if (!props.disabled) {
-          emit('move', delta)
-          // Moving the item in the DOM loses the focus of the handle:
-          await nextTick()
-          handle.value.$el.focus()
-        }
-      }
-    }
+async function move(delta: number) {
+  if (!disabled) {
+    emit('move', delta)
+    // Moving the item in the DOM loses the focus of the handle:
+    await nextTick()
+    handle.value!.$el.focus()
   }
 }
 </script>

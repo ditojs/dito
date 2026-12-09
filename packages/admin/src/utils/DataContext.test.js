@@ -30,15 +30,18 @@ describe('DataContext', () => {
     const {
       admin,
       routeComponent: view,
-      getComponent
+      getComponent,
+      getContext
     } = await mountSchema({
       schema: { fields: { title: { type: 'text' } } },
       data: { title: 'Emma' }
     })
     const { dataContext } = view
     expect(admin.getSchemaComponent(view)).not.toBe(null)
-    expect(getComponent('title').services.dataContext).toBe(dataContext)
-    expect(getComponent('title').context.isDirty).toBe(false)
+    expect(getComponent('title').$props.field.services.dataContext).toBe(
+      dataContext
+    )
+    expect(getContext('title').isDirty).toBe(false)
     expect(dataContext.model.data).toBe(view.data)
     expect(dataContext.isCreating).toBe(false)
   })
@@ -121,7 +124,8 @@ describe('DataContext', () => {
     const mode = admin.wrapper
       .findAllComponents(DitoTextType)
       .find(({ vm }) => vm.componentPath === 'speed/mode').vm
-    mode.context.closeDialog(mode.context.item.mode)
+    const { context } = mode.$props.field
+    context.closeDialog(context.item.mode)
     expect(await promise).toBe('fast')
   })
 

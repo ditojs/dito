@@ -33,27 +33,25 @@ ul.dito-option-list(:class="layoutClass")
       )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed } from 'vue'
 
-export default {
-  props: {
-    // With `isGrouped`, the groups of options with `label` and `options`:
-    options: { type: Array, required: true },
-    isGrouped: { type: Boolean, default: false },
-    layout: { type: String, default: null }
-  },
+const {
+  options,
+  isGrouped = false,
+  layout = null
+} = defineProps<{
+  // With `isGrouped`, the groups of options with `label` and `options`:
+  options: any[]
+  isGrouped?: boolean
+  layout?: string | null
+}>()
 
-  setup(props) {
-    return {
-      layoutClass: computed(() => `dito-layout--${props.layout || 'vertical'}`),
-      firstOption: computed(() => {
-        const [firstEntry] = props.options
-        return props.isGrouped ? firstEntry?.options[0] : firstEntry
-      })
-    }
-  }
-}
+const layoutClass = computed(() => `dito-layout--${layout || 'vertical'}`)
+const firstOption = computed(() => {
+  const [firstEntry] = options
+  return isGrouped ? firstEntry?.options[0] : firstEntry
+})
 </script>
 
 <style lang="scss">

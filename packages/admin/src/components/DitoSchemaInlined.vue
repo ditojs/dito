@@ -16,7 +16,7 @@ DitoSchema.dito-schema-inlined(
   :generateLabels="!isCompact"
   :idle="isIdle"
   :headedByLabel="headedByLabel"
-  @toggle="collapsed => $emit('toggle', collapsed)"
+  @toggle="$emit('toggle', $event)"
   @mouseenter="isHovered = true"
   @mouseleave="isHovered = false"
   @focusin="hasFocus = true"
@@ -30,7 +30,7 @@ DitoSchema.dito-schema-inlined(
       v-if="deletable || draggable || editable || insertIndex != null"
       :class="buttonsClass"
       :idle="idle"
-      :schema="sourceContext.schema"
+      :schema="sourceContext?.schema"
       :formSchema="schema"
       :dataPath="dataPath"
       :data="data"
@@ -44,59 +44,60 @@ DitoSchema.dito-schema-inlined(
       :createPath="createPath"
       :insertIndex="insertIndex"
       @delete="$emit('delete')"
-      @move="delta => $emit('move', delta)"
+      @move="$emit('move', $event)"
     )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useServices } from '../composables/useSchemaContext.ts'
-import { isCompact } from '../utils/schema/structure.ts'
+import { isCompact as isCompactSchema } from '../utils/schema/structure.ts'
+import type { Data, Schema } from '../utils/types.ts'
 
-export default {
-  emits: ['delete', 'move', 'toggle'],
+const props = defineProps<{
+  schema: Schema
+  dataPath: string
+  data: Data
+  store: Record<string, any>
+  label?: string | Record<string, any> | null
+  info?: string | Record<string, any> | null
+  padding?: string | null
+  bordered?: boolean
+  disabled: boolean
+  collapsed?: boolean
+  collapsible?: boolean
+  draggable?: boolean
+  editable?: boolean
+  deletable?: boolean
+  editPath?: string | null
+  createPath?: string | null
+  insertIndex?: number | null
+  // Whether the label of the object field heads it, see `DitoSchema`:
+  headedByLabel?: boolean
+}>()
 
-  props: {
-    schema: { type: Object, required: true },
-    dataPath: { type: String, required: true },
-    data: { type: Object, required: true },
-    store: { type: Object, required: true },
-    label: { type: [String, Object], default: null },
-    info: { type: [String, Object], default: null },
-    padding: { type: String, default: null },
-    bordered: { type: Boolean, default: false },
-    disabled: { type: Boolean, required: true },
-    collapsed: { type: Boolean, default: false },
-    collapsible: { type: Boolean, default: false },
-    draggable: { type: Boolean, default: false },
-    editable: { type: Boolean, default: false },
-    deletable: { type: Boolean, default: false },
-    editPath: { type: String, default: null },
-    createPath: { type: String, default: null },
-    insertIndex: { type: Number, default: null },
-    // Whether the label of the object field heads it, see `DitoSchema`:
-    headedByLabel: { type: Boolean, default: false }
-  },
+defineEmits<{
+  delete: []
+  move: [delta: number]
+  toggle: [collapsed: boolean]
+}>()
 
-  setup(props) {
-    const services = useServices()
-    // Render the buttons other than edit and remove only while the item is
-    // hovered or holds the focus, or always on devices without hover:
-    const hasHover = !window.matchMedia('(hover: none)').matches
-    const isHovered = ref(false)
-    const hasFocus = ref(false)
-    return {
-      sourceContext: computed(() => services.sourceContext),
-      isCompact: computed(() => isCompact(props.schema)),
-      isHovered,
-      hasFocus,
-      isIdle: computed(() => hasHover && !isHovered.value && !hasFocus.value),
+const services = useServices()
+// Render the buttons other than edit and remove only while the item is
+// hovered or holds the focus, or always on devices without hover:
+const hasHover = !window.matchMedia('(hover: none)').matches
+const isHovered = ref(false)
+const hasFocus = ref(false)
+const sourceContext = computed(() => services.sourceContext)
+const isCompact = computed(() => isCompactSchema(props.schema))
+const isIdle = computed(
+  () => hasHover && !isHovered.value && !hasFocus.value
+)
 
-      onFocusOut(event) {
-        hasFocus.value = event.currentTarget.contains(event.relatedTarget)
-      }
-    }
-  }
+const onFocusOut = (event: FocusEvent) => {
+  hasFocus.value = (event.currentTarget as Element).contains(
+    event.relatedTarget as Node | null
+  )
 }
 </script>
 

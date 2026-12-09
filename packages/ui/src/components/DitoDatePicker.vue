@@ -28,7 +28,7 @@
       )
         slot(name="prefix")
         .dito-date-segments(
-          ref="segments"
+          ref="segmentsElement"
           :class=`{
             'dito-date-segments--entered': segments.some(isEnteredSegment)
           }`
@@ -66,9 +66,8 @@
     )
       DitoTimePanel(
         v-if="activePanel === 'time'"
-        :modelValue="modelValue ?? shownDate"
-        :granularity="granularity"
-        @update:modelValue="value => $emit('update:modelValue', value)"
+        v-bind="timePanelProps"
+        @update:modelValue="onTimePanelUpdate"
         @select="focusPart"
       )
       DatePickerCalendar.dito-calendar(
@@ -88,7 +87,7 @@
             select.dito-calendar__select(
               aria-label="Month"
               :value="shownDate.month"
-              @change="setPlaceholder({ month: +$event.target.value })"
+              @change="setPlaceholder('month', $event)"
             )
               option(
                 v-for="month in months"
@@ -98,7 +97,7 @@
             select.dito-calendar__select(
               aria-label="Year"
               :value="shownDate.year"
-              @change="setPlaceholder({ year: +$event.target.value })"
+              @change="setPlaceholder('year', $event)"
             )
               option(
                 v-for="year in years"
@@ -152,15 +151,25 @@
             ) {{ granularity === 'day' ? 'Today' : 'Now' }}
 </template>
 
-<script>
+<script setup lang="ts">
 import {
   getLocalTimeZone,
   isSameDay,
   now,
   toCalendarDateTime,
-  today
+  today,
+  type CalendarDateTime,
+  type DateValue,
+  type Time
 } from '@internationalized/date'
-import { useTemplateRef } from 'vue'
+import {
+  computed,
+  ref,
+  useAttrs,
+  useTemplateRef,
+  watch,
+  type Ref
+} from 'vue'
 import {
   DatePickerAnchor,
   DatePickerCalendar,
@@ -192,210 +201,194 @@ import {
 import { hasErrors } from '../utils/element.ts'
 import { usePopupPlacement } from '../utils/vue.ts'
 
+type Granularity = 'day' | 'hour' | 'minute' | 'second'
+
 // A date field with a calendar in a popup, built on reka-ui's `DatePicker`,
 // with dates of `@internationalized/date` as values. While a part of the time
 // is focused, the popup shows the lists of `DitoTimePanel` instead.
-export default {
-  components: {
-    DatePickerAnchor,
-    DatePickerCalendar,
-    DatePickerCell,
-    DatePickerCellTrigger,
-    DatePickerClose,
-    DatePickerContent,
-    DatePickerField,
-    DatePickerGrid,
-    DatePickerGridBody,
-    DatePickerGridHead,
-    DatePickerGridRow,
-    DatePickerHeadCell,
-    DatePickerHeader,
-    DatePickerInput,
-    DatePickerNext,
-    DatePickerPrev,
-    DatePickerRoot,
-    DatePickerTrigger,
-    DitoIcon,
-    DitoTimePanel
-  },
-  inheritAttrs: false,
-  emits: ['update:modelValue', 'update:open'],
+defineOptions({ inheritAttrs: false })
 
-  // The props of `DatePickerRoot` that the picker reads or passes on. With a
-  // `granularity` finer than `day`, the field also edits the time:
-  props: {
-    modelValue: { type: Object, default: null },
-    // On reka-ui's hidden input, which focuses the field for its label:
-    id: { type: String, default: undefined },
-    granularity: { type: String, default: 'day' },
-    hourCycle: { type: Number, default: undefined },
-    locale: { type: String, default: 'en-US' },
-    minValue: { type: Object, default: undefined },
-    maxValue: { type: Object, default: undefined },
-    disabled: { type: Boolean },
-    readonly: { type: Boolean },
-    placeholder: { type: String, default: null }
-  },
+// The props of `DatePickerRoot` that the picker reads or passes on. With a
+// `granularity` finer than `day`, the field also edits the time:
+const {
+  modelValue = null,
+  granularity = 'day',
+  locale = 'en-US',
+  minValue,
+  maxValue,
+  disabled,
+  readonly
+} = defineProps<{
+  modelValue?: DateValue | null
+  // On reka-ui's hidden input, which focuses the field for its label:
+  id?: string
+  granularity?: Granularity
+  hourCycle?: 12 | 24
+  locale?: string
+  minValue?: DateValue
+  maxValue?: DateValue
+  disabled?: boolean
+  readonly?: boolean
+  placeholder?: string
+}>()
 
-  setup() {
-    const root = useTemplateRef('root')
-    return { placement: usePopupPlacement(() => root.value) }
-  },
+const emit = defineEmits<{
+  'update:modelValue': [value: DateValue | null]
+  'update:open': [open: boolean]
+}>()
 
-  data() {
-    return {
-      // The month that the calendar shows, which the header's lists change.
-      // reka-ui calls it the placeholder:
-      shownDate: this.modelValue ?? getToday(this.granularity),
-      open: false,
-      // The panel that the popup shows, 'date' or 'time':
-      activePanel: 'date'
-    }
-  },
+const attrs = useAttrs()
+const root = useTemplateRef<HTMLElement>('root')
+const segmentsElement = useTemplateRef<HTMLElement>('segmentsElement')
+const parts = useTemplateRef<InstanceType<typeof DatePickerInput>[]>('parts')
+const placement = usePopupPlacement(() => root.value!)
+// The month that the calendar shows, which the header's lists change.
+// reka-ui calls it the placeholder:
+const shownDate = ref(modelValue ?? getToday(granularity)) as Ref<DateValue>
+const open = ref(false)
+// The panel that the popup shows, 'date' or 'time':
+const activePanel = ref<'date' | 'time'>('date')
 
-  computed: {
-    inputClasses() {
-      return {
-        'dito-input--has-errors': hasErrors(this.$attrs),
-        'dito-input--disabled': this.disabled,
-        // The field looks focused while its calendar is open:
-        'dito-input--focus': this.open
-      }
-    },
+const inputClasses = computed(() => ({
+  'dito-input--has-errors': hasErrors(attrs),
+  'dito-input--disabled': disabled,
+  // The field looks focused while its calendar is open:
+  'dito-input--focus': open.value
+}))
 
-    attributes() {
-      const { class: _, ...attributes } = this.$attrs
-      return attributes
-    },
+const attributes = computed(() => {
+  const { class: _, ...attributes } = attrs
+  return attributes
+})
 
-    months() {
-      const { format } = new Intl.DateTimeFormat(this.locale, {
-        month: 'short',
-        timeZone: 'UTC'
-      })
-      return Array.from({ length: 12 }, (_, index) => ({
-        value: index + 1,
-        label: format(Date.UTC(2000, index, 1))
-      }))
-    },
+const months = computed(() => {
+  const { format } = new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    timeZone: 'UTC'
+  })
+  return Array.from({ length: 12 }, (_, index) => ({
+    value: index + 1,
+    label: format(Date.UTC(2000, index, 1))
+  }))
+})
 
-    years() {
-      // Ten years around the year that the calendar shows, within the limits,
-      // so that the native menu stays short. The year arrows reach further:
-      const shown = this.shownDate.year
-      const first = Math.max(shown - 10, this.minValue?.year ?? -Infinity)
-      const last = Math.min(shown + 10, this.maxValue?.year ?? Infinity)
-      return Array.from(
-        { length: last - first + 1 },
-        (_, index) => first + index
-      )
-    }
-  },
+const years = computed(() => {
+  // Ten years around the year that the calendar shows, within the limits,
+  // so that the native menu stays short. The year arrows reach further:
+  const shown = shownDate.value.year
+  const first = Math.max(shown - 10, minValue?.year ?? -Infinity)
+  const last = Math.min(shown + 10, maxValue?.year ?? Infinity)
+  return Array.from({ length: last - first + 1 }, (_, index) => first + index)
+})
 
-  watch: {
-    open(open) {
-      this.$emit('update:open', open)
-    }
-  },
+// The time panel only shows with a granularity finer than `day`, so with
+// dates that have a time:
+const timePanelProps = computed(() => ({
+  modelValue: (modelValue ?? shownDate.value) as CalendarDateTime,
+  granularity: granularity as Exclude<Granularity, 'day'>
+}))
 
-  methods: {
-    isEnteredSegment,
-    getSegmentClasses,
+watch(open, open => emit('update:open', open))
 
-    setPlaceholder(fields) {
-      this.shownDate = this.shownDate.set(fields)
-    },
+function onTimePanelUpdate(value: Time | CalendarDateTime) {
+  emit('update:modelValue', value as CalendarDateTime)
+}
 
-    selectDay(date) {
-      const { modelValue } = this
-      if (!this.readonly && !(modelValue && isSameDay(date, modelValue))) {
-        this.$emit('update:modelValue', date)
-      }
-    },
+function setPlaceholder(field: 'month' | 'year', event: Event) {
+  const { value } = event.target as HTMLSelectElement
+  shownDate.value = shownDate.value.set({ [field]: +value })
+}
 
-    // Select today, or the current time without the time parts that the
-    // field doesn't edit:
-    selectNow() {
-      const date =
-        this.granularity === 'day'
-          ? getToday('day')
-          : toCalendarDateTime(now(getLocalTimeZone())).set({
-              millisecond: 0,
-              ...(this.granularity !== 'second' && { second: 0 }),
-              ...(this.granularity === 'hour' && { minute: 0 })
-            })
-      this.$emit('update:modelValue', date)
-    },
-
-    // Clicks outside the parts and the button, e.g. on the placeholder, focus
-    // the first part:
-    onMouseDown(event) {
-      if (
-        !this.disabled &&
-        !event.target.closest(
-          '.dito-date-segments__part:not(.dito-date-segments__part--literal), button'
-        )
-      ) {
-        this.focus()
-        event.preventDefault()
-      }
-    },
-
-    // Focusing or clicking a part opens the popup with the panel of the part,
-    // also after it was closed while the part kept the focus:
-    onPartFocus(event) {
-      const segment = findSegment(this.$refs.parts, event.target)
-      if (segment && !this.disabled && !this.readonly) {
-        const { part } = segment.$props
-        this.activePanel = timeParts.includes(part) ? 'time' : 'date'
-        this.open = true
-      }
-    },
-
-    // reka-ui focuses the calendar when the popup opens, which a focused part
-    // prevents:
-    keepPartFocused(event) {
-      if (findSegment(this.$refs.parts, document.activeElement)) {
-        event.preventDefault()
-      }
-    },
-
-    // Clicks on the field and the focus moving between its parts keep the
-    // popup open:
-    onInteractOutside(event) {
-      const { target } = event
-      if (this.$el.contains(target) && !target.closest('button')) {
-        event.preventDefault()
-      }
-    },
-
-    // Show the start of clipped parts again once the focus leaves the field,
-    // as inputs do:
-    onFocusOut(event) {
-      if (!event.currentTarget.contains(event.relatedTarget)) {
-        this.$refs.segments.scrollLeft = 0
-      }
-    },
-
-    // The part that was picked in the time panel becomes the focused one:
-    focusPart(name) {
-      focusSegment(this.$refs.parts, name)
-    },
-
-    focus() {
-      focusSegment(this.$refs.parts)
-    },
-
-    blur() {
-      this.$el.querySelector(':focus')?.blur()
-    }
+function selectDay(date: DateValue) {
+  if (!readonly && !(modelValue && isSameDay(date, modelValue))) {
+    emit('update:modelValue', date)
   }
 }
+
+// Select today, or the current time without the time parts that the
+// field doesn't edit:
+function selectNow() {
+  const date =
+    granularity === 'day'
+      ? getToday('day')
+      : toCalendarDateTime(now(getLocalTimeZone())).set({
+          millisecond: 0,
+          ...(granularity !== 'second' && { second: 0 }),
+          ...(granularity === 'hour' && { minute: 0 })
+        })
+  emit('update:modelValue', date)
+}
+
+// Clicks outside the parts and the button, e.g. on the placeholder, focus
+// the first part:
+function onMouseDown(event: MouseEvent) {
+  if (
+    !disabled &&
+    !(event.target as HTMLElement).closest(
+      '.dito-date-segments__part:not(.dito-date-segments__part--literal), button'
+    )
+  ) {
+    focus()
+    event.preventDefault()
+  }
+}
+
+// Focusing or clicking a part opens the popup with the panel of the part,
+// also after it was closed while the part kept the focus:
+function onPartFocus(event: Event) {
+  const segment = findSegment(parts.value, event.target)
+  if (segment && !disabled && !readonly) {
+    const { part } = segment.$props
+    activePanel.value = timeParts.includes(part) ? 'time' : 'date'
+    open.value = true
+  }
+}
+
+// reka-ui focuses the calendar when the popup opens, which a focused part
+// prevents:
+function keepPartFocused(event: Event) {
+  if (findSegment(parts.value, document.activeElement)) {
+    event.preventDefault()
+  }
+}
+
+// Clicks on the field and the focus moving between its parts keep the
+// popup open:
+function onInteractOutside(event: Event) {
+  const target = event.target as HTMLElement
+  if (root.value!.contains(target) && !target.closest('button')) {
+    event.preventDefault()
+  }
+}
+
+// Show the start of clipped parts again once the focus leaves the field,
+// as inputs do:
+function onFocusOut(event: FocusEvent) {
+  const field = event.currentTarget as HTMLElement
+  if (!field.contains(event.relatedTarget as Node | null)) {
+    segmentsElement.value!.scrollLeft = 0
+  }
+}
+
+// The part that was picked in the time panel becomes the focused one:
+function focusPart(name: string) {
+  focusSegment(parts.value, name)
+}
+
+function focus() {
+  focusSegment(parts.value)
+}
+
+function blur() {
+  root.value!.querySelector<HTMLElement>(':focus')?.blur()
+}
+
+defineExpose({ focus, blur })
 
 const timeParts = ['hour', 'minute', 'second', 'dayPeriod']
 
 // Today, with a time for granularities finer than `day`:
-function getToday(granularity) {
+function getToday(granularity: Granularity) {
   const date = today(getLocalTimeZone())
   return granularity === 'day' ? date : toCalendarDateTime(date)
 }

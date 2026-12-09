@@ -1,4 +1,3 @@
-<!-- eslint-disable vue/no-template-shadow -->
 <template lang="pug">
 .dito-pane(
   v-resize="onResizePane"
@@ -49,153 +48,152 @@
     )
 </template>
 
-<script>
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+<script lang="ts">
+import type { SchemaLayout } from '../utils/keys.ts'
 
 // Renders a layout in a component of its own, so that the layout's reactive
 // reads only render it again, not the rows:
-const DitoLayout = props => props.render()
+const DitoLayout = (props: { render: SchemaLayout }) => props.render()
 DitoLayout.props = { render: { type: Function, required: true } }
+</script>
+
+<script setup lang="ts">
+import {
+  type ComponentPublicInstance,
+  computed,
+  nextTick,
+  ref,
+  useTemplateRef,
+  watch
+} from 'vue'
+import type { Data } from '../utils/types.ts'
+
+interface Position {
+  left: number
+  height: number
+}
 
 // The components of panes in rows that wrap, aligned to the labels in them:
-export default {
-  components: { DitoLayout },
+const props = defineProps<{
+  entries: Record<string, any>[]
+  data?: Data | null
+  single?: boolean
+  disabled?: boolean
+  compact?: boolean
+  generateLabels?: boolean
+  // Renders the components of layout sections, see `schemaLayoutKey`:
+  layout?: SchemaLayout | null
+}>()
 
-  props: {
-    entries: { type: Array, required: true },
-    data: { type: Object, default: null },
-    single: { type: Boolean, default: false },
-    disabled: { type: Boolean, default: false },
-    compact: { type: Boolean, default: false },
-    generateLabels: { type: Boolean, default: false },
-    // Renders the components of layout sections, see `schemaLayoutKey`:
-    layout: { type: Function, default: null }
-  },
+const containers = useTemplateRef<ComponentPublicInstance[]>('containers')
+const positions = ref<(Position | null | undefined)[]>([])
 
-  setup(props) {
-    const containers = useTemplateRef('containers')
-    const positions = ref([])
-
-    // Measured positions are objects, or null for containers without height.
-    // Removed containers don't necessarily resize the pane:
-    const renderedPositions = computed(() =>
-      positions.value.some(position => position !== undefined)
-        ? positions.value.map((position, index) =>
-            props.entries[index]?.shouldRender ? position : null
-          )
-        : null
-    )
-
-    // The indices of the containers in each row, once they are measured:
-    const rows = computed(() => {
-      const positions = renderedPositions.value
-      if (!positions) return null
-
-      const findNextPosition = index => {
-        for (let i = index + 1; i < positions.length; i++) {
-          if (positions[i]) return positions[i]
-        }
-        return 0
-      }
-
-      // Rows wrap back to the left, also with components aligned vertically:
-      const isLastInRow = index => (
-        positions[index] && (
-          index === positions.length - 1 ||
-          findNextPosition(index).left <= positions[index].left
-        )
+// Measured positions are objects, or null for containers without height.
+// Removed containers don't necessarily resize the pane:
+const renderedPositions = computed(() =>
+  positions.value.some(position => position !== undefined)
+    ? positions.value.map((position, index) =>
+        props.entries[index]?.shouldRender ? position : null
       )
+    : null
+)
 
-      const rows = []
-      let row = []
-      for (let index = 0; index < positions.length; index++) {
-        row.push(index)
-        if (isLastInRow(index)) {
-          rows.push(row)
-          row = []
-        }
-      }
-      if (row.length > 0) {
-        rows.push(row)
-      }
-      return rows
-    })
+// The indices of the containers in each row, once they are measured:
+const rows = computed(() => {
+  const positions = renderedPositions.value
+  if (!positions) return null
 
-    const verticalLabelsByIndices = computed(() => {
-      if (rows.value) {
-        const verticalLabelsByIndices = []
-        for (const row of rows.value) {
-          // Compact labels display next to their components, so only count the
-          // ones of containers higher than one line, or of collapsible ones,
-          // which are one line high while collapsed:
-          const hasLabelsInRow = row.some(index => {
-            const { schema, isLabelled } = props.entries[index]
-            const position = renderedPositions.value[index]
-            return (
-              isLabelled &&
-              !!position &&
-              (position.height > 2 || !!schema.collapsible)
-            )
-          })
-          for (const index of row) {
-            verticalLabelsByIndices[index] = hasLabelsInRow
-          }
-        }
-        return verticalLabelsByIndices
-      } else {
-        // Guess before measuring, to not render all containers again after.
-        // Compact labels display next to their components:
-        const hasLabels = (
-          !props.compact &&
-          props.entries.some(entry => entry.shouldRender && entry.isLabelled)
-        )
-        return props.entries.map(() => hasLabels)
-      }
-    })
-
-    watch(
-      () => props.entries.length,
-      length => {
-        positions.value.length = length
-      }
+  // Rows wrap back to the left, also with components aligned vertically:
+  const isLastInRow = (index: number) => {
+    const position = positions[index]
+    const next = positions.slice(index + 1).find(next => !!next)
+    return (
+      !!position && (
+        index === positions.length - 1 ||
+        !!next && next.left <= position.left
+      )
     )
+  }
 
-    return {
-      positions,
-
-      isInLabeledRow(index) {
-        return !!verticalLabelsByIndices.value[index]
-      },
-
-      // Inlined schemas place their buttons on the line of the first row's
-      // labels, at its end:
-      isInFirstRow(index) {
-        return !!rows.value?.[0].includes(index)
-      },
-
-      isLastInRow(index) {
-        return !!rows.value?.some(row => row.at(-1) === index)
-      },
-
-      onResizePane() {
-        nextTick(() => {
-          // The containers aren't rendered anymore if the pane was emptied or
-          // unmounted in the meantime.
-          for (const container of containers.value ?? []) {
-            const node = container.$el
-            const index = +node.dataset.index
-            const bounds = node.getBoundingClientRect()
-            const style = getComputedStyle(node)
-            const padding = parseFloat(style.padding)
-            const fontSize = parseFloat(style.fontSize)
-            const height = bounds.height - 2 * padding
-            positions.value[index] =
-              height <= 0 ? null : { left: bounds.x, height: height / fontSize }
-          }
-        })
-      }
+  const rows = []
+  let row = []
+  for (let index = 0; index < positions.length; index++) {
+    row.push(index)
+    if (isLastInRow(index)) {
+      rows.push(row)
+      row = []
     }
   }
+  if (row.length > 0) {
+    rows.push(row)
+  }
+  return rows
+})
+
+const verticalLabelsByIndices = computed(() => {
+  if (rows.value) {
+    const verticalLabelsByIndices = []
+    for (const row of rows.value) {
+      // Compact labels display next to their components, so only count the
+      // ones of containers higher than one line, or of collapsible ones,
+      // which are one line high while collapsed:
+      const hasLabelsInRow = row.some(index => {
+        const { schema, isLabelled } = props.entries[index]
+        const position = renderedPositions.value![index]
+        return (
+          isLabelled &&
+          !!position &&
+          (position.height > 2 || !!schema.collapsible)
+        )
+      })
+      for (const index of row) {
+        verticalLabelsByIndices[index] = hasLabelsInRow
+      }
+    }
+    return verticalLabelsByIndices
+  } else {
+    // Guess before measuring, to not render all containers again after.
+    // Compact labels display next to their components:
+    const hasLabels = (
+      !props.compact &&
+      props.entries.some(entry => entry.shouldRender && entry.isLabelled)
+    )
+    return props.entries.map(() => hasLabels)
+  }
+})
+
+watch(
+  () => props.entries.length,
+  length => {
+    positions.value.length = length
+  }
+)
+
+const isInLabeledRow = (index: number) => !!verticalLabelsByIndices.value[index]
+
+// Inlined schemas place their buttons on the line of the first row's labels,
+// at its end:
+const isInFirstRow = (index: number) => !!rows.value?.[0].includes(index)
+
+const isLastInRow = (index: number) =>
+  !!rows.value?.some(row => row.at(-1) === index)
+
+const onResizePane = () => {
+  nextTick(() => {
+    // The containers aren't rendered anymore if the pane was emptied or
+    // unmounted in the meantime.
+    for (const container of containers.value ?? []) {
+      const node = container.$el as HTMLElement
+      const index = +node.dataset.index!
+      const bounds = node.getBoundingClientRect()
+      const style = getComputedStyle(node)
+      const padding = parseFloat(style.padding)
+      const fontSize = parseFloat(style.fontSize)
+      const height = bounds.height - 2 * padding
+      positions.value[index] =
+        height <= 0 ? null : { left: bounds.x, height: height / fontSize }
+    }
+  })
 }
 </script>
 

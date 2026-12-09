@@ -12,37 +12,21 @@ textarea.dito-textarea.dito-input(
 )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed } from 'vue'
-import { defineType } from '../utils/schema/types.ts'
-import { textTraits } from './traits.ts'
 import { fieldProps, useField } from '../composables/useField.ts'
 
-// @vue/component
-const DitoTextareaType = {
-  props: fieldProps,
-
-  setup(props) {
-    const field = useField(props, { nativeField: true, textField: true })
-    return {
-      ...field,
-      resizable: computed(() =>
-        field.getSchemaValue('resizable', { type: Boolean, default: false })
-      ),
-      lines: computed(() =>
-        field.getSchemaValue('lines', { type: Number, default: 4 })
-      )
-    }
-  }
-}
-
-defineType({
-  type: 'textarea',
-  component: DitoTextareaType,
-  ...textTraits
+const props = defineProps(fieldProps)
+const { componentPath, value, attributes, getSchemaValue } = useField(props, {
+  nativeField: true,
+  textField: true
 })
-
-export default DitoTextareaType
+const resizable = computed(() =>
+  getSchemaValue('resizable', { type: Boolean, default: false })
+)
+const lines = computed(() =>
+  getSchemaValue('lines', { type: Number, default: 4 })
+)
 </script>
 
 <style lang="scss">

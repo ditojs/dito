@@ -13,37 +13,33 @@ DitoEditButtons.dito-options-edit-buttons(
 )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, inject } from 'vue'
 import DitoEditButtons from './DitoEditButtons.vue'
 import { adminContextKey } from '../utils/keys.ts'
+import type { Data, Schema } from '../utils/types.ts'
 
-export default {
-  components: { DitoEditButtons },
+const {
+  schema,
+  data = null,
+  optionValue = null
+} = defineProps<{
+  schema: Schema
+  dataPath: string
+  data?: Data | null
+  store: Record<string, any>
+  optionValue?: any
+}>()
 
-  props: {
-    schema: { type: Object, required: true },
-    dataPath: { type: String, required: true },
-    data: { type: [Object, Array], default: null },
-    store: { type: Object, required: true },
-    optionValue: { type: null, default: null }
-  },
-
-  setup(props) {
-    const adminContext = inject(adminContextKey)
-    return {
-      editPath: computed(() => {
-        const { schema, optionValue } = props
-        return optionValue != null
-          ? (adminContext.routeTree?.getViewItemPath(
-              schema.view,
-              String(optionValue)
-            ) ?? null)
-          : null
-      })
-    }
-  }
-}
+const adminContext = inject(adminContextKey)!
+const editPath = computed(() =>
+  optionValue != null
+    ? (adminContext.routeTree?.getViewItemPath(
+        schema.view,
+        String(optionValue)
+      ) ?? null)
+    : null
+)
 </script>
 
 <style lang="scss">

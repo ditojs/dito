@@ -8,19 +8,13 @@ aside.dito-sidebar
   )
 </template>
 
-<script>
+<script setup lang="ts">
 import { useTemplateRef } from 'vue'
 
-export default {
-  // The panels slide in and out, see `useSidebar()` in `DitoRoot`:
-  expose: ['region'],
+const region = useTemplateRef<HTMLElement>('region')
 
-  setup() {
-    return {
-      region: useTemplateRef('region')
-    }
-  }
-}
+// The panels slide in and out, see `useSidebar()` in `DitoRoot`:
+defineExpose({ region })
 </script>
 
 <style lang="scss">

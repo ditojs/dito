@@ -10,35 +10,19 @@ DitoSwitch.dito-switch(
 )
 </template>
 
-<script>
-import { defineType } from '../utils/schema/types.ts'
+<script setup lang="ts">
 import { fieldProps, useField } from '../composables/useField.ts'
 import { DitoSwitch } from '@ditojs/ui/src'
 
-// @vue/component
-const DitoSwitchType = {
-  components: { DitoSwitch },
-  props: fieldProps,
-  // reka-ui's switch emits no native change events:
-  setup: props =>
-    useField(props, {
-      getEvents: ({ onFocus, onBlur, onChange }) => ({
-        onFocus,
-        onBlur,
-        'onUpdate:modelValue': onChange
-      })
-    })
-}
-
-defineType({
-  type: 'switch',
-  component: DitoSwitchType,
-  defaultValue: false,
-  defaultWidth: 'auto',
-  getProperty: () => ({ type: 'boolean' })
+const props = defineProps(fieldProps)
+// reka-ui's switch emits no native change events:
+const { componentPath, value, labelText, attributes } = useField(props, {
+  getEvents: ({ onFocus, onBlur, onChange }) => ({
+    onFocus,
+    onBlur,
+    'onUpdate:modelValue': onChange
+  })
 })
-
-export default DitoSwitchType
 </script>
 
 <style lang="scss">

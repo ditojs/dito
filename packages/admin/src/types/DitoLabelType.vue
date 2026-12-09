@@ -6,25 +6,11 @@ DitoLabel.dito-label-component(
 )
 </template>
 
-<script>
-import { defineType } from '../utils/schema/types.ts'
+<script setup lang="ts">
 import { fieldProps, useField } from '../composables/useField.ts'
 
-// @vue/component
-const DitoLabelType = {
-  props: fieldProps,
-  setup: props => useField(props)
-}
-
-defineType({
-  type: 'label',
-  component: DitoLabelType,
-  defaultExclude: true,
-  generatesLabel: false,
-  rendersLabel: true
-})
-
-export default DitoLabelType
+const props = defineProps(fieldProps)
+const { value, context } = useField(props)
 </script>
 
 <style lang="scss">

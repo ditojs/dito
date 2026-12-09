@@ -15,7 +15,7 @@ nav.dito-trail(aria-label="Breadcrumb")
       )
         a.dito-trail__link(
           :class="{ 'dito-trail__link--active': isCurrentRoute(route) }"
-          :aria-current="isCurrentRoute(route) ? 'page' : null"
+          :aria-current="isCurrentRoute(route) ? 'page' : undefined"
           :href="href"
           @click="navigate"
         )
@@ -26,62 +26,55 @@ nav.dito-trail(aria-label="Breadcrumb")
   slot
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, inject, nextTick, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useScrollMask } from '../composables/useScrollMask.ts'
 import { adminContextKey } from '../utils/keys.ts'
+import type { RouteContext } from '../utils/RouteContext.ts'
 
-export default {
-  setup() {
-    const adminContext = inject(adminContextKey)
-    const router = useRouter()
-    // Leave out the routes that are being left, until they're unmounted.
-    const trail = computed(() =>
-      adminContext.routes.filter(route => !route.isLeaving)
-    )
+const adminContext = inject(adminContextKey)!
+const router = useRouter()
+// Leave out the routes that are being left, until they're unmounted.
+const trail = computed(() =>
+  adminContext.routes.filter(route => !route.isLeaving)
+)
 
-    // The trail scrolls where the header is too narrow for it:
-    const items = useTemplateRef('items')
-    const {
-      isMaskedStart,
-      isMaskedEnd,
-      update: updateMasks
-    } = useScrollMask(items)
-    // Show the current route at the end of the trail:
-    watch(
-      () => trail.value.length,
-      async () => {
-        await nextTick()
-        items.value.scrollLeft = items.value.scrollWidth
-      },
-      { immediate: true, flush: 'post' }
-    )
+// The trail scrolls where the header is too narrow for it:
+const items = useTemplateRef<HTMLElement>('items')
+const {
+  isMaskedStart,
+  isMaskedEnd,
+  update: updateMasks
+} = useScrollMask(items)
+// Show the current route at the end of the trail:
+watch(
+  () => trail.value.length,
+  async () => {
+    await nextTick()
+    items.value!.scrollLeft = items.value!.scrollWidth
+  },
+  { immediate: true, flush: 'post' }
+)
 
-    return {
-      trail,
-      updateMasks,
-      itemsClasses: computed(() => ({
-        'dito-trail__items--masked-start': isMaskedStart.value,
-        'dito-trail__items--masked-end': isMaskedEnd.value
-      })),
+const itemsClasses = computed(() => ({
+  'dito-trail__items--masked-start': isMaskedStart.value,
+  'dito-trail__items--masked-end': isMaskedEnd.value
+}))
 
-      getRouteLocation(route) {
-        // `force` reloads the current route too. Use paths over names, so the
-        // router also matches default children, like the forms of objects:
-        return {
-          path: route.isForm
-            ? route.path
-            : router.resolve({ name: route.node.linkRouteName }).path,
-          force: true
-        }
-      },
-
-      isCurrentRoute(route) {
-        return route.isLastRoute
-      }
-    }
+function getRouteLocation(route: RouteContext) {
+  // `force` reloads the current route too. Use paths over names, so the
+  // router also matches default children, like the forms of objects:
+  return {
+    path: route.isForm
+      ? route.path
+      : router.resolve({ name: route.node!.linkRouteName }).path,
+    force: true
   }
+}
+
+function isCurrentRoute(route: RouteContext) {
+  return route.isLastRoute
 }
 </script>
 

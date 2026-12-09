@@ -28,40 +28,33 @@ DitoSchema(
     )
 </template>
 
-<script>
+<script setup lang="ts">
 import { inject } from 'vue'
 import { schemaFormKey } from '../utils/keys.ts'
 
 // Render the form of `useDitoForm()` in the component that set it up, with its
 // fields, or with the layout of its default slot, and its buttons:
-export default {
-  inheritAttrs: false,
+defineOptions({ inheritAttrs: false })
 
-  setup() {
-    const form = inject(schemaFormKey, null)
-    if (!form) {
-      throw new Error(
-        'Unable to render `DitoSchemaForm` without `useDitoForm()`.'
-      )
-    }
-    return {
-      form,
+const form = inject(schemaFormKey, null)
+if (!form) {
+  throw new Error(
+    'Unable to render `DitoSchemaForm` without `useDitoForm()`.'
+  )
+}
 
-      // Forms that aren't modal don't submit on Enter in inputs, and neither
-      // do the `<form>` elements of dialogs around them:
-      onEnter(event) {
-        if (event.target instanceof HTMLInputElement) {
-          event.preventDefault()
-          event.stopPropagation()
-        }
-      },
+// Forms that aren't modal don't submit on Enter in inputs, and neither do the
+// `<form>` elements of dialogs around them:
+const onEnter = (event: KeyboardEvent) => {
+  if (event.target instanceof HTMLInputElement) {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+}
 
-      preventSubmit(event) {
-        if (event.target.closest('[type="submit"]')) {
-          event.preventDefault()
-        }
-      }
-    }
+const preventSubmit = (event: MouseEvent) => {
+  if ((event.target as Element).closest('[type="submit"]')) {
+    event.preventDefault()
   }
 }
 </script>

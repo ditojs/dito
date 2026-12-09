@@ -26,9 +26,9 @@
     )
       template(
         v-if="$slots.default"
-        #default="{ context }"
+        #default="{ context: itemContext }"
       )
-        slot(:context="context")
+        slot(:context="itemContext")
   //- Objects that the label of their field heads show all their buttons in its
   //- row, also their clipboard, which pastes into empty objects too. Empty
   //- objects without a label show them in their frame, the others in the
@@ -47,7 +47,7 @@
       :getUploadEntries="getClipboardUploadEntries"
       :createContext="createContext"
       :disabled="disabled || readonly || isLoading"
-      @paste="pasteData"
+      @paste="onPaste"
     )
     DitoEditButtons(
       :buttons="buttonSchemas"
@@ -80,140 +80,117 @@
   )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, inject, watchEffect } from 'vue'
-import { defineType } from '../utils/schema/types.ts'
-import { sourceTraits } from './traits.ts'
 import { fieldProps } from '../composables/useField.ts'
 import { useSource } from '../composables/useSource.ts'
 import { useStore } from '../composables/useStore.ts'
 import DitoSourceItem from '../components/DitoSourceItem.vue'
 import DitoLabelButtons from '../components/DitoLabelButtons.vue'
-import { resolveSchemaComponent } from '../utils/schema/setup.ts'
 import { getItemFormSchema } from '../utils/schema/lookup.ts'
 import { getClipboardName } from '../utils/clipboard.ts'
 import { getUploadEntries } from '../utils/interchange.ts'
 import { pasteData } from '../utils/pasteData.ts'
 import { toClipboard } from '../utils/toClipboard.ts'
 import { labelToggleKey } from '../utils/keys.ts'
+import type { Data } from '../utils/types.ts'
 
-// @vue/component
-const DitoObjectType = {
-  components: { DitoSourceItem, DitoLabelButtons },
-  props: fieldProps,
-  setup(props) {
-    const source = useSource(props)
-    const {
-      context,
-      services,
-      sourceContext,
-      isInlined,
-      collapsible,
-      collapsed,
-      objectData,
-      creatable,
-      buttonSchemas
-    } = source
-    // The inlined form keeps whether it's open in the store of the object:
-    const { getStoreRef } = useStore(props)
-    const opened = getStoreRef('opened', () => !collapsed.value)
-    // The label of the field heads inlined objects: its row holds their
-    // buttons, and toggles them if they're collapsible, see `DitoSchema`:
-    const isHeadedByLabel = computed(() => isInlined.value && !!props.labelId)
-    // The buttons of objects, apart from the ones of their form:
-    const hasButtons = computed(
-      () => (
-        creatable.value ||
-        !!buttonSchemas.value ||
-        isInlined.value && !!props.schema.clipboard
-      )
+const props = defineProps(fieldProps)
+const {
+  context,
+  createContext,
+  services,
+  sourceContext,
+  componentPath,
+  labelText,
+  disabled,
+  readonly,
+  isReady,
+  isLoading,
+  isInlined,
+  collapsible,
+  collapsed,
+  objectData,
+  creatable,
+  editable,
+  deletable,
+  deleteItem,
+  buttonSchemas
+} = useSource(props)
+// The inlined form keeps whether it's open in the store of the object:
+const { getStoreRef } = useStore(props)
+const opened = getStoreRef('opened', () => !collapsed.value)
+// The label of the field heads inlined objects: its row holds their
+// buttons, and toggles them if they're collapsible, see `DitoSchema`:
+const isHeadedByLabel = computed(() => isInlined.value && !!props.labelId)
+// The buttons of objects, apart from the ones of their form:
+const hasButtons = computed(
+  () => (
+    creatable.value ||
+    !!buttonSchemas.value ||
+    isInlined.value && !!props.schema.clipboard
+  )
+)
+// The frame of inlined objects isn't drawn while it holds nothing:
+// collapsed, or without data and buttons:
+const isEmpty = computed(
+  () => (
+    isInlined.value && (
+      objectData.value
+        ? isHeadedByLabel.value && !opened.value
+        : isHeadedByLabel.value || !hasButtons.value
     )
-    // The frame of inlined objects isn't drawn while it holds nothing:
-    // collapsed, or without data and buttons:
-    const isEmpty = computed(
-      () => (
-        isInlined.value && (
-          objectData.value
-            ? isHeadedByLabel.value && !opened.value
-            : isHeadedByLabel.value || !hasButtons.value
-        )
-      )
-    )
-    // Only objects with data have content to toggle:
-    const labelToggle = inject(labelToggleKey)
-    watchEffect(() => {
-      labelToggle.value =
-        isHeadedByLabel.value && collapsible.value && objectData.value
-          ? {
-              collapsed: !opened.value,
-              toggle() {
-                opened.value = !opened.value
-              }
-            }
-          : null
-    })
-    // The form of the object, or of the data to paste into an empty one:
-    const getForm = data => getItemFormSchema(props.schema, data, context)
-    const getDataOptions = () => ({
-      dataPath: props.dataPath,
-      sourceSchema: props.schema,
-      services,
-      rootData: context.rootItem
-    })
-    return {
-      ...source,
-      isHeadedByLabel,
-      hasButtons,
-      isEmpty,
-      getItemFormSchema,
-
-      clipboardName: computed(() =>
-        getClipboardName(getForm(objectData.value), props.schema)
-      ),
-
-      getClipboardData() {
-        const data = objectData.value
-        return toClipboard(getForm(data), props.schema, data, props.dataPath, {
-          services,
-          rootData: context.rootItem
-        })
-      },
-
-      getClipboardUploadEntries(data) {
-        return getUploadEntries(getForm(data), data, getDataOptions())
-      },
-
-      // Pasting into empty objects creates them first, as their create button
-      // does:
-      pasteData(clipboardData) {
-        const form = getForm(objectData.value ?? clipboardData)
-        const data = (
-          objectData.value ??
-          sourceContext.createItem(form, clipboardData.type ?? null)
-        )
-        return pasteData(form, data, clipboardData, getDataOptions())
-      }
-    }
-  }
-}
-
-defineType({
-  type: 'object',
-  component: DitoObjectType,
-  ...sourceTraits,
-  sourceType: 'object',
-  hasLabelButtons: true,
-  alignsBelowLabels: false,
-
-  async setupSchema({ schema, api, name }) {
-    await Promise.all([
-      resolveSchemaComponent(schema),
-      sourceTraits.setupSchema({ schema, api, name })
-    ])
-  }
+  )
+)
+// Only objects with data have content to toggle:
+const labelToggle = inject(labelToggleKey)!
+watchEffect(() => {
+  labelToggle.value =
+    isHeadedByLabel.value && collapsible.value && objectData.value
+      ? {
+          collapsed: !opened.value,
+          toggle() {
+            opened.value = !opened.value
+          }
+        }
+      : null
+})
+// The form of the object, or of the data to paste into an empty one:
+const getForm = (data: Data | null) =>
+  getItemFormSchema(props.schema, data, context)
+const getDataOptions = () => ({
+  dataPath: props.dataPath,
+  sourceSchema: props.schema,
+  services,
+  rootData: context.rootItem
 })
 
-export default DitoObjectType
+const clipboardName = computed(() =>
+  getClipboardName(getForm(objectData.value), props.schema)
+)
+
+function getClipboardData() {
+  const data = objectData.value!
+  return toClipboard(getForm(data), props.schema, data, props.dataPath, {
+    services,
+    rootData: context.rootItem
+  })
+}
+
+function getClipboardUploadEntries(data: Data) {
+  return getUploadEntries(getForm(data), data, getDataOptions())
+}
+
+// Pasting into empty objects creates them first, as their create button
+// does:
+function onPaste(clipboardData: Data) {
+  const form = getForm(objectData.value ?? clipboardData)
+  const data = (
+    objectData.value ??
+    sourceContext.createItem(form, clipboardData.type ?? null)
+  )
+  return pasteData(form, data, clipboardData, getDataOptions())
+}
 </script>
 
 <style lang="scss">

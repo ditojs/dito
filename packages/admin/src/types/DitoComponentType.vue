@@ -15,18 +15,30 @@ component(
     slot
 </template>
 
-<script>
+<script lang="ts">
 // The field's attributes and listeners fall through to the custom component's
 // root element, unless it emits these events.
 
-import { computed } from 'vue'
+import {
+  computed,
+  defineComponent,
+  type ComponentOptions,
+  type SetupContext
+} from 'vue'
 import { isArray } from '@ditojs/utils'
 import { defineType, getOptionsDataSchema } from '../utils/schema/types.ts'
-import { fieldProps, useField } from '../composables/useField.ts'
+import {
+  fieldProps,
+  useField,
+  type FieldProps
+} from '../composables/useField.ts'
 import { resolveSchemaComponent } from '../utils/schema/setup.ts'
+import type { Schema } from '../utils/types.ts'
 
-// @vue/component
-const DitoComponentType = {
+// Bundlers replace it with the mode of the app:
+declare const process: { env: { NODE_ENV?: string } }
+
+const DitoComponentType = defineComponent({
   props: fieldProps,
 
   setup(props) {
@@ -38,7 +50,7 @@ const DitoComponentType = {
         get options() {
           const { schema, data, dataPath } = props
           return (
-            services.dataContext.model.fields.getOptionsResolver({
+            services.dataContext!.model.fields.getOptionsResolver({
               schema,
               data,
               name: schema.name,
@@ -61,11 +73,11 @@ const DitoComponentType = {
       ),
       model: computed(() => ({
         'modelValue': value.value,
-        'onUpdate:modelValue': newValue => (value.value = newValue)
+        'onUpdate:modelValue': (newValue: unknown) => (value.value = newValue)
       }))
     }
   }
-}
+})
 
 defineType({
   type: 'component',
@@ -82,14 +94,14 @@ defineType({
 })
 
 // Custom types render their component through the same contract:
-export function wrapCustomComponent(component) {
+export function wrapCustomComponent(component: ComponentOptions) {
   checkContract(component)
   return {
     ...DitoComponentType,
 
-    setup(props, context) {
+    setup(props: FieldProps, context: SetupContext) {
       return {
-        ...DitoComponentType.setup(props, context),
+        ...DitoComponentType.setup!(props, context),
         customComponent: component,
         isDisplayOnly: false
       }
@@ -99,9 +111,9 @@ export function wrapCustomComponent(component) {
 
 // Undeclared events fall through as native listeners, so a native `change`
 // would emit the schema's `change` event a second time:
-function checkContract(component, schema) {
+function checkContract(component: ComponentOptions, schema?: Schema) {
   if (process.env.NODE_ENV !== 'production' && component) {
-    const getMissing = (option, names) =>
+    const getMissing = (option: 'props' | 'emits', names: string[]) =>
       names.filter(name => !isDeclared(component, option, name))
     const missing = [
       ...getMissing('props', ['schema', 'context']),
@@ -128,7 +140,7 @@ function checkContract(component, schema) {
 // Fields without a `default` may only display, with components that declare
 // neither the value nor its updates. They may still declare `change`, to keep
 // the native events of their own inputs to themselves:
-function isDisplayOnly(component, schema) {
+function isDisplayOnly(component: ComponentOptions, schema: Schema) {
   return (
     !('default' in schema) &&
     !isDeclared(component, 'props', 'modelValue') &&
@@ -137,7 +149,11 @@ function isDisplayOnly(component, schema) {
 }
 
 // Look through `extends` and `mixins` too, as Vue merges their declarations:
-function isDeclared(component, option, name) {
+function isDeclared(
+  component: ComponentOptions,
+  option: 'props' | 'emits',
+  name: string
+): boolean {
   const declared = component[option]
   return (
     (

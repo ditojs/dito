@@ -315,7 +315,7 @@ describe('DitoPanel', () => {
 
   it('validates and edits its own data through contexts', async () => {
     const click = vi.fn()
-    const { wrapper, getComponent } = await mountSchema({
+    const { wrapper, getContext } = await mountSchema({
       schema: {
         fields: { title: { type: 'text' } },
         panels: {
@@ -344,7 +344,7 @@ describe('DitoPanel', () => {
     expect(context.isDirty).toBe(true)
     expect(context.validate()).toBe(true)
     // The panel's data is its own, not the view's:
-    expect(getComponent('title').context.isDirty).toBe(false)
+    expect(getContext('title').isDirty).toBe(false)
   })
 
   it('marks the edits of its fields as unsaved in the panels of lists', async () => {
@@ -375,7 +375,7 @@ describe('DitoPanel', () => {
   })
 
   it('replaces the errors of its fields in the panels of lists', async () => {
-    const { submit, getComponent, getErrors } = await mountForm({
+    const { submit, getContext, getErrors } = await mountForm({
       schema: {
         fields: {
           chapters: {
@@ -397,7 +397,7 @@ describe('DitoPanel', () => {
     await submit()
     expect(getErrors('summary')).toEqual(['The Summary field is required.'])
     // Values merged from the server replace their errors, also unchanged:
-    getComponent('summary').context.mergeItem({ summary: '' })
+    getContext('summary').mergeItem({ summary: '' })
     await flushPromises()
     expect(getErrors('summary')).toEqual([])
   })

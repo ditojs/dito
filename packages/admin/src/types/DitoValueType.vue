@@ -11,24 +11,9 @@ input.dito-text.dito-input(
 )
 </template>
 
-<script>
-import { defineType } from '../utils/schema/types.ts'
+<script setup lang="ts">
 import { fieldProps, useField } from '../composables/useField.ts'
 
-// @vue/component
-const DitoValueType = {
-  props: fieldProps,
-  setup: props => useField(props)
-}
-
-defineType({
-  type: 'value',
-  component: DitoValueType,
-  defaultValue: undefined,
-  defaultVisible: false,
-  resolvesValue: true,
-  getProperty: () => ({})
-})
-
-export default DitoValueType
+const props = defineProps(fieldProps)
+const { componentPath, value, disabled } = useField(props)
 </script>

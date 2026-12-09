@@ -21,7 +21,7 @@
     v-model="inputValue"
     type="number"
     v-bind="attributes"
-    :name="null"
+    :name="undefined"
     :aria-label="`${labelText || labelize(schema.name)} Value`"
     :min="settings.minimum"
     :max="settings.maximum"
@@ -29,40 +29,20 @@
   )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed } from 'vue'
 import { labelize } from '@ditojs/utils'
-import { defineType } from '../utils/schema/types.ts'
-import { numberTraits } from './traits.ts'
 import { fieldProps, useField } from '../composables/useField.ts'
 import { useNumber } from '../composables/useNumber.ts'
 import { DitoInput } from '@ditojs/ui/src'
 
-// @vue/component
-const DitoSliderType = {
-  components: { DitoInput },
-  props: fieldProps,
-
-  setup(props) {
-    const field = useField(props, { nativeField: true })
-    return {
-      ...field,
-      ...useNumber(props, field),
-      labelize,
-      input: computed(() =>
-        field.getSchemaValue('input', { type: Boolean, default: true })
-      )
-    }
-  }
-}
-
-defineType({
-  type: 'slider',
-  component: DitoSliderType,
-  ...numberTraits
-})
-
-export default DitoSliderType
+const props = defineProps(fieldProps)
+const field = useField(props, { nativeField: true })
+const { componentPath, disabled, labelText, attributes, getSchemaValue } = field
+const { settings, stepValue, inputValue } = useNumber(props, field)
+const input = computed(() =>
+  getSchemaValue('input', { type: Boolean, default: true })
+)
 </script>
 
 <style lang="scss">

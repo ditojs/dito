@@ -1255,7 +1255,7 @@ describe('DitoForm', () => {
           ]
         }
       })
-      const { context } = result.getComponent('title')
+      const context = result.getContext('title')
       return { ...result, context }
     }
 
@@ -1314,7 +1314,7 @@ describe('DitoForm', () => {
     })
 
     it('deserializes only the merged values, with the whole item', async () => {
-      const { data, getComponent, settle } = await mountForm({
+      const { data, getContext, settle } = await mountForm({
         schema: {
           fields: {
             title: { type: 'text' },
@@ -1337,7 +1337,7 @@ describe('DitoForm', () => {
         },
         data: { title: 'Emma', status: 'queued', tags: ['novel'] }
       })
-      getComponent('title').context.mergeItem({ status: 'done' })
+      getContext('title').mergeItem({ status: 'done' })
       await settle()
       expect(data).toEqual({
         id: 1,
@@ -1354,7 +1354,7 @@ describe('DitoForm', () => {
       await settle(form)
       await enterValue(new DOMWrapper(form.$el).find('input'), 'Opening')
       await settle(form)
-      const { context } = admin.getComponent(form, `${form.dataPath}/title`)
+      const context = admin.getContext(form, `${form.dataPath}/title`)
       expect(context.mergeItem({ pages: 5 })).toBe(form.data)
       await settle(form)
       expect(form.data).toEqual({ id: 1, title: 'Opening', pages: 5 })
@@ -1372,7 +1372,7 @@ describe('DitoForm', () => {
       const form = admin.getRouteComponent(isForm)
       await settle(form)
       const [chapter] = data.chapters
-      const { context } = admin.getComponent(form, `${form.dataPath}/title`)
+      const context = admin.getContext(form, `${form.dataPath}/title`)
       expect(context.mergeItem({ pages: 5 })).toBe(chapter)
       await settle(form)
       expect(data.chapters[0]).toBe(chapter)
@@ -1416,8 +1416,8 @@ describe('DitoForm', () => {
     })
 
     it('clears the errors of the merged values when they change', async () => {
-      const { dataModel, routeComponent, getComponent, settle } =
-        await mountForm({
+      const { dataModel, routeComponent, getContext, settle } = await mountForm(
+        {
           schema: {
             fields: {
               title: { type: 'text', required: true },
@@ -1425,11 +1425,12 @@ describe('DitoForm', () => {
             }
           },
           data: { title: '', exportStatus: '' }
-        })
+        }
+      )
       routeComponent.dataContext.validate()
       await settle()
       expect(dataModel.errors.get('exportStatus')).toHaveLength(1)
-      getComponent('title').context.mergeItem({ exportStatus: 'done' })
+      getContext('title').mergeItem({ exportStatus: 'done' })
       await settle()
       expect(dataModel.errors.get('exportStatus')).toBe(null)
       expect(dataModel.errors.get('title')).toHaveLength(1)
@@ -2630,13 +2631,13 @@ describe('DitoForm', () => {
 
       function expectItemsOfComponents(admin, form, view) {
         const recipe = view.data.recipes[0]
-        const name = admin.getComponent(form, 'recipes/0/name')
+        const context = admin.getContext(form, 'recipes/0/name')
         const { rootData } = form.dataContext.model
         expect(rootData.venue).toBe('Bakery')
         expect(rootData.recipes[0]).toBe(form.data)
-        expect(toRaw(name.context.rootItem)).toBe(toRaw(rootData))
-        expect(toRaw(name.context.parentItem)).toBe(toRaw(rootData))
-        expect(toRaw(name.context.item)).toBe(toRaw(form.data))
+        expect(toRaw(context.rootItem)).toBe(toRaw(rootData))
+        expect(toRaw(context.parentItem)).toBe(toRaw(rootData))
+        expect(toRaw(context.item)).toBe(toRaw(form.data))
         expect(form.data).toEqual({ ...recipe, kitchen: 'Bakery' })
       }
 

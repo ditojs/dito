@@ -36,7 +36,7 @@ slot(name="prepend")
         :info="info"
         :collapsible="collapsible"
         :collapsed="!opened"
-        @toggle="collapsed => (opened = !collapsed)"
+        @toggle="opened = !$event"
       )
       //- The clipboard of the selected tab, before the tabs. Tabs without one
       //- show the idle clipboard of another tab, so that the tabs don't move:
@@ -161,7 +161,7 @@ slot(name="prepend")
 slot(name="append")
 </template>
 
-<script>
+<script setup lang="ts">
 import {
   computed,
   inject,
@@ -172,6 +172,7 @@ import {
   ref,
   toRef,
   unref,
+  useSlots,
   useTemplateRef,
   watch
 } from 'vue'
@@ -194,7 +195,7 @@ import {
   isEmptySchema
 } from '../utils/schema/lookup.ts'
 import { getClipboardName } from '../utils/clipboard.ts'
-import { pasteData } from '../utils/pasteData.ts'
+import { pasteData as pasteSchemaData } from '../utils/pasteData.ts'
 import { toClipboard } from '../utils/toClipboard.ts'
 import { getUploadEntries } from '../utils/interchange.ts'
 import {
@@ -205,450 +206,429 @@ import {
   schemaLayoutKey,
   sourceSchemaKey
 } from '../utils/keys.ts'
+import type { Context } from '../utils/schema/types.ts'
+import type { Data, Schema } from '../utils/types.ts'
 
-export default {
-  components: { TransitionHeight, DitoLabelButtons },
-  inheritAttrs: false,
-  emits: ['toggle'],
+defineOptions({ inheritAttrs: false })
 
-  props: {
-    schema: { type: Object, required: true },
+const props = withDefaults(
+  defineProps<{
+    schema: Schema
     // Panels without own data display the data of another schema:
-    dataSchema: { type: Object, default: props => props.schema },
-    dataPath: { type: String, default: '' },
-    data: { type: Object, default: null },
-    store: { type: Object, default: () => ({}) },
-    label: { type: [String, Object], default: null },
-    info: { type: [String, Object], default: null },
-    single: { type: Boolean, default: false },
-    padding: { type: String, default: null },
-    active: { type: Boolean, default: true },
-    inlined: { type: Boolean, default: false },
-    disabled: { type: Boolean, default: false },
-    compact: { type: Boolean, default: false },
-    collapsed: { type: Boolean, default: false },
-    collapsible: { type: Boolean, default: false },
-    scrollable: { type: Boolean, default: false },
+    dataSchema?: Schema
+    dataPath?: string
+    data?: Data | null
+    store?: Record<string, any>
+    label?: string | Record<string, any> | null
+    info?: string | Record<string, any> | null
+    single?: boolean
+    padding?: string | null
+    active?: boolean
+    inlined?: boolean
+    disabled?: boolean
+    compact?: boolean
+    collapsed?: boolean
+    collapsible?: boolean
+    scrollable?: boolean
     // Display the header above the content in a border:
-    bordered: { type: Boolean, default: false },
+    bordered?: boolean
     // Inlined items that are neither hovered nor focused, whose header only
     // keeps the space of the buttons other than edit and remove:
-    idle: { type: Boolean, default: false },
-    hasOwnData: { type: Boolean, default: false },
-    generateLabels: { type: Boolean, default: false },
+    idle?: boolean
+    hasOwnData?: boolean
+    generateLabels?: boolean
     // The label of the field heads the schema: it holds its buttons, and
     // toggles it if it's collapsible, see `DitoObjectType`:
-    headedByLabel: { type: Boolean, default: false }
-  },
+    headedByLabel?: boolean
+  }>(),
+  {
+    dataSchema: props => props.schema,
+    dataPath: '',
+    data: null,
+    store: () => ({}),
+    active: true
+  }
+)
 
-  setup(props, { emit, slots }) {
-    const router = useRouter()
-    const sourceSchema = inject(sourceSchemaKey, null)
-    const panelTab = inject(panelTabKey, null)
-    // The layout of the main pane: the schema's own slot, or the layout that
-    // the component around it provides. The schemas inside get none:
-    const providedLayout = inject(schemaLayoutKey, null)
-    provide(schemaLayoutKey, null)
-    const layout = computed(() =>
-      slots.default
-        ? () => slots.default()
-        : (providedLayout?.value ?? null)
+const emit = defineEmits<{
+  toggle: [collapsed: boolean]
+}>()
+
+const slots = useSlots()
+const router = useRouter()
+const sourceSchema = inject(sourceSchemaKey, null)
+const panelTab = inject(panelTabKey, null)
+// The layout of the main pane: the schema's own slot, or the layout that
+// the component around it provides. The schemas inside get none:
+const providedLayout = inject(schemaLayoutKey, null)
+provide(schemaLayoutKey, null)
+const layout = computed(() =>
+  slots.default
+    ? () => slots.default!()
+    : (providedLayout?.value ?? null)
+)
+const { componentPath } = useComponentPath(() => props.dataPath)
+const schemaContext = useSchemaContext(props)
+const { services } = schemaContext
+const getModel = () => services.dataContext!.model
+
+const createContext = (values: Record<string, any> = {}): Context =>
+  schemaContext.createContext({
+    get formLabel() {
+      return formLabel.value
+    },
+    ...values
+  })
+const context = createContext()
+const { getSchemaValue, getLabelText, shouldRenderSchema } =
+  useSchemaValue(context)
+const formLabel = computed(() =>
+  getLabelText(getItemFormSchema(unref(sourceSchema)!, props.data, context))
+)
+
+const schemaEvents = useSchemaEvents(() => props.schema, {
+  services,
+  createContext,
+  isolated: () => props.hasOwnData
+})
+const { emitEvent } = schemaEvents
+provide(schemaEventsKey, schemaEvents)
+// Panels read the data around them through the context of their schema:
+provide(schemaContextKey, context)
+if (!props.inlined) {
+  // Inlined schemas share the width of their container:
+  provide(accumulatedBasisKey, 1)
+}
+
+const content = useTemplateRef<HTMLElement>('content')
+const buttonsWidth = ref(0)
+const isTopLevelSchema = computed(
+  () => !isPanel(props.schema) && !props.inlined
+)
+// The view state lives in the store, where the component tree reveals the
+// components inside. The tab of the schema of a view or form is the one of
+// its route:
+const { getStoreRef, getChildStore } = useStore(props)
+const { routeContext } = services
+const selectedTab =
+  isTopLevelSchema.value && routeContext
+    ? toRef(routeContext, 'selectedTab')
+    : getStoreRef<string | null>('selectedTab', () => null)
+// Selected or revealed tabs stay rendered:
+const mountedTabs = computed(() => getChildStore('mountedTabs'))
+// Follow `defaultTab` until a tab is selected or there is data:
+let shouldFollowDefaultTab = true
+const scrollPositions: Record<string, number> = {}
+
+const opened = getStoreRef('opened', () => !props.collapsed)
+// Collapsed content and tabs with errors render hidden, so that errors are
+// revealed in the components that display them:
+const hasErrors = computed(() => getModel().errors.hasWithin(props.data))
+// So does the content at `path` while the route continues below its form,
+// and the one that holds the source of the form below stays:
+const isClaimingRoute = (path = componentPath.value) => {
+  const claim = routeContext?.childClaim
+  return (
+    !!routeContext &&
+    !routeContext.isLastRoute &&
+    !routeContext.isLeaving && (
+      !claim ||
+      getRelativeDataPath(claim.location.componentPath, path) !== null
     )
-    const { componentPath } = useComponentPath(() => props.dataPath)
-    const schemaContext = useSchemaContext(props)
-    const { services } = schemaContext
-    const getModel = () => services.dataContext.model
+  )
+}
+// Fire the toggle events of the form, and of the component that holds it,
+// also when lists with `collapsible: 'all'` toggle it through its store:
+watch(opened, opened => {
+  emitEvent('toggle', { context: { collapsed: !opened } })
+  emit('toggle', !opened)
+})
 
-    const createContext = (values = {}) =>
-      schemaContext.createContext({
-        get formLabel() {
-          return formLabel.value
-        },
-        ...values
-      })
-    const context = createContext()
-    const { getSchemaValue, getLabelText, shouldRenderSchema } =
-      useSchemaValue(context)
-    const formLabel = computed(() =>
-      getLabelText(getItemFormSchema(unref(sourceSchema), props.data, context))
-    )
+const tabs = computed(() => getNamedSchemas(props.schema.tabs))
+const hasTabs = computed(() => !!tabs.value)
+const hasData = computed(() => !!props.data)
+const hasLabel = computed(
+  () => !props.headedByLabel && (!!props.label || props.collapsible)
+)
+const hasHeaderContent = computed(() => hasLabel.value || hasTabs.value)
 
-    const schemaEvents = useSchemaEvents(() => props.schema, {
-      services,
-      createContext,
-      isolated: () => props.hasOwnData
-    })
-    const { emitEvent } = schemaEvents
-    provide(schemaEventsKey, schemaEvents)
-    // Panels read the data around them through the context of their schema:
-    provide(schemaContextKey, context)
-    if (!props.inlined) {
-      // Inlined schemas share the width of their container:
-      provide(accumulatedBasisKey, 1)
-    }
-
-    const content = useTemplateRef('content')
-    const buttonsWidth = ref(0)
-    const isTopLevelSchema = computed(
-      () => !isPanel(props.schema) && !props.inlined
-    )
-    // The view state lives in the store, where the component tree reveals the
-    // components inside. The tab of the schema of a view or form is the one of
-    // its route:
-    const { getStoreRef, getChildStore } = useStore(props)
-    const { routeContext } = services
-    const selectedTab =
-      isTopLevelSchema.value && routeContext
-        ? toRef(routeContext, 'selectedTab')
-        : getStoreRef('selectedTab', () => null)
-    // Selected or revealed tabs stay rendered:
-    const mountedTabs = computed(() => getChildStore('mountedTabs'))
-    // Follow `defaultTab` until a tab is selected or there is data:
-    let shouldFollowDefaultTab = true
-    const scrollPositions = {}
-
-    const opened = getStoreRef('opened', () => !props.collapsed)
-    // Collapsed content and tabs with errors render hidden, so that errors are
-    // revealed in the components that display them:
-    const hasErrors = computed(() => getModel().errors.hasWithin(props.data))
-    // So does the content at `path` while the route continues below its form,
-    // and the one that holds the source of the form below stays:
-    const isClaimingRoute = (path = componentPath.value) => {
-      const claim = routeContext?.childClaim
-      return (
-        !!routeContext &&
-        !routeContext.isLastRoute &&
-        !routeContext.isLeaving && (
-          !claim ||
-          getRelativeDataPath(claim.location.componentPath, path) !== null
-        )
+// Evaluate the tabs' `if` once there is data, as their components do:
+const renderedTabs = computed(() =>
+  tabs.value && props.data
+    ? Object.fromEntries(
+        Object.entries(tabs.value).filter(([, tab]) => shouldRenderSchema(tab))
       )
-    }
-    // Fire the toggle events of the form, and of the component that holds it,
-    // also when lists with `collapsible: 'all'` toggle it through its store:
-    watch(opened, opened => {
-      emitEvent('toggle', { context: { collapsed: !opened } })
-      emit('toggle', !opened)
-    })
+    : tabs.value
+)
 
-    const tabs = computed(() => getNamedSchemas(props.schema.tabs))
-    const hasTabs = computed(() => !!tabs.value)
-    const hasData = computed(() => !!props.data)
-    const hasLabel = computed(
-      () => !props.headedByLabel && (!!props.label || props.collapsible)
-    )
-    const hasHeaderContent = computed(() => hasLabel.value || hasTabs.value)
-
-    // Evaluate the tabs' `if` once there is data, as their components do:
-    const renderedTabs = computed(() =>
-      tabs.value && props.data
-        ? Object.fromEntries(
-            Object.entries(tabs.value).filter(([, tab]) =>
-              shouldRenderSchema(tab)
-            )
-          )
-        : tabs.value
-    )
-
-    const defaultTab = computed(() => {
-      let first = null
-      if (renderedTabs.value) {
-        for (const { name, defaultTab } of Object.values(renderedTabs.value)) {
-          if (isFunction(defaultTab) ? defaultTab(context) : defaultTab) {
-            return name
-          }
-          first ??= name
-        }
+const defaultTab = computed(() => {
+  let first = null
+  if (renderedTabs.value) {
+    for (const { name, defaultTab } of Object.values(renderedTabs.value)) {
+      if (isFunction(defaultTab) ? defaultTab(context) : defaultTab) {
+        return name
       }
-      return first
-    })
-
-    // The tab that the path names below the route, which the tabs claim:
-    const routeTab = computed(() => routeContext?.routeTab ?? null)
-
-    // The last route follows the tab in its path, and names its selected tab
-    // there. Forms keep their tab while the forms of their items are open:
-    const shouldFollowRouteTab = computed(
-      () => (
-        hasTabs.value &&
-        isTopLevelSchema.value &&
-        !!routeContext?.isLastRoute
-      )
-    )
-
-    const isTabSelected = tab => selectedTab.value === tab
-    const clipboardName = computed(() =>
-      getClipboardName(props.schema, unref(sourceSchema))
-    )
-    // The tab whose clipboard the header shows: the selected one, or else the
-    // first one with a clipboard, idle, so that the tabs don't move:
-    const clipboardTabSchema = computed(() => {
-      const schemas = Object.values(renderedTabs.value ?? {}).filter(
-        schema => schema.clipboard
-      )
-      return (
-        schemas.find(schema => isTabSelected(schema.name)) ??
-        schemas[0] ??
-        null
-      )
-    })
-
-    const selectTab = tab => {
-      selectedTab.value = tab
-      shouldFollowDefaultTab = false
-    }
-
-    // Selecting another tab leaves the form that the route opens in the
-    // current one, e.g. of a tree item, so that the route names the tab that
-    // shows. Tree forms edit their data in place, so nothing is lost:
-    const onSelectTab = tab => {
-      if (
-        tab !== selectedTab.value &&
-        isTopLevelSchema.value &&
-        routeContext?.childClaim &&
-        isClaimingRoute(appendDataPath(componentPath.value, selectedTab.value))
-      ) {
-        navigate(router, {
-          path: `${routeContext.path}/${tab}`,
-          query: router.currentRoute.value.query
-        })
-      } else {
-        selectTab(tab)
-      }
-    }
-
-    // Editing the data doesn't switch the tab:
-    const selectDefaultTab = () => {
-      selectedTab.value = defaultTab.value
-      shouldFollowDefaultTab = !hasData.value
-    }
-
-    // Paths without a tab, e.g. after closing a form, keep the tab and name it:
-    const followRouteTab = () => {
-      if (shouldFollowRouteTab.value) {
-        if (!routeTab.value) {
-          replaceRouteTab(selectedTab.value)
-        } else if (routeTab.value !== selectedTab.value) {
-          selectTab(routeTab.value)
-        }
-      }
-    }
-
-    // Tabs that aren't rendered fall back to the default tab:
-    const replaceRouteTab = tab => {
-      const tabInRoute =
-        !tab || tab in renderedTabs.value ? tab : defaultTab.value
-      if (tabInRoute !== routeTab.value) {
-        const { path } = routeContext
-        router.replace({
-          path: tabInRoute ? `${path}/${tabInRoute}` : path,
-          query: router.currentRoute.value.query
-        })
-      }
-    }
-
-    // The schemas of forms can depend on the data that they load:
-    watch(
-      () => props.schema,
-      schema => {
-        if (!isEmptySchema(schema)) {
-          emitEvent('initialize') // Not `'create'`, since that's for data.
-        }
-      },
-      { immediate: true }
-    )
-
-    watch(routeTab, followRouteTab, {
-      immediate: true,
-      // https://github.com/vuejs/vue-router/issues/3393#issuecomment-1158470149
-      flush: 'post'
-    })
-
-    // Returning from a nested form, the route may name a different tab:
-    watch(shouldFollowRouteTab, shouldFollow => {
-      if (shouldFollow) {
-        followRouteTab()
-      }
-    })
-
-    // `defaultTab()` and the tabs' `if` may depend on data loaded later:
-    watch(hasData, hasData => {
-      if (hasData && shouldFollowDefaultTab) {
-        selectDefaultTab()
-      }
-    })
-
-    watch(selectedTab, (newTab, oldTab) => {
-      if (newTab) {
-        mountedTabs.value[newTab] = true
-      }
-      // The route selects the tab before the content is mounted:
-      const element = props.scrollable ? content.value : null
-      if (element) {
-        scrollPositions[oldTab] = element.scrollTop
-        nextTick(() => {
-          element.scrollTop = scrollPositions[newTab] ?? 0
-        })
-      }
-      // The route of a nested form doesn't belong to this schema:
-      if (shouldFollowRouteTab.value) {
-        replaceRouteTab(newTab)
-      }
-    })
-
-    // The scrollable schema of a route makes its page wide while it's mounted,
-    // also when the type of the item changes its form:
-    if (props.scrollable && routeContext) {
-      watch(
-        () => getSchemaValue('wide', { type: Boolean, default: false }),
-        isWide => {
-          routeContext.isWide = isWide
-        },
-        { immediate: true }
-      )
-      onUnmounted(() => {
-        routeContext.isWide = false
-      })
-    }
-
-    onMounted(() => {
-      // The tab of a nested route belongs to the nested form, whose route
-      // reveals the tab of its source, e.g. after a reload. Inlined schemas
-      // keep their tab in their store:
-      const tab = shouldFollowRouteTab.value
-        ? routeTab.value
-        : selectedTab.value
-      if (tab && tab in renderedTabs.value) {
-        selectTab(tab)
-      } else {
-        selectDefaultTab()
-      }
-    })
-
-    onUnmounted(() => emitEvent('destroy'))
-
-    return {
-      context,
-      createContext,
-      dataContext: services.dataContext,
-      opened,
-      hasErrors,
-      isClaimingRoute,
-      tabs,
-      hasTabs,
-      getLabelText,
-      hasData,
-      hasLabel,
-      renderedTabs,
-      selectedTab,
-      selectTab,
-      onSelectTab,
-      isTopLevelSchema,
-      isTabSelected,
-
-      panelEntries: computed(() => {
-        // Panels of schemas inlined in tabs only show with their tab:
-        const entries = getPanelEntries(
-          props.schema.panels,
-          props.dataPath,
-          componentPath.value,
-          panelTab
-        )
-        // Inactive schemas render the panels that the route continues into:
-        return props.active
-          ? entries
-          : entries.filter(({ componentPath }) =>
-              isClaimingRoute(componentPath)
-            )
-      }),
-
-      // Objects that the label of their field heads show their clipboard there:
-      clipboard: computed(
-        () => (props.headedByLabel ? null : (props.schema?.clipboard ?? null))
-      ),
-
-      clipboardName,
-      clipboardTabSchema,
-      // Copies of tabs paste only into the same tab of forms of the same name:
-      tabClipboardName: computed(
-        () => (
-          clipboardTabSchema.value.clipboard.name ??
-          `${clipboardName.value}.${clipboardTabSchema.value.name}`
-        )
-      ),
-
-      // The item label of the form, as its header shows it, or the form label:
-      clipboardLabel: computed(
-        () => isTopLevelSchema.value && context.itemLabel || formLabel.value
-      ),
-
-      // Buttons don't make a header on their own, only labels and tabs do:
-      isClipboardInHeader: computed(
-        () => !props.inlined || hasHeaderContent.value
-      ),
-
-      hasHeader: computed(
-        () => (
-          hasHeaderContent.value ||
-          !props.inlined && !!props.schema?.clipboard
-        )
-      ),
-
-      layout,
-      buttonsWidth,
-
-      // Pages place their component without any fields:
-      hasMainPane: computed(() => {
-        const { fields } = props.schema
-        return (
-          !!layout.value ||
-          !!fields && Object.keys(fields).length > 0
-        )
-      }),
-
-      shouldRenderTab(tab) {
-        return (
-          isTabSelected(tab) ||
-          !!mountedTabs.value[tab] ||
-          hasErrors.value ||
-          isClaimingRoute(appendDataPath(componentPath.value, tab))
-        )
-      },
-
-      pasteData(clipboardData) {
-        return pasteData(props.dataSchema, props.data, clipboardData, {
-          dataPath: props.dataPath,
-          sourceSchema: unref(sourceSchema),
-          services,
-          rootData: context.rootItem
-        })
-      },
-
-      // Tabs copy only the values of their own fields, which paste like a copy
-      // of the form that lacks the others:
-      getClipboardData(schema = props.dataSchema) {
-        return toClipboard(
-          schema,
-          unref(sourceSchema),
-          props.data,
-          props.dataPath,
-          { rootData: context.rootItem, services }
-        )
-      },
-
-      getClipboardUploadEntries(data) {
-        return getUploadEntries(props.dataSchema, data, {
-          dataPath: props.dataPath,
-          services,
-          rootData: context.rootItem
-        })
-      },
-
-      onResizeButtons({ borderBoxSize: [{ inlineSize }] }) {
-        buttonsWidth.value = inlineSize
-      }
+      first ??= name
     }
   }
+  return first
+})
+
+// The tab that the path names below the route, which the tabs claim:
+const routeTab = computed(() => routeContext?.routeTab ?? null)
+
+// The last route follows the tab in its path, and names its selected tab
+// there. Forms keep their tab while the forms of their items are open:
+const shouldFollowRouteTab = computed(
+  () => (
+    hasTabs.value &&
+    isTopLevelSchema.value &&
+    !!routeContext?.isLastRoute
+  )
+)
+
+const isTabSelected = (tab: string | null) => selectedTab.value === tab
+const clipboardName = computed(() =>
+  getClipboardName(props.schema, unref(sourceSchema))
+)
+// The tab whose clipboard the header shows: the selected one, or else the
+// first one with a clipboard, idle, so that the tabs don't move:
+const clipboardTabSchema = computed(() => {
+  const schemas = Object.values(renderedTabs.value ?? {}).filter(
+    schema => schema.clipboard
+  )
+  return (
+    schemas.find(schema => isTabSelected(schema.name)) ??
+    schemas[0] ??
+    null
+  )
+})
+
+const selectTab = (tab: string | null) => {
+  selectedTab.value = tab
+  shouldFollowDefaultTab = false
+}
+
+// Selecting another tab leaves the form that the route opens in the
+// current one, e.g. of a tree item, so that the route names the tab that
+// shows. Tree forms edit their data in place, so nothing is lost:
+const onSelectTab = (tab: string) => {
+  if (
+    tab !== selectedTab.value &&
+    isTopLevelSchema.value &&
+    routeContext?.childClaim &&
+    isClaimingRoute(appendDataPath(componentPath.value, selectedTab.value))
+  ) {
+    navigate(router, {
+      path: `${routeContext.path}/${tab}`,
+      query: router.currentRoute.value.query
+    })
+  } else {
+    selectTab(tab)
+  }
+}
+
+// Editing the data doesn't switch the tab:
+const selectDefaultTab = () => {
+  selectedTab.value = defaultTab.value
+  shouldFollowDefaultTab = !hasData.value
+}
+
+// Paths without a tab, e.g. after closing a form, keep the tab and name it:
+const followRouteTab = () => {
+  if (shouldFollowRouteTab.value) {
+    if (!routeTab.value) {
+      replaceRouteTab(selectedTab.value)
+    } else if (routeTab.value !== selectedTab.value) {
+      selectTab(routeTab.value)
+    }
+  }
+}
+
+// Tabs that aren't rendered fall back to the default tab:
+const replaceRouteTab = (tab: string | null) => {
+  const tabInRoute = !tab || tab in renderedTabs.value! ? tab : defaultTab.value
+  if (tabInRoute !== routeTab.value) {
+    const { path } = routeContext!
+    router.replace({
+      path: tabInRoute ? `${path}/${tabInRoute}` : path,
+      query: router.currentRoute.value.query
+    })
+  }
+}
+
+// The schemas of forms can depend on the data that they load:
+watch(
+  () => props.schema,
+  schema => {
+    if (!isEmptySchema(schema)) {
+      emitEvent('initialize') // Not `'create'`, since that's for data.
+    }
+  },
+  { immediate: true }
+)
+
+watch(routeTab, followRouteTab, {
+  immediate: true,
+  // https://github.com/vuejs/vue-router/issues/3393#issuecomment-1158470149
+  flush: 'post'
+})
+
+// Returning from a nested form, the route may name a different tab:
+watch(shouldFollowRouteTab, shouldFollow => {
+  if (shouldFollow) {
+    followRouteTab()
+  }
+})
+
+// `defaultTab()` and the tabs' `if` may depend on data loaded later:
+watch(hasData, hasData => {
+  if (hasData && shouldFollowDefaultTab) {
+    selectDefaultTab()
+  }
+})
+
+watch(selectedTab, (newTab, oldTab) => {
+  if (newTab) {
+    mountedTabs.value[newTab] = true
+  }
+  // The route selects the tab before the content is mounted:
+  const element = props.scrollable ? content.value : null
+  if (element) {
+    scrollPositions[oldTab!] = element.scrollTop
+    nextTick(() => {
+      element.scrollTop = scrollPositions[newTab!] ?? 0
+    })
+  }
+  // The route of a nested form doesn't belong to this schema:
+  if (shouldFollowRouteTab.value) {
+    replaceRouteTab(newTab)
+  }
+})
+
+// The scrollable schema of a route makes its page wide while it's mounted,
+// also when the type of the item changes its form:
+if (props.scrollable && routeContext) {
+  watch(
+    () => getSchemaValue('wide', { type: Boolean, default: false }),
+    isWide => {
+      routeContext.isWide = isWide
+    },
+    { immediate: true }
+  )
+  onUnmounted(() => {
+    routeContext.isWide = false
+  })
+}
+
+onMounted(() => {
+  // The tab of a nested route belongs to the nested form, whose route
+  // reveals the tab of its source, e.g. after a reload. Inlined schemas
+  // keep their tab in their store:
+  const tab = shouldFollowRouteTab.value
+    ? routeTab.value
+    : selectedTab.value
+  if (tab && tab in renderedTabs.value!) {
+    selectTab(tab)
+  } else {
+    selectDefaultTab()
+  }
+})
+
+onUnmounted(() => emitEvent('destroy'))
+
+const dataContext = services.dataContext!
+
+const panelEntries = computed(() => {
+  // Panels of schemas inlined in tabs only show with their tab:
+  const entries = getPanelEntries(
+    props.schema.panels,
+    props.dataPath,
+    componentPath.value,
+    panelTab
+  )
+  // Inactive schemas render the panels that the route continues into:
+  return props.active
+    ? entries
+    : entries.filter(({ componentPath }) => isClaimingRoute(componentPath))
+})
+
+// Objects that the label of their field heads show their clipboard there:
+const clipboard = computed(
+  () => (props.headedByLabel ? null : (props.schema?.clipboard ?? null))
+)
+
+// Copies of tabs paste only into the same tab of forms of the same name:
+const tabClipboardName = computed(
+  () => (
+    clipboardTabSchema.value.clipboard.name ??
+    `${clipboardName.value}.${clipboardTabSchema.value.name}`
+  )
+)
+
+// The item label of the form, as its header shows it, or the form label:
+const clipboardLabel = computed(
+  () => isTopLevelSchema.value && context.itemLabel || formLabel.value
+)
+
+// Buttons don't make a header on their own, only labels and tabs do:
+const isClipboardInHeader = computed(
+  () => !props.inlined || hasHeaderContent.value
+)
+
+const hasHeader = computed(
+  () => (
+    hasHeaderContent.value ||
+    !props.inlined && !!props.schema?.clipboard
+  )
+)
+
+// Pages place their component without any fields:
+const hasMainPane = computed(() => {
+  const { fields } = props.schema
+  return (
+    !!layout.value ||
+    !!fields && Object.keys(fields).length > 0
+  )
+})
+
+const shouldRenderTab = (tab: string) => (
+  isTabSelected(tab) ||
+  !!mountedTabs.value[tab] ||
+  hasErrors.value ||
+  isClaimingRoute(appendDataPath(componentPath.value, tab))
+)
+
+const pasteData = (clipboardData: Data) =>
+  pasteSchemaData(props.dataSchema, props.data!, clipboardData, {
+    dataPath: props.dataPath,
+    sourceSchema: unref(sourceSchema),
+    services,
+    rootData: context.rootItem
+  })
+
+// Tabs copy only the values of their own fields, which paste like a copy of
+// the form that lacks the others:
+const getClipboardData = (schema = props.dataSchema) =>
+  toClipboard(
+    schema,
+    unref(sourceSchema),
+    props.data!,
+    props.dataPath,
+    { rootData: context.rootItem, services }
+  )
+
+const getClipboardUploadEntries = (data: Data) =>
+  getUploadEntries(props.dataSchema, data, {
+    dataPath: props.dataPath,
+    services,
+    rootData: context.rootItem
+  })
+
+const onResizeButtons = ({
+  borderBoxSize: [{ inlineSize }]
+}: ResizeObserverEntry) => {
+  buttonsWidth.value = inlineSize
 }
 </script>
 

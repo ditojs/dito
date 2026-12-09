@@ -2,29 +2,21 @@
 i.dito-icon(:class="classes")
 </template>
 
-<script>
-export default {
-  props: {
-    name: {
-      type: String,
-      required: true
-    },
-    disabled: {
-      type: Boolean,
-      default: false
-    }
-  },
+<script setup lang="ts">
+import { computed } from 'vue'
 
-  computed: {
-    classes() {
-      const prefix = 'dito-icon'
-      return {
-        [`${prefix}--${this.name}`]: true,
-        [`${prefix}--disabled`]: this.disabled
-      }
-    }
+const { name, disabled = false } = defineProps<{
+  name: string
+  disabled?: boolean
+}>()
+
+const classes = computed(() => {
+  const prefix = 'dito-icon'
+  return {
+    [`${prefix}--${name}`]: true,
+    [`${prefix}--disabled`]: disabled
   }
-}
+})
 </script>
 
 <style lang="scss">

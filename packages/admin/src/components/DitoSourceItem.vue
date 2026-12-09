@@ -2,7 +2,7 @@
 //- Inlined items render their form, others the source's `component`, or the
 //- label that the source renders for them.
 DitoSchemaInlined(
-  v-if="isInlined"
+  v-if="isInlinedSource"
   :label="label"
   :schema="formSchema"
   :dataPath="dataPath"
@@ -19,7 +19,7 @@ DitoSchemaInlined(
   :insertIndex="insertIndex"
   :headedByLabel="headedByLabel"
   @delete="$emit('delete')"
-  @move="delta => $emit('move', delta)"
+  @move="$emit('move', $event)"
 )
 component(
   v-else-if="schema.component"
@@ -34,81 +34,87 @@ span(
 )
 </template>
 
-<script>
-import { computed, h, provide } from 'vue'
+<script setup lang="ts">
+import { computed, h, provide, useSlots } from 'vue'
 import { useSchemaContext } from '../composables/useSchemaContext.ts'
 import { isInlined } from '../utils/schema/structure.ts'
 import { schemaLayoutKey, sourceSchemaKey } from '../utils/keys.ts'
 import { getHtml } from '../utils/html.ts'
+import type { Data, Schema } from '../utils/types.ts'
 
-export default {
-  emits: ['delete', 'move'],
-
-  props: {
+const props = withDefaults(
+  defineProps<{
     // The list or object source that holds the item:
-    schema: { type: Object, required: true },
+    schema: Schema
     // The form of the item, which inlined items render:
-    formSchema: { type: Object, required: true },
-    dataPath: { type: String, required: true },
-    data: { type: Object, required: true },
+    formSchema: Schema
+    dataPath: string
+    data: Data
     // `null` in object sources:
-    index: { type: Number, default: null },
-    store: { type: Object, required: true },
-    disabled: { type: Boolean, required: true },
+    index?: number | null
+    store: Record<string, any>
+    disabled: boolean
     // The remaining props only apply to inlined items:
-    collapsed: { type: Boolean, default: false },
-    collapsible: { type: Boolean, default: false },
-    draggable: { type: Boolean, default: false },
-    editable: { type: Boolean, default: false },
-    deletable: { type: Boolean, default: false },
-    editPath: { type: String, default: null },
-    createPath: { type: String, default: null },
-    insertIndex: { type: Number, default: null },
+    collapsed?: boolean
+    collapsible?: boolean
+    draggable?: boolean
+    editable?: boolean
+    deletable?: boolean
+    editPath?: string | null
+    createPath?: string | null
+    insertIndex?: number | null
     // Whether the label of object fields heads their form, see `DitoSchema`:
-    headedByLabel: { type: Boolean, default: false }
-  },
-
-  setup(props, { slots }) {
-    // The form of the item displays an item of the source:
-    provide(
-      sourceSchemaKey,
-      computed(() => props.schema)
-    )
-    const { createContext, services } = useSchemaContext(props)
-    const label = computed(() =>
-      services.sourceContext.getSourceItemLabel(props.data, props.index)
-    )
-    // For the custom components that render the items, and the slots of
-    // `DitoListField` and `DitoObjectField`:
-    const context = createContext()
-    // For the components that lay out the forms of inlined items:
-    const formContext = createContext({
-      get schema() {
-        return props.formSchema
-      }
-    })
-    // The layout of inlined items: the component of their form, or the widgets
-    // of `DitoListField` and `DitoObjectField`, with the context of the item:
-    provide(
-      schemaLayoutKey,
-      computed(() =>
-        props.formSchema.component
-          ? () =>
-              h(props.formSchema.component, {
-                schema: props.formSchema,
-                context: formContext
-              })
-          : slots.default
-            ? () => slots.default({ context })
-            : null
-      )
-    )
-    return {
-      context,
-      isInlined: computed(() => isInlined(props.schema)),
-      label,
-      labelHtml: computed(() => getHtml(label.value))
-    }
+    headedByLabel?: boolean
+  }>(),
+  {
+    index: null,
+    editPath: null,
+    createPath: null,
+    insertIndex: null
   }
-}
+)
+
+defineEmits<{
+  delete: []
+  move: [delta: number]
+}>()
+
+const slots = useSlots()
+
+// The form of the item displays an item of the source:
+provide(
+  sourceSchemaKey,
+  computed(() => props.schema)
+)
+const { createContext, services } = useSchemaContext(props)
+const label = computed(() =>
+  services.sourceContext!.getSourceItemLabel(props.data, props.index)
+)
+// For the custom components that render the items, and the slots of
+// `DitoListField` and `DitoObjectField`:
+const context = createContext()
+// For the components that lay out the forms of inlined items:
+const formContext = createContext({
+  get schema() {
+    return props.formSchema
+  }
+})
+// The layout of inlined items: the component of their form, or the widgets
+// of `DitoListField` and `DitoObjectField`, with the context of the item:
+provide(
+  schemaLayoutKey,
+  computed(() =>
+    props.formSchema.component
+      ? () =>
+          h(props.formSchema.component, {
+            schema: props.formSchema,
+            context: formContext
+          })
+      : slots.default
+        ? () => slots.default!({ context })
+        : null
+  )
+)
+const isInlinedSource = computed(() => isInlined(props.schema))
+const labelHtml = computed(() => getHtml(label.value))
 </script>

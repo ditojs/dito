@@ -694,7 +694,8 @@ describe('useSource()', () => {
       await settle(view)
       return {
         data: view.data,
-        getComponent: dataPath => admin.getComponent(view, dataPath)
+        getComponent: dataPath => admin.getComponent(view, dataPath),
+        getContext: dataPath => admin.getContext(view, dataPath)
       }
     }
 
@@ -809,7 +810,7 @@ describe('useSource()', () => {
     })
 
     it('loads objects through the resource of object sources', async () => {
-      const { getComponent } = await mountView(
+      const { getComponent, getContext } = await mountView(
         {
           publisher: {
             type: 'object',
@@ -820,7 +821,7 @@ describe('useSource()', () => {
         () => ({ data: { id: 1, name: 'Penguin' } })
       )
       const publisher = getComponent('publisher')
-      expect(publisher.value).toEqual({ id: 1, name: 'Penguin' })
+      expect(getContext('publisher').value).toEqual({ id: 1, name: 'Penguin' })
       expect(publisher.objectData).toEqual({ id: 1, name: 'Penguin' })
     })
 

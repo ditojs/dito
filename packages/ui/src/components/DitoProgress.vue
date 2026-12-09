@@ -1,17 +1,19 @@
 <template lang="pug">
 //- Without a value, `<progress>` is indeterminate:
 progress.dito-progress(
-  :value="value === null ? null : value - min"
+  :value="value === null ? undefined : value - min"
   :max="max - min"
 )
 </template>
 
-<script>
-export default {
-  props: {
-    value: { type: Number, default: null },
-    min: { type: Number, default: 0 },
-    max: { type: Number, default: 1 }
-  }
-}
+<script setup lang="ts">
+const {
+  value = null,
+  min = 0,
+  max = 1
+} = defineProps<{
+  value?: number | null
+  min?: number
+  max?: number
+}>()
 </script>

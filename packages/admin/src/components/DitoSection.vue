@@ -1,5 +1,5 @@
-<script>
-import { h, provide } from 'vue'
+<script lang="ts">
+import { defineComponent, h, provide } from 'vue'
 import DitoContainer from './DitoContainer.vue'
 import { useWidget, widgetProps } from '../composables/useWidget.ts'
 import { appendDataPath } from '../utils/data.ts'
@@ -7,7 +7,7 @@ import { propertyScopeKey } from '../utils/keys.ts'
 
 // Lays out widgets in a section, of the object of its `name` if it's nested,
 // like sections in schema views:
-export default {
+export default defineComponent({
   name: 'DitoSection',
 
   props: {
@@ -33,14 +33,16 @@ export default {
       renderWithBreaks
     } = useWidget(props, { isLayout: true, nested })
     if (nested) {
-      if (!property.properties) {
+      // Nested sections have a property, or `useWidget()` throws:
+      const { properties } = property!
+      if (!properties) {
         throw new Error(
           `Unable to place '${name}' in a section: It has no 'properties'.`
         )
       }
       // The scope of the widgets in the slot:
       provide(propertyScopeKey, {
-        properties: property.properties,
+        properties,
         node: scope.node.getNode(name),
         get data() {
           return scope.data[name]
@@ -59,5 +61,5 @@ export default {
           )
         : null
   }
-}
+})
 </script>

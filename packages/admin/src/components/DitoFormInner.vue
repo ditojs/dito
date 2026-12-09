@@ -6,23 +6,15 @@ div(
   slot
 form.dito-scroll-parent(
   v-else
-  :aria-label="label"
+  :aria-label="label ?? undefined"
   @submit.prevent
 )
   slot
 </template>
 
-<script>
-export default {
-  props: {
-    nested: {
-      type: Boolean,
-      default: false
-    },
-    label: {
-      type: String,
-      default: null
-    }
-  }
-}
+<script setup lang="ts">
+defineProps<{
+  nested?: boolean
+  label?: string | null
+}>()
 </script>

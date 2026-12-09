@@ -106,9 +106,10 @@
     )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import type { Html } from '@ditojs/utils'
 import DitoEditButtons from './DitoEditButtons.vue'
 import { useSortable } from '../composables/useSortable.ts'
 import { useSourceItems } from '../composables/useSourceItems.ts'
@@ -126,181 +127,175 @@ import { getItemUid } from '../utils/schema/data.ts'
 import { getText } from '../utils/html.ts'
 import { confirmAndRemove } from '../utils/dialogs.js'
 import { isPathWithin } from '../utils/route.ts'
+import type { Data, Schema } from '../utils/types.ts'
 
 // Items report the changes of their children to the tree list as `change`.
-export default {
-  components: { DitoEditButtons },
-  emits: ['delete', 'move', 'change'],
-
-  props: {
-    schema: { type: Object, required: true },
-    dataPath: { type: String, required: true },
-    data: { type: [Array, Object], default: null },
+const props = withDefaults(
+  defineProps<{
+    schema: Schema
+    dataPath: string
+    data?: Data | null
     // The path of the form that edits the item, if it has one:
-    path: { type: String, default: null },
-    open: { type: Boolean, default: false },
-    active: { type: Boolean, default: false },
-    draggable: { type: Boolean, default: false },
-    label: { type: Object, default: null },
-    level: { type: Number, default: 0 }
-  },
+    path?: string | null
+    open?: boolean
+    active?: boolean
+    draggable?: boolean
+    label?: Html | { text: Html; prefix: unknown; suffix: unknown } | null
+    level?: number
+  }>(),
+  {
+    data: null,
+    path: null,
+    label: null,
+    level: 0
+  }
+)
 
-  setup(props, { emit }) {
-    const currentRoute = useRoute()
-    const { context, createContext, services } = useSchemaContext(props)
-    const { emitEvent } = useSchemaEvents(() => props.schema, {
-      services,
-      createContext
-    })
-    const { sourceContext } = services
-    const { getSchemaValue, getLabel, shouldRenderSchema } =
-      useSchemaValue(context)
-    // The root item of lists holds the list, and stands for the tree list,
-    // whose path its children continue:
-    const getDataPath = () =>
-      props.level > 0 ? props.dataPath : sourceContext.dataPath
-    const { node, componentPath } = useComponentPath(getDataPath)
-    const getComponentPath = dataPath =>
-      node.value.getNode(getRelativeDataPath(dataPath, getDataPath()))
-        .componentPath
-    const { getItemDataPath, getItemLabel } = useSourceItems({
-      services,
-      getContext: () => context,
-      getSchema: () => props.schema,
-      getDataPath: () => props.dataPath
-    })
-    const opened = ref(
-      props.open ||
-      !getSchemaValue('collapsed', { type: Boolean, default: true })
-    )
+const emit = defineEmits<{
+  delete: []
+  move: [delta: number]
+  change: []
+}>()
 
-    // Open the item also when it comes into the edit path later:
-    watch(
-      () => props.open,
-      open => {
-        if (open) {
-          opened.value = true
-        }
-      }
-    )
+const currentRoute = useRoute()
+const { context, createContext, services } = useSchemaContext(props)
+const { emitEvent } = useSchemaEvents(() => props.schema, {
+  services,
+  createContext
+})
+const sourceContext = services.sourceContext!
+const { getSchemaValue, getLabel, shouldRenderSchema } = useSchemaValue(context)
+// The root item of lists holds the list, and stands for the tree list,
+// whose path its children continue:
+const getDataPath = () =>
+  props.level > 0 ? props.dataPath : sourceContext.dataPath
+const { node, componentPath } = useComponentPath(getDataPath)
+const getComponentPath = (dataPath: string) =>
+  node.value.getNode(getRelativeDataPath(dataPath, getDataPath())!)
+    .componentPath
+const { getItemDataPath, getItemLabel } = useSourceItems({
+  services,
+  getContext: () => context,
+  getSchema: () => props.schema,
+  getDataPath: () => props.dataPath
+})
+const opened = ref(
+  props.open ||
+  !getSchemaValue('collapsed', { type: Boolean, default: true })
+)
 
-    const childrenSchema = computed(() => props.schema.children)
-    const childrenList = computed(() => {
-      const name = childrenSchema.value?.name
-      return name && props.data[name]
-    })
-    const details = computed(() =>
-      Object.values(getNamedSchemas(props.schema.details) || {}).filter(
-        shouldRenderSchema
-      )
-    )
-    const numChildren = computed(() => childrenList.value?.length || 0)
-    const editable = computed(
-      () => (
-        getSchemaValue('editable', { type: Boolean, default: false }) &&
-        hasFormSchema(props.schema)
-      )
-    )
-    const deletable = computed(() =>
-      getSchemaValue('deletable', { type: Boolean, default: false })
-    )
-
-    // The list entry for the change API of the data model:
-    const childrenEntry = computed(() => ({
-      schema: childrenSchema.value,
-      list: childrenList.value,
-      dataPath: getItemDataPath(childrenSchema.value)
-    }))
-    const onChange = () => emit('change')
-
-    return {
-      getItemUid,
-      getItemFormSchema,
-      getItemDataPath,
-      getItemLabel,
-      context,
-      componentPath,
-      ...useSortable({ getListEntry: () => childrenEntry.value, onChange }),
-      getLabel,
-      opened,
-      details,
-      childrenSchema,
-      childrenList,
-      editable,
-      deletable,
-
-      toggle() {
-        opened.value = !opened.value
-        emitEvent('toggle', { context: { collapsed: !opened.value } })
-      },
-
-      store: computed(() => node.value.store),
-      disabled: computed(() => sourceContext.isDisabled),
-      hasErrors: computed(() =>
-        services.dataContext.model.errors.hasWithin(props.data)
-      ),
-      numEntries: computed(() => details.value.length + numChildren.value),
-      ariaLabel: computed(() => getText(props.label)),
-      info: computed(() => {
-        const count = numChildren.value
-        return count && `${count} ${count === 1 ? 'item' : 'items'}`
-      }),
-      hasEditButtons: computed(
-        () => props.draggable || editable.value || deletable.value
-      ),
-      editPath: computed(() => (editable.value ? props.path : null)),
-
-      childrenDraggable: computed(
-        () => (
-          childrenList.value?.length > 1 &&
-          getSchemaValue('draggable', {
-            type: Boolean,
-            default: false,
-            schema: childrenSchema.value
-          })
-        )
-      ),
-
-      childrenItems: computed(() => {
-        const schema = childrenSchema.value
-        const list = childrenList.value
-        if (schema && list) {
-          const routePath = currentRoute.path
-          // Reflect the route in `open`, to reopen items closed by the user:
-          return list.map((data, index) => {
-            const path = services.routeContext?.getFormPath(
-              getComponentPath(getItemDataPath(schema, index))
-            )
-            const active = !!path && routePath === path
-            const open = !!path && !active && isPathWithin(routePath, path)
-            return { data, path, open, active }
-          })
-        }
-        return []
-      }),
-
-      // The removal is transient, as the tree is part of its form's data:
-      async deleteChild(child) {
-        await confirmAndRemove(services, {
-          label: getItemLabel(childrenSchema.value, child, {
-            index: childrenList.value.indexOf(child),
-            extended: true
-          }),
-          isTransient: true,
-          remove: () => {
-            // The children may have changed while the dialog was open:
-            const index = childrenList.value.indexOf(child)
-            if (index >= 0) {
-              services.dataContext.model.remove(childrenEntry.value, index)
-              onChange()
-            } else {
-              return false
-            }
-          }
-        })
-      }
+// Open the item also when it comes into the edit path later:
+watch(
+  () => props.open,
+  open => {
+    if (open) {
+      opened.value = true
     }
   }
+)
+
+const childrenSchema = computed(() => props.schema.children)
+const childrenList = computed(() => {
+  const name = childrenSchema.value?.name
+  return name && props.data![name]
+})
+const details = computed(() =>
+  Object.values(getNamedSchemas(props.schema.details) || {}).filter(
+    shouldRenderSchema
+  )
+)
+const numChildren = computed(() => childrenList.value?.length || 0)
+const editable = computed(
+  () => (
+    getSchemaValue('editable', { type: Boolean, default: false }) &&
+    hasFormSchema(props.schema)
+  )
+)
+const deletable = computed(() =>
+  getSchemaValue('deletable', { type: Boolean, default: false })
+)
+
+// The list entry for the change API of the data model:
+const childrenEntry = computed(() => ({
+  schema: childrenSchema.value,
+  list: childrenList.value,
+  dataPath: getItemDataPath(childrenSchema.value)
+}))
+const onChange = () => emit('change')
+const { getDraggableOptions, moveItem } = useSortable({
+  getListEntry: () => childrenEntry.value,
+  onChange
+})
+
+function toggle() {
+  opened.value = !opened.value
+  emitEvent('toggle', { context: { collapsed: !opened.value } })
+}
+
+const store = computed(() => node.value.store)
+const disabled = computed(() => sourceContext.isDisabled)
+const hasErrors = computed(() =>
+  services.dataContext!.model.errors.hasWithin(props.data)
+)
+const numEntries = computed(() => details.value.length + numChildren.value)
+const ariaLabel = computed(() => getText(props.label) ?? undefined)
+const info = computed(() => {
+  const count = numChildren.value
+  return count && `${count} ${count === 1 ? 'item' : 'items'}`
+})
+const hasEditButtons = computed(
+  () => props.draggable || editable.value || deletable.value
+)
+const editPath = computed(() => (editable.value ? props.path : null))
+
+const childrenDraggable = computed(
+  () => (
+    childrenList.value?.length > 1 &&
+    getSchemaValue('draggable', {
+      type: Boolean,
+      default: false,
+      schema: childrenSchema.value
+    })
+  )
+)
+
+const childrenItems = computed(() => {
+  const schema = childrenSchema.value
+  const list: Data[] = childrenList.value
+  if (schema && list) {
+    const routePath = currentRoute.path
+    // Reflect the route in `open`, to reopen items closed by the user:
+    return list.map((data, index) => {
+      const path = services.routeContext?.getFormPath(
+        getComponentPath(getItemDataPath(schema, index))
+      )
+      const active = !!path && routePath === path
+      const open = !!path && !active && isPathWithin(routePath, path)
+      return { data, path, open, active }
+    })
+  }
+  return []
+})
+
+// The removal is transient, as the tree is part of its form's data:
+async function deleteChild(child: Data) {
+  await confirmAndRemove(services, {
+    label: getItemLabel(childrenSchema.value, child, {
+      index: childrenList.value.indexOf(child),
+      extended: true
+    }),
+    isTransient: true,
+    remove: () => {
+      // The children may have changed while the dialog was open:
+      const index = childrenList.value.indexOf(child)
+      if (index >= 0) {
+        services.dataContext!.model.remove(childrenEntry.value, index)
+        onChange()
+      } else {
+        return false
+      }
+    }
+  })
 }
 </script>
 

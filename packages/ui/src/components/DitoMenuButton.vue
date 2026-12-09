@@ -40,8 +40,8 @@ DropdownMenuRoot(
       ) {{ item.label }}
 </template>
 
-<script>
-import { useTemplateRef } from 'vue'
+<script setup lang="ts">
+import { nextTick, ref, useTemplateRef } from 'vue'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -52,72 +52,74 @@ import DitoButton from './DitoButton.vue'
 import DitoIcon from './DitoIcon.vue'
 import { usePopupPlacement } from '../utils/vue.ts'
 
+interface MenuItem {
+  value: any
+  label?: string | null
+  icon?: string
+  disabled?: boolean
+}
+
 // A button that opens a menu of `items`, built on reka-ui's `DropdownMenu`,
 // and emits `select` with the chosen item. Attributes go to the button.
-export default {
-  components: {
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuRoot,
-    DropdownMenuTrigger,
-    DitoButton,
-    DitoIcon
-  },
-  inheritAttrs: false,
-  emits: ['select'],
+defineOptions({ inheritAttrs: false })
 
-  props: {
-    items: { type: Array, required: true },
-    // Where the menu opens, as in reka-ui's `DropdownMenuContent`:
-    side: { type: String, default: 'bottom' },
-    align: { type: String, default: 'center' },
-    // Join the menu and the button into one shape, as wide as the wider of
-    // the two:
-    attached: { type: Boolean, default: false },
-    // Open the menu over the button instead of next to it:
-    cover: { type: Boolean, default: false },
-    disabled: { type: Boolean, default: false }
-  },
+const {
+  items,
+  side = 'bottom',
+  align = 'center',
+  attached = false,
+  cover = false,
+  disabled = false
+} = defineProps<{
+  items: MenuItem[]
+  // Where the menu opens, as in reka-ui's `DropdownMenuContent`:
+  side?: 'top' | 'right' | 'bottom' | 'left'
+  align?: 'start' | 'center' | 'end'
+  // Join the menu and the button into one shape, as wide as the wider of
+  // the two:
+  attached?: boolean
+  // Open the menu over the button instead of next to it:
+  cover?: boolean
+  disabled?: boolean
+}>()
 
-  setup() {
-    const button = useTemplateRef('button')
-    return { placement: usePopupPlacement(() => button.value.$el) }
-  },
+defineEmits<{
+  select: [item: MenuItem]
+}>()
 
-  data() {
-    return { alignment: this.align, sideOffset: 4 }
-  },
+const button = useTemplateRef<InstanceType<typeof DitoButton>>('button')
+const menu = useTemplateRef<InstanceType<typeof DropdownMenuContent>>('menu')
+const placement = usePopupPlacement(() => button.value!.$el)
+const alignment = ref(align)
+const sideOffset = ref(4)
 
-  methods: {
-    async onUpdateOpen(open) {
-      const { offsetHeight, offsetWidth } = this.$refs.button.$el
-      this.sideOffset = this.cover
-        ? -(/top|bottom/.test(this.side) ? offsetHeight : offsetWidth)
-        : this.attached
-          ? 0
-          : 4
-      this.alignment = this.align
-      if (open && this.align === 'center' && /top|bottom/.test(this.side)) {
-        // reka-ui's flip never leaves `center`, so a centered menu that
-        // doesn't fit aligns with the button's edge on that side. reka-ui
-        // positions the menu in microtasks, so this runs before it shows:
-        await this.$nextTick()
-        const { offsetWidth: width } = this.$refs.menu.$el
-        const button = this.$refs.button.$el.getBoundingClientRect()
-        const { left, right } =
-          this.placement.collisionBoundary?.getBoundingClientRect() ?? {
-            left: 0,
-            right: document.documentElement.clientWidth
-          }
-        const center = (button.left + button.right) / 2
-        this.alignment =
-          center + width / 2 > right
-            ? 'end'
-            : center - width / 2 < left
-              ? 'start'
-              : 'center'
+async function onUpdateOpen(open: boolean) {
+  const { offsetHeight, offsetWidth } = button.value!.$el
+  sideOffset.value = cover
+    ? -(/top|bottom/.test(side) ? offsetHeight : offsetWidth)
+    : attached
+      ? 0
+      : 4
+  alignment.value = align
+  if (open && align === 'center' && /top|bottom/.test(side)) {
+    // reka-ui's flip never leaves `center`, so a centered menu that
+    // doesn't fit aligns with the button's edge on that side. reka-ui
+    // positions the menu in microtasks, so this runs before it shows:
+    await nextTick()
+    const { offsetWidth: width } = menu.value!.$el
+    const bounds = button.value!.$el.getBoundingClientRect()
+    const { left, right } =
+      placement.collisionBoundary?.getBoundingClientRect() ?? {
+        left: 0,
+        right: document.documentElement.clientWidth
       }
-    }
+    const center = (bounds.left + bounds.right) / 2
+    alignment.value =
+      center + width / 2 > right
+        ? 'end'
+        : center - width / 2 < left
+          ? 'start'
+          : 'center'
   }
 }
 </script>

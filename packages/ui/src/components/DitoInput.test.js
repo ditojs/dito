@@ -129,10 +129,9 @@ describe('DitoInput', () => {
     expect(wrapper.emitted('update:modelValue')).toEqual([[300]])
   })
 
-  it('exposes the native input and focuses and blurs it', () => {
+  it('focuses and blurs its native input', () => {
     wrapper = mountInput()
     const input = wrapper.find('input').element
-    expect(wrapper.vm.input).toBe(input)
     wrapper.vm.focus()
     expect(document.activeElement).toBe(input)
     wrapper.vm.blur()

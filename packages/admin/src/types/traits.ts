@@ -1,4 +1,5 @@
 import {
+  assignDeeply,
   isArray,
   isFunction,
   isObject,
@@ -217,6 +218,20 @@ export function getNumberSettings(
     step: round(getNumber('step'), Math.ceil),
     decimals: getNumber('decimals'),
     range: minimum != null && maximum != null ? [minimum, maximum] : undefined
+  }
+}
+
+// The date and time formats of the type, `null` for the parts it doesn't show:
+export function getFormats(schema: Schema, context: Context) {
+  const { type } = schema
+  const { date, time } = assignDeeply(
+    {},
+    context.api.formats,
+    getSchemaValue('formats', { type: Object, default: null, schema, context })
+  )
+  return {
+    date: ['date', 'datetime'].includes(type) ? date : null,
+    time: ['time', 'datetime'].includes(type) ? time : null
   }
 }
 

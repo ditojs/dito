@@ -10,15 +10,13 @@
   .dito-spinner__pulse.dito-spinner__pulse3
 </template>
 
-<script>
-export default {
-  props: {
-    loading: { type: Boolean, default: true },
-    color: { type: String, default: null },
-    size: { type: String, default: null },
-    margin: { type: String, default: null }
-  }
-}
+<script setup lang="ts">
+const { loading = true } = defineProps<{
+  loading?: boolean
+  color?: string
+  size?: string
+  margin?: string
+}>()
 </script>
 
 <style lang="scss">

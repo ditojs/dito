@@ -154,8 +154,9 @@ export async function mountAdmin({
   })
   const { app, context } = dito
   const { router } = context
-  const root = app._instance.proxy.$refs.root
-  const wrapper = new VueWrapper(app, root)
+  const wrapper = new VueWrapper(app, app._instance.proxy.$refs.root)
+  // The `vm` of test-utils, which reads the state of script setup:
+  const root = wrapper.vm
   // Wait for `DitoRoot` to fetch the user and add the routes of the views, or
   // to ask to log in:
   await vi.waitFor(() => {
@@ -163,6 +164,7 @@ export async function mountAdmin({
       throw new Error('Views not resolved yet')
     }
   })
+  const routeComponentsByInstance = new WeakMap()
   const admin = {
     dito,
     app,
@@ -178,11 +180,17 @@ export async function mountAdmin({
       await flushPromises()
     },
 
-    // Returns the route components by route level that match `filter()`.
+    // Returns the route components by route level that match `filter()`,
+    // through the `vm` of test-utils, which reads the state of script setup.
+    // Each wrapper has a new `vm`, so keep the first one of each instance:
     getRouteComponents(filter = () => true) {
-      const components = [DitoView, DitoForm].flatMap(
-        component =>
-          wrapper.findAllComponents(component).map(({ vm }) => vm.$.proxy)
+      const components = [DitoView, DitoForm].flatMap(component =>
+        wrapper.findAllComponents(component).map(({ vm }) => {
+          if (!routeComponentsByInstance.has(vm.$)) {
+            routeComponentsByInstance.set(vm.$, vm)
+          }
+          return routeComponentsByInstance.get(vm.$)
+        })
       )
       return context.routes
         .map(route =>
@@ -226,11 +234,17 @@ export async function mountAdmin({
       )
     },
 
-    // Returns the type component of the container, see `getContainer()`.
+    // Returns the type component of the container, see `getContainer()`,
+    // through the `vm` of test-utils, as refs hide the state of script setup.
     getComponent(routeComponent, dataPath) {
-      return (
-        admin.getContainer(routeComponent, dataPath)?.$refs.component ?? null
-      )
+      const component = admin.getContainer(routeComponent, dataPath)?.$refs
+        .component
+      return component ? new VueWrapper(app, component.$.proxy).vm : null
+    },
+
+    // Returns the context of the field of the container, see `getContainer()`.
+    getContext(routeComponent, dataPath) {
+      return admin.getContainer(routeComponent, dataPath)?.field.context ?? null
     },
 
     // Returns the schema component that displays the data of `routeComponent`,
@@ -363,6 +377,9 @@ function createMountResult(admin, routeComponent) {
   // their name, e.g. `authors/0/details`.
   const getComponent = dataPath => admin.getComponent(routeComponent, dataPath)
 
+  // Returns the context of the component at `dataPath`.
+  const getContext = dataPath => admin.getContext(routeComponent, dataPath)
+
   // Focuses the component at `dataPath`, revealing it first, as showing its
   // errors does.
   const focusField = dataPath =>
@@ -419,6 +436,7 @@ function createMountResult(admin, routeComponent) {
     // Waits until the data model settled, see `settle()`.
     settle: () => settle(routeComponent),
     getComponent,
+    getContext,
     focusField,
     findField,
     findContainer,

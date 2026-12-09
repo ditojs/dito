@@ -17,7 +17,7 @@
   slot
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, provide } from 'vue'
 import { hasSlotContent } from '@ditojs/ui/src'
 import SchemaContext from '../SchemaContext.ts'
@@ -31,68 +31,75 @@ import { appendDataPath } from '../utils/data.ts'
 import { shouldRenderSchema } from '../utils/schema/value.ts'
 import { getRootData } from '../utils/services.ts'
 import { panelTabKey } from '../utils/keys.ts'
+import type { Data, Schema } from '../utils/types.ts'
 
-export default {
-  props: {
-    buttons: { type: Object, default: null },
-    dataPath: { type: String, default: '' },
-    data: { type: [Object, Array], default: null },
+const props = withDefaults(
+  defineProps<{
+    buttons?: Record<string, Schema> | null
+    dataPath?: string
+    data?: Data | null
     // The data path of `data`, e.g. of the item that holds the list of list
     // buttons:
-    itemDataPath: { type: String, default: props => props.dataPath },
-    store: { type: Object, default: () => ({}) },
-    nested: { type: Boolean, default: true },
-    disabled: { type: Boolean, default: false },
-    buttonsName: { type: String, default: 'buttons' }
-  },
-
-  setup(props) {
-    // Buttons don't belong to the tab of a pane:
-    provide(panelTabKey, null)
-    // Add the group name, so buttons don't share their component paths with
-    // components of the same name, like a `publish` button and field:
-    useComponentPath(
-      () => props.dataPath,
-      parent =>
-        continueComponentNode(parent, props.dataPath).getNode(
-          `$${props.buttonsName}`
-        )
-    )
-    const services = useServices()
-
-    // Evaluate the `if` of each button with its own context, as rendered:
-    const shouldRenderButton = (schema, dataPath) =>
-      shouldRenderSchema(
-        schema,
-        SchemaContext.createForSchema(services, {
-          schema,
-          name: schema.name,
-          nested: props.nested,
-          data: props.data,
-          dataPath,
-          itemDataPath: props.itemDataPath,
-          rootData: getRootData(services)
-        })
-      )
-
-    // The rendered buttons by their data paths:
-    const buttonSchemas = computed(() =>
-      Object.fromEntries(
-        Object.values(props.buttons ?? {})
-          .map(button => [appendDataPath(props.dataPath, button.name), button])
-          .filter(([dataPath, button]) => shouldRenderButton(button, dataPath))
-      )
-    )
-
-    return {
-      ...useStore(props),
-      hasSlotContent,
-      buttonSchemas,
-      // Without buttons to show, the buttons take no space, e.g. in dialogs:
-      hasButtons: computed(() => Object.keys(buttonSchemas.value).length > 0)
-    }
+    itemDataPath?: string
+    store?: Record<string, any>
+    nested?: boolean
+    disabled?: boolean
+    buttonsName?: string
+  }>(),
+  {
+    buttons: null,
+    dataPath: '',
+    data: null,
+    itemDataPath: props => props.dataPath!,
+    store: () => ({}),
+    nested: true,
+    buttonsName: 'buttons'
   }
-}
+)
+
+// Buttons don't belong to the tab of a pane:
+provide(panelTabKey, null)
+// Add the group name, so buttons don't share their component paths with
+// components of the same name, like a `publish` button and field:
+useComponentPath(
+  () => props.dataPath,
+  parent =>
+    continueComponentNode(parent, props.dataPath).getNode(
+      `$${props.buttonsName}`
+    )
+)
+const services = useServices()
+
+// Evaluate the `if` of each button with its own context, as rendered:
+const shouldRenderButton = (schema: Schema, dataPath: string) =>
+  shouldRenderSchema(
+    schema,
+    SchemaContext.createForSchema(services, {
+      schema,
+      name: schema.name,
+      nested: props.nested,
+      data: props.data,
+      dataPath,
+      itemDataPath: props.itemDataPath,
+      rootData: getRootData(services)
+    })
+  )
+
+// The rendered buttons by their data paths:
+const buttonSchemas = computed(() =>
+  Object.fromEntries(
+    Object.values(props.buttons ?? {})
+      .map((button): [string, Schema] => [
+        appendDataPath(props.dataPath, button.name),
+        button
+      ])
+      .filter(([dataPath, button]) => shouldRenderButton(button, dataPath))
+  )
+)
+
+const { getChildStore } = useStore(props)
+// Without buttons to show, the buttons take no space, e.g. in dialogs:
+const hasButtons = computed(() => Object.keys(buttonSchemas.value).length > 0)
 </script>
 
 <style lang="scss">

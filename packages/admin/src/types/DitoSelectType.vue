@@ -65,54 +65,50 @@
   )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed } from 'vue'
-import { defineType } from '../utils/schema/types.ts'
-import { optionsTraits } from './traits.ts'
 import { fieldProps, useField } from '../composables/useField.ts'
 import { useOptions } from '../composables/useOptions.ts'
 import DitoInputAffixes from '../components/DitoInputAffixes.vue'
 import DitoOptionsEditButtons from '../components/DitoOptionsEditButtons.vue'
 
-// @vue/component
-const DitoSelectType = {
-  components: { DitoInputAffixes, DitoOptionsEditButtons },
-  props: fieldProps,
+const props = defineProps(fieldProps)
+const field = useField(props, { nativeField: true })
+const {
+  componentPath,
+  value,
+  disabled,
+  placeholder,
+  attributes,
+  inputAffixesProps,
+  clear
+} = field
+const {
+  options,
+  hasOptions,
+  isGrouped,
+  editable,
+  selectedValue,
+  getValueForOption,
+  getFallbackOption,
+  findOptionForValue,
+  getLabelForOption
+} = useOptions(props, field)
 
-  setup(props) {
-    const field = useField(props, { nativeField: true })
-    const optionsField = useOptions(props, field)
-    const { hasOptions, selectedValue, findOptionForValue } = optionsField
-    return {
-      ...field,
-      ...optionsField,
+const isShowingPlaceholder = computed(
+  () => !!placeholder.value && selectedValue.value == null
+)
 
-      isShowingPlaceholder: computed(
-        () => !!field.placeholder.value && selectedValue.value == null
-      ),
-
-      // The select matches object values by deep equality, not by option:
-      shouldShowUnavailableValue: computed(() => {
-        const selected = selectedValue.value
-        return (
-          selected != null &&
-          typeof selected !== 'object' &&
-          hasOptions.value &&
-          findOptionForValue(selected) === undefined
-        )
-      })
-    }
-  }
-}
-
-defineType({
-  type: 'select',
-  component: DitoSelectType,
-  hasInputAffixes: true,
-  ...optionsTraits
+// The select matches object values by deep equality, not by option:
+const shouldShowUnavailableValue = computed(() => {
+  const selected = selectedValue.value
+  return (
+    selected != null &&
+    typeof selected !== 'object' &&
+    hasOptions.value &&
+    findOptionForValue(selected) === undefined
+  )
 })
-
-export default DitoSelectType
 </script>
 
 <style lang="scss">

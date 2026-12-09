@@ -19,101 +19,108 @@
   )
 </template>
 
-<script>
-import { computed } from 'vue'
+<script setup lang="ts">
+import { computed, useSlots } from 'vue'
 import { asArray, isString, isHtml } from '@ditojs/utils'
 import { hasSlotContent } from '@ditojs/ui/src'
 import DitoAffix from './DitoAffix.vue'
 import DitoInfo from './DitoInfo.vue'
 import { shouldRenderSchema } from '../utils/schema/value.ts'
+import type { Context } from '../utils/schema/types.ts'
 
-export default {
-  components: { DitoAffix, DitoInfo },
-  emits: ['clear'],
+type Item = Record<string, any>
 
-  props: {
-    items: { type: [String, Object, Array], default: null },
-    mode: { type: String, default: null },
-    position: { type: String, default: null },
-    absolute: { type: Boolean, default: false },
-    // The clear button only shows when both are true:
-    clearable: { type: Boolean, default: false },
-    hasValue: { type: Boolean, default: false },
-    disabled: { type: Boolean, default: false },
-    inlineInfo: { type: [String, Object], default: null },
-    // For the callbacks of the items:
-    parentContext: { type: Object, required: true }
-  },
+const {
+  items,
+  mode,
+  position,
+  absolute,
+  clearable,
+  hasValue,
+  disabled,
+  inlineInfo,
+  parentContext
+} = defineProps<{
+  items?: string | Item | (string | Item)[] | null
+  mode?: string | null
+  position?: string | null
+  absolute?: boolean
+  // The clear button only shows when both are true:
+  clearable?: boolean
+  hasValue?: boolean
+  disabled?: boolean
+  inlineInfo?: string | Item | null
+  // For the callbacks of the items:
+  parentContext: Context
+}>()
 
-  setup(props, { slots, emit }) {
-    const visibleItems = computed(() => [
-      ...asArray(props.items)
-        .filter(Boolean)
-        .map(item =>
-          isString(item) || isHtml(item)
-            ? { type: 'text', text: item }
-            : item.type
-              ? item
-              : item.text != null
-                ? { type: 'text', ...item }
-                : item
-        )
-        .filter(item => shouldRenderSchema(item, props.parentContext)),
-      ...(
-        props.clearable && props.hasValue
-          ? [
-              {
-                type: 'button',
-                icon: 'clear',
-                title: 'Clear',
-                hover: true,
-                disabled: props.disabled,
-                onClick: () => emit('clear')
-              }
-            ]
-          : []
-      )
-    ])
+const emit = defineEmits<{
+  clear: []
+}>()
 
-    return {
-      visibleItems,
+const slots = useSlots()
 
-      classes: computed(() => {
-        const prefix = 'dito-affixes'
-        return {
-          [`${prefix}--${props.position}`]: props.position,
-          [`${prefix}--${props.mode}`]: props.mode,
-          [`${prefix}--absolute`]: props.absolute,
-          [`${prefix}--hover`]: visibleItems.value.some(item => item.hover)
-        }
-      }),
-
-      // Called in the template, as the slots aren't reactive:
-      hasContent() {
-        return (
-          visibleItems.value.length > 0 ||
-          !!props.inlineInfo ||
-          hasSlotContent(slots.prepend) ||
-          hasSlotContent(slots.append)
-        )
-      },
-
-      getItemClasses(item) {
-        const prefix = 'dito-affix'
-        return [
+const visibleItems = computed<Item[]>(() => [
+  ...(asArray(items).filter(Boolean) as (string | Item)[])
+    .map(item =>
+      isString(item) || isHtml(item)
+        ? { type: 'text', text: item }
+        : item.type
+          ? item
+          : item.text != null
+            ? { type: 'text', ...item }
+            : item
+    )
+    .filter(item => shouldRenderSchema(item, parentContext)),
+  ...(
+    clearable && hasValue
+      ? [
           {
-            [`${prefix}--${item.type}`]: item.type,
-            [`${prefix}--hover`]: item.hover,
-            [`${prefix}--ellipsis`]: (
-              props.mode === 'ellipsis' &&
-              item.type === 'text'
-            )
-          },
-          item.class
+            type: 'button',
+            icon: 'clear',
+            title: 'Clear',
+            hover: true,
+            disabled,
+            onClick: () => emit('clear')
+          }
         ]
-      }
-    }
+      : []
+  )
+])
+
+const classes = computed(() => {
+  const prefix = 'dito-affixes'
+  return {
+    [`${prefix}--${position}`]: position,
+    [`${prefix}--${mode}`]: mode,
+    [`${prefix}--absolute`]: absolute,
+    [`${prefix}--hover`]: visibleItems.value.some(item => item.hover)
   }
+})
+
+// Called in the template, as the slots aren't reactive:
+function hasContent() {
+  return (
+    visibleItems.value.length > 0 ||
+    !!inlineInfo ||
+    hasSlotContent(slots.prepend) ||
+    hasSlotContent(slots.append)
+  )
+}
+
+function getItemClasses(item: Item) {
+  const prefix = 'dito-affix'
+  return [
+    {
+      [`${prefix}--${item.type}`]: item.type,
+      [`${prefix}--hover`]: item.hover,
+      [`${prefix}--ellipsis`]: (
+        mode === 'ellipsis' &&
+        item.type === 'text'
+      )
+    },
+    item.class
+  ]
 }
 </script>
 

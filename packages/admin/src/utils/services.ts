@@ -5,7 +5,7 @@ import { getResource, getMemberResource } from './resource.ts'
 import { getRequestCacheKey } from './request.ts'
 import type { AdminContext } from './AdminContext.ts'
 import type { DataContext } from './DataContext.ts'
-import type { ResourceContext } from './ResourceContext.ts'
+import type { ResourceContext, SubmitOptions } from './ResourceContext.ts'
 import type { RouteContext } from './RouteContext.ts'
 import type { SourceContext } from './SourceContext.ts'
 import type { HttpMethod, SchemaContext } from '../../types/index.d.ts'
@@ -17,6 +17,8 @@ export interface Services {
   readonly routeContext: RouteContext | null
   readonly sourceContext: SourceContext | null
   readonly resourceContext: ResourceContext | null
+  // Buttons add it to the services of their field, see `DitoButtonType`:
+  readonly submit?: ((options?: SubmitOptions) => Promise<boolean>) | null
   // Aborts the requests of the component when it unmounts:
   readonly signal: AbortSignal
 }

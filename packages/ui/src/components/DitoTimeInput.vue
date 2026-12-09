@@ -23,7 +23,7 @@
       )
         slot(name="prefix")
         .dito-date-segments(
-          ref="segments"
+          ref="segmentsElement"
           :class=`{
             'dito-date-segments--entered': segments.some(isEnteredSegment)
           }`
@@ -64,16 +64,17 @@
       )
 </template>
 
-<script>
-import { Time } from '@internationalized/date'
-import { useTemplateRef } from 'vue'
+<script setup lang="ts">
+import { Time, type CalendarDateTime } from '@internationalized/date'
+import { computed, ref, useAttrs, useTemplateRef } from 'vue'
 import {
   PopoverAnchor,
   PopoverContent,
   PopoverRoot,
   PopoverTrigger,
   TimeFieldInput,
-  TimeFieldRoot
+  TimeFieldRoot,
+  type TimeValue
 } from 'reka-ui'
 import DitoIcon from './DitoIcon.vue'
 import DitoTimePanel from './DitoTimePanel.vue'
@@ -88,120 +89,114 @@ import { usePopupPlacement } from '../utils/vue.ts'
 
 // A time field with the lists of `DitoTimePanel` in a popup, built on
 // reka-ui's `TimeField`.
-export default {
-  components: {
-    PopoverAnchor,
-    PopoverContent,
-    PopoverRoot,
-    PopoverTrigger,
-    TimeFieldInput,
-    TimeFieldRoot,
-    DitoIcon,
-    DitoTimePanel
-  },
-  inheritAttrs: false,
-  emits: ['update:modelValue'],
+defineOptions({ inheritAttrs: false })
 
-  // The props of `TimeFieldRoot` that the field reads:
-  props: {
-    modelValue: { type: Object, default: null },
-    granularity: { type: String, default: 'minute' },
-    hourCycle: { type: Number, default: undefined },
-    locale: { type: String, default: 'en-US' },
+// The props of `TimeFieldRoot` that the field reads:
+const props = withDefaults(
+  defineProps<{
+    modelValue?: TimeValue | null
+    granularity?: 'hour' | 'minute' | 'second'
+    hourCycle?: 12 | 24
+    locale?: string
     // The value that typing and picking start from without a value:
-    defaultPlaceholder: { type: Object, default: undefined },
-    disabled: { type: Boolean, default: false },
-    readonly: { type: Boolean, default: false },
+    defaultPlaceholder?: TimeValue
+    disabled?: boolean
+    readonly?: boolean
     // Unlike `TimeFieldRoot`'s `placeholder`, the text of empty fields:
-    placeholder: { type: String, default: null }
-  },
+    placeholder?: string
+  }>(),
+  {
+    modelValue: null,
+    granularity: 'minute',
+    locale: 'en-US'
+  }
+)
 
-  setup() {
-    const root = useTemplateRef('root')
-    return { placement: usePopupPlacement(() => root.value) }
-  },
+defineEmits<{
+  'update:modelValue': [value: TimeValue | null]
+}>()
 
-  data() {
-    return { open: false }
-  },
+const attrs = useAttrs()
+const root = useTemplateRef<HTMLElement>('root')
+const segmentsElement = useTemplateRef<HTMLElement>('segmentsElement')
+const parts = useTemplateRef<InstanceType<typeof TimeFieldInput>[]>('parts')
+const placement = usePopupPlacement(() => root.value!)
+const open = ref(false)
 
-  computed: {
-    inputClasses() {
-      return {
-        'dito-input--has-errors': hasErrors(this.$attrs),
-        'dito-input--disabled': this.disabled,
-        // The field looks focused while its popup is open:
-        'dito-input--focus': this.open
-      }
-    },
+const inputClasses = computed(() => ({
+  'dito-input--has-errors': hasErrors(attrs),
+  'dito-input--disabled': props.disabled,
+  // The field looks focused while its popup is open:
+  'dito-input--focus': open.value
+}))
 
-    fieldAttributes() {
-      const { placeholder: _, ...props } = this.$props
-      const { class: __, ...attributes } = this.$attrs
-      return { ...props, ...attributes }
-    },
+const fieldAttributes = computed(() => {
+  const { placeholder: _, ...fieldProps } = props
+  const { class: __, ...attributes } = attrs
+  return { ...fieldProps, ...attributes }
+})
 
-    panelValue() {
-      return this.modelValue ?? this.defaultPlaceholder ?? new Time()
-    }
-  },
+// reka-ui's time values may also be `ZonedDateTime`, which the field doesn't
+// receive:
+const panelValue = computed(
+  () =>
+    (props.modelValue ?? props.defaultPlaceholder ?? new Time()) as
+      Time | CalendarDateTime
+)
 
-  methods: {
-    getSegmentClasses,
-    isEnteredSegment,
-
-    // Focusing or clicking a part opens the popup, also after it was closed
-    // while the part kept the focus:
-    onPartFocus(event) {
-      if (
-        findSegment(this.$refs.parts, event.target) &&
-        !this.disabled &&
-        !this.readonly
-      ) {
-        this.open = true
-      }
-    },
-
-    // reka-ui focuses the popup when it opens. A focused part keeps the focus,
-    // and the button opens it with the focus in the first part instead:
-    onOpenAutoFocus(event) {
-      event.preventDefault()
-      if (!findSegment(this.$refs.parts, document.activeElement)) {
-        this.focus()
-      }
-    },
-
-    // Clicks on the field and the focus moving between its parts keep the
-    // popup open:
-    onInteractOutside(event) {
-      const { target } = event
-      if (this.$el.contains(target) && !target.closest('button')) {
-        event.preventDefault()
-      }
-    },
-
-    // Show the start of clipped parts again once the focus leaves the field,
-    // as inputs do:
-    onFocusOut(event) {
-      if (!event.currentTarget.contains(event.relatedTarget)) {
-        this.$refs.segments.scrollLeft = 0
-      }
-    },
-
-    // The part that was picked in the panel becomes the focused one:
-    focusPart(name) {
-      focusSegment(this.$refs.parts, name)
-    },
-
-    focus() {
-      focusSegment(this.$refs.parts)
-    },
-
-    blur() {
-      this.$el.querySelector(':focus')?.blur()
-    }
+// Focusing or clicking a part opens the popup, also after it was closed
+// while the part kept the focus:
+function onPartFocus(event: Event) {
+  if (
+    findSegment(parts.value, event.target) &&
+    !props.disabled &&
+    !props.readonly
+  ) {
+    open.value = true
   }
 }
+
+// reka-ui focuses the popup when it opens. A focused part keeps the focus,
+// and the button opens it with the focus in the first part instead:
+function onOpenAutoFocus(event: Event) {
+  event.preventDefault()
+  if (!findSegment(parts.value, document.activeElement)) {
+    focus()
+  }
+}
+
+// Clicks on the field and the focus moving between its parts keep the
+// popup open:
+function onInteractOutside(event: Event) {
+  const target = event.target as HTMLElement
+  if (root.value!.contains(target) && !target.closest('button')) {
+    event.preventDefault()
+  }
+}
+
+// Show the start of clipped parts again once the focus leaves the field,
+// as inputs do:
+function onFocusOut(event: FocusEvent) {
+  const field = event.currentTarget as HTMLElement
+  if (!field.contains(event.relatedTarget as Node | null)) {
+    segmentsElement.value!.scrollLeft = 0
+  }
+}
+
+// The part that was picked in the panel becomes the focused one:
+function focusPart(name: string) {
+  focusSegment(parts.value, name)
+}
+
+function focus() {
+  focusSegment(parts.value)
+}
+
+function blur() {
+  root.value!.querySelector<HTMLElement>(':focus')?.blur()
+}
+
+defineExpose({ focus, blur })
 </script>
 
 <style lang="scss">

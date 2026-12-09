@@ -45,7 +45,8 @@ PaginationRoot.dito-pagination(
       DitoIcon(name="arrow")
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import {
   PaginationList,
   PaginationListItem,
@@ -55,74 +56,55 @@ import {
 } from 'reka-ui'
 import DitoIcon from './DitoIcon.vue'
 
-export default {
-  components: {
-    DitoIcon,
-    PaginationList,
-    PaginationListItem,
-    PaginationNext,
-    PaginationPrev,
-    PaginationRoot
-  },
+const {
+  total = 0,
+  page = 1,
+  pageSize = 10,
+  showTotal = true
+} = defineProps<{
+  total?: number
+  page?: number
+  pageSize?: number
+  showTotal?: boolean
+}>()
 
-  emits: ['update:page'],
+const emit = defineEmits<{
+  'update:page': [page: number]
+}>()
 
-  props: {
-    total: { type: Number, default: 0 },
-    page: { type: Number, default: 1 },
-    pageSize: { type: Number, default: 10 },
-    showTotal: { type: Boolean, default: true }
-  },
+const currentPage = ref(page)
 
-  data() {
-    return {
-      currentPage: this.page
-    }
-  },
+const first = computed(() => (currentPage.value - 1) * pageSize + 1)
+const last = computed(() => Math.min(first.value + pageSize - 1, total))
+const numPages = computed(() => Math.ceil(total / pageSize))
 
-  computed: {
-    first() {
-      return (this.currentPage - 1) * this.pageSize + 1
-    },
+watch(
+  () => page,
+  value => {
+    currentPage.value = value
+  }
+)
 
-    last() {
-      return Math.min(this.first + this.pageSize - 1, this.total)
-    },
-
-    numPages() {
-      return Math.ceil(this.total / this.pageSize)
-    }
-  },
-
-  watch: {
-    page(page) {
-      this.currentPage = page
-    },
-
-    pageSize() {
-      // Without items there are no pages, but page 1 remains valid.
-      const lastPage = Math.max(1, this.numPages)
-      if (this.currentPage > lastPage) {
-        this.currentPage = lastPage
-      }
-    },
-
-    currentPage(to, from) {
-      if (to !== from) {
-        this.$emit('update:page', to)
-      }
-    }
-  },
-
-  methods: {
-    getJumpPage(items, index) {
-      const { currentPage, numPages } = this
-      const currentIndex = items.findIndex(({ value }) => value === currentPage)
-      return index < currentIndex
-        ? Math.max(1, currentPage - 10)
-        : Math.min(numPages, currentPage + 10)
+watch(
+  () => pageSize,
+  () => {
+    // Without items there are no pages, but page 1 remains valid.
+    const lastPage = Math.max(1, numPages.value)
+    if (currentPage.value > lastPage) {
+      currentPage.value = lastPage
     }
   }
+)
+
+watch(currentPage, page => emit('update:page', page))
+
+function getJumpPage(items: { type: string; value?: number }[], index: number) {
+  const currentIndex = items.findIndex(
+    ({ value }) => value === currentPage.value
+  )
+  return index < currentIndex
+    ? Math.max(1, currentPage.value - 10)
+    : Math.min(numPages.value, currentPage.value + 10)
 }
 </script>
 
