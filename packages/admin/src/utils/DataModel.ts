@@ -28,14 +28,14 @@ import {
   appendDataPath,
   getParentDataPath,
   getRelativeDataPath
-} from './data.js'
+} from './data.ts'
 import { mergeData, mergeValues } from './mergeData.ts'
 import { getDelta, type RecordGraph } from './delta.ts'
 import {
   isEmptySchema,
   hasSubmitButton
-} from './schema/lookup.js'
-import { isListSource } from './schema/structure.js'
+} from './schema/lookup.ts'
+import { isListSource } from './schema/structure.ts'
 import {
   initializeData,
   isDataPathExcluded,
@@ -43,14 +43,14 @@ import {
   deserializeData,
   hasItemsNumberedByOrderKey,
   updateOrder
-} from './schema/data.js'
-import { callOrLog } from './schema/value.js'
+} from './schema/data.ts'
+import { callOrLog } from './schema/value.ts'
 import {
   walkData,
   getSchemaSource,
   type DataEntry,
   type DataSource
-} from './schema/walk.js'
+} from './schema/walk.ts'
 import { EntryMap, type FieldKey } from './EntryMap.ts'
 import { DataErrors } from './DataErrors.ts'
 import {
@@ -728,7 +728,7 @@ export class DataModel {
     const { schema } = this
     return data && !isEmptySchema(schema)
       ? serializeData(
-          schema,
+          schema!,
           this.#options.sourceSchema(),
           data,
           this.dataPath,

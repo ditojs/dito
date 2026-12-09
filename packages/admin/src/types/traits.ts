@@ -7,17 +7,17 @@ import {
 } from '@ditojs/utils'
 import tinycolor from 'tinycolor2'
 import type { Context, TypeDescriptor } from '../utils/schema/types.ts'
-import type { Schema } from '../utils/types.ts'
+import type { Api, Schema } from '../utils/types.ts'
 import {
   isInlined,
   isListSource,
   isObjectSource
-} from '../utils/schema/structure.js'
-import { hasFormSchema } from '../utils/schema/lookup.js'
-import { setupForms } from '../utils/schema/setup.js'
-import { getMultipleValue, getSchemaValue } from '../utils/schema/value.js'
-import { getItemProperty } from '../utils/schema/properties.js'
-import { createReference } from '../utils/data.js'
+} from '../utils/schema/structure.ts'
+import { hasFormSchema } from '../utils/schema/lookup.ts'
+import { setupForms } from '../utils/schema/setup.ts'
+import { getMultipleValue, getSchemaValue } from '../utils/schema/value.ts'
+import { getItemProperty } from '../utils/schema/properties.ts'
+import { createReference } from '../utils/data.ts'
 import { getOptionKey, getRelateKey } from '../utils/schema/options.ts'
 
 // Nested sections and panels hold their data in an object, others have no own
@@ -87,7 +87,8 @@ export const sourceTraits = {
         } cannot load data from their own resources`
       )
     }
-    await setupForms(api, schema)
+    // `DitoAdmin` sets up the API with its defaults:
+    await setupForms(api as Api, schema)
   },
 
   serializeValue({ schema, value }: Context) {

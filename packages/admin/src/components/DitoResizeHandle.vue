@@ -11,7 +11,7 @@
 </template>
 
 <script>
-import { startDragResize, resizeByArrowKey } from '../utils/dragResize.js'
+import { startDragResize, resizeByArrowKey } from '../utils/dragResize.ts'
 
 export default {
   emits: ['resize'],

@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { clone, isArray } from '@ditojs/utils'
 import { flushPromises } from '@vue/test-utils'
-import { copyClipboardData } from '../utils/clipboard.js'
+import { copyClipboardData } from '../utils/clipboard.ts'
 import { mountForm, unmountAdmin, enterValue } from '../test/mount.js'
 
 function getNotificationTexts() {

@@ -23,7 +23,7 @@ import { computed } from 'vue'
 import { isArray } from '@ditojs/utils'
 import { defineType, getOptionsDataSchema } from '../utils/schema/types.ts'
 import { fieldProps, useField } from '../composables/useField.ts'
-import { resolveSchemaComponent } from '../utils/schema/setup.js'
+import { resolveSchemaComponent } from '../utils/schema/setup.ts'
 
 // @vue/component
 const DitoComponentType = {

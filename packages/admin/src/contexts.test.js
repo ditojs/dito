@@ -9,7 +9,7 @@ import {
   isForm,
   enterValue
 } from './test/mount.js'
-import { toModelData } from './utils/data.js'
+import { toModelData } from './utils/data.ts'
 
 // The contexts that the callbacks of each kind of component receive, by key:
 let contexts

@@ -61,7 +61,7 @@ import { computed } from 'vue'
 import { asArray } from '@ditojs/utils'
 import DitoAffixes from './DitoAffixes.vue'
 import DitoInfo from './DitoInfo.vue'
-import { getHtml, getText } from '../utils/html.js'
+import { getHtml, getText } from '../utils/html.ts'
 
 export default {
   components: { DitoAffixes, DitoInfo },

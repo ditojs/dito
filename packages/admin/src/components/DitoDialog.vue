@@ -46,7 +46,7 @@ import { computed, useTemplateRef } from 'vue'
 import { clone, isNumber } from '@ditojs/utils'
 import { DialogContent, DialogRoot, DialogTitle, VisuallyHidden } from 'reka-ui'
 import { useContainer } from '../composables/useContainer.ts'
-import { getButtonSchemas, hasSubmitButton } from '../utils/schema/lookup.js'
+import { getButtonSchemas, hasSubmitButton } from '../utils/schema/lookup.ts'
 import { waitUntilDataModelSettled } from '../utils/services.ts'
 
 export default {

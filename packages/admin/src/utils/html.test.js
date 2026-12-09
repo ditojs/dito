@@ -1,5 +1,5 @@
 import { html } from '@ditojs/utils'
-import { getHtml, getText, getTextFromHtml } from './html.js'
+import { getHtml, getText, getTextFromHtml } from './html.ts'
 
 describe('getHtml()', () => {
   it('escapes text, also as `{ text }`', () => {

@@ -184,18 +184,18 @@ import DitoLabelButtons from '../components/DitoLabelButtons.vue'
 import {
   resolveSchemaComponent,
   resolveSchemaComponents
-} from '../utils/schema/setup.js'
-import { createFiltersPanel, getFiltersDataErrors } from '../utils/filter.js'
-import { appendDataPath } from '../utils/data.js'
-import { getItemUid, initializeData } from '../utils/schema/data.js'
+} from '../utils/schema/setup.ts'
+import { createFiltersPanel, getFiltersDataErrors } from '../utils/filter.ts'
+import { appendDataPath } from '../utils/data.ts'
+import { getItemUid, initializeData } from '../utils/schema/data.ts'
 import {
   getFormSchemas,
   getItemFormSchema,
   getItemFormSchemaFromForms
-} from '../utils/schema/lookup.js'
-import { isSourceWithResource } from '../utils/schema/structure.js'
-import { walkData } from '../utils/schema/walk.js'
-import { getClipboardName } from '../utils/clipboard.js'
+} from '../utils/schema/lookup.ts'
+import { isSourceWithResource } from '../utils/schema/structure.ts'
+import { walkData } from '../utils/schema/walk.ts'
+import { getClipboardName } from '../utils/clipboard.ts'
 import { fromClipboard } from '../utils/fromClipboard.ts'
 import { toClipboard } from '../utils/toClipboard.ts'
 import { getUploadEntries } from '../utils/interchange.ts'

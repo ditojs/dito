@@ -175,16 +175,16 @@ import {
   asFiles,
   getStoredFiles
 } from '../utils/upload.ts'
-import { appendDataPath } from '../utils/data.js'
-import { getMultipleValue } from '../utils/schema/value.js'
+import { appendDataPath } from '../utils/data.ts'
+import { getMultipleValue } from '../utils/schema/value.ts'
 import { downloadBlob, getResourceUrl, getVerbs } from '../utils/services.ts'
 import {
   fetchBlob,
   getUploadOptions,
   resolveDownloadUrl
-} from '../utils/request.js'
+} from '../utils/request.ts'
 import { confirmAndRemove } from '../utils/dialogs.js'
-import { getHtml } from '../utils/html.js'
+import { getHtml } from '../utils/html.ts'
 import { isArray, clone, formatFileSize } from '@ditojs/utils'
 import VueUpload from 'vue-upload-component'
 import { fileDropTargetsKey } from '../utils/keys.ts'

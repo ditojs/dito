@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { hyphenate } from '@ditojs/utils'
-import { setupView } from '../utils/schema/setup.js'
+import { setupView } from '../utils/schema/setup.ts'
 import { mountSchema, mountForm, enterValue } from '../test/mount.js'
 
 describe('DitoColorType', () => {

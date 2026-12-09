@@ -20,15 +20,15 @@
 <script>
 import { computed, provide } from 'vue'
 import { hasSlotContent } from '@ditojs/ui/src'
-import SchemaContext from '../SchemaContext.js'
+import SchemaContext from '../SchemaContext.ts'
 import { useServices } from '../composables/useSchemaContext.ts'
 import { useStore } from '../composables/useStore.ts'
 import {
   continueComponentNode,
   useComponentPath
 } from '../composables/useComponentPath.ts'
-import { appendDataPath } from '../utils/data.js'
-import { shouldRenderSchema } from '../utils/schema/value.js'
+import { appendDataPath } from '../utils/data.ts'
+import { shouldRenderSchema } from '../utils/schema/value.ts'
 import { getRootData } from '../utils/services.ts'
 import { panelTabKey } from '../utils/keys.ts'
 

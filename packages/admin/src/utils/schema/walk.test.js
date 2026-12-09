@@ -2,10 +2,10 @@ import { vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { isFunction } from '@ditojs/utils'
-import SchemaContext from '../../SchemaContext.js'
+import SchemaContext from '../../SchemaContext.ts'
 // Importing the types defines them, so the walk sees their descriptors:
 import '../../types/index.js'
-import { setupForm } from './setup.js'
+import { setupForm } from './setup.ts'
 import { defineType } from './types.ts'
 import {
   initializeData,
@@ -14,8 +14,8 @@ import {
   isDataPathExcluded,
   getItemDisplayValue,
   getDataValidationErrors
-} from './data.js'
-import { walkData } from './walk.js'
+} from './data.ts'
+import { walkData } from './walk.ts'
 import { DataModel } from '../DataModel.ts'
 import { mergeData } from '../mergeData.ts'
 import { fromClipboard } from '../fromClipboard.ts'

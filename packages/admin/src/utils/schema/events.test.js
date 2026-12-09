@@ -1,4 +1,4 @@
-import { getSchemaEventEntries } from './events.js'
+import { getSchemaEventEntries } from './events.ts'
 
 describe('getSchemaEventEntries()', () => {
   it('returns the `on[A-Z]` handlers with their events', () => {

@@ -1,7 +1,7 @@
 import { h, inject, onMounted, onUnmounted, type VNode } from 'vue'
-import { appendDataPath } from '../utils/data.js'
+import { appendDataPath } from '../utils/data.ts'
 import { getRootData } from '../utils/services.ts'
-import { getPropertyNode } from '../utils/schema/properties.js'
+import { getPropertyNode } from '../utils/schema/properties.ts'
 import { layoutKey, propertyScopeKey } from '../utils/keys.ts'
 import {
   useComponentPath,
@@ -118,7 +118,7 @@ export function useWidget(
         !propertyNode ||
         propertyNode.isRelevant({
           data: scope.data,
-          name,
+          name: name!,
           dataPath: getValueDataPath(),
           itemDataPath: scope.dataPath,
           rootData: getRootData(services),

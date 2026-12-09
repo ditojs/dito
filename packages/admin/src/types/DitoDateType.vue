@@ -30,7 +30,7 @@
 <script>
 import { computed, onMounted } from 'vue'
 import { defineType } from '../utils/schema/types.ts'
-import { getSchemaValue } from '../utils/schema/value.js'
+import { getSchemaValue } from '../utils/schema/value.ts'
 import { fieldProps, useField } from '../composables/useField.ts'
 import DitoInputAffixes from '../components/DitoInputAffixes.vue'
 import { DitoDatePicker, DitoTimeInput } from '@ditojs/ui/src'
@@ -41,8 +41,8 @@ import {
   toCalendarDateTime,
   today
 } from '@internationalized/date'
-import { convertToDate } from '../utils/date.js'
-import { createChangeOnceEdited } from '../utils/changeOnceEdited.js'
+import { convertToDate } from '../utils/date.ts'
+import { createChangeOnceEdited } from '../utils/changeOnceEdited.ts'
 import { isDate, assignDeeply, formatPlainDate } from '@ditojs/utils'
 
 // @vue/component

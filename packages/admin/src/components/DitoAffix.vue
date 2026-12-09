@@ -41,7 +41,7 @@ button(
 <script>
 import DitoSpinner from './DitoSpinner.vue'
 import { DitoIcon } from '@ditojs/ui/src'
-import { getHtml } from '../utils/html.js'
+import { getHtml } from '../utils/html.ts'
 
 export default {
   components: { DitoSpinner, DitoIcon },

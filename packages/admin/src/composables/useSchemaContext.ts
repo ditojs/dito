@@ -1,6 +1,6 @@
 import { inject, markRaw, onUnmounted, unref } from 'vue'
-import SchemaContext from '../SchemaContext.js'
-import { getLastDataPathName } from '../utils/data.js'
+import SchemaContext from '../SchemaContext.ts'
+import { getLastDataPathName } from '../utils/data.ts'
 import {
   adminContextKey,
   dataContextKey,

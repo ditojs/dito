@@ -1,4 +1,4 @@
-import { parseFraction } from './math.js'
+import { parseFraction } from './math.ts'
 
 describe('parseFraction()', () => {
   it.each([

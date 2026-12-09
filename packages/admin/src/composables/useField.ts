@@ -7,10 +7,10 @@ import {
   type PropType
 } from 'vue'
 import { camelize } from '@ditojs/utils'
-import { getInputAffixesProps } from '../utils/affixes.js'
-import { getSchemaEventEntries } from '../utils/schema/events.js'
-import { isLabelled } from '../utils/schema/structure.js'
-import { getText } from '../utils/html.js'
+import { getInputAffixesProps } from '../utils/affixes.ts'
+import { getSchemaEventEntries } from '../utils/schema/events.ts'
+import { isLabelled } from '../utils/schema/structure.ts'
+import { getText } from '../utils/html.ts'
 import {
   useSchemaContext,
   useServices,

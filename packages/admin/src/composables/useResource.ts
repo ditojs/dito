@@ -1,12 +1,12 @@
 import { computed, markRaw, onUnmounted } from 'vue'
 import { isObject, isString, labelize } from '@ditojs/utils'
-import defaultVerbs from '../verbs.js'
+import defaultVerbs from '../verbs.ts'
 import {
   getResource,
   getMemberResource,
   hasResource
-} from '../utils/resource.js'
-import { getErrorMessage } from '../utils/request.js'
+} from '../utils/resource.ts'
+import { getErrorMessage } from '../utils/request.ts'
 import { LoadingTracker } from '../utils/LoadingTracker.ts'
 import { sendRequest } from '../utils/services.ts'
 import type { AdminContext } from '../utils/AdminContext.ts'

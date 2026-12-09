@@ -39,7 +39,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { defineType } from '../utils/schema/types.ts'
 import { textTraits } from './traits.ts'
 import { fieldProps, useField } from '../composables/useField.ts'
-import { createChangeOnceEdited } from '../utils/changeOnceEdited.js'
+import { createChangeOnceEdited } from '../utils/changeOnceEdited.ts'
 import DitoResizeHandle from '../components/DitoResizeHandle.vue'
 // Tiptap:
 import { Editor, EditorContent, Mark, getMarkAttributes } from '@tiptap/vue-3'

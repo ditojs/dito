@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { reactive, nextTick } from 'vue'
-import { DataSchemaResolver } from './DataSchemaResolver.js'
-import SchemaContext from '../SchemaContext.js'
+import { DataSchemaResolver } from './DataSchemaResolver.ts'
+import SchemaContext from '../SchemaContext.ts'
 
 function createResolver(dataSchema, context = {}) {
   const pendingLoads = []

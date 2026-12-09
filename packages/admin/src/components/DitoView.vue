@@ -42,12 +42,12 @@ import {
 import { useSchemaContext } from '../composables/useSchemaContext.ts'
 import { useSchemaValue } from '../composables/useSchemaValue.ts'
 import { useComponentPath } from '../composables/useComponentPath.ts'
-import defaultVerbs from '../verbs.js'
+import defaultVerbs from '../verbs.ts'
 import { adminContextKey, schemaContextKey } from '../utils/keys.ts'
 import {
   isPage,
   isSingleFieldView
-} from '../utils/schema/structure.js'
+} from '../utils/schema/structure.ts'
 
 export default {
   setup() {

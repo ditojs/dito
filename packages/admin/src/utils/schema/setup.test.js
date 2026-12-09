@@ -18,7 +18,7 @@ import {
   setupTab,
   setupPanel,
   setupNestedSchemas
-} from './setup.js'
+} from './setup.ts'
 
 // Define minimal types, as the actual type components can't be
 // imported without a Vue SFC compiler. Their `setupSchema()` delegate to the

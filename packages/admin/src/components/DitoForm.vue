@@ -62,10 +62,10 @@ import { useResource } from '../composables/useResource.ts'
 import { useForm } from '../composables/useForm.ts'
 import { useComponentPath } from '../composables/useComponentPath.ts'
 import { adminContextKey } from '../utils/keys.ts'
-import { isListSource, isObjectSource } from '../utils/schema/structure.js'
-import { getItemFormSchema, hasSubmitButton } from '../utils/schema/lookup.js'
-import { getParentDataPath } from '../utils/data.js'
-import { cloneWithUids } from '../utils/uid.js'
+import { isListSource, isObjectSource } from '../utils/schema/structure.ts'
+import { getItemFormSchema, hasSubmitButton } from '../utils/schema/lookup.ts'
+import { getParentDataPath } from '../utils/data.ts'
+import { cloneWithUids } from '../utils/uid.ts'
 import {
   getChildSourceSchemas,
   getItemAdapter

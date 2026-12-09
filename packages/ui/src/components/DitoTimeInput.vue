@@ -82,9 +82,9 @@ import {
   focusSegment,
   getSegmentClasses,
   isEnteredSegment
-} from './dateSegments.js'
-import { hasErrors } from '../utils/element.js'
-import { usePopupPlacement } from '../utils/vue.js'
+} from './dateSegments.ts'
+import { hasErrors } from '../utils/element.ts'
+import { usePopupPlacement } from '../utils/vue.ts'
 
 // A time field with the lists of `DitoTimePanel` in a popup, built on
 // reka-ui's `TimeField`.

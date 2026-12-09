@@ -2,15 +2,15 @@ import { vi } from 'vitest'
 import { hyphenate } from '@ditojs/utils'
 import { reactive } from 'vue'
 import '../../types/index.js'
-import SchemaContext from '../../SchemaContext.js'
-import { setupForm, checkProperties } from './setup.js'
+import SchemaContext from '../../SchemaContext.ts'
+import { setupForm, checkProperties } from './setup.ts'
 import { defineType } from './types.ts'
-import { walkData } from './walk.js'
+import { walkData } from './walk.ts'
 import {
   PropertyNode,
   WrittenPropertyNode,
   getFormProperties
-} from './properties.js'
+} from './properties.ts'
 import {
   initializeData,
   serializeData,
@@ -18,7 +18,7 @@ import {
   isDataPathExcluded,
   getItemDisplayValue,
   getDataValidationErrors
-} from './data.js'
+} from './data.ts'
 import { mergeData } from '../mergeData.ts'
 import { toClipboard } from '../toClipboard.ts'
 import { fromClipboard } from '../fromClipboard.ts'

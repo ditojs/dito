@@ -1,5 +1,5 @@
 import type { SubmitButton } from './ResourceContext.ts'
-import type { ListQuery } from './ListQuery.js'
+import type { ListQuery } from './ListQuery.ts'
 import type { Schema } from './types.ts'
 
 // The context that `useSource()` provides to the components of its items.

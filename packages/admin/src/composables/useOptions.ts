@@ -12,8 +12,8 @@ import {
   isObject,
   isString
 } from '@ditojs/utils'
-import { getMultipleValue } from '../utils/schema/value.js'
-import { hasViewSchema } from '../utils/schema/lookup.js'
+import { getMultipleValue } from '../utils/schema/value.ts'
+import { hasViewSchema } from '../utils/schema/lookup.ts'
 import {
   findOptionForValue,
   getLabelForOption,
@@ -25,7 +25,7 @@ import {
   groupOptions,
   type OptionsSettings
 } from '../utils/schema/options.ts'
-import type { DataSchemaResolver } from '../utils/DataSchemaResolver.js'
+import type { DataSchemaResolver } from '../utils/DataSchemaResolver.ts'
 import type { Context } from '../utils/schema/types.ts'
 import type { Field, FieldProps } from './useField.ts'
 

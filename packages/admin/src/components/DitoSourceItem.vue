@@ -37,9 +37,9 @@ span(
 <script>
 import { computed, h, provide } from 'vue'
 import { useSchemaContext } from '../composables/useSchemaContext.ts'
-import { isInlined } from '../utils/schema/structure.js'
+import { isInlined } from '../utils/schema/structure.ts'
 import { schemaLayoutKey, sourceSchemaKey } from '../utils/keys.ts'
-import { getHtml } from '../utils/html.js'
+import { getHtml } from '../utils/html.ts'
 
 export default {
   emits: ['delete', 'move'],

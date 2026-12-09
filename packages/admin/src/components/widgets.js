@@ -16,7 +16,7 @@ import { equals } from '@ditojs/utils'
 import DitoContainer from './DitoContainer.vue'
 import { useServices } from '../composables/useSchemaContext.ts'
 import { useWidget, widgetProps } from '../composables/useWidget.ts'
-import { getArrayItemForm } from '../utils/schema/properties.js'
+import { getArrayItemForm } from '../utils/schema/properties.ts'
 import { treeLevelsKey } from '../utils/keys.ts'
 
 // Cleared strings are empty, unless they're `nullable`:

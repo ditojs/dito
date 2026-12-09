@@ -25,7 +25,7 @@ import {
   isObjectSource,
   isListSource,
   isSourceWithResource
-} from './structure.js'
+} from './structure.ts'
 
 // Define minimal types, as the actual type components can't be
 // imported without a Vue SFC compiler:

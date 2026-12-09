@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { addEvents } from './event.js'
+import { addEvents } from './event.ts'
 
 describe('addEvents()', () => {
   it('adds and removes the event handlers on all targets', () => {

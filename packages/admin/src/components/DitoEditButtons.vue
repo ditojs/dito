@@ -62,7 +62,7 @@ import DitoDragHandle from './DitoDragHandle.vue'
 import { useSchemaContext } from '../composables/useSchemaContext.ts'
 import { useSchemaValue } from '../composables/useSchemaValue.ts'
 import { getVerbs } from '../utils/services.ts'
-import { isInlined } from '../utils/schema/structure.js'
+import { isInlined } from '../utils/schema/structure.ts'
 
 export default {
   components: { DitoButton, DitoDragHandle },

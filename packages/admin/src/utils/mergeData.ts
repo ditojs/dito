@@ -1,11 +1,12 @@
 import { isArray, isObject, pickBy } from '@ditojs/utils'
-import { isTemporaryId } from './data.js'
+import { isTemporaryId } from './data.ts'
 import {
   getItemId,
   getItemUid,
   deserializeData
-} from './schema/data.js'
-import { walkData, type DataEntry, type DataSource } from './schema/walk.js'
+} from './schema/data.ts'
+import { walkData, type DataEntry, type DataSource } from './schema/walk.ts'
+import type { Services } from './services.ts'
 import type { Data, Schema } from './types.ts'
 
 // The names of the values that are merged in place or kept, not replaced:
@@ -26,7 +27,7 @@ export function mergeData(
     shouldKeepSourcesWithResource = false,
     shouldMatchUids = false
   }: {
-    services?: object | null
+    services?: Services | null
     shouldKeepSourcesWithResource?: boolean
     shouldMatchUids?: boolean
   } = {}
@@ -94,7 +95,7 @@ export function mergeValues(
     dataPath,
     rootData
   }: {
-    services: object | null
+    services: Services | null
     dataPath: string
     rootData: Data | null
   }

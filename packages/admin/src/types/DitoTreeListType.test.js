@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import Sortable from 'sortablejs'
 import { getValueAtDataPath, hyphenate } from '@ditojs/utils'
-import { setupView } from '../utils/schema/setup.js'
+import { setupView } from '../utils/schema/setup.ts'
 import {
   mountForm,
   mountSchema,

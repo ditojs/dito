@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { getClipboardData } from '../utils/clipboard.js'
+import { getClipboardData } from '../utils/clipboard.ts'
 import {
   mountSchema,
   mountForm,

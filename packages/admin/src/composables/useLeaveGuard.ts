@@ -6,7 +6,7 @@ import {
   type RouteLocationNormalized,
   type RouteLocationRaw
 } from 'vue-router'
-import { isPathWithin } from '../utils/route.js'
+import { isPathWithin } from '../utils/route.ts'
 import { confirm } from '../utils/dialogs.js'
 import type { AdminContext } from '../utils/AdminContext.ts'
 import type { RouteContext } from '../utils/RouteContext.ts'

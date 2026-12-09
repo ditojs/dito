@@ -1,4 +1,4 @@
-import { isMatchingType, convertType } from './type.js'
+import { isMatchingType, convertType } from './type.ts'
 
 describe('isMatchingType()', () => {
   it('matches values against any of the types', () => {

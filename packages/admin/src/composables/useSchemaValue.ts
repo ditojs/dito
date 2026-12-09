@@ -3,8 +3,8 @@ import {
   getLabel,
   shouldRenderSchema,
   type Label
-} from '../utils/schema/value.js'
-import { getText } from '../utils/html.js'
+} from '../utils/schema/value.ts'
+import { getText } from '../utils/html.ts'
 import type { Context } from '../utils/schema/types.ts'
 import type { Schema } from '../utils/types.ts'
 
@@ -35,7 +35,7 @@ export function useSchemaValue(context: Context) {
       return getLabel(schema, context, name)
     },
 
-    getLabelText(schema: Schema | null, name?: string): string {
+    getLabelText(schema: Schema | null, name?: string): string | null {
       return getText(getLabel(schema, context, name))
     },
 

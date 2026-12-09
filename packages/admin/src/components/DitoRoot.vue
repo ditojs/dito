@@ -117,16 +117,16 @@ import {
   TooltipRoot,
   TooltipTrigger
 } from 'reka-ui'
-import appState from '../appState.js'
+import appState from '../appState.ts'
 import { useDomEvents } from '../composables/useDomEvents.ts'
 import { useSidebar } from '../composables/useSidebar.ts'
 import DitoDialog from './DitoDialog.vue'
 import {
   applySchemaDefaults,
   setupSchemaComponents
-} from '../utils/schema/setup.js'
+} from '../utils/schema/setup.ts'
 import { hasRoutedForms } from '../utils/RouteTree.ts'
-import { FileDropTargets } from '../utils/FileDropTargets.js'
+import { FileDropTargets } from '../utils/FileDropTargets.ts'
 import { adminContextKey, fileDropTargetsKey } from '../utils/keys.ts'
 
 export default {

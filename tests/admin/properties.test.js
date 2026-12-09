@@ -1,10 +1,10 @@
 import { hyphenate } from '@ditojs/utils'
 import { Model, ValidationError } from '@ditojs/server'
 import '../../packages/admin/src/types/index.js'
-import SchemaContext from '../../packages/admin/src/SchemaContext.js'
-import { setupForm } from '../../packages/admin/src/utils/schema/setup.js'
-import { getFormProperties } from '../../packages/admin/src/utils/schema/properties.js'
-import { getDataValidationErrors } from '../../packages/admin/src/utils/schema/data.js'
+import SchemaContext from '../../packages/admin/src/SchemaContext.ts'
+import { setupForm } from '../../packages/admin/src/utils/schema/setup.ts'
+import { getFormProperties } from '../../packages/admin/src/utils/schema/properties.ts'
+import { getDataValidationErrors } from '../../packages/admin/src/utils/schema/data.ts'
 import { createTestApp } from '../utils/app.ts'
 
 // The properties that the admin derives from the fields of every type with a

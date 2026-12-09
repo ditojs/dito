@@ -17,20 +17,20 @@ DitoPaneRows(
 
 <script>
 import { computed, inject, provide, unref } from 'vue'
-import SchemaContext from '../SchemaContext.js'
+import SchemaContext from '../SchemaContext.ts'
 import { useServices } from '../composables/useSchemaContext.ts'
 import { useStore } from '../composables/useStore.ts'
 import { useComponentPath } from '../composables/useComponentPath.ts'
 import { getRootData } from '../utils/services.ts'
-import { appendDataPath, getRelativeDataPath } from '../utils/data.js'
+import { appendDataPath, getRelativeDataPath } from '../utils/data.ts'
 import {
   isLabelled,
   isCompact,
   hasNestedData,
   isInlined
-} from '../utils/schema/structure.js'
-import { shouldRenderSchema } from '../utils/schema/value.js'
-import { getItemFormSchema } from '../utils/schema/lookup.js'
+} from '../utils/schema/structure.ts'
+import { shouldRenderSchema } from '../utils/schema/value.ts'
+import { getItemFormSchema } from '../utils/schema/lookup.ts'
 import { getItemAdapter } from '../utils/schema/types.ts'
 import {
   layoutKey,

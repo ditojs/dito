@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { startAuthentication } from '@simplewebauthn/browser'
-import appState from '../appState.js'
+import appState from '../appState.ts'
 import { html } from '@ditojs/utils'
 import DitoAdmin from '../DitoAdmin.js'
 import {

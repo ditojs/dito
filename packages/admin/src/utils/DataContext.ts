@@ -5,24 +5,23 @@ import {
   normalizeDataPath,
   parseDataPath
 } from '@ditojs/utils'
-import SchemaContext from '../SchemaContext.js'
+import SchemaContext from '../SchemaContext.ts'
 import { ComponentTree } from './ComponentTree.ts'
-import { appendDataPath, getRelativeDataPath } from './data.js'
-import { getText } from './html.js'
-import { getLabel } from './schema/value.js'
+import { appendDataPath, getRelativeDataPath } from './data.ts'
+import { getText } from './html.ts'
+import { getLabel } from './schema/value.ts'
 import {
   getDataPathMatcher,
-  getMatchingValidationErrors
-} from './schema/validation.js'
-import { getDataValidationErrors } from './schema/data.js'
+  getMatchingValidationErrors,
+  type DataPathMatch
+} from './schema/validation.ts'
+import { getDataValidationErrors } from './schema/data.ts'
 import type { DataModel } from './DataModel.ts'
 import type { ValueError } from './DataErrors.ts'
 import type { SubmitButton, SubmitOptions } from './ResourceContext.ts'
 import type { Services } from './services.ts'
 import type { SourceContext } from './SourceContext.ts'
 import type { Data, Schema } from './types.ts'
-
-type Match = string | string[] | RegExp | ((dataPath: string) => boolean)
 
 type Errors = Record<string, ValueError[]>
 
@@ -57,10 +56,10 @@ export interface DataContext {
   readonly submit: Submit | null
   // The verbs of forms that submit through it, e.g. `save` or `create`:
   readonly verbs: Record<string, string> | null
-  validate(match?: Match): boolean
-  verify(match?: Match): boolean
-  getErrors(match?: Match): Errors | null
-  clearErrors(match?: Match): void
+  validate(match?: DataPathMatch): boolean
+  verify(match?: DataPathMatch): boolean
+  getErrors(match?: DataPathMatch): Errors | null
+  clearErrors(match?: DataPathMatch): void
   showValidationErrors(errors: Errors, dataPath?: string): Promise<void>
   revealErrors(): Promise<string[]>
   reveal(dataPaths: string[], options: { focus: boolean }): Promise<string[]>
@@ -108,7 +107,7 @@ export function createDataContext({
 }: DataContextOptions): DataContext {
   // Validate the data, not the mounted components, to include collapsed
   // schemas and closed nested forms:
-  const getValidationErrors = (match?: Match): Errors | null => {
+  const getValidationErrors = (match?: DataPathMatch): Errors | null => {
     const { schema, data, dataPath, model } = context
     const errors = data
       ? getDataValidationErrors(schema, data, {
@@ -127,7 +126,7 @@ export function createDataContext({
       dataPath = context.dataPath,
       server = false,
       match
-    }: { dataPath?: string; server?: boolean; match?: Match } = {}
+    }: { dataPath?: string; server?: boolean; match?: DataPathMatch } = {}
   ) => {
     const fieldDataPaths = context.model.errors.replace(errors, {
       dataPath,
@@ -336,18 +335,18 @@ export function createDataContext({
       return getVerbs()
     },
 
-    validate(match?: Match) {
+    validate(match?: DataPathMatch) {
       const errors = getValidationErrors(match)
       showErrors(errors ?? {}, { match }).catch(console.error)
       return !errors
     },
 
-    verify(match?: Match) {
+    verify(match?: DataPathMatch) {
       return !getValidationErrors(match)
     },
 
     // The errors that the model holds, by the data paths of their values:
-    getErrors(match?: Match) {
+    getErrors(match?: DataPathMatch) {
       const model = getModel()
       const errors: Errors = {}
       const addError = (dataPath: string, error: ValueError) => {
@@ -369,7 +368,7 @@ export function createDataContext({
     },
 
     // Clear the errors at the matching data paths and beneath them:
-    clearErrors(match?: Match) {
+    clearErrors(match?: DataPathMatch) {
       const model = getModel()
       if (match) {
         const isMatchingDataPath = getDataPathMatcher(match)

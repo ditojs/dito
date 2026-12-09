@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { reactive, toRaw } from 'vue'
-import { getUid, cloneWithUids, getOriginal } from './uid.js'
-import { isTemporaryId } from './data.js'
+import { getUid, cloneWithUids, getOriginal } from './uid.ts'
+import { isTemporaryId } from './data.ts'
 
 describe('getUid()', () => {
   it('generates and remembers unique ids per object', () => {

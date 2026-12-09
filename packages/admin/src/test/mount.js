@@ -13,7 +13,7 @@ import DitoView from '../components/DitoView.vue'
 import DitoForm from '../components/DitoForm.vue'
 import DitoContainer from '../components/DitoContainer.vue'
 import DitoSchema from '../components/DitoSchema.vue'
-import { appendDataPath } from '../utils/data.js'
+import { appendDataPath } from '../utils/data.ts'
 
 const mountedAdmins = new Set()
 const confirmObservers = new Set()

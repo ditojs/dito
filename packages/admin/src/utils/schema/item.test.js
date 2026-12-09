@@ -4,7 +4,7 @@ import {
   getItemIdOrIndex,
   findItemIndexById,
   getItemLabel
-} from './item.js'
+} from './item.ts'
 
 defineType({ type: 'list', sourceType: 'list' })
 defineType({ type: 'object', sourceType: 'object' })

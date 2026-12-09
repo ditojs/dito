@@ -1,13 +1,13 @@
 import { computed, watch } from 'vue'
 import { assignDeeply, capitalize, equals, html } from '@ditojs/utils'
-import { getResource } from '../utils/resource.js'
-import { getErrorMessage } from '../utils/request.js'
-import { getButtonSchemas } from '../utils/schema/lookup.js'
-import { deserializeData } from '../utils/schema/data.js'
+import { getResource } from '../utils/resource.ts'
+import { getErrorMessage } from '../utils/request.ts'
+import { getButtonSchemas } from '../utils/schema/lookup.ts'
+import { deserializeData } from '../utils/schema/data.ts'
 import { mergeData } from '../utils/mergeData.ts'
 import { getRecordGraph, type RecordGraph } from '../utils/delta.ts'
 import { confirm, transientNote } from '../utils/dialogs.js'
-import { getText } from '../utils/html.js'
+import { getText } from '../utils/html.ts'
 import { waitUntilDataModelSettled } from '../utils/services.ts'
 import { useSchemaContext } from './useSchemaContext.ts'
 import { useSchemaValue } from './useSchemaValue.ts'
@@ -108,6 +108,7 @@ export function useForm({
     }
   }
 
+  // With the default buttons, there are always button schemas:
   const buttonSchemas = computed(() =>
     getButtonSchemas(
       assignDeeply(
@@ -126,7 +127,7 @@ export function useForm({
         },
         dataContext.schema.buttons
       )
-    )
+    )!
   )
 
   // Outside of buttons, `context.submit()` submits with the form's submit

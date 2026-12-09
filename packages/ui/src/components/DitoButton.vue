@@ -37,8 +37,8 @@ component.dito-button(
 </template>
 
 <script>
-import { hasSlotContent } from '../utils/vue.js'
-import { getVerbButtonAttributes } from '../utils/button.js'
+import { hasSlotContent } from '../utils/vue.ts'
+import { getVerbButtonAttributes } from '../utils/button.ts'
 
 // Renders all buttons, so that they're of `type="button"` unless stated
 // otherwise and not accidentally submit their forms.

@@ -1,5 +1,5 @@
 import { isFunction } from '@ditojs/utils'
-import { getSchemaEventEntries } from './schema/events.js'
+import { getSchemaEventEntries } from './schema/events.ts'
 import type { Context } from './schema/types.ts'
 import type { Schema } from './types.ts'
 

@@ -1,6 +1,6 @@
 import { Validator, convertSchema } from '@ditojs/server'
 import * as cases from '../../packages/schema/src/cases.js'
-import { getValueValidationErrors } from '../../packages/admin/src/utils/schema/validation.js'
+import { getValueValidationErrors } from '../../packages/admin/src/utils/schema/validation.ts'
 
 // The shared cases that both sides validate: the admin has no `color`, `empty`,
 // `multipleOf`, `enum` of values, and no `type` other than `integer`:

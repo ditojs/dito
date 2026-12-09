@@ -1,6 +1,6 @@
 import { h, createCommentVNode, isReactive, reactive } from 'vue'
 import { mount } from '@vue/test-utils'
-import { hasVNodeContent, hasSlotContent, raw } from './vue.js'
+import { hasVNodeContent, hasSlotContent, raw } from './vue.ts'
 
 describe('hasVNodeContent()', () => {
   it('detects vnodes other than comments', () => {

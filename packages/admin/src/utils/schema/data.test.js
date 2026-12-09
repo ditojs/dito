@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import SchemaContext from '../../SchemaContext.js'
+import SchemaContext from '../../SchemaContext.ts'
 import { defineType } from './types.ts'
 import { nestableTraits, sourceTraits } from '../../types/traits.ts'
 import {
@@ -11,7 +11,7 @@ import {
   getItemId,
   getItemUid,
   updateOrder
-} from './data.js'
+} from './data.ts'
 
 // Define minimal types, as the actual type components can't be
 // imported without a Vue SFC compiler:

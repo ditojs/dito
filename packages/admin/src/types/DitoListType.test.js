@@ -3,7 +3,7 @@ import { h, Transition } from 'vue'
 import { html } from '@ditojs/utils'
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import Sortable from 'sortablejs'
-import { RequestError } from '../utils/request.js'
+import { RequestError } from '../utils/request.ts'
 import {
   mountSchema,
   mountForm,

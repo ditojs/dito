@@ -7,9 +7,9 @@ import {
   toRef,
   watch
 } from 'vue'
-import SchemaContext from '../SchemaContext.js'
-import { ItemStores } from '../utils/ItemStores.js'
-import { appendDataPath } from '../utils/data.js'
+import SchemaContext from '../SchemaContext.ts'
+import { ItemStores } from '../utils/ItemStores.ts'
+import { appendDataPath } from '../utils/data.ts'
 import { confirmAndRemove } from '../utils/dialogs.js'
 import {
   adminContextKey,
@@ -18,11 +18,11 @@ import {
   schemaEventsKey,
   sourceContextKey
 } from '../utils/keys.ts'
-import { getResource, getMemberResource } from '../utils/resource.js'
+import { getResource, getMemberResource } from '../utils/resource.ts'
 import { waitUntilDataModelSettled } from '../utils/services.ts'
-import { initializeData } from '../utils/schema/data.js'
-import { getButtonSchemas, hasFormSchema } from '../utils/schema/lookup.js'
-import { isInlined, isListSource } from '../utils/schema/structure.js'
+import { initializeData } from '../utils/schema/data.ts'
+import { getButtonSchemas, hasFormSchema } from '../utils/schema/lookup.ts'
+import { isInlined, isListSource } from '../utils/schema/structure.ts'
 import { provideToNode } from './useComponentPath.ts'
 import { useField, type FieldProps } from './useField.ts'
 import { useResource } from './useResource.ts'

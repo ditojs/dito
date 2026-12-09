@@ -8,7 +8,7 @@ import {
   createNewPasswordComponents,
   createInvalidPasswordNotification,
   isPasskeyPromptCancelled
-} from './authentication.js'
+} from './authentication.ts'
 
 // The Security dialog of the account menu, which changes the password and
 // manages the passkeys and the TOTP of the logged-in user:

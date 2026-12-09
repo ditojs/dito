@@ -29,9 +29,9 @@ import { fieldProps, useField } from '../composables/useField.ts'
 import {
   resolveSchemaComponent,
   setupSchemaComponents
-} from '../utils/schema/setup.js'
-import { getItemFormSchema } from '../utils/schema/lookup.js'
-import { isCompact, hasNestedData } from '../utils/schema/structure.js'
+} from '../utils/schema/setup.ts'
+import { getItemFormSchema } from '../utils/schema/lookup.ts'
+import { isCompact, hasNestedData } from '../utils/schema/structure.ts'
 import { schemaLayoutKey } from '../utils/keys.ts'
 
 // @vue/component

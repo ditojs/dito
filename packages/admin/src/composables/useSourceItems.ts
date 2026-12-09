@@ -1,15 +1,16 @@
-import SchemaContext from '../SchemaContext.js'
-import { appendDataPath } from '../utils/data.js'
-import { getItemDisplayValue } from '../utils/schema/data.js'
-import { getLabel, type Label } from '../utils/schema/value.js'
-import { getItemFormSchema } from '../utils/schema/lookup.js'
-import { getItemIdOrIndex, getItemLabel } from '../utils/schema/item.js'
-import { getText } from '../utils/html.js'
+import SchemaContext from '../SchemaContext.ts'
+import { appendDataPath } from '../utils/data.ts'
+import { getItemDisplayValue } from '../utils/schema/data.ts'
+import { getLabel, type Label } from '../utils/schema/value.ts'
+import { getItemFormSchema } from '../utils/schema/lookup.ts'
+import { getItemIdOrIndex, getItemLabel } from '../utils/schema/item.ts'
+import { getText } from '../utils/html.ts'
 import type { Context } from '../utils/schema/types.ts'
+import type { Services } from '../utils/services.ts'
 import type { Data, Schema } from '../utils/types.ts'
 
 export interface SourceItemsOptions {
-  services: object
+  services: Services
   getContext: () => Context
   getSchema: () => Schema
   getDataPath: () => string

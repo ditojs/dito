@@ -47,9 +47,9 @@ import {
   resolveSchemaComponents,
   setupSchemaComponent,
   assertRemovedSchemaKeys
-} from '../utils/schema/setup.js'
-import { getParentDataPath } from '../utils/data.js'
-import { hasFormSchema } from '../utils/schema/lookup.js'
+} from '../utils/schema/setup.ts'
+import { getParentDataPath } from '../utils/data.ts'
+import { hasFormSchema } from '../utils/schema/lookup.ts'
 
 // @vue/component
 const DitoTreeListType = {

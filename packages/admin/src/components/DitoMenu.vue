@@ -25,10 +25,10 @@ ul.dito-menu
 
 <script>
 import { useRoute, useRouter } from 'vue-router'
-import SchemaContext from '../SchemaContext.js'
+import SchemaContext from '../SchemaContext.ts'
 import { useServices } from '../composables/useSchemaContext.ts'
 import { useSchemaValue } from '../composables/useSchemaValue.ts'
-import { isPathWithin } from '../utils/route.js'
+import { isPathWithin } from '../utils/route.ts'
 
 // `force` reloads the view of a link even if its route is the current one.
 export default {
