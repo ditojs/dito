@@ -19,7 +19,7 @@ DitoSchemaForm
     )
 </template>
 
-<script setup>
+<script setup lang="ts">
 // A page whose template edits a property with its own input, for the tests of
 // `DitoCustomField`:
 import { useDitoForm, DitoSchemaForm, DitoCustomField } from '../index.js'
@@ -32,7 +32,7 @@ const form = useDitoForm({
 defineExpose({ form })
 
 // Each step reads the value that the previous one wrote:
-function normalize(field) {
+function normalize(field: { value: string }) {
   field.value = field.value.trim()
   field.value = field.value.toUpperCase()
 }

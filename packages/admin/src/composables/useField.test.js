@@ -168,23 +168,22 @@ describe('useField()', () => {
 
       it('receives the `item` and the formatted `value`', async () => {
         const validate = vi.fn(({ value }) => /^\d{13}$/.test(value))
-        const { getComponent, findField, getErrors, settle } =
-          await mountSchema({
-            schema: {
-              fields: {
-                isbn: {
-                  type: 'text',
-                  formatValue: ({ value }) => value.replaceAll('-', ''),
-                  validate
-                }
+        const { getContext, findField, getErrors, settle } = await mountSchema({
+          schema: {
+            fields: {
+              isbn: {
+                type: 'text',
+                formatValue: ({ value }) => value.replaceAll('-', ''),
+                validate
               }
-            },
-            data: { isbn: '978-0-14-143951-8' }
-          })
+            }
+          },
+          data: { isbn: '978-0-14-143951-8' }
+        })
         await edit(findField('isbn').find('input'), '978-0-14-143951-8')
         await settle()
         expect(getErrors('isbn')).toEqual([])
-        expect(getComponent('isbn').context.isValid()).toBe(true)
+        expect(getContext('isbn').isValid()).toBe(true)
         expect(validate).toHaveBeenCalledTimes(2)
         for (const [context] of validate.mock.calls) {
           expect(context.value).toBe('9780141439518')
@@ -193,8 +192,8 @@ describe('useField()', () => {
       })
 
       it('fails `isValid()`', async () => {
-        const { getComponent } = await mountIsbn('123', () => false)
-        expect(getComponent('isbn').context.isValid()).toBe(false)
+        const { getContext } = await mountIsbn('123', () => false)
+        expect(getContext('isbn').isValid()).toBe(false)
       })
 
       it('fails the submit, also in nested forms', async () => {

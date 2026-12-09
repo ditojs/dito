@@ -41,172 +41,178 @@
             )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, useTemplateRef } from 'vue'
 import { clone, isNumber } from '@ditojs/utils'
-import { DialogContent, DialogRoot, DialogTitle, VisuallyHidden } from 'reka-ui'
+import {
+  DialogContent,
+  DialogRoot,
+  DialogTitle,
+  VisuallyHidden,
+  type FocusOutsideEvent,
+  type PointerDownOutsideEvent
+} from 'reka-ui'
 import { useContainer } from '../composables/useContainer.ts'
 import { getButtonSchemas, hasSubmitButton } from '../utils/schema/lookup.ts'
 import { waitUntilDataModelSettled } from '../utils/services.ts'
+import type { DialogOptions } from '../utils/AdminContext.ts'
+import type { Data, Schema } from '../utils/types.ts'
 
-export default {
-  components: { DialogContent, DialogRoot, DialogTitle, VisuallyHidden },
-  emits: ['remove'],
+const props = withDefaults(
+  defineProps<{
+    fields?: Record<string, Schema>
+    buttons?: Record<string, Schema> | null
+    promise: { resolve: (value: unknown) => void }
+    data?: Data
+    settings?: NonNullable<DialogOptions['settings']>
+  }>(),
+  {
+    fields: () => ({}),
+    buttons: null,
+    data: () => ({}),
+    settings: () => ({ clickToClose: false })
+  }
+)
 
-  props: {
-    fields: { type: Object, default: () => ({}) },
-    buttons: { type: Object, default: null },
-    promise: { type: Object, required: true },
-    data: { type: Object, default: () => ({}) },
-    settings: {
-      type: Object,
-      default: () => ({ clickToClose: false })
-    }
-  },
+const emit = defineEmits<{
+  remove: []
+}>()
 
-  setup(props, { emit }) {
-    // Make sure dialog data contains all the expected keys
-    const initialData = clone(props.data)
-    for (const key in props.fields) {
-      if (!(key in initialData)) {
-        initialData[key] = null
-      }
-    }
-    const schema = computed(() => ({
-      type: 'dialog',
-      fields: props.fields
-    }))
-    const dialog = useTemplateRef('dialog')
-    const openedAt = Date.now()
+// Make sure dialog data contains all the expected keys
+const initialData = clone(props.data)
+for (const key in props.fields) {
+  if (!(key in initialData)) {
+    initialData[key] = null
+  }
+}
+const schema = computed(() => ({
+  type: 'dialog',
+  fields: props.fields
+}))
+const dialog = useTemplateRef<HTMLElement>('dialog')
+const openedAt = Date.now()
 
-    const resolve = value => {
-      props.promise.resolve(value)
-      emit('remove')
-    }
+const resolve = (value: unknown) => {
+  props.promise.resolve(value)
+  emit('remove')
+}
 
-    // Dialogs render in the root, outside of routes and sources:
-    const { dataContext, services, store } = useContainer({
-      schema: () => schema.value,
-      data: initialData,
-      canSave: () => hasSubmitButton(buttonSchemas.value),
-      closeDialog: resolve
-    })
-    const dialogData = computed(() => dataContext.data)
+// Dialogs render in the root, outside of routes and sources:
+const { dataContext, services, store } = useContainer({
+  schema: () => schema.value,
+  data: initialData,
+  canSave: () => hasSubmitButton(buttonSchemas.value),
+  closeDialog: resolve
+})
+const dialogData = computed(() => dataContext.data)
 
-    // Cancelled dialogs resolve with `undefined`, as `null` can be a value:
-    const cancel = () => resolve(undefined)
+// Cancelled dialogs resolve with `undefined`, as `null` can be a value:
+const cancel = () => resolve(undefined)
 
-    const submit = async () => {
-      // Wait for computed values that depend on pending loads, e.g. options.
-      await waitUntilDataModelSettled(services)
-      if (dataContext.validate()) {
-        // Keep dialogs that are submitted right away, e.g. by password
-        // managers, visible for `minDuration`:
-        const remaining = (
-          (props.settings.minDuration ?? 0) -
-          (Date.now() - openedAt)
-        )
-        if (remaining > 0) {
-          await new Promise(resolve => setTimeout(resolve, remaining))
-        }
-        resolve(dialogData.value)
-      }
-    }
-
-    const buttonSchemas = computed(() =>
-      Object.fromEntries(
-        Object.entries(getButtonSchemas(props.buttons) ?? {}).map(
-          // Add the default click event and the class of the cancel button:
-          ([key, schema]) => [
-            key,
-            key === 'cancel'
-              ? {
-                  onClick: cancel,
-                  ...schema,
-                  class: ['dito-dialog__cancel', schema.class]
-                }
-              : schema
-          ]
-        )
-      )
+const submit = async () => {
+  // Wait for computed values that depend on pending loads, e.g. options.
+  await waitUntilDataModelSettled(services)
+  if (dataContext.validate()) {
+    // Keep dialogs that are submitted right away, e.g. by password
+    // managers, visible for `minDuration`:
+    const remaining = (
+      (props.settings.minDuration ?? 0) -
+      (Date.now() - openedAt)
     )
-
-    return {
-      schema,
-      store,
-      dialogData,
-      buttonSchemas,
-      submit,
-
-      width: computed(() => toCssLength(props.settings.width)),
-      minWidth: computed(() => toCssLength(props.settings.minWidth)),
-
-      onOpenAutoFocus(event) {
-        // Focus the element with `autofocus`, or else the first submit or
-        // primary button. reka-ui calls this only if no component focused
-        // itself, e.g. a multiselect, and focuses the first tabbable element
-        // if this doesn't:
-        const element = (
-          event.target.querySelector('[autofocus]') ||
-          event.target.querySelector(
-            '.dito-dialog__buttons :is([type="submit"], .dito-button--primary)'
-          )
-        )
-        if (element) {
-          event.preventDefault()
-          element.focus()
-        }
-      },
-
-      onEscapeKeyDown(event) {
-        // Only dialogs with a cancel button or at most one button can be
-        // cancelled, and not with Escape keys that its components handled.
-        // reka-ui passes Escape only to the topmost of its layers:
-        const isPrevented = event.defaultPrevented
-        event.preventDefault()
-        if (
-          !isPrevented && (
-            !!buttonSchemas.value.cancel ||
-            Object.keys(buttonSchemas.value).length <= 1
-          )
-        ) {
-          cancel()
-        }
-      },
-
-      onInteractOutside(event) {
-        // Cancel only on presses on the overlay, with `clickToClose`. Clicks
-        // and focus in the notifications keep the dialog open. reka-ui skips
-        // its focus return after dismissals from outside, so it dismisses
-        // nothing here either:
-        event.preventDefault()
-        const { originalEvent } = event.detail
-        if (
-          props.settings.clickToClose &&
-          originalEvent.type === 'pointerdown' &&
-          originalEvent.target === dialog.value
-        ) {
-          // Keep the mouse down from moving the returned focus to the body:
-          originalEvent.preventDefault()
-          cancel()
-        }
-      },
-
-      onEnter(event) {
-        // Submit on Enter in text inputs, like the implicit submission of
-        // browsers, also for password managers that simulate an untrusted
-        // Enter keypress, which browsers ignore. Prevent the implicit
-        // submission of trusted ones, which would submit again:
-        const { target } = event
-        if (
-          target instanceof HTMLInputElement &&
-          textInputTypes.has(target.type)
-        ) {
-          event.preventDefault()
-          submit()
-        }
-      }
+    if (remaining > 0) {
+      await new Promise(resolve => setTimeout(resolve, remaining))
     }
+    resolve(dialogData.value)
+  }
+}
+
+const buttonSchemas = computed(() =>
+  Object.fromEntries(
+    Object.entries(getButtonSchemas(props.buttons) ?? {}).map(
+      // Add the default click event and the class of the cancel button:
+      ([key, schema]) => [
+        key,
+        key === 'cancel'
+          ? {
+              onClick: cancel,
+              ...schema,
+              class: ['dito-dialog__cancel', schema.class]
+            }
+          : schema
+      ]
+    )
+  )
+)
+
+const width = computed(() => toCssLength(props.settings.width))
+const minWidth = computed(() => toCssLength(props.settings.minWidth))
+
+function onOpenAutoFocus(event: Event) {
+  // Focus the element with `autofocus`, or else the first submit or
+  // primary button. reka-ui calls this only if no component focused
+  // itself, e.g. a multiselect, and focuses the first tabbable element
+  // if this doesn't:
+  const target = event.target as HTMLElement
+  const element = (
+    target.querySelector<HTMLElement>('[autofocus]') ||
+    target.querySelector<HTMLElement>(
+      '.dito-dialog__buttons :is([type="submit"], .dito-button--primary)'
+    )
+  )
+  if (element) {
+    event.preventDefault()
+    element.focus()
+  }
+}
+
+function onEscapeKeyDown(event: KeyboardEvent) {
+  // Only dialogs with a cancel button or at most one button can be
+  // cancelled, and not with Escape keys that its components handled.
+  // reka-ui passes Escape only to the topmost of its layers:
+  const isPrevented = event.defaultPrevented
+  event.preventDefault()
+  if (
+    !isPrevented && (
+      !!buttonSchemas.value.cancel ||
+      Object.keys(buttonSchemas.value).length <= 1
+    )
+  ) {
+    cancel()
+  }
+}
+
+function onInteractOutside(
+  event: PointerDownOutsideEvent | FocusOutsideEvent
+) {
+  // Cancel only on presses on the overlay, with `clickToClose`. Clicks
+  // and focus in the notifications keep the dialog open. reka-ui skips
+  // its focus return after dismissals from outside, so it dismisses
+  // nothing here either:
+  event.preventDefault()
+  const { originalEvent } = event.detail
+  if (
+    props.settings.clickToClose &&
+    originalEvent.type === 'pointerdown' &&
+    originalEvent.target === dialog.value
+  ) {
+    // Keep the mouse down from moving the returned focus to the body:
+    originalEvent.preventDefault()
+    cancel()
+  }
+}
+
+function onEnter(event: KeyboardEvent) {
+  // Submit on Enter in text inputs, like the implicit submission of
+  // browsers, also for password managers that simulate an untrusted
+  // Enter keypress, which browsers ignore. Prevent the implicit
+  // submission of trusted ones, which would submit again:
+  const { target } = event
+  if (
+    target instanceof HTMLInputElement &&
+    textInputTypes.has(target.type)
+  ) {
+    event.preventDefault()
+    submit()
   }
 }
 
@@ -227,7 +233,7 @@ const textInputTypes = new Set([
 ])
 
 // Numbers are pixels, strings any CSS length:
-function toCssLength(length) {
+function toCssLength(length: number | string | undefined) {
   return isNumber(length) ? `${length}px` : length
 }
 </script>

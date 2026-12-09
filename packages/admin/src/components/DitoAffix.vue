@@ -38,24 +38,17 @@ button(
   ) {{ item.text }}
 </template>
 
-<script>
+<script setup lang="ts">
 import DitoSpinner from './DitoSpinner.vue'
 import { DitoIcon } from '@ditojs/ui/src'
 import { getHtml } from '../utils/html.ts'
+import type { Context } from '../utils/schema/types.ts'
 
-export default {
-  components: { DitoSpinner, DitoIcon },
-
-  props: {
-    item: { type: Object, required: true },
-    // For the callbacks of buttons:
-    context: { type: Object, default: null }
-  },
-
-  setup() {
-    return { getHtml }
-  }
-}
+defineProps<{
+  item: Record<string, any>
+  // For the callbacks of buttons:
+  context?: Context | null
+}>()
 </script>
 
 <style lang="scss">

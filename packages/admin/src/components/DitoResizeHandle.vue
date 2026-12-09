@@ -10,32 +10,28 @@
 )
 </template>
 
-<script>
+<script setup lang="ts">
 import { startDragResize, resizeByArrowKey } from '../utils/dragResize.ts'
 
-export default {
-  emits: ['resize'],
+const { getElement } = defineProps<{
+  // Measure the element at the start of each resize:
+  getElement: () => Element
+}>()
 
-  props: {
-    // Measure the element at the start of each resize:
-    getElement: { type: Function, required: true }
-  },
+const emit = defineEmits<{
+  resize: [height: number]
+}>()
 
-  setup(props, { emit }) {
-    const getResizeOptions = () => ({
-      element: props.getElement(),
-      onResize: height => emit('resize', height)
-    })
+const getResizeOptions = () => ({
+  element: getElement(),
+  onResize: (height: number) => emit('resize', height)
+})
 
-    return {
-      onPointerDown(event) {
-        startDragResize(event, getResizeOptions())
-      },
+function onPointerDown(event: PointerEvent) {
+  startDragResize(event, getResizeOptions())
+}
 
-      onKeyDown(event) {
-        resizeByArrowKey(event, getResizeOptions())
-      }
-    }
-  }
+function onKeyDown(event: KeyboardEvent) {
+  resizeByArrowKey(event, getResizeOptions())
 }
 </script>

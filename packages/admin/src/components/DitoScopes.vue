@@ -10,33 +10,28 @@
   ) {{ getLabelText(scope) }}
 </template>
 
-<script>
+<script setup lang="ts">
 import { DitoButton } from '@ditojs/ui/src'
 import { useSchemaValue } from '../composables/useSchemaValue.ts'
+import type { ListQuery } from '../utils/ListQuery.ts'
+import type { Context } from '../utils/schema/types.ts'
+import type { Schema } from '../utils/types.ts'
 
-export default {
-  components: { DitoButton },
+const { listQuery, context } = defineProps<{
+  listQuery: ListQuery
+  scopes: Record<string, Schema>
+  // The context of the list, for the callbacks of the scopes:
+  context: Context
+}>()
 
-  props: {
-    listQuery: { type: Object, required: true },
-    scopes: { type: Object, required: true },
-    // The context of the list, for the callbacks of the scopes:
-    context: { type: Object, required: true }
-  },
+const { getLabelText } = useSchemaValue(context)
 
-  setup(props) {
-    return {
-      getLabelText: useSchemaValue(props.context).getLabelText,
-
-      selectScope(scope) {
-        // The order of the scope replaces the order of columns:
-        props.listQuery.update(
-          { scope: scope.name, ...('order' in scope && { order: undefined }) },
-          { resetPage: true }
-        )
-      }
-    }
-  }
+function selectScope(scope: Schema) {
+  // The order of the scope replaces the order of columns:
+  listQuery.update(
+    { scope: scope.name, ...('order' in scope && { order: undefined }) },
+    { resetPage: true }
+  )
 }
 </script>
 

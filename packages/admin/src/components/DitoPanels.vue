@@ -21,29 +21,24 @@
   )
 </template>
 
-<script>
+<script setup lang="ts">
 import { useStore } from '../composables/useStore.ts'
+import type { PanelEntry } from '../utils/schema/lookup.ts'
+import type { Data } from '../utils/types.ts'
 
-export default {
-  props: {
-    panels: { type: Array, default: null },
-    data: { type: Object, required: true },
-    store: { type: Object, required: true },
-    disabled: { type: Boolean, required: true }
-  },
+const props = defineProps<{
+  panels: PanelEntry[]
+  data: Data
+  store: Record<string, any>
+  disabled: boolean
+}>()
 
-  setup(props) {
-    return {
-      ...useStore(props),
+const { getChildStore } = useStore(props)
 
-      // Allow separate tabs to use panels of the same name, by prefixing their
-      // key with the tab name.
-      getPanelKey(dataPath, tabName) {
-        return tabName ? `${tabName}_${dataPath}` : dataPath
-      }
-    }
-  }
-}
+// Allow separate tabs to use panels of the same name, by prefixing their
+// key with the tab name.
+const getPanelKey = (dataPath: string, tabName?: string | null) =>
+  tabName ? `${tabName}_${dataPath}` : dataPath
 </script>
 
 <style lang="scss">

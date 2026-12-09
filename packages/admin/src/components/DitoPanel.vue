@@ -40,7 +40,7 @@ component.dito-panel(
       )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, inject, provide, reactive, toRefs } from 'vue'
 import { isFunction, clone } from '@ditojs/utils'
 import SchemaContext from '../SchemaContext.ts'
@@ -63,126 +63,115 @@ import {
 } from '../utils/data.ts'
 import { getRootData } from '../utils/services.ts'
 
-export default {
-  props: {
-    schema: { type: Object, required: true },
-    dataPath: { type: String, required: true },
-    data: { type: Object, required: true },
-    store: { type: Object, required: true },
-    disabled: { type: Boolean, required: true },
-    // For panels of components in tabs:
-    isTabSelected: { type: Function, default: null },
-    panelComponentPath: { type: String, required: true }
-  },
+import type { Data, Schema } from '../utils/types.ts'
 
-  setup(props) {
-    // The panels of schemas and fields add their name to the path, the ones
-    // that are fields share it:
-    const { node } = useComponentPath(
-      () => props.dataPath,
-      parent =>
-        parent.node.getNode(
-          getRelativeDataPath(
-            props.panelComponentPath,
-            parent.node.componentPath
-          ) ?? ''
-        )
+const props = defineProps<{
+  schema: Schema
+  dataPath: string
+  data: Data
+  store: Record<string, any>
+  disabled: boolean
+  // For panels of components in tabs:
+  isTabSelected?: (() => boolean) | null
+  panelComponentPath: string
+}>()
+
+// The panels of schemas and fields add their name to the path, the ones
+// that are fields share it:
+const { node } = useComponentPath(
+  () => props.dataPath,
+  parent =>
+    parent.node.getNode(
+      getRelativeDataPath(
+        props.panelComponentPath,
+        parent.node.componentPath
+      ) ?? ''
     )
-    // The panel decides about itself in the data around it, e.g. in `if` and
-    // `data()`, while its components and buttons see the data it displays:
-    const schemaContext = inject(schemaContextKey)
-    const { context, services } = useSchemaContext(
-      reactive({
-        ...toRefs(props),
-        dataPath: computed(() => schemaContext.dataPath)
+)
+// The panel decides about itself in the data around it, e.g. in `if` and
+// `data()`, while its components and buttons see the data it displays:
+const schemaContext = inject(schemaContextKey)!
+const { context, services } = useSchemaContext(
+  reactive({
+    ...toRefs(props),
+    dataPath: computed(() => schemaContext.dataPath)
+  })
+)
+const { getSchemaValue, getLabelText } = useSchemaValue(context)
+// Panels display the item of their schema, or an item of their own under
+// their name in it: nested data, like sections, or their own data, within
+// the root data around them. Own data gets its own container, so that its
+// edits don't make the data around the panel dirty:
+const { data } = props.schema
+const name = getLastDataPathName(props.dataPath)
+const isNested = hasNestedData(props.schema)
+const hasOwnItem = !!data || isNested
+const panelDataPath = computed(() =>
+  hasOwnItem
+    ? appendDataPath(schemaContext.dataPath, name)
+    : schemaContext.dataPath
+)
+const container = data
+  ? useContainer({
+      schema: () => props.schema,
+      data: isFunction(data) ? toModelData(data(context)) : clone(data),
+      dataPath: () => panelDataPath.value,
+      rootData: () => getRootData(services),
+      componentPath: () => props.panelComponentPath,
+      parentModel: () => services.dataContext?.model ?? null,
+      store: props.store
+    })
+  : null
+const hasOwnData = !!container
+if (container) {
+  // Lists find the data of their filters panel through its node, to show
+  // the errors of the filters there:
+  provideToNode(node, 'dataContext', container.dataContext)
+}
+const panelData = computed(() =>
+  container
+    ? container.dataContext.data
+    : isNested
+      ? props.data[name!]
+      : props.data
+)
+const panelServices = container?.services ?? services
+// The sidebar shows panels independently of the visibility of their
+// components:
+const visible = computed(() =>
+  getSchemaValue('visible', { type: Boolean, default: true })
+)
+provide(visibleKey, visible)
+
+const shouldRenderPanel = computed(
+  () => (
+    getSchemaValue('if', { type: Boolean, default: true }) &&
+    shouldRenderComponents(
+      props.schema,
+      new SchemaContext(panelServices, {
+        nested: false,
+        data: panelData.value,
+        dataPath: panelDataPath.value
       })
     )
-    const { getSchemaValue, getLabelText } = useSchemaValue(context)
-    // Panels display the item of their schema, or an item of their own under
-    // their name in it: nested data, like sections, or their own data, within
-    // the root data around them. Own data gets its own container, so that its
-    // edits don't make the data around the panel dirty:
-    const { data } = props.schema
-    const name = getLastDataPathName(props.dataPath)
-    const isNested = hasNestedData(props.schema)
-    const hasOwnItem = !!data || isNested
-    const panelDataPath = computed(() =>
-      hasOwnItem
-        ? appendDataPath(schemaContext.dataPath, name)
-        : schemaContext.dataPath
-    )
-    const container = data
-      ? useContainer({
-          schema: () => props.schema,
-          data: isFunction(data) ? toModelData(data(context)) : clone(data),
-          dataPath: () => panelDataPath.value,
-          rootData: () => getRootData(services),
-          componentPath: () => props.panelComponentPath,
-          parentModel: () => services.dataContext?.model ?? null,
-          store: props.store
-        })
-      : null
-    const hasOwnData = !!container
-    if (container) {
-      // Lists find the data of their filters panel through its node, to show
-      // the errors of the filters there:
-      provideToNode(node, 'dataContext', container.dataContext)
-    }
-    const panelData = computed(() =>
-      container
-        ? container.dataContext.data
-        : isNested
-          ? props.data[name]
-          : props.data
-    )
-    const panelServices = container?.services ?? services
-    // The sidebar shows panels independently of the visibility of their
-    // components:
-    const visible = computed(() =>
-      getSchemaValue('visible', { type: Boolean, default: true })
-    )
-    provide(visibleKey, visible)
+  )
+)
 
-    return {
-      getLabelText,
-      hasOwnData,
-      panelData,
-      panelDataPath,
+// Panels that provide their own data need their own form.
+const panelTag = hasOwnData ? 'form' : 'div'
+const panelDataSchema = computed(() =>
+  hasOwnItem ? props.schema : schemaContext.schema
+)
 
-      shouldRenderPanel: computed(
-        () => (
-          getSchemaValue('if', { type: Boolean, default: true }) &&
-          shouldRenderComponents(
-            props.schema,
-            new SchemaContext(panelServices, {
-              nested: false,
-              data: panelData.value,
-              dataPath: panelDataPath.value
-            })
-          )
-        )
-      ),
+const buttonSchemas = computed(() => getButtonSchemas(props.schema.buttons))
 
-      // Panels that provide their own data need their own form.
-      panelTag: hasOwnData ? 'form' : 'div',
-      panelDataSchema: computed(() =>
-        hasOwnItem ? props.schema : schemaContext.schema
-      ),
+const panelButtonSchemas = computed(() =>
+  getButtonSchemas(props.schema.panelButtons)
+)
 
-      buttonSchemas: computed(() => getButtonSchemas(props.schema.buttons)),
-
-      panelButtonSchemas: computed(() =>
-        getButtonSchemas(props.schema.panelButtons)
-      ),
-
-      visible,
-
-      sticky: computed(() =>
-        getSchemaValue('sticky', { type: Boolean, default: false })
-      )
-    }
-  }
-}
+const sticky = computed(() =>
+  getSchemaValue('sticky', { type: Boolean, default: false })
+)
 </script>
 
 <style lang="scss">

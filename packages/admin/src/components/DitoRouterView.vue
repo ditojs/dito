@@ -1,6 +1,6 @@
-<script>
-import { h, inject } from 'vue'
-import { RouterView } from 'vue-router'
+<script lang="ts">
+import { h, inject, type VNode } from 'vue'
+import { RouterView, type RouteLocationNormalizedLoaded } from 'vue-router'
 import { routeContextKey } from '../utils/keys.ts'
 import DitoForm from './DitoForm.vue'
 
@@ -9,12 +9,18 @@ import DitoForm from './DitoForm.vue'
 // their schema and data belong to, while they're reused when only their item
 // changes:
 // @vue/component
-function DitoRouterView({ routeLevel }) {
+function DitoRouterView({ routeLevel }: { routeLevel: number }) {
   const claim = inject(routeContextKey, null)?.childClaim
   return claim
     ? h(DitoForm, { key: claim.key })
     : h(RouterView, null, {
-        default: ({ Component, route }) =>
+        default: ({
+          Component,
+          route
+        }: {
+          Component: VNode | undefined
+          route: RouteLocationNormalizedLoaded
+        }) =>
           Component
             ? h(Component, { key: route.matched[routeLevel]?.path })
             : null

@@ -32,7 +32,7 @@ template(
     )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, inject, onMounted, provide, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -45,97 +45,80 @@ import { useComponentPath } from '../composables/useComponentPath.ts'
 import defaultVerbs from '../verbs.ts'
 import { adminContextKey, schemaContextKey } from '../utils/keys.ts'
 import {
-  isPage,
+  isPage as isPageSchema,
   isSingleFieldView
 } from '../utils/schema/structure.ts'
 
-export default {
-  setup() {
-    const adminContext = inject(adminContextKey)
-    const router = useRouter()
-    const route = useRouteRecord()
-    // The view displays its data as if it were an item of its source:
-    const sourceSchema = computed(() => route.node.value.schema)
-    const schema = computed(() => {
-      const { field, ...schema } = sourceSchema.value
-      // Render single-field views as views with that field:
-      return isSingleFieldView(sourceSchema.value)
-        ? {
-            ...schema,
-            fields: {
-              [schema.name]: {
-                name: schema.name,
-                label: false,
-                ...field
-              }
-            }
+const adminContext = inject(adminContextKey)!
+const router = useRouter()
+const route = useRouteRecord()
+// The view displays its data as if it were an item of its source:
+const sourceSchema = computed(() => route.node.value!.schema)
+const schema = computed(() => {
+  const { field, ...schema } = sourceSchema.value
+  // Render single-field views as views with that field:
+  return isSingleFieldView(sourceSchema.value)
+    ? {
+        ...schema,
+        fields: {
+          [schema.name]: {
+            name: schema.name,
+            label: false,
+            ...field
           }
-        : schema
-    })
-    const name = computed(() => schema.value.name)
-    const isPageView = computed(() => isPage(sourceSchema.value))
-
-    const { routeContext, dataContext, services, store, schemaPath } =
-      useRouteContainer({
-        route,
-        schema: () => schema.value,
-        sourceSchema: () => sourceSchema.value,
-        // NOTE: Each view has its own data, as `DitoRouterView` renders each
-        // route record with its own component instance:
-        data: {},
-        breadcrumb: () => schema.value.breadcrumb || getLabelText(schema.value),
-        verbs: () => defaultVerbs,
-        // The view provides the source of its main component to the others:
-        sourceContext: computed(
-          () => (
-            [...dataContext.sources].find(
-              source => source.componentPath === name.value
-            ) ?? null
-          )
-        )
-      })
-    useComponentPath(
-      () => '',
-      () => dataContext.componentTree.root
-    )
-    const data = computed(() => dataContext.data)
-    const { context } = useSchemaContext(
-      reactive({ schema, data, dataPath: '' }),
-      { services }
-    )
-    const { getLabelText, shouldRenderSchema } = useSchemaValue(context)
-    // Pages render without the view's schema, whose context they read:
-    provide(schemaContextKey, context)
-
-    onMounted(() => {
-      // Prevent bypassing of `if` by direct URL access:
-      if (!shouldRenderSchema(schema.value)) {
-        router.replace({ path: '/' })
+        }
       }
-    })
+    : schema
+})
+const name = computed(() => schema.value.name)
+const isPage = computed(() => isPageSchema(sourceSchema.value))
 
-    return {
-      store,
-      adminContext,
-      routeContext,
-      dataContext,
-      schemaPath,
-      sourceSchema,
-      schema,
-      name,
-      data,
-      isPage: isPageView,
-      // Without a form, the page scrolls its content itself:
-      pageClasses: computed(() =>
-        routeContext.componentForm
-          ? 'dito-scroll-parent'
-          : 'dito-view__page--content dito-scroll'
-      ),
-      isActiveRoute: computed(() => routeContext.isActive),
-      shouldRenderSchema
-    }
+const { routeContext, dataContext, services, store, schemaPath } =
+  useRouteContainer({
+    route,
+    schema: () => schema.value,
+    sourceSchema: () => sourceSchema.value,
+    // NOTE: Each view has its own data, as `DitoRouterView` renders each
+    // route record with its own component instance:
+    data: {},
+    breadcrumb: () => schema.value.breadcrumb || getLabelText(schema.value),
+    verbs: () => defaultVerbs,
+    // The view provides the source of its main component to the others:
+    sourceContext: computed(
+      () => (
+        [...dataContext.sources].find(
+          source => source.componentPath === name.value
+        ) ?? null
+      )
+    )
+  })
+useComponentPath(
+  () => '',
+  () => dataContext.componentTree.root
+)
+const data = computed(() => dataContext.data)
+const { context } = useSchemaContext(
+  reactive({ schema, data, dataPath: '' }),
+  { services }
+)
+const { getLabelText, shouldRenderSchema } = useSchemaValue(context)
+// Pages render without the view's schema, whose context they read:
+provide(schemaContextKey, context)
+
+onMounted(() => {
+  // Prevent bypassing of `if` by direct URL access:
+  if (!shouldRenderSchema(schema.value)) {
+    router.replace({ path: '/' })
   }
-}
+})
+
+// Without a form, the page scrolls its content itself:
+const pageClasses = computed(() =>
+  routeContext.componentForm
+    ? 'dito-scroll-parent'
+    : 'dito-view__page--content dito-scroll'
+)
+const isActiveRoute = computed(() => routeContext.isActive)
 </script>
 
 <style lang="scss">

@@ -22,7 +22,7 @@ import type { Context } from '../utils/schema/types.ts'
 import type { Schema } from '../utils/types.ts'
 import type { HttpMethod } from '../../types/index.d.ts'
 
-interface TransientSubmitOptions {
+export interface TransientSubmitOptions {
   // Resolve to `true` to suppress the notification:
   onSuccess(): Promise<boolean>
   onError(error: any): Promise<boolean>

@@ -111,7 +111,7 @@ describe('DitoView', () => {
       expect(() => context.getResourceUrl()).toThrow(
         'There is no form or list with a resource.'
       )
-      expect(list.context.getResourceUrl()).toBe('/books')
+      expect(admin.getContext(view, 'books').getResourceUrl()).toBe('/books')
       expect(list.sourceContext.schema).toBe(list.schema)
     })
 
@@ -155,38 +155,38 @@ describe('DitoView', () => {
       address: { city: 'Basel' }
     }
 
-    function expectRootItems(view, getComponent) {
-      const venue = getComponent('venue')
-      expect(toRaw(venue.context.rootItem)).toBe(toRaw(view.data))
-      expect(toRaw(venue.context.item)).toBe(toRaw(view.data))
+    function expectRootItems(view, { getComponent, getContext }) {
+      const venue = getContext('venue')
+      expect(toRaw(venue.rootItem)).toBe(toRaw(view.data))
+      expect(toRaw(venue.item)).toBe(toRaw(view.data))
       // The `if` of components sees the root item before they are rendered:
       expect(getComponent('headline')).not.toBe(null)
-      const city = getComponent('address/city')
-      expect(toRaw(city.context.rootItem)).toBe(toRaw(view.data))
-      expect(toRaw(city.context.item)).toBe(toRaw(view.data.address))
-      expect(toRaw(city.context.parentItem)).toBe(toRaw(view.data))
+      const city = getContext('address/city')
+      expect(toRaw(city.rootItem)).toBe(toRaw(view.data))
+      expect(toRaw(city.item)).toBe(toRaw(view.data.address))
+      expect(toRaw(city.parentItem)).toBe(toRaw(view.data))
     }
 
     it('are the data of multi-component views without resources', async () => {
-      const { routeComponent: view, getComponent } = await mountSchema({
+      const { routeComponent: view, ...result } = await mountSchema({
         schema: { fields },
         data
       })
-      expectRootItems(view, getComponent)
+      expectRootItems(view, result)
     })
 
     it('are the data of single-component views without resources', async () => {
-      const { routeComponent: view, getComponent } = await mountSchema({
+      const { routeComponent: view, ...result } = await mountSchema({
         schema: {
           field: { type: 'section', fields }
         },
         data
       })
-      expectRootItems(view, getComponent)
+      expectRootItems(view, result)
     })
 
     it('are the data of views with resources', async () => {
-      const { routeComponent: view, getComponent } = await mountSchema({
+      const { routeComponent: view, ...result } = await mountSchema({
         schema: {
           fields: {
             ...fields,
@@ -200,18 +200,18 @@ describe('DitoView', () => {
         data,
         request: () => ({ data: [] })
       })
-      expectRootItems(view, getComponent)
+      expectRootItems(view, result)
     })
 
     it('are the data of forms with resources', async () => {
-      const { routeComponent: form, getComponent } = await mountForm({
+      const { routeComponent: form, getContext } = await mountForm({
         schema: { fields },
         data
       })
-      expect(toRaw(getComponent('venue').context.rootItem)).toBe(
+      expect(toRaw(getContext('venue').rootItem)).toBe(
         toRaw(form.data)
       )
-      expect(toRaw(getComponent('address/city').context.parentItem)).toBe(
+      expect(toRaw(getContext('address/city').parentItem)).toBe(
         toRaw(form.data)
       )
     })

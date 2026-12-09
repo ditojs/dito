@@ -2181,8 +2181,7 @@ describe('DitoListType', () => {
     it('provides the query of the server as `sourceQuery`', async () => {
       const { admin } = await mountScopedBooksView('/books?scope=newest')
       const view = admin.getRouteComponent(component => !component.isForm)
-      const list = admin.getComponent(view, 'books')
-      expect(list.context.sourceQuery).toEqual({
+      expect(admin.getContext(view, 'books').sourceQuery).toEqual({
         filter: ['published:true'],
         order: 'title desc'
       })

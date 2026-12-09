@@ -16,119 +16,106 @@
   )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
-import { defineType } from '../utils/schema/types.ts'
-import { textTraits } from './traits.ts'
 import { fieldProps, useField } from '../composables/useField.ts'
 import { createChangeOnceEdited } from '../utils/changeOnceEdited.ts'
 import DitoResizeHandle from '../components/DitoResizeHandle.vue'
+// @ts-expect-error: codeflask has no types.
 import CodeFlask from 'codeflask'
 
-// @vue/component
-const DitoCodeType = {
-  components: { DitoResizeHandle },
-  props: fieldProps,
+const props = defineProps(fieldProps)
+const editor = useTemplateRef<HTMLElement>('editor')
+const getTextarea = () => editor.value!.querySelector('textarea')!
+const field = useField(props, {
+  focusElement: () => getTextarea().focus(),
+  blurElement: () => getTextarea().blur()
+})
+const {
+  componentPath,
+  value,
+  focused,
+  readonly,
+  disabled,
+  getSchemaValue
+} = field
+const height = ref<string | null>(null)
 
-  setup(props) {
-    const editor = useTemplateRef('editor')
-    const getTextarea = () => editor.value.querySelector('textarea')
-    const field = useField(props, {
-      focusElement: () => getTextarea().focus(),
-      blurElement: () => getTextarea().blur()
-    })
-    const { value, focused, readonly, disabled, getSchemaValue } = field
-    const height = ref(null)
+const language = computed(() =>
+  getSchemaValue('language', { type: String, default: 'javascript' })
+)
 
-    const language = computed(() =>
-      getSchemaValue('language', { type: String, default: 'javascript' })
-    )
+onMounted(() => {
+  const flask = new CodeFlask(editor.value!, {
+    language: language.value,
+    indentSize: getSchemaValue('indentSize', { type: Number, default: 2 }),
+    lineNumbers: false
+  })
 
-    onMounted(() => {
-      const flask = new CodeFlask(editor.value, {
-        language: language.value,
-        indentSize: getSchemaValue('indentSize', { type: Number, default: 2 }),
-        lineNumbers: false
-      })
+  let ignoreWatch = false
+  let ignoreUpdate = false
 
-      let ignoreWatch = false
-      let ignoreUpdate = false
+  const changeOnceEdited = createChangeOnceEdited({
+    isEditing: () => focused.value,
+    emitChange: () => field.onChange()
+  })
 
-      const changeOnceEdited = createChangeOnceEdited({
-        isEditing: () => focused.value,
-        emitChange: () => field.onChange()
-      })
+  // The textarea is owned by the editor, so its handlers go with it:
+  const textarea = getTextarea()
+  textarea.addEventListener('focus', () => field.onFocus())
+  textarea.addEventListener('blur', () => {
+    field.onBlur()
+    changeOnceEdited.emitIfDone()
+  })
 
-      // The textarea is owned by the editor, so its handlers go with it:
-      const textarea = getTextarea()
-      textarea.addEventListener('focus', () => field.onFocus())
-      textarea.addEventListener('blur', () => {
-        field.onBlur()
-        changeOnceEdited.emitIfDone()
-      })
-
-      const setCode = code => {
-        if (code !== flask.code) {
-          ignoreUpdate = true
-          flask.updateCode(code)
-        }
-      }
-
-      flask.onUpdate(code => {
-        if (ignoreUpdate) {
-          ignoreUpdate = false
-        } else if (code !== (value.value || '')) {
-          ignoreWatch = true
-          value.value = code
-          changeOnceEdited.markEdited()
-          changeOnceEdited.emitIfDone()
-        }
-      })
-
-      watch(value, code => {
-        if (ignoreWatch) {
-          ignoreWatch = false
-        } else {
-          setCode(code || '')
-        }
-      })
-
-      watch(language, language => flask.updateLanguage(language))
-
-      watch(
-        () => readonly.value || disabled.value,
-        readonly =>
-          readonly ? flask.enableReadonlyMode() : flask.disableReadonlyMode(),
-        { immediate: true }
-      )
-
-      setCode(value.value || '')
-    })
-
-    return {
-      ...field,
-      height,
-      resizable: computed(() =>
-        getSchemaValue('resizable', { type: Boolean, default: false })
-      ),
-
-      // The styles add the padding to `--lines`, unless the editor was resized:
-      style: computed(() =>
-        height.value
-          ? { height: height.value }
-          : { '--lines': getSchemaValue('lines', { type: Number, default: 3 }) }
-      )
+  const setCode = (code: string) => {
+    if (code !== flask.code) {
+      ignoreUpdate = true
+      flask.updateCode(code)
     }
   }
-}
 
-defineType({
-  type: 'code',
-  component: DitoCodeType,
-  ...textTraits
+  flask.onUpdate((code: string) => {
+    if (ignoreUpdate) {
+      ignoreUpdate = false
+    } else if (code !== (value.value || '')) {
+      ignoreWatch = true
+      value.value = code
+      changeOnceEdited.markEdited()
+      changeOnceEdited.emitIfDone()
+    }
+  })
+
+  watch(value, code => {
+    if (ignoreWatch) {
+      ignoreWatch = false
+    } else {
+      setCode(code || '')
+    }
+  })
+
+  watch(language, language => flask.updateLanguage(language))
+
+  watch(
+    () => readonly.value || disabled.value,
+    readonly =>
+      readonly ? flask.enableReadonlyMode() : flask.disableReadonlyMode(),
+    { immediate: true }
+  )
+
+  setCode(value.value || '')
 })
 
-export default DitoCodeType
+const resizable = computed(() =>
+  getSchemaValue('resizable', { type: Boolean, default: false })
+)
+
+// The styles add the padding to `--lines`, unless the editor was resized:
+const style = computed(() =>
+  height.value
+    ? { height: height.value }
+    : { '--lines': getSchemaValue('lines', { type: Number, default: 3 }) }
+)
 </script>
 
 <style lang="scss">

@@ -104,7 +104,7 @@ export const layoutKey: Key<Layout | null> = Symbol('layout')
 // fields, e.g. the `component` of a section, or the slot of `DitoListField`
 // for each item. Provided instead of passed down as slots, as forwarded slots
 // render all components on their way again with each render of their origin:
-export const schemaLayoutKey: Key<Ref<SchemaLayout | null>> =
+export const schemaLayoutKey: Key<Ref<SchemaLayout | null> | null> =
   Symbol('schemaLayout')
 export const schemaFormKey: Key<SchemaForm> = Symbol('schemaForm')
 export const propertyScopeKey: Key<PropertyScope> = Symbol('propertyScope')

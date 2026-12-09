@@ -29,7 +29,7 @@ component.dito-label(
       )
       label(
         v-if="hasContent"
-        :for="htmlFor"
+        :for="htmlFor ?? undefined"
         v-html="html"
       )
       DitoAffixes(
@@ -56,58 +56,60 @@ component.dito-label(
   )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed } from 'vue'
 import { asArray } from '@ditojs/utils'
 import DitoAffixes from './DitoAffixes.vue'
 import DitoInfo from './DitoInfo.vue'
 import { getHtml, getText } from '../utils/html.ts'
+import type { Context } from '../utils/schema/types.ts'
 
-export default {
-  components: { DitoAffixes, DitoInfo },
-  emits: ['toggle'],
+const {
+  label,
+  collapsed = false,
+  collapsible = false,
+  title,
+  info,
+  hasButtons = false
+} = defineProps<{
+  // Text or `html`, or `{ text, prefix, suffix }`:
+  label?: any
+  // For the callbacks of the affixes:
+  context: Context
+  htmlFor?: string | null
+  collapsed?: boolean
+  collapsible?: boolean
+  // Draw a double chevron, for toggles of all items:
+  togglesAll?: boolean
+  // The title and accessible name of the toggle, if not the label:
+  title?: string | null
+  info?: string | Record<string, any> | null
+  // Mark the label of a value that is required:
+  required?: boolean
+  hasButtons?: boolean
+}>()
 
-  props: {
-    // Text or `html`, or `{ text, prefix, suffix }`:
-    label: { type: [String, Object], default: null },
-    // For the callbacks of the affixes:
-    context: { type: Object, required: true },
-    htmlFor: { type: String, default: null },
-    collapsed: { type: Boolean, default: false },
-    collapsible: { type: Boolean, default: false },
-    // Draw a double chevron, for toggles of all items:
-    togglesAll: { type: Boolean, default: false },
-    // The title and accessible name of the toggle, if not the label:
-    title: { type: String, default: null },
-    info: { type: [String, Object], default: null },
-    // Mark the label of a value that is required:
-    required: { type: Boolean, default: false },
-    hasButtons: { type: Boolean, default: false }
-  },
+const emit = defineEmits<{
+  toggle: [collapsed: boolean]
+}>()
 
-  setup(props, { emit }) {
-    const html = computed(() => getHtml(props.label))
-    return {
-      html,
-      text: computed(() => getText(props.label)),
-      togglesContent: computed(() => props.hasButtons || !!props.info),
-      hasContent: computed(() => !!html.value),
-      prefixes: computed(() => asArray(props.label?.prefix)),
-      suffixes: computed(() => asArray(props.label?.suffix)),
-      toggleAttributes: computed(() =>
-        props.collapsible
-          ? {
-              'type': 'button',
-              'title': props.title,
-              'aria-label': props.title,
-              'aria-expanded': !props.collapsed,
-              'onClick': () => emit('toggle', !props.collapsed)
-            }
-          : null
-      )
-    }
-  }
-}
+const html = computed(() => getHtml(label))
+const text = computed(() => getText(label))
+const togglesContent = computed(() => hasButtons || !!info)
+const hasContent = computed(() => !!html.value)
+const prefixes = computed(() => asArray(label?.prefix))
+const suffixes = computed(() => asArray(label?.suffix))
+const toggleAttributes = computed(() =>
+  collapsible
+    ? {
+        'type': 'button',
+        title,
+        'aria-label': title,
+        'aria-expanded': !collapsed,
+        'onClick': () => emit('toggle', !collapsed)
+      }
+    : null
+)
 </script>
 
 <style lang="scss">

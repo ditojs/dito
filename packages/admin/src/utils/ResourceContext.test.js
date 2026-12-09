@@ -56,11 +56,15 @@ describe('ResourceContext', () => {
     const request = vi.fn(({ url }) => ({
       data: url === '/items/1/notes' ? ['Late'] : []
     }))
-    const { routeComponent: form, getComponent } = await mountBook({ request })
+    const {
+      routeComponent: form,
+      getComponent,
+      getContext
+    } = await mountBook({ request })
     expect(getComponent('notes').services.resourceContext).toBe(
       form.routeContext.resourceContext
     )
-    const { context } = getComponent('notes/0/text')
+    const context = getContext('notes/0/text')
     expect(context.getResourceUrl()).toBe('/items/1')
     expect(context.getResourceUrl({ path: 'notes' })).toBe('/items/1/notes')
     expect(await context.request({ resource: { path: 'notes' } })).toEqual([
@@ -74,7 +78,7 @@ describe('ResourceContext', () => {
   // Lists in the items of inlined lists continue the resource of the form,
   // like the lists next to them:
   it('continues the form in lists of inlined items', async () => {
-    const { getComponent } = await mountForm({
+    const { getContext } = await mountForm({
       schema: {
         fields: {
           notes: {
@@ -96,7 +100,7 @@ describe('ResourceContext', () => {
       data: { notes: [{}] },
       request: () => ({ data: [] })
     })
-    const { context } = getComponent('notes/0/links')
+    const context = getContext('notes/0/links')
     expect(context.getResourceUrl()).toBe('/items/1/links')
   })
 

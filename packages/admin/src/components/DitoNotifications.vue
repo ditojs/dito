@@ -26,7 +26,7 @@ ToastProvider(disableSwipe)
       ToastViewport.dito-notifications__viewport(aria-live="polite")
 </template>
 
-<script>
+<script setup lang="ts">
 import { inject, ref } from 'vue'
 import {
   ToastDescription,
@@ -35,108 +35,111 @@ import {
   ToastTitle,
   ToastViewport
 } from 'reka-ui'
-import { asArray, isString, isHtml, escapeHtml } from '@ditojs/utils'
+import {
+  asArray,
+  isString,
+  isHtml,
+  escapeHtml,
+  type Html
+} from '@ditojs/utils'
 import { adminContextKey } from '../utils/keys.ts'
 import { getText } from '../utils/html.ts'
+import type { NotifyOptions } from '../utils/AdminContext.ts'
+
+interface Notification {
+  id: number
+  open: boolean
+  type: string
+  title: string
+  content: string
+  duration: number
+}
+
+const adminContext = inject(adminContextKey)!
+const notifications = ref<Notification[]>([])
+let notificationId = 0
+
+// Strings in `text` are escaped, only `html` values render as HTML:
+function notify(
+  { type = 'info', title, text, error, duration }: Partial<NotifyOptions> = {}
+) {
+  title ||= (
+    (
+      {
+        warning: 'Warning',
+        error: 'Error',
+        info: 'Information',
+        success: 'Success'
+      } as Record<string, string>
+    )[type] ||
+    'Notification'
+  )
+  // Skip empty paragraphs, like `transientNote` when it's `false`:
+  const paragraphs = (asArray(text) as (string | Html | false | null)[])
+    .filter(paragraph => paragraph != null && paragraph !== false)
+  if (paragraphs.some(isLikelyMarkup)) {
+    console.warn(
+      'notify(): `text` is escaped and seems to contain HTML markup. Use ' +
+      'the `html` template of @ditojs/utils for formatted text.'
+    )
+  }
+  // Only line breaks of text become `<br>`, not those in HTML markup:
+  const content = `<p>${
+    paragraphs
+      .map(paragraph =>
+        isHtml(paragraph)
+          ? paragraph.value
+          : escapeHtml(paragraph).replace(/\r\n|\r|\n/g, '<br>')
+      )
+      .join('</p> <p>')
+  }</p>`
+  const log = (
+    (
+      {
+        warning: 'warn',
+        error: 'error',
+        info: 'log',
+        success: 'log'
+      } as Record<string, 'warn' | 'error' | 'log'>
+    )[type] ||
+    'error'
+  )
+  // eslint-disable-next-line no-console
+  console[log](
+    ...[
+      paragraphs.map(getText).join('\n'),
+      ...(type === 'error' && error ? [error] : [])
+    ]
+  )
+  const { notifications: settings = true } = adminContext.api
+  if (settings) {
+    // `durationFactor` is in milliseconds per character, plus 40 more:
+    const { durationFactor = 20 } = settings as { durationFactor?: number }
+    duration ??= (40 + content.length + title.length) * durationFactor
+    // Keep closed notifications until the next one, so they can animate:
+    notifications.value = [
+      ...notifications.value.filter(notification => notification.open),
+      {
+        id: ++notificationId,
+        open: true,
+        type,
+        title,
+        content,
+        duration
+      }
+    ]
+  }
+}
+
+// `DitoRoot` shows the notifications of the admin context:
+defineExpose({ notify })
 
 // Detect opening tags of formatted text passed as plain strings:
-function isLikelyMarkup(paragraph) {
+function isLikelyMarkup(paragraph: string | Html) {
   return (
     isString(paragraph) &&
     /<[a-z][a-z0-9-]*(\s[^>]*)?\/?>/i.test(paragraph)
   )
-}
-
-let notificationId = 0
-
-export default {
-  components: {
-    ToastDescription,
-    ToastProvider,
-    ToastRoot,
-    ToastTitle,
-    ToastViewport
-  },
-
-  setup() {
-    const adminContext = inject(adminContextKey)
-    const notifications = ref([])
-    return {
-      notifications,
-
-      // Strings in `text` are escaped, only `html` values render as HTML:
-      notify({ type = 'info', title, text, error, duration } = {}) {
-        title ||= (
-          {
-            warning: 'Warning',
-            error: 'Error',
-            info: 'Information',
-            success: 'Success'
-          }[type] ||
-          'Notification'
-        )
-        // Skip empty paragraphs, like `transientNote` when it's `false`:
-        const paragraphs = asArray(text)
-          .filter(paragraph => paragraph != null && paragraph !== false)
-        if (paragraphs.some(isLikelyMarkup)) {
-          console.warn(
-            'notify(): `text` is escaped and seems to contain HTML markup. Use ' +
-            'the `html` template of @ditojs/utils for formatted text.'
-          )
-        }
-        // Only line breaks of text become `<br>`, not those in HTML markup:
-        const content = `<p>${
-          paragraphs
-            .map(paragraph =>
-              isHtml(paragraph)
-                ? paragraph.value
-                : escapeHtml(paragraph).replace(/\r\n|\r|\n/g, '<br>')
-            )
-            .join('</p> <p>')
-        }</p>`
-        const log = (
-          {
-            warning: 'warn',
-            error: 'error',
-            info: 'log',
-            success: 'log'
-          }[type] ||
-          'error'
-        )
-        // eslint-disable-next-line no-console
-        console[log](
-          ...[
-            paragraphs.map(getText).join('\n'),
-            ...(type === 'error' && error ? [error] : [])
-          ]
-        )
-        const { notifications: settings = true } = adminContext.api
-        if (settings) {
-          // `durationFactor` is in milliseconds per character, plus 40 more:
-          const { durationFactor = 20 } = settings
-          duration ??= (40 + content.length + title.length) * durationFactor
-          // Keep closed notifications until the next one, so they can animate:
-          notifications.value = [
-            ...notifications.value.filter(notification => notification.open),
-            {
-              id: ++notificationId,
-              open: true,
-              type,
-              title,
-              content,
-              duration
-            }
-          ]
-        }
-      },
-
-      destroyAll() {
-        for (const notification of notifications.value) {
-          notification.open = false
-        }
-      }
-    }
-  }
 }
 </script>
 

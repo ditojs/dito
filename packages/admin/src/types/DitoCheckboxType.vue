@@ -9,23 +9,13 @@
   )
 </template>
 
-<script>
-import { defineType } from '../utils/schema/types.ts'
+<script setup lang="ts">
 import { fieldProps, useField } from '../composables/useField.ts'
 
-// @vue/component
-const DitoCheckboxType = {
-  props: fieldProps,
-  setup: props => useField(props, { nativeField: true })
-}
-
-defineType({
-  type: 'checkbox',
-  component: DitoCheckboxType,
-  getProperty: () => ({ type: 'boolean' })
+const props = defineProps(fieldProps)
+const { componentPath, value, attributes } = useField(props, {
+  nativeField: true
 })
-
-export default DitoCheckboxType
 </script>
 
 <style lang="scss">

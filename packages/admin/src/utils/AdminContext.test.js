@@ -43,12 +43,12 @@ describe('AdminContext', () => {
   }
 
   it('is provided once to all components', async () => {
-    const { admin, routeComponent, getComponent } = await mountSchema({
+    const { admin, routeComponent, getContext } = await mountSchema({
       schema: { fields: { title: { type: 'text' } } }
     })
     expect(admin.root.adminContext).toBe(admin.context)
     expect(routeComponent.adminContext).toBe(admin.context)
-    expect(getComponent('title').context.api).toBe(admin.context.api)
+    expect(getContext('title').api).toBe(admin.context.api)
   })
 
   it('says why the login dialog returns when the views fail', async () => {
@@ -125,10 +125,10 @@ describe('AdminContext', () => {
 
   describe('in contexts', () => {
     it('provides its members to the contexts of components', async () => {
-      const { admin, getComponent } = await mountSchema({
+      const { admin, getContext } = await mountSchema({
         schema: { fields: { title: { type: 'text' } } }
       })
-      const { context } = getComponent('title')
+      const context = getContext('title')
       expect(context.user).toBe(admin.context.user)
       expect(context.api).toBe(admin.context.api)
       expect(context.views).toBe(admin.context.views)
@@ -150,12 +150,12 @@ describe('AdminContext', () => {
 
     it('notifies and remembers it only in the context', async () => {
       vi.spyOn(console, 'log').mockImplementation(() => {})
-      const { admin, getComponent } = await mountSchema({
+      const { admin, getComponent, getContext } = await mountSchema({
         schema: { fields: { title: { type: 'text' } } }
       })
       const notify = vi.spyOn(admin.context, 'notify')
       const component = getComponent('title')
-      const { context } = component
+      const context = getContext('title')
       context.notify({ type: 'info', text: 'Saved' })
       expect(notify).toHaveBeenCalledWith({ type: 'info', text: 'Saved' })
       expect(context.wasNotified).toBe(true)

@@ -56,8 +56,8 @@ describe('useSchemaContext()', () => {
     })
 
   it('provides the item and parent item of components', async () => {
-    const { getComponent, data } = await mountLibrary()
-    const { context } = getComponent('authors/0/books/1/title')
+    const { getContext, data } = await mountLibrary()
+    const context = getContext('authors/0/books/1/title')
     const author = data.authors[0]
     expect(toRaw(context.item)).toBe(toRaw(author.books[1]))
     // The parent item skips the arrays that hold the items:
@@ -68,19 +68,19 @@ describe('useSchemaContext()', () => {
   })
 
   it('has no parent item at the root', async () => {
-    const { getComponent, data } = await mountLibrary()
-    const { context } = getComponent('name')
+    const { getContext, data } = await mountLibrary()
+    const context = getContext('name')
     expect(toRaw(context.item)).toBe(toRaw(data))
     expect(context.parentItem).toBe(null)
   })
 
   it('provides the serialized item and root item of components', async () => {
-    const { getComponent } = await mountLibrary()
-    const title = getComponent('authors/0/books/1/title')
-    expect(title.context.serializedItem).toEqual({ id: 2, title: 'Persuasion' })
+    const { getContext } = await mountLibrary()
+    const context = getContext('authors/0/books/1/title')
+    expect(context.serializedItem).toEqual({ id: 2, title: 'Persuasion' })
     // The serialized root item is found through the parent schema components,
     // and contains only the data that the schemas define:
-    expect(title.context.serializedRootItem).toEqual({
+    expect(context.serializedRootItem).toEqual({
       id: 1,
       name: 'City Library',
       authors: [
@@ -94,8 +94,8 @@ describe('useSchemaContext()', () => {
         }
       ]
     })
-    expect(getComponent('name').context.serializedRootItem).toEqual(
-      title.context.serializedRootItem
+    expect(getContext('name').serializedRootItem).toEqual(
+      context.serializedRootItem
     )
   })
 
@@ -140,8 +140,8 @@ describe('useSchemaContext()', () => {
       // the serializing must not run again on every read. It serializes the
       // titles of both books each time:
       const serializeValue = vi.fn(({ value }) => value)
-      const { getComponent, data } = await mountLibrary({ serializeValue })
-      const { context } = getComponent('authors/0/books/1/title')
+      const { getContext, data } = await mountLibrary({ serializeValue })
+      const context = getContext('authors/0/books/1/title')
       expect(context.serializedItem).toEqual({ id: 2, title: 'Persuasion' })
       expect(context.serializedItem).toEqual({ id: 2, title: 'Persuasion' })
       expect(serializeValue).toHaveBeenCalledTimes(2)
@@ -152,13 +152,13 @@ describe('useSchemaContext()', () => {
 
     it('is the data being serialized in `serializeValue()`', async () => {
       const serialized = []
-      const { getComponent } = await mountLibrary({
+      const { getContext } = await mountLibrary({
         serializeValue: ({ value, serializedItem, serializedRootItem }) => {
           serialized.push({ serializedItem, serializedRootItem })
           return value
         }
       })
-      const serializedRootItem = getComponent('name').context.serializedRootItem
+      const serializedRootItem = getContext('name').serializedRootItem
       expect(serialized.map(({ serializedItem }) => serializedItem)).toEqual([
         { id: 1, title: 'Emma' },
         { id: 2, title: 'Persuasion' }
@@ -188,11 +188,11 @@ describe('useSchemaContext()', () => {
     }
 
     it('tell whether the form is dirty', async () => {
-      const { wrapper, getComponent } = await mountForm({
+      const { wrapper, getContext } = await mountForm({
         schema: titleSchema,
         data: { title: 'Emma' }
       })
-      const { context } = getComponent('title')
+      const context = getContext('title')
       expect(context.isDirty).toBe(false)
       expect(context.isCreating).toBe(false)
       await enterValue(wrapper.find('input[name="title"]'), 'Persuasion')
@@ -200,7 +200,7 @@ describe('useSchemaContext()', () => {
     })
 
     it('tell the selected tab of the form', async () => {
-      const { getComponent, schemaComponent } = await mountForm({
+      const { getContext, schemaComponent } = await mountForm({
         schema: {
           tabs: {
             details: { type: 'tab', fields: { title: { type: 'text' } } },
@@ -209,32 +209,32 @@ describe('useSchemaContext()', () => {
         },
         data: { title: 'Emma', rating: 5 }
       })
-      const { context } = getComponent('title')
+      const context = getContext('title')
       expect(context.selectedTab).toBe('details')
       schemaComponent.selectTab('reviews')
       expect(context.selectedTab).toBe('reviews')
     })
 
     it('have no selected tab without tabs', async () => {
-      const { getComponent } = await mountForm({
+      const { getContext } = await mountForm({
         schema: titleSchema,
         data: { title: 'Emma' }
       })
-      expect(getComponent('title').context.selectedTab).toBe(null)
+      expect(getContext('title').selectedTab).toBe(null)
     })
 
     it('tell whether the form creates its item', async () => {
-      const { getComponent } = await mountForm({ schema: titleSchema })
-      expect(getComponent('title').context.isCreating).toBe(true)
+      const { getContext } = await mountForm({ schema: titleSchema })
+      expect(getContext('title').isCreating).toBe(true)
     })
 
     it('tell whether the view is dirty, if it can save', async () => {
       const editTitle = async buttons => {
-        const { wrapper, getComponent } = await mountSchema({
+        const { wrapper, getContext } = await mountSchema({
           schema: { ...titleSchema, buttons },
           data: { title: 'Emma' }
         })
-        const { context } = getComponent('title')
+        const context = getContext('title')
         expect(context.isDirty).toBe(false)
         expect(context.isCreating).toBe(false)
         await enterValue(wrapper.find('input[name="title"]'), 'Persuasion')
@@ -247,7 +247,7 @@ describe('useSchemaContext()', () => {
     })
 
     it('belong to nested forms in their components', async () => {
-      const { admin, getComponent } = await mountForm({
+      const { admin, getContext } = await mountForm({
         schema: chaptersSchema,
         data: { chapters: [{ title: 'Arrakis' }] }
       })
@@ -256,7 +256,7 @@ describe('useSchemaContext()', () => {
         return admin.getRouteComponent(isForm)
       }
       const getTitleContext = form =>
-        admin.getComponent(form, `${form.dataPath}/title`).context
+        admin.getContext(form, `${form.dataPath}/title`)
       const newForm = await openChapterForm('/items/1/chapters/create')
       expect(getTitleContext(newForm).isCreating).toBe(true)
       const form = await openChapterForm('/items/1/chapters/0')
@@ -265,15 +265,15 @@ describe('useSchemaContext()', () => {
       await enterValue(new DOMWrapper(form.$el).find('input'), 'Caladan')
       expect(context.isDirty).toBe(true)
       // The draft of the nested form doesn't make its parent dirty:
-      expect(getComponent('chapters').context.isDirty).toBe(false)
+      expect(getContext('chapters').isDirty).toBe(false)
     })
 
     it('validate the data and show its errors', async () => {
-      const { wrapper, getComponent, getErrors } = await mountForm({
+      const { wrapper, getContext, getErrors } = await mountForm({
         schema: titleSchema,
         data: { title: '' }
       })
-      const { context } = getComponent('title')
+      const context = getContext('title')
       expect(context.validate()).toBe(false)
       await flushPromises()
       expect(getErrors('title')).toEqual(['The Title field is required.'])
@@ -282,7 +282,7 @@ describe('useSchemaContext()', () => {
     })
 
     it('validate or check only the values that match', async () => {
-      const { getComponent, getErrors } = await mountForm({
+      const { getContext, getErrors } = await mountForm({
         schema: {
           fields: {
             title: { type: 'text', required: true },
@@ -291,7 +291,7 @@ describe('useSchemaContext()', () => {
         },
         data: { title: 'Emma', author: '' }
       })
-      const { context } = getComponent('title')
+      const context = getContext('title')
       expect(context.isValid(/^title/)).toBe(true)
       expect(context.isValid(/^author/)).toBe(false)
       await flushPromises()
@@ -310,7 +310,7 @@ describe('useSchemaContext()', () => {
           check: { type: 'button' }
         }
       }
-      const { admin, getComponent, dataModel } = await mountForm({
+      const { admin, getContext, dataModel } = await mountForm({
         schema: {
           fields: {
             ...itemSchema.fields,
@@ -324,8 +324,8 @@ describe('useSchemaContext()', () => {
           notes: [{ title: '' }]
         }
       })
-      const { context } = getComponent('check')
-      const chapterContext = getComponent('chapters/0/check').context
+      const context = getContext('check')
+      const chapterContext = getContext('chapters/0/check')
       expect(context.validate('title')).toBe(true)
       expect(chapterContext.validate('title')).toBe(false)
       expect(chapterContext.isValid('/title')).toBe(true)
@@ -339,20 +339,17 @@ describe('useSchemaContext()', () => {
       )
       await admin.navigate('/items/1/notes/0')
       const form = admin.getRouteComponent(isForm)
-      const noteContext = admin.getComponent(
-        form,
-        `${form.dataPath}/check`
-      ).context
+      const noteContext = admin.getContext(form, `${form.dataPath}/check`)
       expect(noteContext.validate('title')).toBe(false)
       expect(noteContext.isValid(['/title', '../0/title'])).toBe(false)
     })
 
     it('reset the item with data merged into it', async () => {
-      const { getComponent, data } = await mountForm({
+      const { getContext, data } = await mountForm({
         schema: titleSchema,
         data: { title: 'Emma' }
       })
-      const { context } = getComponent('title')
+      const context = getContext('title')
       context.markDirty()
       expect(context.isDirty).toBe(true)
       expect(context.resetItem({ id: 1, title: 'Persuasion' })).toBe(data)
@@ -361,33 +358,33 @@ describe('useSchemaContext()', () => {
     })
 
     it('reset the item to the defaults without data', async () => {
-      const { getComponent, data } = await mountForm({
+      const { getContext, data } = await mountForm({
         schema: {
           fields: { title: { type: 'text', default: 'Untitled' } }
         },
         data: { id: 1, title: 'Emma' }
       })
-      const { context } = getComponent('title')
+      const context = getContext('title')
       expect(context.resetItem()).toBe(data)
       expect(data).toEqual({ id: 1, title: 'Untitled' })
     })
 
     it('close the form', async () => {
-      const { admin, getComponent } = await mountForm({
+      const { admin, getContext } = await mountForm({
         schema: titleSchema,
         data: { title: 'Emma' }
       })
-      expect(await getComponent('title').context.closeForm()).toBe(true)
+      expect(await getContext('title').closeForm()).toBe(true)
       expect(admin.router.currentRoute.value.path).toBe('/items')
     })
 
     it('keep the form open when the user stays', async () => {
       const confirm = stubConfirm(false)
-      const { admin, getComponent } = await mountForm({
+      const { admin, getContext } = await mountForm({
         schema: titleSchema,
         data: { title: 'Emma' }
       })
-      const { context } = getComponent('title')
+      const context = getContext('title')
       context.markDirty()
       expect(await context.closeForm()).toBe(false)
       expect(confirm).toHaveBeenCalledOnce()
@@ -395,21 +392,21 @@ describe('useSchemaContext()', () => {
     })
 
     it('navigate', async () => {
-      const { admin, getComponent } = await mountForm({
+      const { admin, getContext } = await mountForm({
         schema: titleSchema,
         data: { title: 'Emma' }
       })
-      expect(await getComponent('title').context.navigate('/items')).toBe(true)
+      expect(await getContext('title').navigate('/items')).toBe(true)
       expect(admin.router.currentRoute.value.path).toBe('/items')
     })
 
     it('stay when the user cancels the navigation', async () => {
       const confirm = stubConfirm(false)
-      const { admin, getComponent } = await mountForm({
+      const { admin, getContext } = await mountForm({
         schema: titleSchema,
         data: { title: 'Emma' }
       })
-      const { context } = getComponent('title')
+      const context = getContext('title')
       context.markDirty()
       expect(await context.navigate('/items')).toBe(false)
       expect(confirm).toHaveBeenCalledOnce()
@@ -417,11 +414,11 @@ describe('useSchemaContext()', () => {
     })
 
     it('fail to close forms and dialogs outside of them', async () => {
-      const { getComponent } = await mountSchema({
+      const { getContext } = await mountSchema({
         schema: titleSchema,
         data: { title: 'Emma' }
       })
-      const { context } = getComponent('title')
+      const context = getContext('title')
       expect(() => context.closeForm()).toThrow(
         'Unable to close the form: There is no form.'
       )
@@ -461,12 +458,12 @@ describe('useSchemaContext()', () => {
     })
 
     it('resolve routes and read the route query', async () => {
-      const { admin, getComponent } = await mountForm({
+      const { admin, getContext } = await mountForm({
         schema: titleSchema,
         data: { title: 'Emma' }
       })
       await admin.navigate('/items/1?source=mail')
-      const { context } = getComponent('title')
+      const context = getContext('title')
       expect(context.routeQuery).toEqual({ source: 'mail' })
       expect(context.getRouteUrl({ path: '/items', query: { page: 2 } })).toBe(
         '/items?page=2'
@@ -474,7 +471,7 @@ describe('useSchemaContext()', () => {
     })
 
     it('return the URL of the nearest resource', async () => {
-      const { getComponent } = await mountForm({
+      const { getComponent, getContext } = await mountForm({
         schema: {
           fields: {
             title: { type: 'text' },
@@ -489,21 +486,21 @@ describe('useSchemaContext()', () => {
         data: { title: 'Emma' },
         request: () => ({ data: { results: [], total: 0 } })
       })
-      const { getResourceUrl } = getComponent('title').context
+      const { getResourceUrl } = getContext('title')
       expect(getResourceUrl()).toBe('/items/1')
       expect(getResourceUrl({ path: 'activity' })).toBe('/items/1/activity')
       // Lists with their own resource load their items from it:
       const chapters = getComponent('chapters')
-      expect(chapters.context.getResourceUrl()).toBe('/items/1/chapters')
+      expect(getContext('chapters').getResourceUrl()).toBe('/items/1/chapters')
       // The list's query, unlike the form's:
       chapters.listQuery.update({ page: 1 })
       await flushPromises()
-      expect(chapters.context.sourceQuery).toMatchObject({ page: '1' })
-      expect(getComponent('title').context.sourceQuery).toBe(null)
+      expect(getContext('chapters').sourceQuery).toMatchObject({ page: '1' })
+      expect(getContext('title').sourceQuery).toBe(null)
     })
 
     it('return the URL of the form in lists without a resource', async () => {
-      const { getComponent } = await mountForm({
+      const { getContext } = await mountForm({
         schema: {
           fields: {
             notes: {
@@ -515,23 +512,23 @@ describe('useSchemaContext()', () => {
         },
         data: { notes: [{ text: 'Reread' }] }
       })
-      expect(getComponent('notes').context.getResourceUrl()).toBe('/items/1')
-      expect(getComponent('notes/0/text').context.getResourceUrl()).toBe(
+      expect(getContext('notes').getResourceUrl()).toBe('/items/1')
+      expect(getContext('notes/0/text').getResourceUrl()).toBe(
         '/items/1'
       )
     })
 
     it('return the URL of the collection in creating forms', async () => {
-      const { getComponent } = await mountForm({ schema: titleSchema })
-      expect(getComponent('title').context.getResourceUrl()).toBe('/items')
+      const { getContext } = await mountForm({ schema: titleSchema })
+      expect(getContext('title').getResourceUrl()).toBe('/items')
     })
 
     it('fail to return the URL of the nearest resource without one', async () => {
-      const { getComponent } = await mountSchema({
+      const { getContext } = await mountSchema({
         schema: titleSchema,
         data: { title: 'Emma' }
       })
-      const { getResourceUrl } = getComponent('title').context
+      const { getResourceUrl } = getContext('title')
       expect(() => getResourceUrl()).toThrow(
         'Unable to get the resource URL: There is no form or list with a ' +
         'resource.'
@@ -540,11 +537,11 @@ describe('useSchemaContext()', () => {
     })
 
     it('show dialogs that resolve with their result', async () => {
-      const { admin, getComponent } = await mountForm({
+      const { admin, getContext } = await mountForm({
         schema: titleSchema,
         data: { title: 'Emma' }
       })
-      const result = getComponent('title').context.showDialog({
+      const result = getContext('title').showDialog({
         fields: { note: { type: 'text' } },
         buttons: { cancel: {}, apply: { type: 'submit' } },
         data: { note: 'Read again' }

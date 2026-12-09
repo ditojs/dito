@@ -269,26 +269,27 @@ describe('useOptions()', () => {
     })
 
     it('relates new options from the data at `options.dataPath`', async () => {
-      const { schemaComponent, getComponent, data, settle } = await mountForm({
-        schema: {
-          fields: {
-            authors: {
-              type: 'list',
-              inlined: true,
-              form: {
-                type: 'form',
-                fields: { name: { type: 'text' } }
+      const { schemaComponent, getComponent, findField, data, settle } =
+        await mountForm({
+          schema: {
+            fields: {
+              authors: {
+                type: 'list',
+                inlined: true,
+                form: {
+                  type: 'form',
+                  fields: { name: { type: 'text' } }
+                }
+              },
+              mainAuthor: {
+                type: 'select',
+                relate: true,
+                options: { dataPath: 'authors', label: 'name' }
               }
-            },
-            mainAuthor: {
-              type: 'select',
-              relate: true,
-              options: { dataPath: 'authors', label: 'name' }
             }
-          }
-        },
-        data: { authors: [authors[0], { name: 'Ann Radcliffe' }] }
-      })
+          },
+          data: { authors: [authors[0], { name: 'Ann Radcliffe' }] }
+        })
       const mainAuthor = getComponent('mainAuthor')
       const newAuthor = data.authors[1]
       // Options without ids are their own values, see `getValueForOption()`:
@@ -298,9 +299,9 @@ describe('useOptions()', () => {
       await settle()
       // New options get temporary ids to be referenced by:
       expect(newAuthor.id).toMatch(/^@\d+$/)
-      expect(mainAuthor.getOptionForValue(mainAuthor.selectedValue)).toBe(
-        newAuthor
-      )
+      // The select shows the new author as the option of the value:
+      const select = findField('mainAuthor').find('select').element
+      expect(select.selectedOptions[0].text).toBe('Ann Radcliffe')
       const { serializedItem } = schemaComponent.context
       // The relation references the new author by the id of the reference:
       const reference = serializedItem.mainAuthor['#ref']

@@ -6,31 +6,24 @@ Pagination(
 )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed } from 'vue'
 import { DitoPagination as Pagination } from '@ditojs/ui/src'
+import type { ListQuery } from '../utils/ListQuery.ts'
 
-export default {
-  components: { Pagination },
+const { listQuery } = defineProps<{
+  listQuery: ListQuery
+  limit: number
+  total: number
+}>()
 
-  props: {
-    listQuery: { type: Object, required: true },
-    limit: { type: Number, required: true },
-    total: { type: Number, required: true }
+const page = computed({
+  get() {
+    return (+listQuery.query.page || 0) + 1
   },
 
-  setup(props) {
-    return {
-      page: computed({
-        get() {
-          return (+props.listQuery.query.page || 0) + 1
-        },
-
-        set(page) {
-          props.listQuery.update({ page: page - 1 })
-        }
-      })
-    }
+  set(page: number) {
+    listQuery.update({ page: page - 1 })
   }
-}
+})
 </script>

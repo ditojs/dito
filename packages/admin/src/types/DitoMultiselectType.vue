@@ -28,7 +28,7 @@
         TagsInputRoot.dito-multiselect__tags(
           v-if="multiple"
           v-model="comboboxValue"
-          :delimiter="null"
+          :delimiter="noDelimiter"
           :disabled="attributes.disabled"
         )
           TagsInputItem.dito-multiselect__tag(
@@ -92,7 +92,7 @@
             :options="virtualValues"
           )
             ComboboxItem.dito-multiselect__option(
-              :ref="item => virtualizer.measureElement(item?.$el)"
+              :ref="item => virtualizer.measureElement(getElement(item))"
               :value="virtualValues[index]"
               @select="onSelect"
             ) {{ getLabelForOption(virtualOptions[index]) }}
@@ -131,7 +131,7 @@
   )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, unref, watch } from 'vue'
 import {
   ComboboxAnchor,
@@ -152,8 +152,6 @@ import {
   TagsInputRoot,
   useFilter
 } from 'reka-ui'
-import { defineType } from '../utils/schema/types.ts'
-import { optionsTraits } from './traits.ts'
 import { fieldProps, useField } from '../composables/useField.ts'
 import { useOptions } from '../composables/useOptions.ts'
 import DitoInputAffixes from '../components/DitoInputAffixes.vue'
@@ -166,387 +164,354 @@ const maxRenderedOptions = 200
 
 // Selects one or `multiple` options with reka-ui's `Combobox`, which holds
 // their values. Multiple values show as tags in reka-ui's `TagsInput`.
-// @vue/component
-const DitoMultiselectType = {
-  components: {
-    ComboboxAnchor,
-    ComboboxContent,
-    ComboboxEmpty,
-    ComboboxGroup,
-    ComboboxInput,
-    ComboboxItem,
-    ComboboxLabel,
-    ComboboxRoot,
-    ComboboxTrigger,
-    ComboboxViewport,
-    ComboboxVirtualizer,
-    TagsInputInput,
-    TagsInputItem,
-    TagsInputItemDelete,
-    TagsInputItemText,
-    TagsInputRoot,
-    DitoInputAffixes,
-    DitoOptionsEditButtons,
-    DitoSpinner
+const props = defineProps(fieldProps)
+const isOpen = ref(false)
+const getInput = () => element.value?.$el
+const field = useField(props, {
+  // Only emit blur events once closed, see `onBlur()`. Picking options emits
+  // change events, not the native ones of the input:
+  getEvents: ({ onFocus }) => ({ onFocus, onBlur }),
+  focusElement: () => getInput()?.focus(),
+  blurElement: () => {
+    isOpen.value = false
+    getInput()?.blur()
   },
-  props: fieldProps,
+  // Optional single selects can be cleared:
+  defaultClearable: () => (
+    !multiple.value &&
+    !getDataKeywords(props.schema, field.context).required
+  )
+})
+const {
+  element,
+  value,
+  focused,
+  autofocus,
+  services,
+  attributes,
+  inputAffixesProps,
+  getSchemaValue,
+  clear
+} = field
 
-  setup(props) {
-    const isOpen = ref(false)
-    const getInput = () => element.value?.$el
-    const field = useField(props, {
-      // Only emit blur events once closed, see `onBlur()`. Picking options
-      // emits change events, not the native ones of the input:
-      getEvents: ({ onFocus }) => ({ onFocus, onBlur }),
-      focusElement: () => getInput()?.focus(),
-      blurElement: () => {
-        isOpen.value = false
-        getInput()?.blur()
-      },
-      // Optional single selects can be cleared:
-      defaultClearable: () => (
-        !multiple.value &&
-        !getDataKeywords(props.schema, field.context).required
-      )
-    })
-    const { element, value, focused, autofocus, services, getSchemaValue } =
-      field
-
-    function onBlur() {
-      if (!isOpen.value) {
-        field.onBlur()
-      }
-    }
-
-    const searchTerm = ref('')
-    const searchedOptions = shallowRef(null)
-    const isLoadingSearchedOptions = ref(false)
-    let currentSearchTerm = null
-    let searchError = null
-    const addedTagOptions = ref([])
-
-    const getBoolean = key =>
-      computed(() => getSchemaValue(key, { type: Boolean, default: false }))
-    const multiple = getBoolean('multiple')
-    const stayOpen = getBoolean('stayOpen')
-    // `taggable` can be an object with `label` and `value` converters:
-    const taggable = computed(() =>
-      getSchemaValue('taggable', { type: [Boolean, Object], default: false })
-    )
-
-    const optionsField = useOptions(props, field, {
-      multiple,
-      addedOptions: addedTagOptions,
-      searchedOptions
-    })
-    const {
-      options,
-      activeOptions,
-      hasOptions,
-      isGrouped,
-      isLoadingOptions,
-      optionsResolver,
-      relate,
-      optionLabel,
-      optionValue,
-      searchFilter,
-      selectedValue,
-      getLabelForOption,
-      getValueForOption,
-      getOptionForValue,
-      getFallbackOption
-    } = optionsField
-    // `search` turns on searching, unless `searchable` is set:
-    const searchable = computed(() =>
-      getSchemaValue('searchable', {
-        type: Boolean,
-        default: !!searchFilter.value
-      })
-    )
-    const isLoading = computed(
-      () => isLoadingOptions.value || isLoadingSearchedOptions.value
-    )
-
-    // Keep values without options visible, like ones from searches, once the
-    // options are loaded. Taggable multiselects may have no options besides
-    // their values.
-    const selectedOptions = computed(() => {
-      const values = value.value
-      const isShowingValues = (
-        hasOptions.value ||
-        taggable.value && !isLoadingOptions.value
-      )
-      const getOption = value => (
-        getOptionForValue(relate.value ? getValueForOption(value) : value) ||
-        getFallbackOption(value)
-      )
-      return multiple.value
-        ? isShowingValues && isArray(values)
-          ? values.map(getOption)
-          : []
-        : isShowingValues && values != null
-          ? getOption(values)
-          : null
-    })
-
-    // The combobox holds the values of the selected options, not the stored
-    // ones, as `options.equals()` can match options to other values:
-    const comboboxValue = computed({
-      get() {
-        const options = selectedOptions.value
-        return multiple.value
-          ? options.map(getValueForOption)
-          : options != null
-            ? getValueForOption(options)
-            : null
-      },
-
-      set(newValue) {
-        selectedValue.value = newValue
-        field.onChange()
-        // Edits outside of the input, e.g. removing tags with their buttons,
-        // aren't validated on blur:
-        if (!focused.value) {
-          field.validate()
-        }
-      }
-    })
-
-    // Single selects show the label of their option in the input:
-    const getDisplayValue = () => {
-      const option = multiple.value ? null : selectedOptions.value
-      return option != null ? String(getLabelForOption(option)) : ''
-    }
-
-    // The label in the input isn't a search:
-    const query = computed(() =>
-      searchTerm.value === getDisplayValue() ? '' : searchTerm.value.trim()
-    )
-
-    // Ungrouped options are in one group without a label:
-    const optionGroups = computed(() =>
-      isGrouped.value
-        ? activeOptions.value
-        : [{ label: null, options: activeOptions.value }]
-    )
-
-    // Long lists without groups render only the options in view, through
-    // reka-ui's virtualizer, which leaves filtering them by label to us:
-    const { contains } = useFilter({ sensitivity: 'base' })
-    const virtualOptions = computed(() => {
-      const options = activeOptions.value
-      return !isGrouped.value && options.length > maxRenderedOptions
-        ? searchFilter.value || !query.value
-          ? options
-          : options.filter(option =>
-              contains(String(getLabelForOption(option)), query.value)
-            )
-        : null
-    })
-
-    // The option to add the search term as a tag, unless an option has it as
-    // its label:
-    const tagOption = computed(() => {
-      const tag = query.value
-      return (
-        taggable.value &&
-        tag &&
-        !isLoading.value &&
-        !optionGroups.value.some(group =>
-          group.options.some(option => getLabelForOption(option) === tag)
-        )
-      )
-        ? { tag }
-        : null
-    })
-
-    // Wait for the options, as the filter receives them. Return `null` on
-    // errors:
-    const loadSearchedOptions = async searchTerm => {
-      // The error of a search replaces the one of the previous search:
-      const { model } = services.dataContext
-      model.errors.remove(props.dataPath, searchError)
-      searchError = null
-      try {
-        await optionsResolver.value.waitForValue()
-        return await searchFilter.value(searchTerm)
-      } catch (error) {
-        searchError = error.message || error
-        model.errors.add(props.dataPath, searchError)
-        return null
-      }
-    }
-
-    const search = async searchTerm => {
-      currentSearchTerm = searchTerm
-      if (searchTerm) {
-        // Show no options until the results of the search arrive:
-        searchedOptions.value = []
-        // Resolved promises return options without a loading indicator:
-        const timer = setTimeout(() => {
-          isLoadingSearchedOptions.value = true
-        }, 0)
-        const options = await loadSearchedOptions(searchTerm)
-        clearTimeout(timer)
-        // Ignore searches that newer ones replaced in the meantime:
-        if (searchTerm === currentSearchTerm) {
-          searchedOptions.value = options
-          isLoadingSearchedOptions.value = false
-        }
-      } else {
-        searchedOptions.value = null
-        isLoadingSearchedOptions.value = false
-      }
-    }
-
-    // Search only while the list is open, and show all options again when it
-    // opens without a search term:
-    watch([query, isOpen], ([query, isOpen]) => {
-      if (searchFilter.value && isOpen) {
-        search(query)
-      }
-    })
-
-    watch(isOpen, isOpen => {
-      if (!isOpen) {
-        // reka-ui only resets the term when it closes the list itself:
-        searchTerm.value = getDisplayValue()
-        // Emit the blur event held back while the list was open, unless the
-        // input keeps the focus:
-        if (focused.value && !getInput()?.matches(':focus')) {
-          onBlur()
-        }
-      }
-    })
-
-    // Typing replaces the label that single selects show:
-    const onInputFocus = event => {
-      if (!multiple.value && searchable.value) {
-        event.target.select()
-      }
-    }
-
-    const inputProps = computed(() => {
-      const { onFocus, ...attributes } = field.attributes.value
-      return {
-        ...attributes,
-        'id': unref(field.componentPath),
-        'displayValue': getDisplayValue,
-        'readonly': !searchable.value,
-        'aria-label': field.labelText.value,
-        'onFocus': [onFocus, onInputFocus]
-      }
-    })
-
-    onMounted(() => {
-      if (autofocus.value) {
-        field.focus()
-      }
-    })
-
-    return {
-      ...field,
-      ...optionsField,
-      inputProps,
-      isOpen,
-      comboboxValue,
-      selectedOptions,
-      optionGroups,
-      virtualOptions,
-      virtualValues: computed(() =>
-        virtualOptions.value?.map(getValueForOption)
-      ),
-      tagOption,
-      searchTerm,
-      isLoading,
-
-      placeholder: computed(() => {
-        let placeholder = getSchemaValue('placeholder', {
-          type: [String, Boolean]
-        })
-        if (isBoolean(placeholder)) {
-          placeholder = placeholder ? undefined : null
-        }
-        const label = field.labelText.value
-        return placeholder === undefined
-          ? searchable.value && taggable.value
-            ? label
-              ? `Search or add a ${label}`
-              : 'Search or add'
-            : searchable.value
-              ? label
-                ? `Select or search ${label}`
-                : 'Select or search'
-              : 'Select option'
-          : placeholder
-      }),
-
-      // See `getFallbackOption()`. Taggable multiselects hold any value:
-      isUnavailableOption(option) {
-        return (
-          !taggable.value && (
-            optionValue.value
-              ? !getOptionForValue(getValueForOption(option))
-              : !options.value.includes(option)
-          )
-        )
-      },
-
-      onSelect(event) {
-        // reka-ui closes single selects and keeps multiple ones open:
-        if (multiple.value) {
-          if (!stayOpen.value) {
-            isOpen.value = false
-          }
-        } else if (stayOpen.value) {
-          event.preventDefault()
-          comboboxValue.value = event.detail.value
-        }
-      },
-
-      addTag(tag) {
-        const { label: toLabel, value: toValue } = isObject(taggable.value)
-          ? taggable.value
-          : {}
-        const context = field.createContext({ value: tag })
-        const value = toValue ? toValue(context) : tag
-        const labelKey = optionLabel.value
-        const valueKey = optionValue.value
-        // Select existing options instead of adding duplicates:
-        const isObjectOption = !!(labelKey && valueKey)
-        if (!(isObjectOption && getOptionForValue(value))) {
-          addedTagOptions.value.push(
-            isObjectOption
-              ? {
-                  [labelKey]: toLabel ? toLabel(context) : tag,
-                  [valueKey]: value
-                }
-              : value
-          )
-        }
-        if (!multiple.value) {
-          comboboxValue.value = value
-        } else if (!comboboxValue.value.includes(value)) {
-          comboboxValue.value = [...comboboxValue.value, value]
-        }
-        searchTerm.value = getDisplayValue()
-        if (!stayOpen.value) {
-          isOpen.value = false
-        }
-      }
-    }
+function onBlur() {
+  if (!isOpen.value) {
+    field.onBlur()
   }
 }
 
-defineType({
-  type: 'multiselect',
-  component: DitoMultiselectType,
-  hasInputAffixes: true,
-  hasSearch: true,
-  ...optionsTraits
+const searchTerm = ref('')
+const searchedOptions = shallowRef<any[] | null>(null)
+const isLoadingSearchedOptions = ref(false)
+let currentSearchTerm: string | null = null
+let searchError: string | null = null
+const addedTagOptions = ref<any[]>([])
+
+const getBoolean = (key: string) =>
+  computed(() => getSchemaValue(key, { type: Boolean, default: false }))
+const multiple = getBoolean('multiple')
+const stayOpen = getBoolean('stayOpen')
+// `taggable` can be an object with `label` and `value` converters:
+const taggable = computed(() =>
+  getSchemaValue('taggable', { type: [Boolean, Object], default: false })
+)
+
+const {
+  options,
+  activeOptions,
+  hasOptions,
+  isGrouped,
+  isLoadingOptions,
+  optionsResolver,
+  relate,
+  optionLabel,
+  optionValue,
+  searchFilter,
+  editable,
+  selectedValue,
+  getLabelForOption,
+  getValueForOption,
+  getOptionForValue,
+  getFallbackOption
+} = useOptions(props, field, {
+  multiple,
+  addedOptions: addedTagOptions,
+  searchedOptions
+})
+// `search` turns on searching, unless `searchable` is set:
+const searchable = computed(() =>
+  getSchemaValue('searchable', {
+    type: Boolean,
+    default: !!searchFilter.value
+  })
+)
+const isLoading = computed(
+  () => isLoadingOptions.value || isLoadingSearchedOptions.value
+)
+
+// Keep values without options visible, like ones from searches, once the
+// options are loaded. Taggable multiselects may have no options besides
+// their values.
+const selectedOptions = computed(() => {
+  const values = value.value
+  const isShowingValues = (
+    hasOptions.value ||
+    taggable.value && !isLoadingOptions.value
+  )
+  const getOption = (value: any) => (
+    getOptionForValue(relate.value ? getValueForOption(value) : value) ||
+    getFallbackOption(value)
+  )
+  return multiple.value
+    ? isShowingValues && isArray(values)
+      ? values.map(getOption)
+      : []
+    : isShowingValues && values != null
+      ? getOption(values)
+      : null
 })
 
-export default DitoMultiselectType
+// The combobox holds the values of the selected options, not the stored
+// ones, as `options.equals()` can match options to other values:
+const comboboxValue = computed({
+  get() {
+    const options = selectedOptions.value
+    return multiple.value
+      ? options.map(getValueForOption)
+      : options != null
+        ? getValueForOption(options)
+        : null
+  },
+
+  set(newValue) {
+    selectedValue.value = newValue
+    field.onChange()
+    // Edits outside of the input, e.g. removing tags with their buttons,
+    // aren't validated on blur:
+    if (!focused.value) {
+      field.validate()
+    }
+  }
+})
+
+// Single selects show the label of their option in the input:
+const getDisplayValue = () => {
+  const option = multiple.value ? null : selectedOptions.value
+  return option != null ? String(getLabelForOption(option)) : ''
+}
+
+// The label in the input isn't a search:
+const query = computed(() =>
+  searchTerm.value === getDisplayValue() ? '' : searchTerm.value.trim()
+)
+
+// Ungrouped options are in one group without a label:
+const optionGroups = computed(() =>
+  isGrouped.value
+    ? activeOptions.value
+    : [{ label: null, options: activeOptions.value }]
+)
+
+// Long lists without groups render only the options in view, through
+// reka-ui's virtualizer, which leaves filtering them by label to us:
+const { contains } = useFilter({ sensitivity: 'base' })
+const virtualOptions = computed(() => {
+  const options = activeOptions.value
+  return !isGrouped.value && options.length > maxRenderedOptions
+    ? searchFilter.value || !query.value
+      ? options
+      : options.filter(option =>
+          contains(String(getLabelForOption(option)), query.value)
+        )
+    : null
+})
+
+// The option to add the search term as a tag, unless an option has it as
+// its label:
+const tagOption = computed(() => {
+  const tag = query.value
+  return (
+    taggable.value &&
+    tag &&
+    !isLoading.value &&
+    !optionGroups.value.some(group =>
+      group.options.some((option: any) => getLabelForOption(option) === tag)
+    )
+  )
+    ? { tag }
+    : null
+})
+
+// Wait for the options, as the filter receives them. Return `null` on
+// errors:
+const loadSearchedOptions = async (searchTerm: string) => {
+  // The error of a search replaces the one of the previous search:
+  const { model } = services.dataContext!
+  if (searchError) {
+    model.errors.remove(props.dataPath, searchError)
+    searchError = null
+  }
+  try {
+    await optionsResolver.value.waitForValue()
+    return await searchFilter.value!(searchTerm)
+  } catch (error: any) {
+    searchError = error.message || error
+    model.errors.add(props.dataPath, searchError!)
+    return null
+  }
+}
+
+const search = async (searchTerm: string) => {
+  currentSearchTerm = searchTerm
+  if (searchTerm) {
+    // Show no options until the results of the search arrive:
+    searchedOptions.value = []
+    // Resolved promises return options without a loading indicator:
+    const timer = setTimeout(() => {
+      isLoadingSearchedOptions.value = true
+    }, 0)
+    const options = await loadSearchedOptions(searchTerm)
+    clearTimeout(timer)
+    // Ignore searches that newer ones replaced in the meantime:
+    if (searchTerm === currentSearchTerm) {
+      searchedOptions.value = options
+      isLoadingSearchedOptions.value = false
+    }
+  } else {
+    searchedOptions.value = null
+    isLoadingSearchedOptions.value = false
+  }
+}
+
+// Search only while the list is open, and show all options again when it
+// opens without a search term:
+watch([query, isOpen], ([query, isOpen]) => {
+  if (searchFilter.value && isOpen) {
+    search(query)
+  }
+})
+
+watch(isOpen, isOpen => {
+  if (!isOpen) {
+    // reka-ui only resets the term when it closes the list itself:
+    searchTerm.value = getDisplayValue()
+    // Emit the blur event held back while the list was open, unless the
+    // input keeps the focus:
+    if (focused.value && !getInput()?.matches(':focus')) {
+      onBlur()
+    }
+  }
+})
+
+// Typing replaces the label that single selects show:
+const onInputFocus = (event: FocusEvent & { target: HTMLInputElement }) => {
+  if (!multiple.value && searchable.value) {
+    event.target.select()
+  }
+}
+
+const inputProps = computed(() => {
+  const { onFocus, ...attributes } = field.attributes.value
+  return {
+    ...attributes,
+    'id': unref(field.componentPath),
+    'displayValue': getDisplayValue,
+    'readonly': !searchable.value,
+    'aria-label': field.labelText.value,
+    'onFocus': [onFocus, onInputFocus]
+  }
+})
+
+// reka-ui's types don't allow `null`, which turns off its delimiter:
+const noDelimiter = null as unknown as string
+
+// The virtualizer measures the elements of the rendered option components:
+const getElement = (item: any) => item?.$el
+
+onMounted(() => {
+  if (autofocus.value) {
+    field.focus()
+  }
+})
+
+const virtualValues = computed(
+  () => virtualOptions.value?.map(getValueForOption) ?? []
+)
+
+const placeholder = computed(() => {
+  let placeholder = getSchemaValue('placeholder', {
+    type: [String, Boolean]
+  })
+  if (isBoolean(placeholder)) {
+    placeholder = placeholder ? undefined : null
+  }
+  const label = field.labelText.value
+  return placeholder === undefined
+    ? searchable.value && taggable.value
+      ? label
+        ? `Search or add a ${label}`
+        : 'Search or add'
+      : searchable.value
+        ? label
+          ? `Select or search ${label}`
+          : 'Select or search'
+        : 'Select option'
+    : placeholder
+})
+
+// See `getFallbackOption()`. Taggable multiselects hold any value:
+function isUnavailableOption(option: any) {
+  return (
+    !taggable.value && (
+      optionValue.value
+        ? !getOptionForValue(getValueForOption(option))
+        : !options.value.includes(option)
+    )
+  )
+}
+
+function onSelect(event: CustomEvent<{ value?: unknown }>) {
+  // reka-ui closes single selects and keeps multiple ones open:
+  if (multiple.value) {
+    if (!stayOpen.value) {
+      isOpen.value = false
+    }
+  } else if (stayOpen.value) {
+    event.preventDefault()
+    comboboxValue.value = event.detail.value
+  }
+}
+
+function addTag(tag: string) {
+  const { label: toLabel, value: toValue } = (
+    isObject(taggable.value) ? taggable.value : {}
+  ) as Record<string, any>
+  const context = field.createContext({ value: tag })
+  const value = toValue ? toValue(context) : tag
+  const labelKey = optionLabel.value
+  const valueKey = optionValue.value
+  // Select existing options instead of adding duplicates:
+  const isObjectOption = !!(labelKey && valueKey)
+  if (!(isObjectOption && getOptionForValue(value))) {
+    addedTagOptions.value.push(
+      isObjectOption
+        ? {
+            [labelKey as string]: toLabel ? toLabel(context) : tag,
+            [valueKey as string]: value
+          }
+        : value
+    )
+  }
+  if (!multiple.value) {
+    comboboxValue.value = value
+  } else if (!comboboxValue.value.includes(value)) {
+    comboboxValue.value = [...comboboxValue.value, value]
+  }
+  searchTerm.value = getDisplayValue()
+  if (!stayOpen.value) {
+    isOpen.value = false
+  }
+}
 </script>
 
 <style lang="scss">

@@ -20,27 +20,25 @@ DitoAffixes(
     slot(name="append")
 </template>
 
-<script>
+<script setup lang="ts">
 import DitoAffixes from './DitoAffixes.vue'
+import type { Context } from '../utils/schema/types.ts'
 
-export default {
-  components: { DitoAffixes },
-  emits: ['clear'],
+type Item = Record<string, any>
 
-  props: {
-    position: {
-      type: String,
-      required: true,
-      validator: position => ['prefix', 'suffix'].includes(position)
-    },
-    items: { type: [String, Object, Array], default: null },
-    absolute: { type: Boolean, default: false },
-    disabled: { type: Boolean, default: false },
-    clearable: { type: Boolean, default: false },
-    hasValue: { type: Boolean, default: false },
-    inlineInfo: { type: [String, Object], default: null },
-    // For the callbacks of the items:
-    parentContext: { type: Object, required: true }
-  }
-}
+defineProps<{
+  position: 'prefix' | 'suffix'
+  items?: string | Item | (string | Item)[] | null
+  absolute?: boolean
+  disabled?: boolean
+  clearable?: boolean
+  hasValue?: boolean
+  inlineInfo?: string | Item | null
+  // For the callbacks of the items:
+  parentContext: Context
+}>()
+
+defineEmits<{
+  clear: []
+}>()
 </script>

@@ -156,10 +156,10 @@ function getDataName(filterName: string): string {
 
 // The server keys the validation errors of filters by filter name, e.g.
 // `title/text`, while the panel keys the filter data by data name, `$title`:
-export function getFiltersDataErrors(
-  errors: Record<string, unknown[]>
-): Record<string, unknown[]> {
-  const dataErrors: Record<string, unknown[]> = {}
+export function getFiltersDataErrors<T>(
+  errors: Record<string, T[]>
+): Record<string, T[]> {
+  const dataErrors: Record<string, T[]> = {}
   for (const [dataPath, errs] of Object.entries(errors)) {
     const [token, ...rest] = parseDataPath(normalizeDataPath(dataPath))
     const filtersDataPath = [

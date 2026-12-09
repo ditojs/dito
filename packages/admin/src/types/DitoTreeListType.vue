@@ -31,110 +31,70 @@
       v-if="hasItemForms"
     )
       DitoRouterView(
-        v-if="isEditingItem"
+        v-if="routeContext && isEditingItem"
         :routeLevel="routeContext.level + 1"
       )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed } from 'vue'
 import { labelize } from '@ditojs/utils'
-import { defineType } from '../utils/schema/types.ts'
-import { sourceTraits } from './traits.ts'
 import { fieldProps } from '../composables/useField.ts'
 import { useSource } from '../composables/useSource.ts'
-import {
-  resolveSchemaComponents,
-  setupSchemaComponent,
-  assertRemovedSchemaKeys
-} from '../utils/schema/setup.ts'
 import { getParentDataPath } from '../utils/data.ts'
 import { hasFormSchema } from '../utils/schema/lookup.ts'
+import type { Schema } from '../utils/types.ts'
 
-// @vue/component
-const DitoTreeListType = {
-  props: fieldProps,
+const props = defineProps(fieldProps)
+const {
+  context,
+  services,
+  sourceContext,
+  value,
+  labelText,
+  disabled,
+  scopes,
+  listQuery,
+  draggable,
+  onChange,
+  isListSource,
+  isObjectSource
+} = useSource(props)
+const { routeContext } = services
 
-  setup(props) {
-    const source = useSource(props)
-    const { services, value, isListSource } = source
-    const { routeContext } = services
-    return {
-      ...source,
-      routeContext,
-      labelize,
+// The tree renders the forms of the items that it claimed:
+const isEditingItem = computed(
+  () => routeContext?.childClaim?.source === sourceContext
+)
 
-      // The tree renders the forms of the items that it claimed:
-      isEditingItem: computed(
-        () => routeContext?.childClaim?.source === source.sourceContext
-      ),
+const treeData = computed(() =>
+  isListSource.value ? { [props.schema.name]: value.value } : value.value
+)
 
-      treeData: computed(() =>
-        isListSource.value ? { [props.schema.name]: value.value } : value.value
-      ),
+// Remove `name` from `dataPath`, as it is added to `treeData` and
+// `treeSchema`:
+const treeDataPath = computed(() =>
+  isListSource.value ? getParentDataPath(props.dataPath) : props.dataPath
+)
 
-      // Remove `name` from `dataPath`, as it is added to `treeData` and
-      // `treeSchema`:
-      treeDataPath: computed(() =>
-        isListSource.value ? getParentDataPath(props.dataPath) : props.dataPath
-      ),
+// Tree objects are edited in the form of their root item:
+const rootPath = computed(() =>
+  isObjectSource.value ? sourceContext.objectPath : null
+)
 
-      // Tree objects are edited in the form of their root item:
-      rootPath: computed(() =>
-        source.isObjectSource.value ? source.sourceContext.objectPath : null
-      ),
+const treeSchema = computed(() =>
+  isListSource.value
+    ? { children: { name: props.schema.name, ...props.schema } }
+    : props.schema
+)
 
-      treeSchema: computed(() =>
-        isListSource.value
-          ? { children: { name: props.schema.name, ...props.schema } }
-          : props.schema
-      ),
-
-      hasItemForms: computed(() => hasItemForms(props.schema))
-    }
-  }
-}
-
-const treeTraits = {
-  ...sourceTraits,
-  component: DitoTreeListType,
-  // The forms of their children are routed next to theirs:
-  hasEmbeddedForms: true,
-
-  getChildSourceSchemas(schema) {
-    return schema.children ? [schema.children] : []
-  },
-
-  async setupSchema({ schema, api, name }) {
-    assertRemovedSchemaKeys(schema, name, {
-      open: `'collapsed'`,
-      expanded: `'collapsed: false'`,
-      properties: `'details'`
-    })
-    const { children } = schema
-    if (children) {
-      // Change the schema in place, as setup and the data walk are keyed by
-      // schema identity:
-      children.type = 'tree-list'
-    }
-    await Promise.all([
-      resolveSchemaComponents(schema.details),
-      sourceTraits.setupSchema({ schema, api, name }),
-      children && setupSchemaComponent(api, children, children.name)
-    ])
-  }
-}
-
-defineType({ ...treeTraits, type: 'tree-list', sourceType: 'list' })
-defineType({ ...treeTraits, type: 'tree-object', sourceType: 'object' })
-
-export default DitoTreeListType
+const hasItemForms = computed(() => hasFormsInTree(props.schema))
 
 // Whether the items of the tree or of its children have forms:
-function hasItemForms(schema) {
+function hasFormsInTree(schema: Schema): boolean {
   return (
     hasFormSchema(schema) ||
-    (!!schema.children && hasItemForms(schema.children))
+    (!!schema.children && hasFormsInTree(schema.children))
   )
 }
 </script>

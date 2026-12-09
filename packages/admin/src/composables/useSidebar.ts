@@ -32,7 +32,7 @@ export function useSidebar({
 }: {
   name: string
   breakpoint: number
-  region: Ref<HTMLElement | null>
+  region: Ref<HTMLElement | null | undefined>
   button: Ref<HTMLElement | null>
 }) {
   const { domOn } = useDomEvents()

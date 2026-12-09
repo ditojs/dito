@@ -93,10 +93,12 @@
           ColorSwatch.dito-color__swatch(:color="preset")
 </template>
 
-<script>
+<script setup lang="ts">
 import tinycolor from 'tinycolor2'
 import { isString } from '@ditojs/utils'
 import {
+  type Color,
+  type ColorChannel,
   ColorAreaArea,
   ColorAreaRoot,
   ColorAreaThumb,
@@ -120,224 +122,183 @@ import {
   useTemplateRef,
   watch
 } from 'vue'
-import { defineType } from '../utils/schema/types.ts'
-import { colorTraits } from './traits.ts'
 import { fieldProps, useField } from '../composables/useField.ts'
 import DitoInputAffixes from '../components/DitoInputAffixes.vue'
 import { createChangeOnceEdited } from '../utils/changeOnceEdited.ts'
 
-// @vue/component
-const DitoColorType = {
-  components: {
-    ColorAreaArea,
-    ColorAreaRoot,
-    ColorAreaThumb,
-    ColorFieldInput,
-    ColorFieldRoot,
-    ColorSliderRoot,
-    ColorSliderThumb,
-    ColorSliderTrack,
-    ColorSwatch,
-    DitoInput,
-    DitoInputAffixes,
-    PopoverAnchor,
-    PopoverContent,
-    PopoverRoot,
-    PopoverTrigger
-  },
-  props: fieldProps,
+const props = defineProps(fieldProps)
+const field = useField(props, {
+  // Native change events don't tell when editing is done, as the picker
+  // edits the value too. Swallow them, see `changeOnceEdited`:
+  getEvents: ({ onFocus }) => ({
+    onFocus: () => {
+      onFocus()
+      openPopup()
+    },
+    // Open the popup again after it was closed while the input kept the
+    // focus:
+    onClick: openPopup,
+    onBlur,
+    onChange: () => {}
+  })
+})
+const {
+  value,
+  focused,
+  readonly,
+  disabled,
+  componentPath,
+  attributes,
+  inputAffixesProps,
+  getSchemaValue
+} = field
+const showPopup = ref(false)
+const alpha = computed(() =>
+  getSchemaValue('alpha', { type: Boolean, default: false })
+)
+// The value of the input while it can't be written, see `hexValue`:
+const enteredValue = ref<string | null>(null)
+// The color picked last, which keeps the hue of grays:
+const pickedColor = ref<Color | null>(null)
 
-  setup(props) {
-    const field = useField(props, {
-      // Native change events don't tell when editing is done, as the picker
-      // edits the value too. Swallow them, see `changeOnceEdited`:
-      getEvents: ({ onFocus }) => ({
-        onFocus: () => {
-          onFocus()
-          openPopup()
-        },
-        // Open the popup again after it was closed while the input kept the
-        // focus:
-        onClick: openPopup,
-        onBlur,
-        onChange: () => {}
-      })
-    })
-    const { value, focused, readonly, getSchemaValue } = field
-    const showPopup = ref(false)
-    const alpha = computed(() =>
-      getSchemaValue('alpha', { type: Boolean, default: false })
-    )
-    // The value of the input while it can't be written, see `hexValue`:
-    const enteredValue = ref(null)
-    // The color picked last, which keeps the hue of grays:
-    const pickedColor = ref(null)
+const changeOnceEdited = createChangeOnceEdited({
+  isEditing: () => focused.value || showPopup.value,
+  emitChange: () => field.onChange()
+})
 
-    const changeOnceEdited = createChangeOnceEdited({
-      isEditing: () => focused.value || showPopup.value,
-      emitChange: () => field.onChange()
-    })
+const canUpdateValue = computed(() => !focused.value || readonly.value)
 
-    const canUpdateValue = computed(() => !focused.value || readonly.value)
+// Only edits by the user emit change events:
+const setEditedValue = (editedValue: unknown) => {
+  value.value = editedValue
+  changeOnceEdited.markEdited()
+  changeOnceEdited.emitIfDone()
+}
 
-    // Only edits by the user emit change events:
-    const setEditedValue = editedValue => {
-      value.value = editedValue
-      changeOnceEdited.markEdited()
-      changeOnceEdited.emitIfDone()
-    }
-
-    function openPopup() {
-      if (!readonly.value) {
-        showPopup.value = true
-      }
-    }
-
-    function onBlur() {
-      // Write the value typed into the input before the blur validates it:
-      if (enteredValue.value !== null) {
-        setEditedValue(enteredValue.value)
-        enteredValue.value = null
-      }
-      field.onBlur()
-      changeOnceEdited.emitIfDone()
-    }
-
-    const root = useTemplateRef('root')
-    const placement = usePopupPlacement(() => root.value)
-
-    watch(showPopup, showPopup => {
-      if (!showPopup) {
-        changeOnceEdited.emitIfDone()
-      }
-    })
-
-    return {
-      ...field,
-      showPopup,
-      placement,
-      getChannelName,
-
-      // reka-ui focuses the popup when it opens, which a focused input
-      // prevents:
-      keepInputFocused(event) {
-        if (focused.value) {
-          event.preventDefault()
-        }
-      },
-
-      // Clicks on the input and its affixes keep the popup open:
-      onInteractOutside(event) {
-        const { target } = event
-        if (root.value.contains(target) && !target.closest('button')) {
-          event.preventDefault()
-        }
-      },
-
-      // The picker's color in reka-ui's HSB space, which its area needs for
-      // its saturation:
-      pickerColor: computed(() => {
-        const color = tinycolor(enteredValue.value || value.value || '#000000')
-        // Grays, black and white lose their hue in the value, so keep the
-        // picked color while it matches:
-        if (
-          pickedColor.value &&
-          toTinyColor(pickedColor.value).toHex8String() === color.toHex8String()
-        ) {
-          return pickedColor.value
-        } else {
-          const { h, s, v, a } = color.toHsv()
-          return { space: 'hsb', h, s: s * 100, b: v * 100, alpha: a }
-        }
-      }),
-
-      setPickerColor(color) {
-        const picked = toTinyColor(color)
-        // Presets are hex strings, which `pickerColor` converts itself:
-        pickedColor.value = isString(color) ? null : color
-        enteredValue.value = null
-        // Keep the value's format when the same color is picked:
-        if (
-          !value.value ||
-          picked.toHex8String() !== tinycolor(value.value).toHex8String()
-        ) {
-          setEditedValue(picked)
-        }
-      },
-
-      hexValue: computed({
-        get() {
-          const color = tinycolor(value.value)
-          return color.isValid() ? getHex(color).slice(1).toLowerCase() : null
-        },
-
-        set(hex) {
-          if (tinycolor(hex).isValid()) {
-            if (canUpdateValue.value) {
-              setEditedValue(hex)
-            } else {
-              // Store to write on blur, see `onBlur()`:
-              enteredValue.value = hex
-            }
-          }
-        }
-      }),
-
-      alpha,
-
-      inputs: computed(() =>
-        getSchemaValue('inputs', { type: Boolean, default: true })
-      ),
-
-      sliderChannels: computed(() =>
-        alpha.value ? ['hue', 'alpha'] : ['hue']
-      ),
-
-      fieldChannels: computed(() =>
-        alpha.value
-          ? ['red', 'green', 'blue', 'alpha']
-          : ['red', 'green', 'blue']
-      ),
-
-      // reka-ui reads hex colors, the presets can be in any CSS format:
-      presets: computed(() =>
-        getSchemaValue('presets', { type: Array, default: defaultPresets }).map(
-          preset => getHex(tinycolor(preset))
-        )
-      ),
-
-      clear() {
-        // Replace the pending edits, as clearing emits its own change event:
-        enteredValue.value = null
-        changeOnceEdited.reset()
-        field.clear()
-      }
-    }
+function openPopup() {
+  if (!readonly.value) {
+    showPopup.value = true
   }
 }
 
-defineType({
-  ...colorTraits,
-  type: 'color',
-  component: DitoColorType,
-  hasInputAffixes: true,
+function onBlur() {
+  // Write the value typed into the input before the blur validates it:
+  if (enteredValue.value !== null) {
+    setEditedValue(enteredValue.value)
+    enteredValue.value = null
+  }
+  field.onBlur()
+  changeOnceEdited.emitIfDone()
+}
 
-  setupSchema({ schema }) {
-    if (schema.colorFormat === 'name') {
-      throw new Error(`Unsupported color format: 'name'.`)
+const root = useTemplateRef<HTMLElement>('root')
+const placement = usePopupPlacement(() => root.value!)
+
+watch(showPopup, showPopup => {
+  if (!showPopup) {
+    changeOnceEdited.emitIfDone()
+  }
+})
+
+// reka-ui focuses the popup when it opens, which a focused input prevents:
+function keepInputFocused(event: Event) {
+  if (focused.value) {
+    event.preventDefault()
+  }
+}
+
+// Clicks on the input and its affixes keep the popup open:
+function onInteractOutside(event: Event) {
+  const target = event.target as HTMLElement
+  if (root.value!.contains(target) && !target.closest('button')) {
+    event.preventDefault()
+  }
+}
+
+// The picker's color in reka-ui's HSB space, which its area needs for its
+// saturation:
+const pickerColor = computed((): Color => {
+  const color = tinycolor(enteredValue.value || value.value || '#000000')
+  // Grays, black and white lose their hue in the value, so keep the picked
+  // color while it matches:
+  if (
+    pickedColor.value &&
+    toTinyColor(pickedColor.value).toHex8String() === color.toHex8String()
+  ) {
+    return pickedColor.value
+  } else {
+    const { h, s, v, a } = color.toHsv()
+    return { space: 'hsb', h, s: s * 100, b: v * 100, alpha: a }
+  }
+})
+
+function setPickerColor(color: Color | string) {
+  const picked = toTinyColor(color)
+  // Presets are hex strings, which `pickerColor` converts itself:
+  pickedColor.value = isString(color) ? null : color
+  enteredValue.value = null
+  // Keep the value's format when the same color is picked:
+  if (
+    !value.value ||
+    picked.toHex8String() !== tinycolor(value.value).toHex8String()
+  ) {
+    setEditedValue(picked)
+  }
+}
+
+const hexValue = computed({
+  get() {
+    const color = tinycolor(value.value)
+    return color.isValid() ? getHex(color).slice(1).toLowerCase() : null
+  },
+
+  set(hex: string) {
+    if (tinycolor(hex).isValid()) {
+      if (canUpdateValue.value) {
+        setEditedValue(hex)
+      } else {
+        // Store to write on blur, see `onBlur()`:
+        enteredValue.value = hex
+      }
     }
   }
 })
 
-export default DitoColorType
+const inputs = computed(() =>
+  getSchemaValue('inputs', { type: Boolean, default: true })
+)
+
+const sliderChannels = computed((): ColorChannel[] =>
+  alpha.value ? ['hue', 'alpha'] : ['hue']
+)
+
+const fieldChannels = computed((): ColorChannel[] =>
+  alpha.value
+    ? ['red', 'green', 'blue', 'alpha']
+    : ['red', 'green', 'blue']
+)
+
+// reka-ui reads hex colors, the presets can be in any CSS format:
+const presets = computed(() =>
+  getSchemaValue('presets', { type: Array, default: defaultPresets }).map(
+    (preset: string) => getHex(tinycolor(preset))
+  )
+)
+
+function clear() {
+  // Replace the pending edits, as clearing emits its own change event:
+  enteredValue.value = null
+  changeOnceEdited.reset()
+  field.clear()
+}
 
 // Eight digits only with transparency, like reka-ui's hex colors:
-function getHex(color) {
+function getHex(color: tinycolor.Instance) {
   return color.toString(color.getAlpha() < 1 ? 'hex8' : 'hex6')
 }
 
 // reka-ui's colors are objects in its color spaces, the presets hex strings:
-function toTinyColor(color) {
+function toTinyColor(color: Color | string) {
   if (isString(color)) {
     return tinycolor(color)
   }

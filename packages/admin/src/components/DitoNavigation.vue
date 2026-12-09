@@ -10,21 +10,15 @@ nav.dito-navigation.dito-scroll-parent(aria-label="Main navigation")
     DitoMenu.dito-scroll(:nodes="adminContext.routeTree?.nodes ?? []")
 </template>
 
-<script>
+<script setup lang="ts">
 import { inject, useTemplateRef } from 'vue'
 import { adminContextKey } from '../utils/keys.ts'
 
-export default {
-  // The content slides in and out, see `useSidebar()` in `DitoRoot`:
-  expose: ['content'],
+const adminContext = inject(adminContextKey)!
+const content = useTemplateRef<HTMLElement>('content')
 
-  setup() {
-    return {
-      adminContext: inject(adminContextKey),
-      content: useTemplateRef('content')
-    }
-  }
-}
+// The content slides in and out, see `useSidebar()` in `DitoRoot`:
+defineExpose({ content })
 </script>
 
 <style lang="scss">

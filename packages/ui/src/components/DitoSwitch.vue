@@ -15,48 +15,55 @@
       slot(
         v-if="checked"
         name="checked"
-      ) {{ labels.checked || 'on' }}
+      ) {{ labelTexts.checked || 'on' }}
       slot(
         v-else
         name="unchecked"
-      ) {{ labels.unchecked || 'off' }}
+      ) {{ labelTexts.unchecked || 'off' }}
 </template>
 
-<script>
+<script setup lang="ts">
+import {
+  computed,
+  useAttrs,
+  useTemplateRef,
+  type ComponentPublicInstance
+} from 'vue'
 import { SwitchRoot, SwitchThumb } from 'reka-ui'
 
 // The class goes to the root, all other attributes to reka-ui's `SwitchRoot`,
 // also `v-model`, `id`, `name` and `disabled`.
-export default {
-  components: { SwitchRoot, SwitchThumb },
-  inheritAttrs: false,
+defineOptions({ inheritAttrs: false })
 
-  props: {
-    labels: { type: [Object, Boolean], default: false }
-  },
+const { labels = false } = defineProps<{
+  labels?: boolean | { checked?: string; unchecked?: string }
+}>()
 
-  computed: {
-    styles() {
-      const { labels: { checked, unchecked } = {} } = this
-      // Calculate `--switch-width` in `rem`, based on the given labels' length.
-      const length = Math.max(checked?.length ?? 0, unchecked?.length ?? 0)
-      return {
-        '--switch-width': length ? `${length * 1.5}rem` : null
-      }
-    },
+const attrs = useAttrs()
+const control = useTemplateRef<ComponentPublicInstance>('control')
 
-    attributes() {
-      const { class: _, ...attributes } = this.$attrs
-      return attributes
-    }
-  },
+// With `labels: true`, the switch shows the default labels:
+const labelTexts = computed(() => (labels === true ? {} : labels || {}))
 
-  methods: {
-    focus() {
-      this.$refs.control.$el.focus()
-    }
+const styles = computed(() => {
+  const { checked, unchecked } = labelTexts.value
+  // Calculate `--switch-width` in `rem`, based on the given labels' length.
+  const length = Math.max(checked?.length ?? 0, unchecked?.length ?? 0)
+  return {
+    '--switch-width': length ? `${length * 1.5}rem` : undefined
   }
+})
+
+const attributes = computed(() => {
+  const { class: _, ...attributes } = attrs
+  return attributes
+})
+
+function focus() {
+  control.value!.$el.focus()
 }
+
+defineExpose({ focus })
 </script>
 
 <style lang="scss">

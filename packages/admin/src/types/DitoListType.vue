@@ -118,13 +118,13 @@
                 :createPath="sourceContext.createPath"
                 :insertIndex="creatable && draggable ? index : null"
                 @delete="deleteItem(item, index)"
-                @move="delta => moveItem(index, delta)"
+                @move="moveItem(index, $event)"
               )
                 template(
                   v-if="$slots.default"
-                  #default="{ context }"
+                  #default="{ context: itemContext }"
                 )
-                  slot(:context="context")
+                  slot(:context="itemContext")
           td.dito-table__buttons(
             v-if="hasCellEditButtons"
           )
@@ -140,7 +140,7 @@
               :editable="editable"
               :editPath="getEditPath(index)"
               @delete="deleteItem(item, index)"
-              @move="delta => moveItem(index, delta)"
+              @move="moveItem(index, $event)"
             )
         tr.dito-table__row.dito-table__row--empty(
           v-if="emptyText && !listData.length && !isLoading"
@@ -168,9 +168,9 @@
   )
 </template>
 
-<script>
-import { defineType } from '../utils/schema/types.ts'
-import { sourceTraits } from './traits.ts'
+<script setup lang="ts">
+import { computed, inject, watchEffect } from 'vue'
+import { hyphenate, labelize } from '@ditojs/utils'
 import { fieldProps } from '../composables/useField.ts'
 import { useSource } from '../composables/useSource.ts'
 import { useSortable } from '../composables/useSortable.ts'
@@ -181,11 +181,7 @@ import { useSchemaValue } from '../composables/useSchemaValue.ts'
 import DitoSourceItem from '../components/DitoSourceItem.vue'
 import DitoClipboard from '../components/DitoClipboard.vue'
 import DitoLabelButtons from '../components/DitoLabelButtons.vue'
-import {
-  resolveSchemaComponent,
-  resolveSchemaComponents
-} from '../utils/schema/setup.ts'
-import { createFiltersPanel, getFiltersDataErrors } from '../utils/filter.ts'
+import { getFiltersDataErrors } from '../utils/filter.ts'
 import { appendDataPath } from '../utils/data.ts'
 import { getItemUid, initializeData } from '../utils/schema/data.ts'
 import {
@@ -200,307 +196,267 @@ import { fromClipboard } from '../utils/fromClipboard.ts'
 import { toClipboard } from '../utils/toClipboard.ts'
 import { getUploadEntries } from '../utils/interchange.ts'
 import { labelToggleKey } from '../utils/keys.ts'
-import { hyphenate, labelize } from '@ditojs/utils'
-import { computed, inject, watchEffect } from 'vue'
+import type { Data, Schema } from '../utils/types.ts'
 
-// @vue/component
-const DitoListType = {
-  components: { DitoSourceItem, DitoClipboard, DitoLabelButtons },
-  props: fieldProps,
+const props = defineProps(fieldProps)
+const source = useSource(props, {
+  onFilterErrors(errors) {
+    // The filters panel holds its own data:
+    const { dataContext } = source.node.value.getNode('$filters').mounted
+    dataContext?.showValidationErrors(getFiltersDataErrors(errors))
+    return !!dataContext
+  }
+})
+const {
+  context,
+  createContext,
+  services,
+  sourceContext,
+  node,
+  componentPath,
+  labelText,
+  disabled,
+  readonly,
+  isReady,
+  isLoading,
+  isInlined,
+  listQuery,
+  columns,
+  scopes,
+  total,
+  paginate,
+  listData,
+  listEntry,
+  buttonSchemas,
+  editable,
+  deletable,
+  draggable,
+  creatable,
+  collapsible,
+  collapsed,
+  getItemStore,
+  deleteItem,
+  onChange
+} = source
+const { getDraggableOptions, moveItem } = useSortable({
+  getListEntry: () => listEntry.value,
+  onChange
+})
+const { getSchemaValue, shouldRenderSchema } = useSchemaValue(context)
+const isItemOpen = (item: Data, index: number) => (
+  getItemStore(item, index).opened ?? !collapsed.value
+)
+// Steps render items by the fields of their forms. Collapsed items render
+// only their header, and rows of tables count as one field:
+const getItemWeight = (
+  item: Data,
+  index: number,
+  isOpen = isItemOpen(item, index)
+) => {
+  let weight = 1
+  if (isInlined.value && isOpen) {
+    walkData(getItemFormSchema(props.schema, item, context), item, {
+      dataPath: appendDataPath(props.dataPath, index),
+      sourceSchema: props.schema,
+      services,
+      rootData: context.rootItem,
+      shouldSkipIrrelevant: true,
+      visit: () => weight++
+    })
+  }
+  return weight
+}
+const { renderedItems, renderItemsUpTo } = useRenderedItems(
+  listData,
+  getItemWeight
+)
+// The tree renders the items that it reveals:
+provideToNode(node, 'renderItemsUpTo', renderItemsUpTo)
+const hasListButtons = computed(
+  () => !!(buttonSchemas.value || creatable.value)
+)
+const hasEditButtons = computed(
+  () => (
+    listData.value.length > 0 &&
+    (editable.value || deletable.value || draggable.value)
+  )
+)
+const hasCellEditButtons = computed(
+  () => !isInlined.value && hasEditButtons.value
+)
+// Expand the items in steps, as opening them all at once blocks the page
+// for long, in the order in which `useRenderedItems()` renders them:
+let expandedCount = 0
+const expandSteps = useSteps(fields => {
+  const count = countStepItems(
+    listData.value,
+    expandedCount,
+    fields,
+    (item, index) => getItemWeight(item, index, true)
+  )
+  const items = listData.value.slice(expandedCount, expandedCount + count)
+  items.forEach((item, index) => {
+    getItemStore(item, expandedCount + index).opened = true
+  })
+  expandedCount += count
+  if (expandedCount >= listData.value.length) {
+    expandSteps.stop()
+  }
+})
+// The inlined schemas of the items read their state from their stores.
+// While expanding, the items count as expanded already:
+const hasCollapsedItems = computed(
+  () => (
+    !expandSteps.isRunning.value &&
+    listData.value.some((item, index) => !isItemOpen(item, index))
+  )
+)
+const hasToggleAll = computed(
+  () => (
+    collapsible.value &&
+    listData.value.length > 0 &&
+    getSchemaValue('collapsible') === 'all'
+  )
+)
+const toggleAllTitle = computed(() =>
+  hasCollapsedItems.value ? 'Expand All' : 'Collapse All'
+)
+// Only the loaded items, which fire their toggle events themselves.
+// Collapsing is cheap, and stops any expanding:
+const toggleAll = () => {
+  if (hasCollapsedItems.value) {
+    expandedCount = 0
+    expandSteps.start()
+  } else {
+    expandSteps.stop()
+    listData.value.forEach((item, index) => {
+      getItemStore(item, index).opened = false
+    })
+  }
+}
+// The label of the container toggles all items, if there is one:
+const labelToggle = inject(labelToggleKey)!
+watchEffect(() => {
+  labelToggle.value = hasToggleAll.value
+    ? {
+        collapsed: hasCollapsedItems.value,
+        togglesAll: true,
+        title: toggleAllTitle.value,
+        toggle: toggleAll
+      }
+    : null
+})
 
-  setup(props) {
-    const source = useSource(props, {
-      onFilterErrors(errors) {
-        // The filters panel holds its own data:
-        const { dataContext } = source.node.value.getNode('$filters').mounted
-        dataContext?.showValidationErrors(getFiltersDataErrors(errors))
-        return !!dataContext
-      }
-    })
-    const { getDraggableOptions, moveItem } = useSortable({
-      getListEntry: () => source.listEntry.value,
-      onChange: source.onChange
-    })
-    const { listData, editable, deletable, draggable, creatable } = source
-    const { services, context, getItemStore } = source
-    const { getSchemaValue, shouldRenderSchema } = useSchemaValue(context)
-    const isItemOpen = (item, index) => (
-      getItemStore(item, index).opened ?? !source.collapsed.value
-    )
-    // Steps render items by the fields of their forms. Collapsed items render
-    // only their header, and rows of tables count as one field:
-    const getItemWeight = (item, index, isOpen = isItemOpen(item, index)) => {
-      let weight = 1
-      if (source.isInlined.value && isOpen) {
-        walkData(getItemFormSchema(props.schema, item, context), item, {
-          dataPath: appendDataPath(props.dataPath, index),
-          sourceSchema: props.schema,
-          services,
-          rootData: context.rootItem,
-          shouldSkipIrrelevant: true,
-          visit: () => weight++
-        })
-      }
-      return weight
-    }
-    const { renderedItems, renderItemsUpTo } = useRenderedItems(
-      listData,
-      getItemWeight
-    )
-    // The tree renders the items that it reveals:
-    provideToNode(source.node, 'renderItemsUpTo', renderItemsUpTo)
-    const hasListButtons = computed(
-      () => !!(source.buttonSchemas.value || creatable.value)
-    )
-    const hasEditButtons = computed(
-      () => (
-        listData.value.length > 0 &&
-        (editable.value || deletable.value || draggable.value)
+const dataModel = computed(() => services.dataContext!.model)
+const hasPagination = computed(() => !!paginate.value)
+const hasEvenCount = computed(() => !(listData.value.length % 2))
+const emptyText = computed(() => getSchemaValue('empty', { type: String }))
+
+const numColumns = computed(
+  () => (
+    (columns.value ? Object.keys(columns.value).length : 1) +
+    (hasCellEditButtons.value ? 1 : 0)
+  )
+)
+
+const listButtonsAttributes = computed(() => ({
+  buttons: buttonSchemas.value,
+  schema: props.schema,
+  dataPath: props.dataPath,
+  store: props.store,
+  nested: props.nested,
+  disabled: disabled.value || isLoading.value,
+  creatable: creatable.value,
+  createPath: sourceContext.createPath
+}))
+
+function getDataPath(index: number) {
+  return appendDataPath(props.dataPath, index)
+}
+
+function getComponentPath(index: number) {
+  return appendDataPath(componentPath.value, index)
+}
+
+function getEditPath(index: number) {
+  return editable.value ? sourceContext.getItemPath(index) : null
+}
+
+function getCellClass(column: Schema) {
+  return `dito-cell--${hyphenate(column.name)}`
+}
+
+// Lists with their own resource save their items through it:
+const clipboardName = computed(() => getClipboardName(props.schema))
+
+const hasClipboard = computed(
+  () => !!props.schema.clipboard && !isSourceWithResource(props.schema)
+)
+
+// Copy the loaded items like the forms copy theirs:
+async function getClipboardData() {
+  return {
+    items: await Promise.all(
+      listData.value.map((item, index) =>
+        toClipboard(
+          getItemFormSchema(props.schema, item, context),
+          props.schema,
+          item,
+          appendDataPath(props.dataPath, index),
+          { services, rootData: context.rootItem }
+        )
       )
     )
-    const hasCellEditButtons = computed(
-      () => !source.isInlined.value && hasEditButtons.value
-    )
-    // Expand the items in steps, as opening them all at once blocks the page
-    // for long, in the order in which `useRenderedItems()` renders them:
-    let expandedCount = 0
-    const expandSteps = useSteps(fields => {
-      const count = countStepItems(
-        listData.value,
-        expandedCount,
-        fields,
-        (item, index) => getItemWeight(item, index, true)
-      )
-      const items = listData.value.slice(expandedCount, expandedCount + count)
-      items.forEach((item, index) => {
-        getItemStore(item, expandedCount + index).opened = true
-      })
-      expandedCount += count
-      if (expandedCount >= listData.value.length) {
-        expandSteps.stop()
-      }
-    })
-    // The inlined schemas of the items read their state from their stores.
-    // While expanding, the items count as expanded already:
-    const hasCollapsedItems = computed(
-      () => (
-        !expandSteps.isRunning.value &&
-        listData.value.some((item, index) => !isItemOpen(item, index))
-      )
-    )
-    const hasToggleAll = computed(
-      () => (
-        source.collapsible.value &&
-        listData.value.length > 0 &&
-        getSchemaValue('collapsible') === 'all'
-      )
-    )
-    const toggleAllTitle = computed(() =>
-      hasCollapsedItems.value ? 'Expand All' : 'Collapse All'
-    )
-    // Only the loaded items, which fire their toggle events themselves.
-    // Collapsing is cheap, and stops any expanding:
-    const toggleAll = () => {
-      if (hasCollapsedItems.value) {
-        expandedCount = 0
-        expandSteps.start()
-      } else {
-        expandSteps.stop()
-        listData.value.forEach((item, index) => {
-          getItemStore(item, index).opened = false
-        })
-      }
-    }
-    // The label of the container toggles all items, if there is one:
-    const labelToggle = inject(labelToggleKey)
-    watchEffect(() => {
-      labelToggle.value = hasToggleAll.value
-        ? {
-            collapsed: hasCollapsedItems.value,
-            togglesAll: true,
-            title: toggleAllTitle.value,
-            toggle: toggleAll
-          }
-        : null
-    })
-
-    return {
-      ...source,
-      renderedItems,
-      shouldRenderSchema,
-      labelize,
-      getItemUid,
-      getItemFormSchema,
-      getDraggableOptions,
-      moveItem,
-      hasListButtons,
-      hasEditButtons,
-      hasCellEditButtons,
-      dataModel: computed(() => source.services.dataContext.model),
-      hasPagination: computed(() => !!source.paginate.value),
-      hasEvenCount: computed(() => !(listData.value.length % 2)),
-      hasCollapsedItems,
-      hasToggleAll,
-      toggleAllTitle,
-      toggleAll,
-      emptyText: computed(() => getSchemaValue('empty', { type: String })),
-
-      numColumns: computed(() => {
-        const columns = source.columns.value
-        return (
-          (columns ? Object.keys(columns).length : 1) +
-          (hasCellEditButtons.value ? 1 : 0)
-        )
-      }),
-
-      listButtonsAttributes: computed(() => ({
-        buttons: source.buttonSchemas.value,
-        schema: props.schema,
-        dataPath: props.dataPath,
-        store: props.store,
-        nested: props.nested,
-        disabled: source.disabled.value || source.isLoading.value,
-        creatable: creatable.value,
-        createPath: source.sourceContext.createPath
-      })),
-
-      getDataPath(index) {
-        return appendDataPath(props.dataPath, index)
-      },
-
-      getComponentPath(index) {
-        return appendDataPath(source.componentPath.value, index)
-      },
-
-      getEditPath(index) {
-        return editable.value ? source.sourceContext.getItemPath(index) : null
-      },
-
-      getCellClass(column) {
-        return `dito-cell--${hyphenate(column.name)}`
-      },
-
-      // Lists with their own resource save their items through it:
-      clipboardName: computed(() => getClipboardName(props.schema)),
-
-      hasClipboard: computed(
-        () => !!props.schema.clipboard && !isSourceWithResource(props.schema)
-      ),
-
-      // Copy the loaded items like the forms copy theirs:
-      async getClipboardData() {
-        return {
-          items: await Promise.all(
-            listData.value.map((item, index) =>
-              toClipboard(
-                getItemFormSchema(props.schema, item, context),
-                props.schema,
-                item,
-                appendDataPath(props.dataPath, index),
-                { services, rootData: context.rootItem }
-              )
-            )
-          )
-        }
-      },
-
-      getClipboardUploadEntries({ items }) {
-        return items.flatMap((item, index) =>
-          getUploadEntries(
-            getItemFormSchema(props.schema, item, context),
-            item,
-            {
-              dataPath: appendDataPath(props.dataPath, index),
-              services,
-              rootData: context.rootItem
-            }
-          )
-        )
-      },
-
-      // Replace the items with the pasted ones of the list's forms, and leave
-      // out the others. Like all writes, it's an edit only if it changes them:
-      async pasteItems({ items }) {
-        const forms = getFormSchemas(props.schema, context)
-        const getForm = item => getItemFormSchemaFromForms(forms, item)
-        const results = await Promise.all(
-          items.filter(getForm).map((item, index) =>
-            fromClipboard(getForm(item), item, {
-              dataPath: appendDataPath(props.dataPath, index),
-              sourceSchema: props.schema,
-              services,
-              rootData: context.rootItem
-            })
-          )
-        )
-        listData.value = results.map(({ data }) => data)
-        listData.value.forEach((item, index) => {
-          initializeData(getForm(item), item, services, {
-            dataPath: appendDataPath(props.dataPath, index),
-            rootData: context.rootItem
-          })
-        })
-        source.onChange()
-        const unresolvedLabels = results.flatMap(
-          result => result.unresolvedLabels
-        )
-        if (unresolvedLabels.length > 0) {
-          services.adminContext.notify({
-            type: 'warning',
-            text: `Not found when pasting: ${unresolvedLabels.join(', ')}`
-          })
-        }
-      }
-    }
   }
 }
 
-defineType({
-  type: 'list',
-  component: DitoListType,
-  ...sourceTraits,
-  sourceType: 'list',
-  hasLabelButtons: true,
-  alignsBelowLabels: false,
+function getClipboardUploadEntries({ items }: Data) {
+  return items.flatMap((item: Data, index: number) =>
+    getUploadEntries(
+      getItemFormSchema(props.schema, item, context),
+      item,
+      {
+        dataPath: appendDataPath(props.dataPath, index),
+        services,
+        rootData: context.rootItem
+      }
+    )
+  )
+}
 
-  getPanelSchema(api, schema, dataPath, services) {
-    const { filters } = schema
-    if (filters) {
-      return createFiltersPanel(
-        api,
-        filters,
-        computed({
-          get() {
-            return services.sourceContext.listQuery.query
-          },
-
-          // Only reset the page that the panel clears when the query changes:
-          set({ page, ...query }) {
-            services.sourceContext.listQuery.update(query, {
-              resetPage: true
-            })
-          }
-        }),
-        services
-      )
-    }
-  },
-
-  async setupSchema({ schema, api, name }) {
-    if (schema.clipboard && schema.resource) {
-      console.warn(
-        `Unsupported 'clipboard' in lists with 'resource': '${name}'.`
-      )
-    }
-    await Promise.all([
-      resolveSchemaComponent(schema),
-      resolveSchemaComponents(schema.columns),
-      sourceTraits.setupSchema({ schema, api, name })
-    ])
+// Replace the items with the pasted ones of the list's forms, and leave
+// out the others. Like all writes, it's an edit only if it changes them:
+async function pasteItems({ items }: Data) {
+  const forms = getFormSchemas(props.schema, context)
+  const getForm = (item: Data) => getItemFormSchemaFromForms(forms, item)
+  const results = await Promise.all(
+    items.filter(getForm).map((item: Data, index: number) =>
+      fromClipboard(getForm(item)!, item, {
+        dataPath: appendDataPath(props.dataPath, index),
+        sourceSchema: props.schema,
+        services,
+        rootData: context.rootItem
+      })
+    )
+  )
+  listData.value = results.map(({ data }) => data)
+  listData.value.forEach((item, index) => {
+    initializeData(getForm(item)!, item, services, {
+      dataPath: appendDataPath(props.dataPath, index),
+      rootData: context.rootItem
+    })
+  })
+  onChange()
+  const unresolvedLabels = results.flatMap(
+    result => result.unresolvedLabels
+  )
+  if (unresolvedLabels.length > 0) {
+    services.adminContext.notify({
+      type: 'warning',
+      text: `Not found when pasting: ${unresolvedLabels.join(', ')}`
+    })
   }
-})
-
-export default DitoListType
+}
 </script>
 
 <style lang="scss">

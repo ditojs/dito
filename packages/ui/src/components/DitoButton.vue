@@ -36,70 +36,61 @@ component.dito-button(
   )
 </template>
 
-<script>
+<script setup lang="ts">
+import { computed, useAttrs, useSlots, type Component } from 'vue'
 import { hasSlotContent } from '../utils/vue.ts'
 import { getVerbButtonAttributes } from '../utils/button.ts'
 
 // Renders all buttons, so that they're of `type="button"` unless stated
 // otherwise and not accidentally submit their forms.
-export default {
-  inheritAttrs: false,
+defineOptions({ inheritAttrs: false })
 
-  props: {
-    // The element or component to render, e.g. 'a' or 'RouterLink' for links
-    // styled as buttons, which are disabled through `aria-disabled`.
-    as: { type: [String, Object], default: 'button' },
-    type: { type: String, default: 'button' },
-    text: { type: String, default: null },
-    title: { type: String, default: null },
-    disabled: { type: Boolean, default: false },
-    // The verb that the button performs, e.g. 'delete', which styles it and
-    // labels it when it doesn't display text, along with its `subject`.
-    verb: { type: String, default: null },
-    subject: { type: String, default: null }
-  },
+const {
+  as = 'button',
+  type = 'button',
+  text = null,
+  title = null,
+  disabled = false,
+  verb = null,
+  subject = null
+} = defineProps<{
+  // The element or component to render, e.g. 'a' or 'RouterLink' for links
+  // styled as buttons, which are disabled through `aria-disabled`.
+  as?: string | Component
+  type?: string
+  text?: string | null
+  title?: string | null
+  disabled?: boolean
+  // The verb that the button performs, e.g. 'delete', which styles it and
+  // labels it when it doesn't display text, along with its `subject`.
+  verb?: string | null
+  subject?: string | null
+}>()
 
-  computed: {
-    isNativeButton() {
-      return this.as === 'button'
-    },
+const attrs = useAttrs()
+const slots = useSlots()
 
-    isAriaDisabled() {
-      return this.disabled && !this.isNativeButton
-    },
+const isNativeButton = computed(() => as === 'button')
+const isAriaDisabled = computed(() => disabled && !isNativeButton.value)
+const verbAttributes = computed(() =>
+  verb ? getVerbButtonAttributes({ verb, subject, text }) : {}
+)
+const hasAffixes = computed(
+  () => hasSlotContent(slots.prefix) || hasSlotContent(slots.suffix)
+)
+const classes = computed(() => attrs.class)
+const attributes = computed(() => {
+  const { class: _, ...attributes } = attrs
+  return attributes
+})
 
-    verbAttributes() {
-      const { verb, subject, text } = this
-      return verb ? getVerbButtonAttributes({ verb, subject, text }) : {}
-    },
-
-    hasAffixes() {
-      return (
-        hasSlotContent(this.$slots.prefix) ||
-        hasSlotContent(this.$slots.suffix)
-      )
-    },
-
-    classes() {
-      return this.$attrs.class
-    },
-
-    attributes() {
-      const { class: _, ...attributes } = this.$attrs
-      return attributes
-    }
-  },
-
-  methods: {
-    onClickCapture(event) {
-      // Disabled links don't navigate nor reach the click handlers of their
-      // owners, like disabled native buttons. Capture listeners on the target
-      // run before all others, e.g. the navigation of `RouterLink`.
-      if (this.isAriaDisabled) {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-      }
-    }
+function onClickCapture(event: MouseEvent) {
+  // Disabled links don't navigate nor reach the click handlers of their
+  // owners, like disabled native buttons. Capture listeners on the target
+  // run before all others, e.g. the navigation of `RouterLink`.
+  if (isAriaDisabled.value) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
   }
 }
 </script>

@@ -42,7 +42,7 @@
     )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, onMounted, useTemplateRef } from 'vue'
 import { isObject, isFunction, clone } from '@ditojs/utils'
 import { DitoButton, DitoMenuButton } from '@ditojs/ui/src'
@@ -59,217 +59,220 @@ import {
 import {
   createInterchangeZip,
   readInterchangeData,
-  uploadInterchangeFiles
+  uploadInterchangeFiles,
+  type UploadEntry
 } from '../utils/interchange.ts'
 import { downloadBlob } from '../utils/services.ts'
+import type { Context } from '../utils/schema/types.ts'
+import type { Data } from '../utils/types.ts'
 
-export default {
-  components: { DitoButton, DitoMenuButton },
-  emits: ['paste'],
-
-  props: {
-    clipboard: { type: [Boolean, Object], required: true },
+const props = withDefaults(
+  defineProps<{
+    clipboard: boolean | Record<string, any>
     // The name that marks copies, which pastes need to match:
-    name: { type: String, default: null },
+    name?: string | null
     // The type of data other than the data of forms, e.g. 'upload':
-    type: { type: String, default: undefined },
+    type?: string
     // The text to name downloads after, or else `name`:
-    label: { type: String, default: null },
+    label?: string | null
     // The name of what the buttons copy and paste in their titles, e.g. a tab:
-    title: { type: String, default: null },
-    hasData: { type: Boolean, required: true },
+    title?: string | null
+    hasData: boolean
     // A function, to only serialize the data when copying:
-    getData: { type: Function, required: true },
+    getData: () => Data | null | Promise<Data | null>
     // The upload fields in the data, for `interchange` to find their files:
-    getUploadEntries: { type: Function, required: true },
+    getUploadEntries: (data: Data) => UploadEntry[]
     // For the `copy()` and `paste()` callbacks of `clipboard`:
-    createContext: { type: Function, required: true },
-    disabled: { type: Boolean, default: false },
+    createContext: (options: { clipboardData: Data }) => Context
+    disabled?: boolean
     // Render the buttons as placeholders, in idle items:
-    idle: { type: Boolean, default: false }
-  },
+    idle?: boolean
+  }>(),
+  {
+    name: null
+  }
+)
 
-  setup(props, { emit }) {
-    const services = useServices()
-    const { adminContext } = services
-    const input = useTemplateRef('input')
+const emit = defineEmits<{
+  paste: [data: Data]
+}>()
 
-    // Notifications log their error too:
-    const notifyError = (error, {
-      title = 'Clipboard Error',
-      text = error.message
-    } = {}) => {
-      adminContext.notify({ type: 'error', error, title, text })
-    }
+const services = useServices()
+const { adminContext } = services
+const input = useTemplateRef<HTMLInputElement>('input')
 
-    const clipboardOptions = computed(() =>
-      isObject(props.clipboard) ? props.clipboard : {}
+// Notifications log their error too:
+const notifyError = (error: any, {
+  title = 'Clipboard Error',
+  text = error.message
+}: { title?: string; text?: string | string[] } = {}) => {
+  adminContext.notify({ type: 'error', error, title, text })
+}
+
+const clipboardOptions = computed<Record<string, any>>(() =>
+  isObject(props.clipboard) ? props.clipboard : {}
+)
+
+const getCopyData = async () => {
+  const { copy } = clipboardOptions.value
+  const data = await props.getData()
+  return (
+    data && (
+      copy
+        ? copy(props.createContext({ clipboardData: data }))
+        : clone(data)
     )
+  )
+}
 
-    const getCopyData = async () => {
-      const { copy } = clipboardOptions.value
-      const data = await props.getData()
-      return (
-        data && (
-          copy
-            ? copy(props.createContext({ clipboardData: data }))
-            : clone(data)
-        )
+const pasteData = (data: Data) => {
+  const { paste } = clipboardOptions.value
+  const pastedData = paste
+    ? paste(props.createContext({ clipboardData: data }))
+    : data
+  if (pastedData) {
+    emit('paste', pastedData)
+  }
+}
+
+const downloadData = async () => {
+  try {
+    const { name } = props
+    const clipboardData = createClipboardData(
+      name,
+      await getCopyData(),
+      props.type
+    )!
+    const zip = await createInterchangeZip(
+      services,
+      clipboardData,
+      props.getUploadEntries(clipboardData)
+    )
+    const { filename } = isObject(clipboardOptions.value.interchange)
+      ? clipboardOptions.value.interchange
+      : {}
+    const label = isFunction(filename)
+      ? await filename(props.createContext({ clipboardData }))
+      : filename
+    downloadBlob(
+      services,
+      new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }),
+      `${getFileName(label || props.label || name || 'data')}.zip`
+    )
+  } catch (error) {
+    notifyError(error, { title: 'Download Error' })
+  }
+}
+
+onMounted(watchClipboardData)
+
+const interchange = computed(() => !!clipboardOptions.value.interchange)
+
+const isPasteEnabled = computed(
+  () => !props.disabled && hasClipboardData(props.name, props.type)
+)
+
+const interchangeItems = computed(() => [
+  {
+    value: 'download',
+    label: 'Download',
+    icon: 'archive-download',
+    disabled: !props.hasData
+  },
+  {
+    value: 'upload',
+    label: 'Upload',
+    icon: 'archive-upload',
+    disabled: props.disabled
+  }
+])
+
+async function onCopy() {
+  try {
+    await copyClipboardData(
+      props.name,
+      await getCopyData(),
+      props.type
+    )
+  } catch (error) {
+    notifyError(error)
+  }
+}
+
+async function onPaste() {
+  try {
+    await readClipboardData()
+  } catch (error: any) {
+    if (error.name === 'SyntaxError') {
+      notifyError(error, {
+        text: [
+          'The data in the clipboard appears to be malformed:',
+          error.message
+        ]
+      })
+      return
+    }
+    // Fall back to the data copied inside the admin.
+    console.error(error, error.name, error.message)
+  }
+  try {
+    const data = getClipboardData(props.name, props.type)
+    if (data) {
+      pasteData(data)
+    }
+  } catch (error) {
+    notifyError(error)
+  }
+}
+
+function onSelectInterchangeItem({ value }: { value: string }) {
+  if (value === 'download') {
+    downloadData()
+  } else {
+    input.value!.click()
+  }
+}
+
+// Upload the files first, then paste the data like the clipboard's:
+async function onSelectFile() {
+  const [file] = input.value!.files!
+  // Let the same file be selected again:
+  input.value!.value = ''
+  try {
+    const zip = new Uint8Array(await file.arrayBuffer())
+    const data = matchClipboardData(
+      await readInterchangeData(zip),
+      props.name,
+      props.type
+    )
+    if (data) {
+      const rejectedNames = await uploadInterchangeFiles(
+        services,
+        zip,
+        props.getUploadEntries(data)
       )
-    }
-
-    const pasteData = data => {
-      const { paste } = clipboardOptions.value
-      const pastedData = paste
-        ? paste(props.createContext({ clipboardData: data }))
-        : data
-      if (pastedData) {
-        emit('paste', pastedData)
+      if (rejectedNames.length > 0) {
+        adminContext.notify({
+          type: 'warning',
+          text: `Not accepted when uploading: ${rejectedNames.join(', ')}`
+        })
       }
+      pasteData(data)
+    } else {
+      adminContext.notify({
+        type: 'error',
+        title: 'Upload Error',
+        text: `The file doesn't contain data of '${props.name}'.`
+      })
     }
-
-    const downloadData = async () => {
-      try {
-        const { name } = props
-        const clipboardData = createClipboardData(
-          name,
-          await getCopyData(),
-          props.type
-        )
-        const zip = await createInterchangeZip(
-          services,
-          clipboardData,
-          props.getUploadEntries(clipboardData)
-        )
-        const { filename } = isObject(clipboardOptions.value.interchange)
-          ? clipboardOptions.value.interchange
-          : {}
-        const label = isFunction(filename)
-          ? await filename(props.createContext({ clipboardData }))
-          : filename
-        downloadBlob(
-          services,
-          new Blob([zip], { type: 'application/zip' }),
-          `${getFileName(label || props.label || name || 'data')}.zip`
-        )
-      } catch (error) {
-        notifyError(error, { title: 'Download Error' })
-      }
-    }
-
-    onMounted(watchClipboardData)
-
-    return {
-      interchange: computed(() => !!clipboardOptions.value.interchange),
-
-      isPasteEnabled: computed(
-        () => !props.disabled && hasClipboardData(props.name, props.type)
-      ),
-
-      interchangeItems: computed(() => [
-        {
-          value: 'download',
-          label: 'Download',
-          icon: 'archive-download',
-          disabled: !props.hasData
-        },
-        {
-          value: 'upload',
-          label: 'Upload',
-          icon: 'archive-upload',
-          disabled: props.disabled
-        }
-      ]),
-
-      async onCopy() {
-        try {
-          await copyClipboardData(
-            props.name,
-            await getCopyData(),
-            props.type
-          )
-        } catch (error) {
-          notifyError(error)
-        }
-      },
-
-      async onPaste() {
-        try {
-          await readClipboardData()
-        } catch (error) {
-          if (error.name === 'SyntaxError') {
-            notifyError(error, {
-              text: [
-                'The data in the clipboard appears to be malformed:',
-                error.message
-              ]
-            })
-            return
-          }
-          // Fall back to the data copied inside the admin.
-          console.error(error, error.name, error.message)
-        }
-        try {
-          const data = getClipboardData(props.name, props.type)
-          if (data) {
-            pasteData(data)
-          }
-        } catch (error) {
-          notifyError(error)
-        }
-      },
-
-      onSelectInterchangeItem({ value }) {
-        if (value === 'download') {
-          downloadData()
-        } else {
-          input.value.click()
-        }
-      },
-
-      // Upload the files first, then paste the data like the clipboard's:
-      async onSelectFile() {
-        const [file] = input.value.files
-        // Let the same file be selected again:
-        input.value.value = ''
-        try {
-          const zip = new Uint8Array(await file.arrayBuffer())
-          const data = matchClipboardData(
-            await readInterchangeData(zip),
-            props.name,
-            props.type
-          )
-          if (data) {
-            const rejectedNames = await uploadInterchangeFiles(
-              services,
-              zip,
-              props.getUploadEntries(data)
-            )
-            if (rejectedNames.length > 0) {
-              adminContext.notify({
-                type: 'warning',
-                text: `Not accepted when uploading: ${rejectedNames.join(', ')}`
-              })
-            }
-            pasteData(data)
-          } else {
-            adminContext.notify({
-              type: 'error',
-              title: 'Upload Error',
-              text: `The file doesn't contain data of '${props.name}'.`
-            })
-          }
-        } catch (error) {
-          notifyError(error, { title: 'Upload Error' })
-        }
-      }
-    }
+  } catch (error) {
+    notifyError(error, { title: 'Upload Error' })
   }
 }
 
 // Drop the quotes that `getItemLabel()` adds after form labels, a `.zip` that
 // `filename` may include, and characters that file systems reject:
-function getFileName(label) {
+function getFileName(label: string) {
   return label
     .replace(/ '(.*)'$/, ' $1')
     .replace(/\.zip$/i, '')

@@ -14,7 +14,7 @@ ul.dito-menu
         a.dito-menu__link(
           :href="href"
           :class="{ 'dito-menu__link--active': isActiveNode(node) }"
-          :aria-current="isActiveNode(node) ? 'page' : null"
+          :aria-current="isActiveNode(node) ? 'page' : undefined"
           @click="navigate"
         ) {{ getLabelText(node.schema) }}
       DitoMenu.dito-menu__sub(
@@ -23,48 +23,49 @@ ul.dito-menu
       )
 </template>
 
-<script>
+<script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
 import SchemaContext from '../SchemaContext.ts'
 import { useServices } from '../composables/useSchemaContext.ts'
 import { useSchemaValue } from '../composables/useSchemaValue.ts'
 import { isPathWithin } from '../utils/route.ts'
+import type { Schema } from '../utils/types.ts'
+
+// What the menu reads of the `MenuNode` and `ViewNode` of the route tree:
+interface MenuItemNode {
+  schema: Schema
+  hasMenuItem: boolean
+  routeName: symbol
+  linkRouteName: symbol
+  items?: MenuItemNode[]
+}
 
 // `force` reloads the view of a link even if its route is the current one.
-export default {
-  props: {
-    nodes: { type: Array, required: true }
-  },
+defineProps<{
+  nodes: MenuItemNode[]
+}>()
 
-  setup() {
-    const route = useRoute()
-    const router = useRouter()
-    const { getLabelText, shouldRenderSchema } = useSchemaValue(
-      new SchemaContext(useServices(), { nested: false })
-    )
+const route = useRoute()
+const router = useRouter()
+const { getLabelText, shouldRenderSchema } = useSchemaValue(
+  new SchemaContext(useServices(), { nested: false })
+)
 
-    // Navigate to the paths of the routes rather than their names, so that the
-    // router also matches their default children, like the forms of objects:
-    const getPath = routeName => router.resolve({ name: routeName }).path
+// Navigate to the paths of the routes rather than their names, so that the
+// router also matches their default children, like the forms of objects:
+const getPath = (routeName: symbol) => router.resolve({ name: routeName }).path
 
-    return {
-      getLabelText,
-      getPath,
+function shouldShowNode(node: MenuItemNode) {
+  // Views with required parameters have no menu item:
+  const isShown = ({ schema, hasMenuItem }: MenuItemNode) => (
+    hasMenuItem &&
+    shouldRenderSchema(schema)
+  )
+  return isShown(node) && (!node.items || node.items.some(isShown))
+}
 
-      shouldShowNode(node) {
-        // Views with required parameters have no menu item:
-        const isShown = ({ schema, hasMenuItem }) => (
-          hasMenuItem &&
-          shouldRenderSchema(schema)
-        )
-        return isShown(node) && (!node.items || node.items.some(isShown))
-      },
-
-      isActiveNode(node) {
-        return isPathWithin(route.path, getPath(node.routeName))
-      }
-    }
-  }
+function isActiveNode(node: MenuItemNode) {
+  return isPathWithin(route.path, getPath(node.routeName))
 }
 </script>
 

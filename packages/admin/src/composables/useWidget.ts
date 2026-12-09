@@ -29,7 +29,7 @@ export const widgetProps = {
   readonly: { type: Boolean, default: undefined },
   disabled: { type: Boolean, default: undefined },
   autofocus: { type: Boolean, default: undefined }
-} as const
+}
 
 export interface WidgetProps {
   readonly name: string | null

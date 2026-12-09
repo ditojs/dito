@@ -123,17 +123,6 @@ describe('DitoNotifications', () => {
     ).toBe('polite')
   })
 
-  it('closes all notifications', async () => {
-    const notifications = await mountNotifications()
-    notifications.notify({ text: 'One' })
-    notifications.notify({ text: 'Two' })
-    await flushPromises()
-    expect(findNotifications()).toHaveLength(2)
-    notifications.destroyAll()
-    await flushPromises()
-    await vi.waitFor(() => expect(findNotifications()).toHaveLength(0))
-  })
-
   it('closes notifications on Escape only when they have the focus', async () => {
     const notifications = await mountNotifications()
     notifications.notify({ text: 'Saved' })

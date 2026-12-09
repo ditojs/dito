@@ -68,7 +68,7 @@ async function mountBookForm({ schema = bookSchema, request }) {
     request
   })
   const form = result.routeComponent
-  const button = result.getComponent('publish')
+  const button = result.getContext('publish')
   return { ...result, form, button }
 }
 
@@ -98,7 +98,7 @@ describe('useResource()', () => {
         },
         request: () => ({ data: { published: true } })
       })
-      await expect(button.context.submit()).rejects.toThrow('Publishing failed')
+      await expect(button.submit()).rejects.toThrow('Publishing failed')
       expect(notify).not.toHaveBeenCalledWith(
         expect.objectContaining({ title: 'Request Error' })
       )
@@ -108,7 +108,7 @@ describe('useResource()', () => {
       const first = createPendingRequest()
       const second = createPendingRequest()
       const publish = bookSchema.fields.publish
-      const { admin, getComponent } = await mountBookForm({
+      const { admin, getContext } = await mountBookForm({
         schema: {
           fields: {
             first: { ...publish, resource: { path: 'first', method: 'post' } },
@@ -120,8 +120,8 @@ describe('useResource()', () => {
             ? first.handle(options)
             : second.handle(options)
       })
-      const firstDone = getComponent('first').context.submit()
-      const secondDone = getComponent('second').context.submit()
+      const firstDone = getContext('first').submit()
+      const secondDone = getContext('second').submit()
       await flushPromises()
       expect(admin.context.loadingTracker.isLoading).toBe(true)
       first.resolve({ data: {} })
@@ -206,7 +206,7 @@ describe('useResource()', () => {
 
     it('wait for the success handlers of buttons', async () => {
       let finishHandler
-      const { getComponent } = await mountBookForm({
+      const { getContext } = await mountBookForm({
         schema: {
           fields: {
             publish: {
@@ -220,9 +220,9 @@ describe('useResource()', () => {
         },
         request: () => ({ data: { published: true } })
       })
-      const button = getComponent('publish')
+      const button = getContext('publish')
       let isSubmitted = false
-      const submitted = button.context.submit().then(() => {
+      const submitted = button.submit().then(() => {
         isSubmitted = true
       })
       await vi.waitFor(() => expect(finishHandler).toBeDefined())
@@ -240,7 +240,7 @@ describe('useResource()', () => {
       const { button, admin } = await mountBookForm({
         request: options => submitRequest.handle(options)
       })
-      const submitted = button.context.submit()
+      const submitted = button.submit()
       await flushPromises()
       // The notifications are unmounted with the admin:
       vi.spyOn(admin.context, 'notify').mockImplementation(() => {})
@@ -520,7 +520,7 @@ describe('useResource()', () => {
 
   describe('resource functions', () => {
     it('receive the resource of the parent', async () => {
-      const { request, getComponent } = await mountForm({
+      const { request, getContext } = await mountForm({
         schema: {
           fields: {
             reviews: {
@@ -536,7 +536,9 @@ describe('useResource()', () => {
       expect(request).toHaveBeenCalledWith(
         expect.objectContaining({ url: '/items/1/reviews-of-1' })
       )
-      expect(getComponent('reviews').value).toEqual([{ id: 1, text: 'Lovely' }])
+      expect(getContext('reviews').value).toEqual([
+        { id: 1, text: 'Lovely' }
+      ])
     })
   })
 

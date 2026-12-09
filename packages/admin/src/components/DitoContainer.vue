@@ -30,7 +30,7 @@
     :collapsed="labelToggle?.collapsed"
     :togglesAll="!!labelToggle?.togglesAll"
     :title="labelToggle?.title"
-    @toggle="labelToggle.toggle()"
+    @toggle="labelToggle?.toggle()"
   )
   //- Pass the default slot, with the content that layouts place in custom
   //- components and the items of widgets, in a branch of its own: a slot
@@ -68,7 +68,7 @@
   )
 </template>
 
-<script>
+<script setup lang="ts">
 import {
   computed,
   inject,
@@ -88,275 +88,262 @@ import { parseFraction } from '../utils/math.ts'
 import {
   accumulatedBasisKey,
   labelToggleKey,
+  type LabelToggle,
   panelTabKey,
   visibleKey
 } from '../utils/keys.ts'
+import type SchemaContext from '../SchemaContext.ts'
+import type { Data, Schema } from '../utils/types.ts'
 
 const alignments = ['top', 'center', 'bottom']
 
-export default {
-  props: {
-    schema: { type: Object, required: true },
-    dataPath: { type: String, default: '' },
-    data: { type: [Object, Array], required: true },
+const props = withDefaults(
+  defineProps<{
+    schema: Schema
+    dataPath?: string
+    data: Data
     // The data path of `data`, e.g. of the wrappers of primitives:
-    itemDataPath: { type: String, required: true },
-    store: { type: Object, required: true },
-    single: { type: Boolean, default: false },
-    nested: { type: Boolean, default: true },
-    disabled: { type: Boolean, required: true },
-    compact: { type: Boolean, default: false },
-    generateLabels: { type: Boolean, default: false },
-    verticalLabels: { type: Boolean, default: false },
+    itemDataPath: string
+    store: Record<string, any>
+    single?: boolean
+    nested?: boolean
+    disabled: boolean
+    compact?: boolean
+    generateLabels?: boolean
+    verticalLabels?: boolean
     // Its position in the rows of its pane, see `DitoPaneRows`:
-    firstRow: { type: Boolean, default: false },
-    lastInRow: { type: Boolean, default: false }
-  },
-
-  setup(props) {
-    const field = useContainerField(props)
-    const {
-      context,
-      services,
-      componentPath,
-      parentComponentPath,
-      getSchemaValue,
-      label,
-      labelText,
-      disabled
-    } = field
-    // A fraction of the width of the closest non-inlined schema:
-    const accumulatedBasis = inject(accumulatedBasisKey, 1)
-    const panelTab = inject(panelTabKey, null)
-    const isParentVisible = inject(visibleKey, true)
-    const isMounted = ref(false)
-    onMounted(() => {
-      isMounted.value = true
-    })
-
-    const typeDescriptor = computed(() => getTypeDescriptor(props.schema.type))
-    const hasSchemaLabel = computed(() => label.value !== null)
-
-    const width = computed(() => {
-      const width = getSchemaValue('width', {
-        type: [String, Number],
-        default: () => typeDescriptor.value?.defaultWidth
-      })
-      return width === undefined
-        ? 1.0 // Full width by default.
-        : isString(width)
-          ? width.match(/^\s*[<>]?\s*(.*)$/)[1] // Remove width operator
-          : width
-    })
-
-    const widthOperator = computed(() => {
-      const width = getSchemaValue('width', { type: String })
-      return isString(width) ? width.match(/^\s*([<>]?)/)[1] || null : null
-    })
-
-    // Interpret '>50%' as '50%, flex-grow: 1`, and '<' as flex-shrink:
-    const flexGrow = computed(
-      () => widthOperator.value === '>' || width.value === 'fill'
-    )
-
-    const flexShrink = computed(() => widthOperator.value === '<')
-
-    const flexBasis = computed(() => {
-      const value = width.value
-      return [null, 'auto', 'fill'].includes(value)
-        ? 'auto'
-        : /%$/.test(value)
-          ? parseFloat(value) / 100 // percentage -> fraction
-          : /[a-z]/.test(value)
-            ? value // native units
-            : parseFraction(value) // fraction
-    })
-
-    const combinedBasis = computed(() => {
-      const basis = unref(accumulatedBasis)
-      return isNumber(basis) && isNumber(flexBasis.value)
-        ? basis * flexBasis.value
-        : null
-    })
-    provide(accumulatedBasisKey, combinedBasis)
-    // The type component registers the toggle of its content for the label:
-    const labelToggle = shallowRef(null)
-    provide(labelToggleKey, labelToggle)
-
-    // Unnested components share the data path of their parent, which their
-    // errors don't belong to:
-    const errors = computed(() => {
-      if (props.nested) {
-        const { model } = services.dataContext
-        const { dataPath } = props
-        const fieldLabel = (
-          labelText.value ||
-          field.placeholder.value ||
-          props.schema.name
-        )
-        const errors = [
-          ...(model.errors.get(dataPath) ?? []).map(({ message, path }) =>
-            path
-              ? `The ${fieldLabel} field's ${path} ${message}.`
-              : `The ${fieldLabel} field ${message}.`
-          ),
-          ...(model.errors.getFieldMessages(dataPath) ?? [])
-        ]
-        return errors.length > 0 ? errors : null
-      }
-      return null
-    })
-    const componentVisible = computed(() =>
-      getSchemaValue('visible', {
-        type: Boolean,
-        default: () => typeDescriptor.value?.defaultVisible
-      })
-    )
-    const isVisible = computed(
-      () => componentVisible.value && unref(isParentVisible)
-    )
-    provide(visibleKey, isVisible)
-
-    const getLayoutClasses = prefix => ({
-      [`${prefix}--fill`]: width.value === 'fill' || flexBasis.value !== 'auto',
-      [`${prefix}--grow`]: flexGrow.value,
-      [`${prefix}--shrink`]: flexShrink.value
-    })
-
-    const isReplacedWithLabel = computed(
-      () => hasSchemaLabel.value && !!typeDescriptor.value?.rendersLabel
-    )
-
-    // Type components can display the label themselves, e.g. sections:
-    const shouldRenderLabel = computed(() => {
-      const hasLabel = typeDescriptor.value?.hasLabel ?? true
-      return (
-        hasSchemaLabel.value &&
-        (isFunction(hasLabel) ? hasLabel(context) : hasLabel)
-      )
-    })
-
-    const hasComponentInfo = computed(
-      () => (
-        !!field.info.value &&
-        !hasSchemaLabel.value &&
-        !typeDescriptor.value?.hasInputAffixes
-      )
-    )
-
-    const errorsElementId = computed(() => `${componentPath.value}-errors`)
-
-    // Type components teleport their buttons into the row of the label:
-    const labelId = computed(() =>
-      shouldRenderLabel.value && typeDescriptor.value?.hasLabelButtons
-        ? `${componentPath.value}-label`
-        : null
-    )
-
-    return {
-      field,
-      context,
-      componentPath,
-      isMounted,
-      label,
-      info: field.info,
-      hasComponentInfo,
-      // Name the info after the text of buttons:
-      componentText: computed(() => getSchemaValue('text', { type: String })),
-      errors,
-      isReplacedWithLabel,
-      typeComponent: computed(() => getTypeComponent(props.schema.type)),
-      componentVisible,
-
-      shouldRenderLabel,
-      labelToggle,
-      // Mark the labels of values that validation requires:
-      isRequired: computed(
-        () => !!getDataKeywords(props.schema, context).required
-      ),
-
-      errorsElementId,
-      labelId,
-
-      componentProps: computed(() => ({
-        schema: props.schema,
-        dataPath: props.dataPath,
-        data: props.data,
-        store: props.store,
-        field,
-        single: props.single,
-        nested: props.nested,
-        errorsElementId: errors.value ? errorsElementId.value : null,
-        labelId: labelId.value
-      })),
-
-      // Type components use their component path as DOM id:
-      labelHtmlFor: computed(() => (props.nested ? componentPath.value : null)),
-
-      containerClasses: computed(() => {
-        const align = getSchemaValue('align', { type: String })
-        const prefix = 'dito-container'
-        return {
-          [`${prefix}--disabled`]: disabled.value,
-          [`${prefix}--has-errors`]: !!errors.value,
-          [`${prefix}--has-info`]: hasComponentInfo.value,
-          [`${prefix}--single`]: props.single,
-          [`${prefix}--compact`]: props.compact,
-          [`${prefix}--label-vertical`]: props.verticalLabels,
-          [`${prefix}--first-row`]: props.firstRow,
-          [`${prefix}--last-in-row`]: props.lastInRow,
-          [`${prefix}--below-labels`]: (
-            props.verticalLabels &&
-            !!typeDescriptor.value?.alignsBelowLabels
-          ),
-          [`${prefix}--omit-spacing`]: omitsSpacing(props.schema),
-          [`${prefix}--align-${align}`]: alignments.includes(align)
-        }
-      }),
-
-      containerStyles: computed(() => {
-        const basis = flexBasis.value
-        const combined = combinedBasis.value
-        return {
-          '--grow': flexGrow.value ? 1 : 0,
-          '--shrink': flexShrink.value ? 1 : 0,
-          '--basis': isNumber(basis) ? `${basis * 100}%` : basis,
-          '--basis-mobile':
-            isNumber(combined) && combined <= 0.25 ? `${basis * 200}%` : null
-        }
-      }),
-
-      componentClasses: computed(() => ({
-        'dito-component--single': props.single,
-        ...getLayoutClasses('dito-component')
-      })),
-
-      labelClasses: computed(() => ({
-        'dito-label--visible': isReplacedWithLabel.value,
-        ...getLayoutClasses('dito-label')
-      })),
-
-      isRouteShown: computed(() => services.routeContext?.isActive !== false),
-
-      panelEntries: computed(() =>
-        getAllPanelEntries(
-          services.adminContext.api,
-          props.schema,
-          // The panel of the type is addressed relative to the data path, and
-          // panels relative to the item that holds them, also nested ones:
-          isPanel(props.schema) ? props.itemDataPath : props.dataPath,
-          props.nested && !isPanel(props.schema)
-            ? componentPath.value
-            : parentComponentPath.value,
-          componentPath.value,
-          // Lists read their source from the services, for their filters:
-          services,
-          panelTab
-        )
-      )
-    }
+    firstRow?: boolean
+    lastInRow?: boolean
+  }>(),
+  {
+    dataPath: '',
+    nested: true
   }
-}
+)
+
+const field = useContainerField(props)
+const {
+  context,
+  services,
+  componentPath,
+  parentComponentPath,
+  getSchemaValue,
+  label,
+  labelText,
+  info
+} = field
+// A fraction of the width of the closest non-inlined schema:
+const accumulatedBasis = inject(accumulatedBasisKey, 1)
+const panelTab = inject(panelTabKey, null)
+const isParentVisible = inject(visibleKey, true)
+const isMounted = ref(false)
+onMounted(() => {
+  isMounted.value = true
+})
+
+const typeDescriptor = computed(() => getTypeDescriptor(props.schema.type))
+const typeComponent = computed(() => getTypeComponent(props.schema.type))
+const hasSchemaLabel = computed(() => label.value !== null)
+
+const width = computed(() => {
+  const width = getSchemaValue('width', {
+    type: [String, Number],
+    default: () => typeDescriptor.value?.defaultWidth
+  })
+  return width === undefined
+    ? 1.0 // Full width by default.
+    : isString(width)
+      ? width.match(/^\s*[<>]?\s*(.*)$/)![1] // Remove width operator
+      : width
+})
+
+const widthOperator = computed(() => {
+  const width = getSchemaValue('width', { type: String })
+  return isString(width) ? width.match(/^\s*([<>]?)/)![1] || null : null
+})
+
+// Interpret '>50%' as '50%, flex-grow: 1`, and '<' as flex-shrink:
+const flexGrow = computed(
+  () => widthOperator.value === '>' || width.value === 'fill'
+)
+
+const flexShrink = computed(() => widthOperator.value === '<')
+
+const flexBasis = computed(() => {
+  const value = width.value
+  return [null, 'auto', 'fill'].includes(value)
+    ? 'auto'
+    : /%$/.test(value)
+      ? parseFloat(value) / 100 // percentage -> fraction
+      : /[a-z]/.test(value)
+        ? value // native units
+        : parseFraction(value) // fraction
+})
+
+const combinedBasis = computed(() => {
+  const basis = unref(accumulatedBasis)
+  return isNumber(basis) && isNumber(flexBasis.value)
+    ? basis * flexBasis.value
+    : null
+})
+provide(accumulatedBasisKey, combinedBasis)
+// The type component registers the toggle of its content for the label:
+const labelToggle = shallowRef<LabelToggle | null>(null)
+provide(labelToggleKey, labelToggle)
+
+// Unnested components share the data path of their parent, which their
+// errors don't belong to:
+const errors = computed(() => {
+  if (props.nested) {
+    const { model } = services.dataContext!
+    const { dataPath } = props
+    const fieldLabel = (
+      labelText.value ||
+      field.placeholder.value ||
+      props.schema.name
+    )
+    const errors = [
+      ...(model.errors.get(dataPath) ?? []).map(({ message, path }) =>
+        path
+          ? `The ${fieldLabel} field's ${path} ${message}.`
+          : `The ${fieldLabel} field ${message}.`
+      ),
+      ...(model.errors.getFieldMessages(dataPath) ?? [])
+    ]
+    return errors.length > 0 ? errors : null
+  }
+  return null
+})
+const componentVisible = computed(() =>
+  getSchemaValue('visible', {
+    type: Boolean,
+    default: () => typeDescriptor.value?.defaultVisible
+  })
+)
+const isVisible = computed(
+  () => componentVisible.value && unref(isParentVisible)
+)
+provide(visibleKey, isVisible)
+
+const getLayoutClasses = (prefix: string) => ({
+  [`${prefix}--fill`]: width.value === 'fill' || flexBasis.value !== 'auto',
+  [`${prefix}--grow`]: flexGrow.value,
+  [`${prefix}--shrink`]: flexShrink.value
+})
+
+const isReplacedWithLabel = computed(
+  () => hasSchemaLabel.value && !!typeDescriptor.value?.rendersLabel
+)
+
+// Type components can display the label themselves, e.g. sections:
+const shouldRenderLabel = computed(() => {
+  const hasLabel = typeDescriptor.value?.hasLabel ?? true
+  return (
+    hasSchemaLabel.value &&
+    (isFunction(hasLabel) ? hasLabel(context as SchemaContext) : hasLabel)
+  )
+})
+
+const hasComponentInfo = computed(
+  () => (
+    !!info.value &&
+    !hasSchemaLabel.value &&
+    !typeDescriptor.value?.hasInputAffixes
+  )
+)
+// Name the info after the text of buttons:
+const componentText = computed(() => getSchemaValue('text', { type: String }))
+
+// Mark the labels of values that validation requires:
+const isRequired = computed(
+  () => !!getDataKeywords(props.schema, context).required
+)
+
+const errorsElementId = computed(() => `${componentPath.value}-errors`)
+
+// Type components teleport their buttons into the row of the label:
+const labelId = computed(() =>
+  shouldRenderLabel.value && typeDescriptor.value?.hasLabelButtons
+    ? `${componentPath.value}-label`
+    : null
+)
+
+const componentProps = computed(() => ({
+  schema: props.schema,
+  dataPath: props.dataPath,
+  data: props.data,
+  store: props.store,
+  field,
+  single: props.single,
+  nested: props.nested,
+  errorsElementId: errors.value ? errorsElementId.value : null,
+  labelId: labelId.value
+}))
+
+// Type components use their component path as DOM id:
+const labelHtmlFor = computed(() => (props.nested ? componentPath.value : null))
+
+const containerClasses = computed(() => {
+  const align = getSchemaValue('align', { type: String })
+  const prefix = 'dito-container'
+  return {
+    [`${prefix}--disabled`]: field.disabled.value,
+    [`${prefix}--has-errors`]: !!errors.value,
+    [`${prefix}--has-info`]: hasComponentInfo.value,
+    [`${prefix}--single`]: props.single,
+    [`${prefix}--compact`]: props.compact,
+    [`${prefix}--label-vertical`]: props.verticalLabels,
+    [`${prefix}--first-row`]: props.firstRow,
+    [`${prefix}--last-in-row`]: props.lastInRow,
+    [`${prefix}--below-labels`]: (
+      props.verticalLabels &&
+      !!typeDescriptor.value?.alignsBelowLabels
+    ),
+    [`${prefix}--omit-spacing`]: omitsSpacing(props.schema),
+    [`${prefix}--align-${align}`]: alignments.includes(align)
+  }
+})
+
+const containerStyles = computed(() => {
+  const basis = flexBasis.value
+  const combined = combinedBasis.value
+  return {
+    '--grow': flexGrow.value ? 1 : 0,
+    '--shrink': flexShrink.value ? 1 : 0,
+    '--basis': isNumber(basis) ? `${basis * 100}%` : basis,
+    '--basis-mobile':
+      isNumber(combined) && combined <= 0.25 ? `${basis * 200}%` : undefined
+  }
+})
+
+const componentClasses = computed(() => ({
+  'dito-component--single': props.single,
+  ...getLayoutClasses('dito-component')
+}))
+
+const labelClasses = computed(() => ({
+  'dito-label--visible': isReplacedWithLabel.value,
+  ...getLayoutClasses('dito-label')
+}))
+
+const isRouteShown = computed(() => services.routeContext?.isActive !== false)
+
+const panelEntries = computed(() =>
+  getAllPanelEntries(
+    services.adminContext.api,
+    props.schema,
+    // The panel of the type is addressed relative to the data path, and
+    // panels relative to the item that holds them, also nested ones:
+    isPanel(props.schema) ? props.itemDataPath : props.dataPath,
+    props.nested && !isPanel(props.schema)
+      ? componentPath.value
+      : parentComponentPath.value,
+    componentPath.value,
+    // Lists read their source from the services, for their filters:
+    services,
+    panelTab
+  )
+)
 </script>
 
 <style lang="scss">

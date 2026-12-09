@@ -2,6 +2,7 @@ import { toRaw } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { html } from '@ditojs/utils'
 import { mountSchema, mountForm } from '../test/mount.js'
+import { useSourceItems } from './useSourceItems.ts'
 
 const bookForm = {
   type: 'form',
@@ -265,22 +266,18 @@ describe('useSourceItems()', () => {
   })
 
   describe('getItemDataPath()', () => {
-    it('appends the index, and the name of other source schemas', async () => {
-      const { getComponent } = await mountSchema({
-        schema: {
-          fields: {
-            books: { type: 'list', itemLabel: 'title', form: bookForm }
-          }
-        },
-        data: { books: [{ title: 'Emma' }] }
+    it('appends the index, and the name of other source schemas', () => {
+      const schema = { name: 'books', type: 'list', form: bookForm }
+      const { getItemDataPath } = useSourceItems({
+        services: null,
+        getContext: () => null,
+        getSchema: () => schema,
+        getDataPath: () => 'books'
       })
-      const books = getComponent('books')
-      expect(books.getItemDataPath(books.schema, 0)).toBe('books/0')
-      expect(books.getItemDataPath(books.schema)).toBe('books')
+      expect(getItemDataPath(schema, 0)).toBe('books/0')
+      expect(getItemDataPath(schema)).toBe('books')
       // Nested sources, e.g. the children of tree lists, by their name:
-      expect(books.getItemDataPath({ name: 'chapters' }, 2)).toBe(
-        'books/chapters/2'
-      )
+      expect(getItemDataPath({ name: 'chapters' }, 2)).toBe('books/chapters/2')
     })
   })
 })

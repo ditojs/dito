@@ -33,7 +33,7 @@ PopoverRoot(
       )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import {
   PopoverArrow,
@@ -46,80 +46,63 @@ import { usePopupPlacement } from '@ditojs/ui/src'
 import { getHtml } from '../utils/html.ts'
 
 // An info button that shows `info` in a popup.
-export default {
-  components: {
-    PopoverArrow,
-    PopoverContent,
-    PopoverPortal,
-    PopoverRoot,
-    PopoverTrigger
-  },
+const { info } = defineProps<{
+  // Text or `html`:
+  info: string | Record<string, any>
+  // The text of the label that the info is about, to name the button:
+  label?: string | null
+}>()
 
-  props: {
-    // Text or `html`:
-    info: { type: [String, Object], required: true },
-    // The text of the label that the info is about, to name the button:
-    label: { type: String, default: null }
-  },
+const trigger = useTemplateRef<InstanceType<typeof PopoverTrigger>>('trigger')
+const pane = shallowRef<HTMLElement>()
+const placement = usePopupPlacement(() => trigger.value!.$el)
+onMounted(() => {
+  pane.value = trigger.value!.$el.closest('.dito-pane')
+})
 
-  setup(props) {
-    const trigger = useTemplateRef('trigger')
-    const pane = shallowRef(null)
-    const placement = usePopupPlacement(() => trigger.value.$el)
-    onMounted(() => {
-      pane.value = trigger.value.$el.closest('.dito-pane')
-    })
-
-    const open = ref(false)
-    let timer = null
-    // Whether hovering opened the popup, so that it leaves the focus alone:
-    let hovered = false
-    // Open and close after a delay, so that the pointer can pass over the info
-    // and move from it to the popup:
-    const setOpenLater = value => {
-      clearTimeout(timer)
-      timer = setTimeout(() => {
-        if (value && !open.value) {
-          hovered = true
-        }
-        open.value = value
-      }, 250)
+const open = ref(false)
+let timer: ReturnType<typeof setTimeout> | undefined
+// Whether hovering opened the popup, so that it leaves the focus alone:
+let hovered = false
+// Open and close after a delay, so that the pointer can pass over the info
+// and move from it to the popup:
+const setOpenLater = (value: boolean) => {
+  clearTimeout(timer)
+  timer = setTimeout(() => {
+    if (value && !open.value) {
+      hovered = true
     }
+    open.value = value
+  }, 250)
+}
 
-    return {
-      pane,
-      placement,
-      open,
-      html: computed(() => getHtml(props.info)),
+const html = computed(() => getHtml(info))
 
-      // A mouse that passes over the info doesn't take the focus away from the
-      // field that the user types in:
-      onOpenAutoFocus(event) {
-        if (hovered) {
-          event.preventDefault()
-        }
-      },
+// A mouse that passes over the info doesn't take the focus away from the
+// field that the user types in:
+function onOpenAutoFocus(event: Event) {
+  if (hovered) {
+    event.preventDefault()
+  }
+}
 
-      onCloseAutoFocus(event) {
-        if (hovered) {
-          event.preventDefault()
-          hovered = false
-        }
-      },
+function onCloseAutoFocus(event: Event) {
+  if (hovered) {
+    event.preventDefault()
+    hovered = false
+  }
+}
 
-      // Only mice hover. Touches and keys toggle the popup with clicks:
-      onPointerEnter(event) {
-        if (event.pointerType === 'mouse') {
-          setOpenLater(true)
-        }
-      },
+// Only mice hover. Touches and keys toggle the popup with clicks:
+function onPointerEnter(event: PointerEvent) {
+  if (event.pointerType === 'mouse') {
+    setOpenLater(true)
+  }
+}
 
-      onPointerLeave(event) {
-        if (event.pointerType === 'mouse') {
-          setOpenLater(false)
-        }
-      }
-    }
+function onPointerLeave(event: PointerEvent) {
+  if (event.pointerType === 'mouse') {
+    setOpenLater(false)
   }
 }
 </script>

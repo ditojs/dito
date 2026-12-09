@@ -11,7 +11,7 @@
     :inputId="componentPath"
     :name="dataPath"
     :disabled="disabled"
-    :postAction="uploadPath"
+    :postAction="uploadPath ?? undefined"
     :headers="uploadOptions?.headers"
     :extensions="extensions"
     :accept="accept"
@@ -88,7 +88,7 @@
               template(
                 v-else-if="getUpload(file)?.error"
               )
-                | Error: {{ getUpload(file).error }}
+                | Error: {{ getUpload(file)?.error }}
               template(
                 v-else-if="getUpload(file)?.active"
               )
@@ -136,7 +136,7 @@
             .dito-buttons.dito-buttons--round
               DitoButton(
                 v-if="isUploadActive"
-                @click.prevent="$refs.upload.active = false"
+                @click.prevent="cancelUpload"
               ) Cancel
               template(
                 v-if="multiple || !hasFiles"
@@ -152,7 +152,7 @@
                 )
 </template>
 
-<script>
+<script setup lang="ts">
 import {
   computed,
   inject,
@@ -163,7 +163,6 @@ import {
   useTemplateRef,
   watch
 } from 'vue'
-import { defineType } from '../utils/schema/types.ts'
 import { fieldProps, useField } from '../composables/useField.ts'
 import { useSortable } from '../composables/useSortable.ts'
 import DitoDragHandle from '../components/DitoDragHandle.vue'
@@ -188,461 +187,424 @@ import { getHtml } from '../utils/html.ts'
 import { isArray, clone, formatFileSize } from '@ditojs/utils'
 import VueUpload from 'vue-upload-component'
 import { fileDropTargetsKey } from '../utils/keys.ts'
+import type { Data } from '../utils/types.ts'
 
-// @vue/component
-const DitoUploadType = {
-  components: {
-    VueUpload,
-    DitoButton,
-    DitoProgress,
-    DitoDragHandle,
-    DitoClipboard
-  },
-  props: fieldProps,
+const props = defineProps(fieldProps)
+const field = useField(props)
+const {
+  value,
+  context,
+  createContext,
+  services,
+  componentPath,
+  disabled,
+  onChange,
+  element
+} = field
+const { adminContext } = services
+const getModel = () => services.dataContext!.model
+const fileDropTargets = inject(fileDropTargetsKey)!
+const upload = useTemplateRef<InstanceType<typeof VueUpload>>('upload')
+const uploads = ref<any[]>([])
+let removeDropTarget: (() => void) | null = null
+// The file that single uploads replace, restored when they fail:
+let replacedFile: any = null
+// Settle the data model's pending loads of running uploads:
+const settleUploadById = new Map<string, () => void>()
 
-  setup(props) {
-    const field = useField(props)
-    const {
-      value,
-      context,
-      createContext,
-      services,
-      disabled,
-      onChange,
-      element
-    } = field
-    const { adminContext } = services
-    const getModel = () => services.dataContext.model
-    const fileDropTargets = inject(fileDropTargetsKey)
-    const upload = useTemplateRef('upload')
-    const uploads = ref([])
-    let removeDropTarget = null
-    // The file that single uploads replace, restored when they fail:
-    let replacedFile = null
-    // Settle the data model's pending loads of running uploads:
-    const settleUploadById = new Map()
+const { getSchemaValue } = field
+const multiple = computed(() => getMultipleValue(props.schema, context))
+const render = computed(() =>
+  getSchemaValue('render', { type: Function, default: null })
+)
+const files = computed(() => asFiles(value.value))
+// Only multiple files are dragged or added, as the value itself:
+const listEntry = computed(() => ({
+  schema: props.schema,
+  list: files.value,
+  dataPath: props.dataPath
+}))
 
-    const { getSchemaValue } = field
-    const multiple = computed(() => getMultipleValue(props.schema, context))
-    const render = computed(() =>
-      getSchemaValue('render', { type: Function, default: null })
-    )
-    const files = computed(() => asFiles(value.value))
-    // Only multiple files are dragged or added, as the value itself:
-    const listEntry = computed(() => ({
-      schema: props.schema,
-      list: files.value,
-      dataPath: props.dataPath
-    }))
+const { getDraggableOptions, moveItem } = useSortable({
+  getListEntry: () => listEntry.value,
+  onChange
+})
 
-    const sortable = useSortable({
-      getListEntry: () => listEntry.value,
-      onChange
-    })
+// The upload component replaces its file objects on each update, so the
+// value's files refer to their upload by id:
+const uploadsById = computed(
+  () => new Map(uploads.value.map(upload => [upload.id, upload]))
+)
+const hasUploads = computed(() => uploads.value.length > 0)
 
-    // The upload component replaces its file objects on each update, so the
-    // value's files refer to their upload by id:
-    const uploadsById = computed(
-      () => new Map(uploads.value.map(upload => [upload.id, upload]))
-    )
-    const hasUploads = computed(() => uploads.value.length > 0)
+const isUploadReady = computed(
+  () => (
+    hasUploads.value &&
+    !(upload.value!.active || upload.value!.uploaded)
+  )
+)
 
-    const isUploadReady = computed(
-      () => (
-        hasUploads.value &&
-        !(upload.value.active || upload.value.uploaded)
-      )
-    )
-
-    // Views without resource can't upload, see `api.resources.upload()`:
-    const uploadPath = computed(() =>
-      services.resourceContext
-        ? getResourceUrl(services, {
-            type: 'upload',
-            method: 'post',
-            path: adminContext.api.normalizePath(props.dataPath)
-          })
-        : null
-    )
-
-    const uploadOptions = computed(() =>
-      uploadPath.value
-        ? getUploadOptions(adminContext.api, uploadPath.value)
-        : null
-    )
-
-    const getFileContext = (file, index) =>
-      multiple.value
-        ? createContext({
-            value: file,
-            data: files.value,
-            itemDataPath: props.dataPath,
-            dataPath: appendDataPath(props.dataPath, index)
-          })
-        : context
-
-    const getDownloadUrl = (file, index) =>
-      file.url
-        ? file.url
-        : !file.upload || file.upload.success
-          ? getSchemaValue('downloadUrl', {
-              type: String,
-              default: null,
-              context: getFileContext(file, index)
-            })
-          : null
-
-    const downloadUrls = computed(() =>
-      // Resolve like `fetchBlob()`, for links and clicks to match:
-      files.value.map((file, index) => {
-        const url = getDownloadUrl(file, index)
-        return url ? resolveDownloadUrl(adminContext.api, url) : null
-      })
-    )
-
-    const getFileIndex = file =>
-      multiple.value && value.value
-        ? value.value.findIndex(it => it.id === file.id)
-        : -1
-
-    const addFile = file => {
-      if (multiple.value) {
-        if (value.value) {
-          getModel().insert(listEntry.value, value.value.length, file)
-        } else {
-          value.value = [file]
-        }
-      } else {
-        value.value = file
-      }
-    }
-
-    const replaceFile = (file, newFile) => {
-      if (multiple.value) {
-        const index = getFileIndex(file)
-        if (index >= 0) {
-          if (newFile) {
-            getModel().set(
-              {
-                data: value.value,
-                name: index,
-                dataPath: appendDataPath(props.dataPath, index)
-              },
-              newFile
-            )
-          } else {
-            getModel().remove(listEntry.value, index)
-          }
-        }
-      } else {
-        value.value = newFile
-      }
-    }
-
-    const removeFile = file => replaceFile(file, null)
-
-    const uploadLimits = computed(() => getUploadLimits(props.schema, context))
-
-    const settleUpload = id => {
-      settleUploadById.get(id)?.()
-      settleUploadById.delete(id)
-    }
-
-    // `VueUpload` handles the files dropped on its parent, see `:drop="true"`:
-    const updateDropTarget = () => {
-      removeDropTarget?.()
-      removeDropTarget = disabled.value
-        ? null
-        : fileDropTargets.add(element.value)
-    }
-
-    watch(disabled, updateDropTarget)
-
-    // Upload added files right away:
-    watch(isUploadReady, ready => {
-      if (ready) {
-        nextTick(() => {
-          upload.value.active = true
-        })
-      }
-    })
-
-    onMounted(updateDropTarget)
-
-    onUnmounted(() => {
-      removeDropTarget?.()
-      for (const settleUpload of settleUploadById.values()) {
-        settleUpload()
-      }
-    })
-
-    return {
-      ...field,
-      ...sortable,
-      verbs: computed(() => getVerbs(services)),
-      uploads,
-      multiple,
-      render,
-      files,
-      downloadUrls,
-      uploadPath,
-      uploadOptions,
-      formatFileSize,
-
-      // Dragged files' types can't be read before the drop, so ignore `accept`:
-      isDropTarget: computed(
-        () => fileDropTargets.isDraggingFiles && !disabled.value
-      ),
-
-      uploadTitle: computed(() =>
-        multiple.value ? 'Upload Files' : 'Upload File'
-      ),
-
-      thumbnailUrls: computed(() =>
-        files.value.map((file, index) =>
-          !file.upload || file.upload.success
-            ? getSchemaValue('thumbnailUrl', {
-                type: String,
-                default: null,
-                context: getFileContext(file, index)
-              }) || (
-                file.type.startsWith('image/')
-                  ? file.url
-                  : null
-              )
-            : null
-        )
-      ),
-
-      extensions: computed(() => uploadLimits.value.extensions),
-
-      accept: computed(() => {
-        const accept = getSchemaValue('accept', { type: Array })
-        return isArray(accept) ? accept.join(',') : accept
-      }),
-
-      maxSize: computed(() => uploadLimits.value.maxSize),
-
-      draggable: computed(
-        () => (
-          getSchemaValue('draggable', { type: Boolean, default: false }) &&
-          files.value.length > 1
-        )
-      ),
-
-      deletable: computed(() =>
-        getSchemaValue('deletable', { type: Boolean, default: false })
-      ),
-
-      thumbnails: computed(() => {
-        const thumbnails = getSchemaValue('thumbnails', {
-          type: [Boolean, String],
-          default: () => !!props.schema.thumbnailUrl
-        })
-        return thumbnails === true ? 'medium' : thumbnails || null
-      }),
-
-      hasFiles: computed(() => files.value.length > 0),
-
-      // Shared by the clipboards in the footer and in the row of single files:
-      clipboardAttributes: computed(() => ({
-        clipboard: props.schema.clipboard,
-        name: props.schema.name,
-        label: field.labelText.value,
+// Views without resource can't upload, see `api.resources.upload()`:
+const uploadPath = computed(() =>
+  services.resourceContext
+    ? getResourceUrl(services, {
         type: 'upload',
-        hasData: getStoredFiles(value.value).length > 0,
-        getData: () => ({ files: getStoredFiles(value.value) }),
-        getUploadEntries: data => [
-          {
-            data,
-            name: 'files',
-            dataPath: props.dataPath,
-            limits: uploadLimits.value
-          }
-        ],
-        createContext,
-        disabled: disabled.value || field.readonly.value
-      })),
+        method: 'post',
+        path: adminContext.api.normalizePath(props.dataPath)
+      })
+    : null
+)
 
-      isUploadActive: computed(() => hasUploads.value && upload.value.active),
+const uploadOptions = computed(() =>
+  uploadPath.value
+    ? getUploadOptions(adminContext.api, uploadPath.value)
+    : null
+)
 
-      uploadProgress: computed(
-        () => (
-          uploads.value.reduce((total, file) => total + +file.progress, 0) /
-          uploads.value.length
-        )
-      ),
+const getFileContext = (file: any, index: number) =>
+  multiple.value
+    ? createContext({
+        value: file,
+        data: files.value,
+        itemDataPath: props.dataPath,
+        dataPath: appendDataPath(props.dataPath, index)
+      })
+    : context
 
-      renderFile(file, index) {
-        return getHtml(render.value(getFileContext(file, index)))
-      },
-
-      getUpload(file) {
-        return file.upload
-          ? (uploadsById.value.get(file.upload.id) ?? null)
-          : null
-      },
-
-      async deleteFile(file) {
-        await confirmAndRemove(services, {
-          label: file.name,
-          // The form still needs to be saved:
-          isTransient: true,
-          remove: () => {
-            // The files may have changed while the dialog was open, and stored
-            // files may not have ids:
-            const index = files.value.indexOf(file)
-            if (index < 0) {
-              return false
-            }
-            if (multiple.value) {
-              getModel().remove(listEntry.value, index)
-            } else {
-              value.value = null
-            }
-            if (file.upload) {
-              upload.value.remove(file.upload.id)
-            }
-            onChange()
-          }
+const getDownloadUrl = (file: any, index: number) =>
+  file.url
+    ? file.url
+    : !file.upload || file.upload.success
+      ? getSchemaValue('downloadUrl', {
+          type: String,
+          default: null,
+          context: getFileContext(file, index)
         })
-      },
+      : null
 
-      // Added files refer to their upload with `upload: { id, success }`,
-      // `success` telling `serializeValue()` which files were stored:
-      onInputFile(newFile, oldFile) {
-        if (newFile && !oldFile) {
-          const { id, name, size } = newFile
-          // Uploads that replace a running upload restore the same file:
-          if (!multiple.value && value.value?.upload?.success !== false) {
-            replacedFile = value.value
-          }
-          addFile({ id, name, size, upload: { id, success: false } })
-          // Submitting waits for the upload, which writes the stored file:
-          const { promise, resolve } = Promise.withResolvers()
-          settleUploadById.set(id, resolve)
-          getModel().trackPendingLoad(promise)
-        } else if (newFile && oldFile) {
-          const { success, error } = newFile
-          if (success) {
-            const file = newFile.response[0]
-            if (file) {
-              file.upload = { id: newFile.id, success: true }
-              replaceFile(newFile, file)
-            } else {
-              removeFile(newFile)
-            }
-            onChange()
-            settleUpload(newFile.id)
-          } else if (error) {
-            replaceFile(newFile, replacedFile)
-            settleUpload(newFile.id)
-            const text = (
-              {
-                abort: 'Upload aborted',
-                denied: 'Upload denied',
-                extension: `Unsupported file-type: ${newFile.name}`,
-                network: 'Network error encountered during upload',
-                server: 'Server error occurred during upload',
-                size: `File is too large: ${formatFileSize(newFile.size)}`,
-                timeout: 'Timeout occurred during upload'
-              }[error] ||
-              `Unknown File Upload Error: '${error}'`
-            )
-            adminContext.notify({
-              type: 'error',
-              error,
-              title: 'File Upload Error',
-              text
-            })
-          }
-        } else {
-          // The upload was removed:
-          settleUpload(oldFile.id)
-        }
-      },
+const downloadUrls = computed(() =>
+  // Resolve like `fetchBlob()`, for links and clicks to match:
+  files.value.map((file, index) => {
+    const url = getDownloadUrl(file, index)
+    return url ? resolveDownloadUrl(adminContext.api, url) : null
+  })
+)
 
-      onInputFilter(newFile /*, oldFile, prevent */) {
-        // `VueUpload` only creates the request when uploading, and has no
-        // setting for its credentials:
-        const xhr = newFile?.xhr
-        if (
-          uploadOptions.value?.withCredentials &&
-          xhr &&
-          !xhr.withCredentials
-        ) {
-          xhr.withCredentials = true
-        }
-      },
+const getFileIndex = (file: any) =>
+  multiple.value && value.value
+    ? value.value.findIndex((it: any) => it.id === file.id)
+    : -1
 
-      async onClickDownload(file, index) {
-        try {
-          const blob = await fetchBlob(
-            adminContext.api,
-            downloadUrls.value[index]
-          )
-          downloadBlob(services, blob, file.name)
-        } catch (error) {
-          adminContext.notify({
-            type: 'error',
-            error,
-            title: 'File Download Error',
-            text: `Unable to download ${file.name}: ${error.message}`
-          })
-        }
-      },
-
-      // Paste only the files that the upload would accept, and only once:
-      pasteFiles({ files: pastedFiles }) {
-        const isAccepted = file => isAcceptedFile(file, uploadLimits.value)
-        const acceptedFiles = pastedFiles.filter(isAccepted)
-        const rejectedFiles = pastedFiles.filter(file => !isAccepted(file))
-        const keys = new Set(files.value.map(file => file.key))
-        const newFiles = acceptedFiles
-          .slice(0, multiple.value ? Infinity : 1)
-          .filter(file => !keys.has(file.key))
-        for (const file of newFiles) {
-          addFile(clone(file))
-        }
-        if (newFiles.length > 0) {
-          onChange()
-        }
-        if (rejectedFiles.length > 0) {
-          adminContext.notify({
-            type: 'warning',
-            text: `Not accepted when pasting: ${
-              rejectedFiles.map(file => file.name).join(', ')
-            }`
-          })
-        }
-      },
-
-      onClickUpload(event) {
-        upload.value.$el
-          .querySelector('input')
-          .dispatchEvent(new event.constructor(event.type, event))
-      }
+const addFile = (file: any) => {
+  if (multiple.value) {
+    if (value.value) {
+      getModel().insert(listEntry.value, value.value.length, file)
+    } else {
+      value.value = [file]
     }
+  } else {
+    value.value = file
   }
 }
 
-defineType({
-  type: 'upload',
-  component: DitoUploadType,
-  defaultValue: context =>
-    getMultipleValue(context.schema, context) ? [] : null,
-  getProperty: (schema, context) =>
-    getMultipleValue(schema, context)
-      ? { type: 'array', items: { type: 'asset' } }
-      : { type: 'asset' },
+const replaceFile = (file: any, newFile: any) => {
+  if (multiple.value) {
+    const index = getFileIndex(file)
+    if (index >= 0) {
+      if (newFile) {
+        getModel().set(
+          {
+            data: value.value,
+            name: index,
+            dataPath: appendDataPath(props.dataPath, index)
+          },
+          newFile
+        )
+      } else {
+        getModel().remove(listEntry.value, index)
+      }
+    }
+  } else {
+    value.value = newFile
+  }
+}
 
-  serializeValue(context) {
-    const files = getStoredFiles(context.value)
-    return getMultipleValue(context.schema, context) ? files : files[0] || null
+const removeFile = (file: any) => replaceFile(file, null)
+
+const uploadLimits = computed(() => getUploadLimits(props.schema, context))
+
+const settleUpload = (id: string) => {
+  settleUploadById.get(id)?.()
+  settleUploadById.delete(id)
+}
+
+// `VueUpload` handles the files dropped on its parent, see `:drop="true"`:
+const updateDropTarget = () => {
+  removeDropTarget?.()
+  removeDropTarget = disabled.value
+    ? null
+    : fileDropTargets.add(element.value)
+}
+
+watch(disabled, updateDropTarget)
+
+// Upload added files right away:
+watch(isUploadReady, ready => {
+  if (ready) {
+    nextTick(() => {
+      upload.value!.active = true
+    })
   }
 })
 
-export default DitoUploadType
+onMounted(updateDropTarget)
+
+onUnmounted(() => {
+  removeDropTarget?.()
+  for (const settleUpload of settleUploadById.values()) {
+    settleUpload()
+  }
+})
+
+const verbs = computed(() => getVerbs(services))
+
+// Dragged files' types can't be read before the drop, so ignore `accept`:
+const isDropTarget = computed(
+  () => fileDropTargets.isDraggingFiles && !disabled.value
+)
+
+const uploadTitle = computed(() =>
+  multiple.value ? 'Upload Files' : 'Upload File'
+)
+
+const thumbnailUrls = computed(() =>
+  files.value.map((file, index) =>
+    !file.upload || file.upload.success
+      ? getSchemaValue('thumbnailUrl', {
+          type: String,
+          default: null,
+          context: getFileContext(file, index)
+        }) || (
+          file.type.startsWith('image/')
+            ? file.url
+            : null
+        )
+      : null
+  )
+)
+
+const extensions = computed(() => uploadLimits.value.extensions)
+
+const accept = computed(() => {
+  const accept = getSchemaValue('accept', { type: Array })
+  return isArray(accept) ? accept.join(',') : accept
+})
+
+const maxSize = computed(() => uploadLimits.value.maxSize)
+
+const draggable = computed(
+  () => (
+    getSchemaValue('draggable', { type: Boolean, default: false }) &&
+    files.value.length > 1
+  )
+)
+
+const deletable = computed(() =>
+  getSchemaValue('deletable', { type: Boolean, default: false })
+)
+
+const thumbnails = computed(() => {
+  const thumbnails = getSchemaValue('thumbnails', {
+    type: [Boolean, String],
+    default: () => !!props.schema.thumbnailUrl
+  })
+  return thumbnails === true ? 'medium' : thumbnails || null
+})
+
+const hasFiles = computed(() => files.value.length > 0)
+
+// Shared by the clipboards in the footer and in the row of single files:
+const clipboardAttributes = computed(() => ({
+  clipboard: props.schema.clipboard,
+  name: props.schema.name,
+  label: field.labelText.value,
+  type: 'upload',
+  hasData: getStoredFiles(value.value).length > 0,
+  getData: () => ({ files: getStoredFiles(value.value) }),
+  getUploadEntries: (data: any) => [
+    {
+      data,
+      name: 'files',
+      dataPath: props.dataPath,
+      limits: uploadLimits.value
+    }
+  ],
+  createContext,
+  disabled: disabled.value || field.readonly.value
+}))
+
+const isUploadActive = computed(
+  () => hasUploads.value && upload.value!.active
+)
+
+const uploadProgress = computed(
+  () => (
+    uploads.value.reduce((total, file) => total + +file.progress!, 0) /
+    uploads.value.length
+  )
+)
+
+function renderFile(file: any, index: number) {
+  return getHtml(render.value(getFileContext(file, index)))
+}
+
+function getUpload(file: any) {
+  return file.upload
+    ? (uploadsById.value.get(file.upload.id) ?? null)
+    : null
+}
+
+async function deleteFile(file: any) {
+  await confirmAndRemove(services, {
+    label: file.name,
+    // The form still needs to be saved:
+    isTransient: true,
+    remove: () => {
+      // The files may have changed while the dialog was open, and stored
+      // files may not have ids:
+      const index = files.value.indexOf(file)
+      if (index < 0) {
+        return false
+      }
+      if (multiple.value) {
+        getModel().remove(listEntry.value, index)
+      } else {
+        value.value = null
+      }
+      if (file.upload) {
+        upload.value!.remove(file.upload.id)
+      }
+      onChange()
+    }
+  })
+}
+
+// Added files refer to their upload with `upload: { id, success }`,
+// `success` telling `serializeValue()` which files were stored:
+function onInputFile(newFile: any, oldFile: any) {
+  if (newFile && !oldFile) {
+    const { id, name, size } = newFile
+    // Uploads that replace a running upload restore the same file:
+    if (!multiple.value && value.value?.upload?.success !== false) {
+      replacedFile = value.value
+    }
+    addFile({ id, name, size, upload: { id, success: false } })
+    // Submitting waits for the upload, which writes the stored file:
+    const { promise, resolve } = Promise.withResolvers<void>()
+    settleUploadById.set(id, resolve)
+    getModel().trackPendingLoad(promise)
+  } else if (newFile && oldFile) {
+    const { success, error } = newFile
+    if (success) {
+      const file = newFile.response[0]
+      if (file) {
+        file.upload = { id: newFile.id, success: true }
+        replaceFile(newFile, file)
+      } else {
+        removeFile(newFile)
+      }
+      onChange()
+      settleUpload(newFile.id)
+    } else if (error) {
+      replaceFile(newFile, replacedFile)
+      settleUpload(newFile.id)
+      const messages: Record<string, string> = {
+        abort: 'Upload aborted',
+        denied: 'Upload denied',
+        extension: `Unsupported file-type: ${newFile.name}`,
+        network: 'Network error encountered during upload',
+        server: 'Server error occurred during upload',
+        size: `File is too large: ${formatFileSize(newFile.size)}`,
+        timeout: 'Timeout occurred during upload'
+      }
+      const text = messages[error] || `Unknown File Upload Error: '${error}'`
+      adminContext.notify({
+        type: 'error',
+        error,
+        title: 'File Upload Error',
+        text
+      })
+    }
+  } else {
+    // The upload was removed:
+    settleUpload(oldFile.id)
+  }
+}
+
+function onInputFilter(newFile: any /*, oldFile, prevent */) {
+  // `VueUpload` only creates the request when uploading, and has no setting
+  // for its credentials:
+  const xhr = newFile?.xhr
+  if (
+    uploadOptions.value?.withCredentials &&
+    xhr &&
+    !xhr.withCredentials
+  ) {
+    xhr.withCredentials = true
+  }
+}
+
+async function onClickDownload(file: any, index: number) {
+  try {
+    const blob = await fetchBlob(
+      adminContext.api,
+      downloadUrls.value[index]!
+    )
+    downloadBlob(services, blob, file.name)
+  } catch (error: any) {
+    adminContext.notify({
+      type: 'error',
+      error,
+      title: 'File Download Error',
+      text: `Unable to download ${file.name}: ${error.message}`
+    })
+  }
+}
+
+// Paste only the files that the upload would accept, and only once:
+function pasteFiles(data: Data) {
+  const pastedFiles: any[] = data.files
+  const isAccepted = (file: any) => isAcceptedFile(file, uploadLimits.value)
+  const acceptedFiles = pastedFiles.filter(isAccepted)
+  const rejectedFiles = pastedFiles.filter(file => !isAccepted(file))
+  const keys = new Set(files.value.map(file => file.key))
+  const newFiles = acceptedFiles
+    .slice(0, multiple.value ? Infinity : 1)
+    .filter(file => !keys.has(file.key))
+  for (const file of newFiles) {
+    addFile(clone(file))
+  }
+  if (newFiles.length > 0) {
+    onChange()
+  }
+  if (rejectedFiles.length > 0) {
+    adminContext.notify({
+      type: 'warning',
+      text: `Not accepted when pasting: ${
+        rejectedFiles.map(file => file.name).join(', ')
+      }`
+    })
+  }
+}
+
+function cancelUpload() {
+  upload.value!.active = false
+}
+
+function onClickUpload(event: any) {
+  const input = upload.value!.$el.querySelector('input')
+  input.dispatchEvent(new event.constructor(event.type, event))
+}
 </script>
 
 <style lang="scss">

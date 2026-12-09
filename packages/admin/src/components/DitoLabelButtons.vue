@@ -11,30 +11,24 @@ Teleport(
     slot
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed } from 'vue'
 
-export default {
-  // Teleport roots don't receive attributes, e.g. the classes of their owners:
-  inheritAttrs: false,
+// Teleport roots don't receive attributes, e.g. the classes of their owners:
+defineOptions({ inheritAttrs: false })
 
-  props: {
-    // The id of the label, see `fieldProps`:
-    labelId: { type: String, default: null }
-  },
+const { labelId } = defineProps<{
+  // The id of the label, see `fieldProps`:
+  labelId?: string | null
+}>()
 
-  setup(props) {
-    return {
-      // Component paths contain slashes:
-      target: computed(
-        () => (
-          props.labelId &&
-          `#${CSS.escape(props.labelId)} > .dito-label__buttons`
-        )
-      )
-    }
-  }
-}
+// Component paths contain slashes:
+const target = computed(
+  () => (
+    labelId &&
+    `#${CSS.escape(labelId)} > .dito-label__buttons`
+  )
+)
 </script>
 
 <style lang="scss">

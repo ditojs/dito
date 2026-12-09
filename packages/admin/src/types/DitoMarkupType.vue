@@ -29,444 +29,27 @@
   )
   DitoResizeHandle(
     v-if="resizable"
-    :getElement="() => $refs.editorContent.$el"
+    :getElement="() => editorContent?.$el"
     @resize="height = `${$event}px`"
   )
 </template>
 
-<script>
-import { computed, onUnmounted, ref, watch } from 'vue'
-import { defineType } from '../utils/schema/types.ts'
-import { textTraits } from './traits.ts'
-import { fieldProps, useField } from '../composables/useField.ts'
-import { createChangeOnceEdited } from '../utils/changeOnceEdited.ts'
-import DitoResizeHandle from '../components/DitoResizeHandle.vue'
-// Tiptap:
-import { Editor, EditorContent, Mark, getMarkAttributes } from '@tiptap/vue-3'
-import { Slice, Fragment } from '@tiptap/pm/model'
-// Essentials:
-import { Document } from '@tiptap/extension-document'
-import { Text } from '@tiptap/extension-text'
-// Marks:
-import { Bold } from '@tiptap/extension-bold'
-import { Code } from '@tiptap/extension-code'
-import { Italic } from '@tiptap/extension-italic'
+<script lang="ts">
+import { type CommandProps, Mark, type RawCommands } from '@tiptap/vue-3'
+import { Fragment, type Node, type Schema } from '@tiptap/pm/model'
 import { Link } from '@tiptap/extension-link'
-import { Strike } from '@tiptap/extension-strike'
-import { Subscript } from '@tiptap/extension-subscript'
-import { Superscript } from '@tiptap/extension-superscript'
-import { Underline } from '@tiptap/extension-underline'
-// Nodes:
-import { Blockquote } from '@tiptap/extension-blockquote'
-import { CodeBlock } from '@tiptap/extension-code-block'
-import { HardBreak } from '@tiptap/extension-hard-break'
-import { Heading } from '@tiptap/extension-heading'
-import { Paragraph } from '@tiptap/extension-paragraph'
-import { HorizontalRule } from '@tiptap/extension-horizontal-rule'
-import { OrderedList } from '@tiptap/extension-ordered-list'
-import { BulletList } from '@tiptap/extension-bullet-list'
-import { ListItem } from '@tiptap/extension-list-item'
-import { Footnotes, FootnoteReference, Footnote } from 'tiptap-footnotes'
-// Tools:
-import { History } from '@tiptap/extension-history'
+import type { Level } from '@tiptap/extension-heading'
 
-import { DitoButton, DitoIcon } from '@ditojs/ui/src'
-import {
-  isArray,
-  isObject,
-  hyphenate,
-  camelize,
-  labelize,
-  isUrl,
-  isAbsoluteUrl
-} from '@ditojs/utils'
+const headingLevels: Level[] = [1, 2, 3, 4, 5, 6]
 
-// @vue/component
-const DitoMarkupType = {
-  components: {
-    EditorContent,
-    DitoButton,
-    DitoIcon,
-    DitoResizeHandle
-  },
-
-  props: fieldProps,
-
-  setup(props) {
-    const field = useField(props, {
-      focusElement: () => editor.commands.focus(),
-      blurElement: () => editor.commands.blur()
-    })
-    const {
-      value,
-      focused,
-      readonly,
-      disabled,
-      autofocus,
-      services,
-      getSchemaValue
-    } = field
-    const height = ref(null)
-    const hardBreak = computed(() => !!props.schema.hardBreak)
-
-    const whitespace = computed(() =>
-      // Possible values are: 'collapse', 'preserve', 'preserve-all'
-      getSchemaValue('whitespace', { type: String, default: 'collapse' })
-    )
-
-    const enableRules = computed(() => {
-      const enableRules = getSchemaValue('enableRules', {
-        type: [Object, Boolean],
-        default: false
-      })
-      return isObject(enableRules)
-        ? enableRules
-        : {
-            input: !!enableRules,
-            paste: !!enableRules
-          }
-    })
-
-    const parseOptions = computed(() => ({
-      preserveWhitespace: {
-        'collapse': false,
-        'preserve': true,
-        'preserve-all': 'full'
-      }[whitespace.value]
-    }))
-
-    const editorOptions = computed(() => ({
-      editable: !readonly.value && !disabled.value,
-      autofocus: autofocus.value,
-      enableInputRules: enableRules.value.input,
-      enablePasteRules: enableRules.value.paste,
-      parseOptions: parseOptions.value,
-      editorProps: hardBreak.value
-        ? {
-            handlePaste: (view, event, slice) => {
-              const { schema } = view.state
-              const paragraph = schema.nodes.paragraph.create(
-                null,
-                getInlineContentAsLine(slice.content, schema)
-              )
-              // Insert as an open slice, to merge into the line's paragraph:
-              view.dispatch(
-                view.state.tr.replaceSelection(
-                  new Slice(Fragment.from(paragraph), 1, 1)
-                )
-              )
-              return true
-            }
-          }
-        : {}
-    }))
-
-    let ignoreWatch = false
-
-    const changeOnceEdited = createChangeOnceEdited({
-      isEditing: () => focused.value,
-      emitChange: () => field.onChange()
-    })
-
-    const updateValue = () => {
-      const content = editor.getHTML()
-      // Empty documents hold the empty value, whatever empty nodes are left:
-      const html = editor.isEmpty
-        ? props.field.getEmptyValue()
-        : hardBreak.value
-          ? content.replace(/^<p>(.*?)<\/p>$/s, '$1')
-          : content
-      if (html !== value.value) {
-        changeOnceEdited.markEdited()
-        // Don't set it back as content, re-parsing collapses whitespace:
-        ignoreWatch = true
-        value.value = html
-      }
-      changeOnceEdited.emitIfDone()
-    }
-
-    const onClickLink = async editor => {
-      // Links within the site keep their path, all others need a domain:
-      const isPath = href => /^[/?#]/.test(href)
-      // The dialog returns the focus to what was focused before it: the editor,
-      // not the button. `editor.commands.focus()` would wait for a frame:
-      editor.view.focus()
-      const attributes = await services.adminContext.showDialog({
-        fields: {
-          href: {
-            // Accept links without scheme, they get `https://` when applied:
-            type: 'text',
-            label: 'Link',
-            autofocus: true,
-            validate: ({ value }) => (
-              isPath(value) || isUrl(value) || 'is not a valid URL'
-            )
-          },
-          title: {
-            type: 'text',
-            label: 'Title'
-          }
-        },
-        buttons: {
-          cancel: {},
-          apply: { type: 'submit' },
-          remove: {
-            onClick({ closeDialog }) {
-              closeDialog(null)
-            }
-          }
-        },
-        data: getMarkAttributes(editor.state, 'link')
-      })
-      if (attributes) {
-        let { href, title } = attributes
-        if (href) {
-          // Prefix links without scheme with a default protocol:
-          if (!isPath(href) && !isAbsoluteUrl(href)) {
-            href = `https://${href}`
-          }
-          editor.commands.setLink({ href, title })
-        } else {
-          // Applying without a URL removes the link, like the remove button.
-          editor.commands.unsetLink()
-        }
-      } else if (attributes === null) {
-        editor.commands.unsetLink()
-      }
-    }
-
-    const getExtensions = () => {
-      const { marks = {}, nodes = {}, tools = {} } = props.schema
-      return [
-        // Essentials:
-        tools.footnotes
-          ? Document.extend({ content: 'block+ footnotes?' })
-          : Document,
-
-        Text,
-        Paragraph, // button can be controlled, but node needs to be on.
-
-        // Marks: `schema.marks`
-        marks.bold && Bold,
-        marks.italic && Italic,
-        marks.underline && Underline,
-        marks.strike && Strike,
-        marks.small && Small,
-        marks.code && Code,
-        marks.subscript && Subscript,
-        marks.superscript && Superscript,
-        marks.link && LinkWithTitle,
-
-        // Nodes: `schema.nodes`
-        nodes.blockquote && Blockquote,
-        nodes.codeBlock && CodeBlock,
-        nodes.heading &&
-        Heading.configure({ levels: getHeadingLevels(nodes.heading) }),
-        nodes.horizontalRule && HorizontalRule,
-        (nodes.orderedList || nodes.bulletList) && ListItem,
-        nodes.bulletList && BulletList,
-        nodes.orderedList && OrderedList,
-
-        // Footnotes:
-        ...(tools.footnotes ? [Footnotes, Footnote, FootnoteReference] : []),
-
-        // Tools: `schema.tools`
-        tools.history && History,
-
-        HardBreak.extend({
-          addKeyboardShortcuts: () => {
-            const setHardBreak = () => editor.commands.setHardBreak()
-            return {
-              'Mod-Enter': setHardBreak,
-              'Shift-Enter': setHardBreak,
-              ...(hardBreak.value ? { Enter: setHardBreak } : null)
-            }
-          }
-        })
-      ].filter(extension => !!extension)
-    }
-
-    const getButtons = (settingsName, descriptions) => {
-      const list = []
-      const { commands } = editor
-
-      const addButton = ({
-        name,
-        id = name,
-        label = labelize(id),
-        icon,
-        command,
-        attributes,
-        onClick
-      }) => {
-        list.push({
-          id,
-          label,
-          icon,
-          isActive: editor.isActive(name, attributes),
-          onClick: () => {
-            command ??=
-              name in commands
-                ? name
-                : `toggle${camelize(name, true)}`
-            if (command in commands) {
-              const apply = attributes =>
-                editor.chain()[command](attributes).focus().run()
-              onClick
-                ? onClick(editor, attributes)
-                : apply(attributes)
-            }
-          }
-        })
-      }
-
-      const settings = props.schema[settingsName]
-      if (settings) {
-        for (const [name, description] of Object.entries(descriptions)) {
-          const settingName = ['undo', 'redo'].includes(name) ? 'history' : name
-          const setting = settings[settingName]
-          const icon = hyphenate(name)
-          if (setting) {
-            if (description === true) {
-              addButton({ name, icon })
-            } else {
-              const { command, attribute, values, onClick } = description
-              if (attribute) {
-                // Support heading level attrs, with `true` enabling all:
-                const enabledValues = setting === true ? values : setting
-                if (isArray(values) && isArray(enabledValues)) {
-                  for (const value of values) {
-                    if (enabledValues.includes(value)) {
-                      addButton({
-                        name,
-                        id: `${name}-${value}`,
-                        icon: `${icon}-${value}`,
-                        command,
-                        attributes: { [attribute]: value },
-                        onClick
-                      })
-                    }
-                  }
-                }
-              } else {
-                addButton({ name, icon, command, onClick })
-              }
-            }
-          }
-        }
-      }
-      return list
-    }
-
-    const editor = new Editor({
-      ...editorOptions.value,
-      onFocus: () => field.onFocus(),
-      onBlur: () => {
-        field.onBlur()
-        changeOnceEdited.emitIfDone()
-      },
-      onUpdate: updateValue,
-      extensions: getExtensions(),
-      content: value.value || ''
-    })
-
-    watch(value, value => {
-      if (ignoreWatch) {
-        ignoreWatch = false
-      } else {
-        const content = hardBreak.value ? `<p>${value ?? ''}</p>` : value ?? ''
-        editor.commands.setContent(content, {
-          emitUpdate: false,
-          parseOptions: parseOptions.value
-        })
-      }
-    })
-
-    watch(
-      [readonly, disabled, autofocus, enableRules],
-      () => editor.setOptions(editorOptions.value)
-    )
-
-    onUnmounted(() => editor.destroy())
-
-    return {
-      ...field,
-      editor,
-      height,
-      resizable: computed(() =>
-        getSchemaValue('resizable', { type: Boolean, default: false })
-      ),
-
-      styles: computed(() => ({
-        height: (
-          height.value ||
-          `calc(${
-            getSchemaValue('lines', { type: Number, default: 10 })
-          }em * var(--line-height))`
-        )
-      })),
-
-      groupedButtons: computed(() =>
-        [
-          getButtons('marks', {
-            bold: true,
-            italic: true,
-            underline: true,
-            strike: true,
-            small: true,
-            code: true,
-            subscript: true,
-            superscript: true,
-            link: {
-              onClick: editor => onClickLink(editor)
-            }
-          }),
-          getButtons('nodes', {
-            paragraph: {
-              command: 'setParagraph'
-            },
-            heading: {
-              attribute: 'level',
-              values: headingLevels
-            }
-          }),
-          getButtons('nodes', {
-            bulletList: true,
-            orderedList: true,
-            blockquote: true,
-            codeBlock: true
-          }),
-          getButtons('tools', {
-            undo: true,
-            redo: true,
-            footnotes: {
-              command: 'addFootnote'
-            }
-          })
-        ].filter(buttons => buttons.length > 0)
-      )
-    }
-  }
-}
-
-defineType({
-  type: 'markup',
-  component: DitoMarkupType,
-  ...textTraits
-})
-
-export default DitoMarkupType
-
-const headingLevels = [1, 2, 3, 4, 5, 6]
-
-function getHeadingLevels(setting) {
+function getHeadingLevels(setting: true | Level[]) {
   return setting === true ? headingLevels : setting
 }
 
 // A line can only hold inline content: join the textblocks with hard breaks,
 // dropping the block nodes around them.
-function getInlineContentAsLine(fragment, schema) {
-  const nodes = []
+function getInlineContentAsLine(fragment: Fragment, schema: Schema) {
+  const nodes: Node[] = []
   let hasTextblock = false
   fragment.descendants(node => {
     if (node.isTextblock) {
@@ -496,24 +79,25 @@ const Small = Mark.create({
     return ['small', 0]
   },
 
+  // The commands of `small` aren't declared in tiptap's `Commands`:
   addCommands() {
     return {
       setSmall:
-        attributes =>
-        ({ commands }) => {
+        (attributes?: Record<string, any>) =>
+        ({ commands }: CommandProps) => {
           return commands.setMark(this.name, attributes)
         },
       toggleSmall:
-        attributes =>
-        ({ commands }) => {
+        (attributes?: Record<string, any>) =>
+        ({ commands }: CommandProps) => {
           return commands.toggleMark(this.name, attributes)
         },
       unsetSmall:
         () =>
-        ({ commands }) => {
+        ({ commands }: CommandProps) => {
           return commands.unsetMark(this.name)
         }
-    }
+    } as Partial<RawCommands>
   }
 })
 
@@ -547,6 +131,427 @@ const LinkWithTitle = Link.extend({
     return ['a', HTMLAttributes, 0]
   }
 })
+</script>
+
+<script setup lang="ts">
+import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { fieldProps, useField } from '../composables/useField.ts'
+import { createChangeOnceEdited } from '../utils/changeOnceEdited.ts'
+import DitoResizeHandle from '../components/DitoResizeHandle.vue'
+// Tiptap:
+import {
+  type EnableRules,
+  type Extensions,
+  Editor,
+  EditorContent,
+  getMarkAttributes
+} from '@tiptap/vue-3'
+import { Slice } from '@tiptap/pm/model'
+import type { EditorView } from '@tiptap/pm/view'
+// Essentials:
+import { Document } from '@tiptap/extension-document'
+import { Text } from '@tiptap/extension-text'
+// Marks:
+import { Bold } from '@tiptap/extension-bold'
+import { Code } from '@tiptap/extension-code'
+import { Italic } from '@tiptap/extension-italic'
+import { Strike } from '@tiptap/extension-strike'
+import { Subscript } from '@tiptap/extension-subscript'
+import { Superscript } from '@tiptap/extension-superscript'
+import { Underline } from '@tiptap/extension-underline'
+// Nodes:
+import { Blockquote } from '@tiptap/extension-blockquote'
+import { CodeBlock } from '@tiptap/extension-code-block'
+import { HardBreak } from '@tiptap/extension-hard-break'
+import { Heading } from '@tiptap/extension-heading'
+import { Paragraph } from '@tiptap/extension-paragraph'
+import { HorizontalRule } from '@tiptap/extension-horizontal-rule'
+import { OrderedList } from '@tiptap/extension-ordered-list'
+import { BulletList } from '@tiptap/extension-bullet-list'
+import { ListItem } from '@tiptap/extension-list-item'
+import { Footnotes, FootnoteReference, Footnote } from 'tiptap-footnotes'
+// Tools:
+import { History } from '@tiptap/extension-history'
+
+import { DitoButton, DitoIcon } from '@ditojs/ui/src'
+import {
+  isArray,
+  isObject,
+  hyphenate,
+  camelize,
+  labelize,
+  isUrl,
+  isAbsoluteUrl
+} from '@ditojs/utils'
+
+const props = defineProps(fieldProps)
+const field = useField(props, {
+  focusElement: () => editor.commands.focus(),
+  blurElement: () => editor.commands.blur()
+})
+const {
+  componentPath,
+  value,
+  focused,
+  readonly,
+  disabled,
+  autofocus,
+  services,
+  getSchemaValue
+} = field
+const height = ref<string | null>(null)
+const hardBreak = computed(() => !!props.schema.hardBreak)
+
+const whitespace = computed((): 'collapse' | 'preserve' | 'preserve-all' =>
+  getSchemaValue('whitespace', { type: String, default: 'collapse' })
+)
+
+const enableRules = computed(() => {
+  const enableRules: boolean | { input: EnableRules; paste: EnableRules } =
+    getSchemaValue('enableRules', {
+      type: [Object, Boolean],
+      default: false
+    })
+  return isObject(enableRules)
+    ? enableRules
+    : {
+        input: !!enableRules,
+        paste: !!enableRules
+      }
+})
+
+const parseOptions = computed(() => ({
+  preserveWhitespace: {
+    'collapse': false,
+    'preserve': true,
+    'preserve-all': 'full' as const
+  }[whitespace.value]
+}))
+
+const editorOptions = computed(() => ({
+  editable: !readonly.value && !disabled.value,
+  autofocus: autofocus.value,
+  enableInputRules: enableRules.value.input,
+  enablePasteRules: enableRules.value.paste,
+  parseOptions: parseOptions.value,
+  editorProps: hardBreak.value
+    ? {
+        handlePaste: (
+          view: EditorView,
+          event: ClipboardEvent,
+          slice: Slice
+        ) => {
+          const { schema } = view.state
+          const paragraph = schema.nodes.paragraph.create(
+            null,
+            getInlineContentAsLine(slice.content, schema)
+          )
+          // Insert as an open slice, to merge into the line's paragraph:
+          view.dispatch(
+            view.state.tr.replaceSelection(
+              new Slice(Fragment.from(paragraph), 1, 1)
+            )
+          )
+          return true
+        }
+      }
+    : {}
+}))
+
+let ignoreWatch = false
+
+const changeOnceEdited = createChangeOnceEdited({
+  isEditing: () => focused.value,
+  emitChange: () => field.onChange()
+})
+
+const updateValue = () => {
+  const content = editor.getHTML()
+  // Empty documents hold the empty value, whatever empty nodes are left:
+  const html = editor.isEmpty
+    ? props.field.getEmptyValue()
+    : hardBreak.value
+      ? content.replace(/^<p>(.*?)<\/p>$/s, '$1')
+      : content
+  if (html !== value.value) {
+    changeOnceEdited.markEdited()
+    // Don't set it back as content, re-parsing collapses whitespace:
+    ignoreWatch = true
+    value.value = html
+  }
+  changeOnceEdited.emitIfDone()
+}
+
+const onClickLink = async (editor: Editor) => {
+  // Links within the site keep their path, all others need a domain:
+  const isPath = (href: string) => /^[/?#]/.test(href)
+  // The dialog returns the focus to what was focused before it: the editor,
+  // not the button. `editor.commands.focus()` would wait for a frame:
+  editor.view.focus()
+  const attributes = await services.adminContext.showDialog<{
+    href?: string
+    title?: string
+  } | null>({
+    fields: {
+      href: {
+        // Accept links without scheme, they get `https://` when applied:
+        type: 'text',
+        label: 'Link',
+        autofocus: true,
+        validate: ({ value }) => (
+          isPath(value) || isUrl(value) || 'is not a valid URL'
+        )
+      },
+      title: {
+        type: 'text',
+        label: 'Title'
+      }
+    },
+    buttons: {
+      cancel: {},
+      apply: { type: 'submit' },
+      remove: {
+        onClick({ closeDialog }) {
+          closeDialog(null)
+        }
+      }
+    },
+    data: getMarkAttributes(editor.state, 'link')
+  })
+  if (attributes) {
+    let { href, title } = attributes
+    if (href) {
+      // Prefix links without scheme with a default protocol:
+      if (!isPath(href) && !isAbsoluteUrl(href)) {
+        href = `https://${href}`
+      }
+      editor.commands.setLink({ href, title })
+    } else {
+      // Applying without a URL removes the link, like the remove button.
+      editor.commands.unsetLink()
+    }
+  } else if (attributes === null) {
+    editor.commands.unsetLink()
+  }
+}
+
+const getExtensions = (): Extensions => {
+  const { marks = {}, nodes = {}, tools = {} } = props.schema
+  return [
+    // Essentials:
+    tools.footnotes
+      ? Document.extend({ content: 'block+ footnotes?' })
+      : Document,
+
+    Text,
+    Paragraph, // button can be controlled, but node needs to be on.
+
+    // Marks: `schema.marks`
+    marks.bold && Bold,
+    marks.italic && Italic,
+    marks.underline && Underline,
+    marks.strike && Strike,
+    marks.small && Small,
+    marks.code && Code,
+    marks.subscript && Subscript,
+    marks.superscript && Superscript,
+    marks.link && LinkWithTitle,
+
+    // Nodes: `schema.nodes`
+    nodes.blockquote && Blockquote,
+    nodes.codeBlock && CodeBlock,
+    nodes.heading &&
+    Heading.configure({ levels: getHeadingLevels(nodes.heading) }),
+    nodes.horizontalRule && HorizontalRule,
+    (nodes.orderedList || nodes.bulletList) && ListItem,
+    nodes.bulletList && BulletList,
+    nodes.orderedList && OrderedList,
+
+    // Footnotes:
+    ...(tools.footnotes ? [Footnotes, Footnote, FootnoteReference] : []),
+
+    // Tools: `schema.tools`
+    tools.history && History,
+
+    HardBreak.extend({
+      addKeyboardShortcuts: () => {
+        const setHardBreak = (): boolean => editor.commands.setHardBreak()
+        return {
+          'Mod-Enter': setHardBreak,
+          'Shift-Enter': setHardBreak,
+          ...(hardBreak.value ? { Enter: setHardBreak } : null)
+        }
+      }
+    })
+  ].filter(extension => !!extension)
+}
+
+const getButtons = (
+  settingsName: string,
+  descriptions: Record<string, any>
+) => {
+  const list: {
+    id: string
+    label: string
+    icon: string
+    isActive: boolean
+    onClick: () => void
+  }[] = []
+  const { commands } = editor
+
+  const addButton = ({
+    name,
+    id = name,
+    label = labelize(id),
+    icon,
+    command,
+    attributes,
+    onClick
+  }: Record<string, any>) => {
+    list.push({
+      id,
+      label,
+      icon,
+      isActive: editor.isActive(name, attributes),
+      onClick: () => {
+        command ??=
+          name in commands
+            ? name
+            : `toggle${camelize(name, true)}`
+        if (command in commands) {
+          const apply = (attributes?: Record<string, any>) =>
+            (editor.chain() as any)[command](attributes).focus().run()
+          onClick
+            ? onClick(editor, attributes)
+            : apply(attributes)
+        }
+      }
+    })
+  }
+
+  const settings = props.schema[settingsName]
+  if (settings) {
+    for (const [name, description] of Object.entries(descriptions)) {
+      const settingName = ['undo', 'redo'].includes(name) ? 'history' : name
+      const setting = settings[settingName]
+      const icon = hyphenate(name)
+      if (setting) {
+        if (description === true) {
+          addButton({ name, icon })
+        } else {
+          const { command, attribute, values, onClick } = description
+          if (attribute) {
+            // Support heading level attrs, with `true` enabling all:
+            const enabledValues = setting === true ? values : setting
+            if (isArray(values) && isArray(enabledValues)) {
+              for (const value of values) {
+                if (enabledValues.includes(value)) {
+                  addButton({
+                    name,
+                    id: `${name}-${value}`,
+                    icon: `${icon}-${value}`,
+                    command,
+                    attributes: { [attribute]: value },
+                    onClick
+                  })
+                }
+              }
+            }
+          } else {
+            addButton({ name, icon, command, onClick })
+          }
+        }
+      }
+    }
+  }
+  return list
+}
+
+const editor = new Editor({
+  ...editorOptions.value,
+  onFocus: () => field.onFocus(),
+  onBlur: () => {
+    field.onBlur()
+    changeOnceEdited.emitIfDone()
+  },
+  onUpdate: updateValue,
+  extensions: getExtensions(),
+  content: value.value || ''
+})
+
+watch(value, value => {
+  if (ignoreWatch) {
+    ignoreWatch = false
+  } else {
+    const content = hardBreak.value ? `<p>${value ?? ''}</p>` : value ?? ''
+    editor.commands.setContent(content, {
+      emitUpdate: false,
+      parseOptions: parseOptions.value
+    })
+  }
+})
+
+watch(
+  [readonly, disabled, autofocus, enableRules],
+  () => editor.setOptions(editorOptions.value)
+)
+
+onUnmounted(() => editor.destroy())
+
+const editorContent = useTemplateRef('editorContent')
+
+const resizable = computed(() =>
+  getSchemaValue('resizable', { type: Boolean, default: false })
+)
+
+const styles = computed(() => ({
+  height: (
+    height.value ||
+    `calc(${
+      getSchemaValue('lines', { type: Number, default: 10 })
+    }em * var(--line-height))`
+  )
+}))
+
+const groupedButtons = computed(() =>
+  [
+    getButtons('marks', {
+      bold: true,
+      italic: true,
+      underline: true,
+      strike: true,
+      small: true,
+      code: true,
+      subscript: true,
+      superscript: true,
+      link: {
+        onClick: (editor: Editor) => onClickLink(editor)
+      }
+    }),
+    getButtons('nodes', {
+      paragraph: {
+        command: 'setParagraph'
+      },
+      heading: {
+        attribute: 'level',
+        values: headingLevels
+      }
+    }),
+    getButtons('nodes', {
+      bulletList: true,
+      orderedList: true,
+      blockquote: true,
+      codeBlock: true
+    }),
+    getButtons('tools', {
+      undo: true,
+      redo: true,
+      footnotes: {
+        command: 'addFootnote'
+      }
+    })
+  ].filter(buttons => buttons.length > 0)
+)
 </script>
 
 <style lang="scss">

@@ -20,7 +20,7 @@ describe('SourceContext', () => {
   }
 
   it('is provided by sources to the components of their items', async () => {
-    const { getComponent } = await mountSchema({
+    const { getComponent, getContext } = await mountSchema({
       schema: {
         fields: {
           chapters: {
@@ -37,14 +37,14 @@ describe('SourceContext', () => {
     const source = chapters.sourceContext
     expect(source.schema).toBe(chapters.schema)
     expect(source.dataPath).toBe('chapters')
-    expect(getComponent('chapters/0/title').context.sourceQuery).toEqual(
+    expect(getContext('chapters/0/title').sourceQuery).toEqual(
       source.listQuery.query
     )
-    expect(getComponent('title').context.sourceQuery).toBe(null)
+    expect(getContext('title').sourceQuery).toBe(null)
   })
 
   it('provides the query of lists as `sourceQuery`', async () => {
-    const { getComponent } = await mountSchema({
+    const { getComponent, getContext } = await mountSchema({
       schema: {
         fields: {
           books: {
@@ -60,7 +60,7 @@ describe('SourceContext', () => {
     })
     const books = getComponent('books')
     expect(books.sourceContext.listQuery.query).toEqual({ scope: 'all' })
-    expect(getComponent('books/export').context.sourceQuery).toEqual({
+    expect(getContext('books/export').sourceQuery).toEqual({
       scope: 'all'
     })
   })
@@ -68,7 +68,7 @@ describe('SourceContext', () => {
   // The forms of tree items render inside the tree, but their components
   // aren't in the tree's list.
   it(`isn't continued by the forms of tree items`, async () => {
-    const { admin, getComponent } = await mountForm({
+    const { admin, getContext } = await mountForm({
       schema: {
         fields: {
           pages: {
@@ -80,10 +80,9 @@ describe('SourceContext', () => {
       },
       data: { pages: [{ title: 'About' }] }
     })
-    expect(getComponent('pages').context.sourceQuery).not.toBe(null)
+    expect(getContext('pages').sourceQuery).not.toBe(null)
     const form = await openForm(admin, '/items/1/pages/0')
-    const title = admin.getComponent(form, 'pages/0/title')
-    expect(title.context.sourceQuery).toBe(null)
+    expect(admin.getContext(form, 'pages/0/title').sourceQuery).toBe(null)
     // Nor the callbacks of the form's schema:
     expect(admin.getSchemaComponent(form).context.sourceQuery).toBe(null)
   })

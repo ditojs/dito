@@ -54,7 +54,7 @@ DitoButtons.dito-edit-buttons(
   )
 </template>
 
-<script>
+<script setup lang="ts">
 import { computed } from 'vue'
 import { DitoButton } from '@ditojs/ui/src'
 import { capitalize } from '@ditojs/utils'
@@ -63,99 +63,106 @@ import { useSchemaContext } from '../composables/useSchemaContext.ts'
 import { useSchemaValue } from '../composables/useSchemaValue.ts'
 import { getVerbs } from '../utils/services.ts'
 import { isInlined } from '../utils/schema/structure.ts'
+import type { Data, Schema } from '../utils/types.ts'
 
-export default {
-  components: { DitoButton, DitoDragHandle },
-  emits: ['delete', 'move'],
-
-  props: {
-    buttons: { type: Object, default: null },
+const props = withDefaults(
+  defineProps<{
+    buttons?: Record<string, Schema> | null
     // The owning source or select, which the flag props are resolved from:
-    schema: { type: Object, required: true },
+    schema: Schema
     // The form of the item, which can disable the buttons of its items:
-    formSchema: { type: Object, default: null },
-    dataPath: { type: String, required: true },
-    data: { type: [Object, Array], default: null },
+    formSchema?: Schema | null
+    dataPath: string
+    data?: Data | null
     // The data path of `data`, if it isn't the item at `dataPath`, e.g. of the
     // list data of list buttons in single component views:
-    itemDataPath: { type: String, default: null },
-    store: { type: Object, required: true },
-    nested: { type: Boolean, default: false },
-    disabled: { type: Boolean, required: true },
-    draggable: { type: Boolean, default: false },
-    editable: { type: Boolean, default: false },
-    creatable: { type: Boolean, default: false },
-    deletable: { type: Boolean, default: false },
-    editPath: { type: String, default: null },
-    editQuery: { type: Object, default: null },
-    createPath: { type: String, default: null },
-    insertIndex: { type: Number, default: null },
+    itemDataPath?: string | null
+    store: Record<string, any>
+    nested?: boolean
+    disabled: boolean
+    draggable?: boolean
+    editable?: boolean
+    creatable?: boolean
+    deletable?: boolean
+    editPath?: string | null
+    editQuery?: Record<string, any> | null
+    createPath?: string | null
+    insertIndex?: number | null
     // Render the drag and create buttons as placeholders, in idle items:
-    idle: { type: Boolean, default: false },
+    idle?: boolean
     // Round in lists and objects, square and compact in the rows of trees:
-    round: { type: Boolean, default: true }
-  },
-
-  setup(props) {
-    const { context, services } = useSchemaContext(props)
-    const { getSchemaValue, getLabelText } = useSchemaValue(context)
-    const verbs = computed(() => getVerbs(services))
-
-    // Forms can disable each option with `false` or a callback returning it:
-    const hasFormOption = name => (
-      !props.formSchema ||
-      getSchemaValue(name, {
-        schema: props.formSchema,
-        type: Boolean,
-        default: true
-      })
-    )
-
-    return {
-      context,
-      verbs,
-
-      editRoute: computed(() => {
-        const { editPath, editQuery } = props
-        return editPath
-          ? { path: editPath, query: editQuery ?? undefined }
-          : {}
-      }),
-
-      isDraggableDisabled: computed(
-        () => props.disabled || !hasFormOption('draggable')
-      ),
-
-      isDeletableDisabled: computed(
-        () => props.disabled || !hasFormOption('deletable')
-      ),
-
-      isEditableDisabled: computed(
-        () => props.disabled || !props.editPath || !hasFormOption('editable')
-      ),
-
-      isCreatableDisabled: computed(
-        () => (
-          props.disabled ||
-          // Inlined sources create their items in place, without a route:
-          !props.createPath && !isInlined(props.schema) ||
-          !hasFormOption('creatable')
-        )
-      ),
-
-      createButtonText: computed(() => {
-        const formLabel = getLabelText(props.schema.form)
-        return (
-          // Allow schema to override create button through creatable object:
-          getSchemaValue('creatable')?.label ||
-          // Derive the label from the form label for sources with one form:
-          (formLabel && `${capitalize(verbs.value.create)} ${formLabel}`) ||
-          null
-        )
-      })
-    }
+    round?: boolean
+  }>(),
+  {
+    buttons: null,
+    formSchema: null,
+    data: null,
+    itemDataPath: null,
+    editPath: null,
+    editQuery: null,
+    createPath: null,
+    insertIndex: null,
+    round: true
   }
-}
+)
+
+defineEmits<{
+  delete: []
+  move: [delta: number]
+}>()
+
+const { context, services } = useSchemaContext(props)
+const { getSchemaValue, getLabelText } = useSchemaValue(context)
+const verbs = computed(() => getVerbs(services))
+
+// Forms can disable each option with `false` or a callback returning it:
+const hasFormOption = (name: string) => (
+  !props.formSchema ||
+  getSchemaValue(name, {
+    schema: props.formSchema,
+    type: Boolean,
+    default: true
+  })
+)
+
+const editRoute = computed(() => {
+  const { editPath, editQuery } = props
+  return editPath
+    ? { path: editPath, query: editQuery ?? undefined }
+    : {}
+})
+
+const isDraggableDisabled = computed(
+  () => props.disabled || !hasFormOption('draggable')
+)
+
+const isDeletableDisabled = computed(
+  () => props.disabled || !hasFormOption('deletable')
+)
+
+const isEditableDisabled = computed(
+  () => props.disabled || !props.editPath || !hasFormOption('editable')
+)
+
+const isCreatableDisabled = computed(
+  () => (
+    props.disabled ||
+    // Inlined sources create their items in place, without a route:
+    !props.createPath && !isInlined(props.schema) ||
+    !hasFormOption('creatable')
+  )
+)
+
+const createButtonText = computed(() => {
+  const formLabel = getLabelText(props.schema.form)
+  return (
+    // Allow schema to override create button through creatable object:
+    getSchemaValue('creatable')?.label ||
+    // Derive the label from the form label for sources with one form:
+    (formLabel && `${capitalize(verbs.value.create)} ${formLabel}`) ||
+    null
+  )
+})
 </script>
 
 <style lang="scss">

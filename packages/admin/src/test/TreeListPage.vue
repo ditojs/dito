@@ -19,7 +19,7 @@ DitoSchemaForm
         )
 </template>
 
-<script setup>
+<script setup lang="ts">
 // A page whose template declares the levels of a tree, for the tests of
 // `DitoTreeListField`:
 import {

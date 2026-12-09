@@ -6,29 +6,28 @@
   )
 </template>
 
-<script>
+<script setup lang="ts">
 // The QR code of its value, e.g. of the TOTP setup in the security dialog, as
 // a `{ type: 'component' }` schema.
 
 import { computed } from 'vue'
 import { generate } from 'lean-qr'
 import { toSvgDataURL } from 'lean-qr/extras/svg'
+import type { Context } from '../utils/schema/types.ts'
+import type { Schema } from '../utils/types.ts'
 
-export default {
-  emits: ['update:modelValue', 'change'],
+const { modelValue } = defineProps<{
+  schema: Schema
+  context: Context
+  modelValue: string
+}>()
 
-  props: {
-    schema: { type: Object, required: true },
-    context: { type: Object, required: true },
-    modelValue: { type: String, required: true }
-  },
+defineEmits<{
+  'update:modelValue': [value: string]
+  'change': [value: string]
+}>()
 
-  setup(props) {
-    return {
-      src: computed(() => toSvgDataURL(generate(props.modelValue)))
-    }
-  }
-}
+const src = computed(() => toSvgDataURL(generate(modelValue)))
 </script>
 
 <style lang="scss">

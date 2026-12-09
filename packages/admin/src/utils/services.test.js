@@ -412,11 +412,11 @@ describe('services', () => {
     await admin.navigate('/items/1/chapters/0')
     const form = admin.getRouteComponent(isForm)
     await settle(form)
-    const comments = admin.getComponent(form, 'chapters/0/comments')
-    expect(toRaw(comments.context.rootItem)).toBe(
+    const context = admin.getContext(form, 'chapters/0/comments')
+    expect(toRaw(context.rootItem)).toBe(
       toRaw(form.dataContext.model.rootData)
     )
-    expect(toRaw(comments.context.item)).toBe(toRaw(form.data))
+    expect(toRaw(context.item)).toBe(toRaw(form.data))
   })
 
   describe('getResourceUrl()', () => {
@@ -440,7 +440,7 @@ describe('services', () => {
     })
 
     it('resolves resources in views with resources', async () => {
-      const { getComponent } = await mountSchema({
+      const { getContext } = await mountSchema({
         schema: {
           fields: {
             authors: {
@@ -454,7 +454,7 @@ describe('services', () => {
         request: () => ({ data: [] })
       })
       // The view has no resource to inherit:
-      const { context } = getComponent('title')
+      const context = getContext('title')
       expect(context.getResourceUrl({ path: 'books' })).toBe('/books')
     })
   })

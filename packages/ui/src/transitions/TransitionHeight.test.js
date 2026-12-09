@@ -1,19 +1,13 @@
 import { vi } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { h } from 'vue'
+import { h, Transition } from 'vue'
 import TransitionHeight from './TransitionHeight.vue'
 
 // Returns the hooks that `TransitionHeight` passes to `Transition`.
 function getTransitionProps() {
-  // `TransitionHeight` is a functional component, so it can be called:
-  const render = TransitionHeight
-  const vnode = render(
-    { enabled: true },
-    { slots: { default: () => [] } }
-  )
-  // @vue/test-utils replaces `Transition` with a stub of the same name.
-  expect(vnode.type.name).toMatch(/^transition$/i)
-  return vnode.props
+  const wrapper = mount(TransitionHeight)
+  // @vue/test-utils replaces `Transition` with a stub that takes its props:
+  return wrapper.findComponent(Transition).props()
 }
 
 describe('TransitionHeight', () => {
