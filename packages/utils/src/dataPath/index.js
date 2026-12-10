@@ -1,7 +1,0 @@
-export * from './getEntriesAtDataPath.js'
-export * from './getValueAtDataPath.js'
-export * from './normalizeDataPath.js'
-export * from './parseDataPath.js'
-export * from './resolveDataPath.js'
-export * from './setEntriesAtDataPath.js'
-export * from './setValueAtDataPath.js'

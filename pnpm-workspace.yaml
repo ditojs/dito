@@ -4,7 +4,9 @@ packages:
 
 nodeLinker: hoisted
 linkWorkspacePackages: true
-nodeOptions: --disable-warning=DEP0040
+# Resolve the workspace packages that build to `dist/` from their sources, see
+# the `@ditojs/source` condition in their `exports`:
+nodeOptions: --disable-warning=DEP0040 --conditions=@ditojs/source
 
 allowBuilds:
   '@parcel/watcher': true

@@ -8,6 +8,7 @@ import pluginVue from 'eslint-plugin-vue'
 import pluginVuePug from 'eslint-plugin-vue-pug'
 import pluginImport from 'eslint-plugin-import'
 import pluginPrettierRecommended from 'eslint-plugin-prettier/recommended'
+import { defaultConditionNames } from 'eslint-import-resolver-typescript'
 
 const isProduction = process.env.NODE_ENV === 'production'
 
@@ -26,7 +27,7 @@ export default [
     ignores: [
       '**/node_modules/**/*',
       'packages/**/dist/**/*',
-      'packages/**/*.test.js.snap',
+      'packages/**/*.snap',
       'tests/test-results/**/*',
       '**/.DS_Store'
     ]
@@ -52,7 +53,10 @@ export default [
       'import/resolver': {
         typescript: {
           project: '*/jsconfig.json',
-          extensions: ['.js', '.vue']
+          extensions: ['.js', '.vue'],
+          // Resolve the workspace packages that build to `dist/` from their
+          // sources:
+          conditionNames: ['@ditojs/source', ...defaultConditionNames]
         }
       }
     },

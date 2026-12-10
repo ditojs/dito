@@ -26,7 +26,7 @@
   ],
   "scripts": {
     "build:icons": "inline-assets src/icons/*.svg --template src/icons/template.js > src/styles/mixins/_icons.scss",
-    "build:vite": "vite build",
+    "build:vite": "vite build --configLoader native",
     "build": "pnpm run build:icons && pnpm run build:vite",
     "watch": "pnpm run build:vite --mode 'development' --watch",
     "prepare": "pnpm run build"

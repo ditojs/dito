@@ -6,18 +6,22 @@
   "repository": "https://github.com/ditojs/dito/tree/main/packages/router",
   "author": "Jürg Lehni <juerg@scratchdisk.com> (http://scratchdisk.com)",
   "license": "MIT",
-  "main": "./src/index.js",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./src/index.js"
+      "@ditojs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
     "./package.json": "./package.json"
   },
   "files": [
-    "src/",
-    "!src/**/*.test.js",
-    "!src/**/__snapshots__/"
+    "dist/"
   ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
   "engines": {
     "node": ">= 24.0.0"
   },
@@ -33,5 +37,18 @@
     "routing",
     "koa",
     "dito"
-  ]
+  ],
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^6.0.3"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  }
 }

@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config'
+import { defaultClientConditions, defaultServerConditions } from 'vite'
 import createVuePlugin from '@vitejs/plugin-vue'
 
 const componentTests = [
@@ -14,6 +15,11 @@ const excludedDirectories = [
 ]
 
 export default defineConfig({
+  // Resolve the workspace packages that build to `dist/` from their sources:
+  resolve: { conditions: ['@ditojs/source', ...defaultClientConditions] },
+  ssr: {
+    resolve: { conditions: ['@ditojs/source', ...defaultServerConditions] }
+  },
   test: {
     globals: true,
     // A timezone with daylight saving time, so that tests of dates cross it:

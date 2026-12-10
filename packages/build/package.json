@@ -5,20 +5,36 @@
   "repository": "https://github.com/ditojs/dito/tree/main/packages/build",
   "author": "Jürg Lehni <juerg@scratchdisk.com> (http://scratchdisk.com)",
   "license": "MIT",
-  "main": "./src/index.js",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./src/index.js"
+      "@ditojs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
     "./package.json": "./package.json"
   },
   "files": [
-    "src/",
-    "!src/**/*.test.js",
-    "!src/**/__snapshots__/"
+    "dist/"
   ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
   "bin": {
-    "inline-assets": "./src/cli/inline-assets.js"
+    "inline-assets": "./src/cli/inline-assets.ts"
+  },
+  "publishConfig": {
+    "bin": {
+      "inline-assets": "./dist/cli/inline-assets.js"
+    },
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
   },
   "engines": {
     "node": ">= 24.0.0"
@@ -40,5 +56,10 @@
     "sass": "^1.108.2",
     "vite": "^8.4.0",
     "vue": "^3.5.46"
+  },
+  "devDependencies": {
+    "@types/minimist": "^1.2.5",
+    "@types/node": "^26.6.11",
+    "typescript": "^6.0.3"
   }
 }

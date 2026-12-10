@@ -1,5 +1,6 @@
 // tests/utils/app.ts
 import path from 'path'
+import { defaultClientConditions } from 'vite'
 import { Application } from '@ditojs/server'
 import type { Knex } from 'knex'
 import { createTestKnex } from './test-knex.js'
@@ -74,6 +75,9 @@ export function createTestApp(
           hmr: { server: app.server! }
         },
         resolve: {
+          // Resolve the workspace packages that build to `dist/` from their
+          // sources:
+          conditions: ['@ditojs/source', ...defaultClientConditions],
           alias: [
             {
               find: '#views',

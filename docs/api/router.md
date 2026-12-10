@@ -8,7 +8,7 @@ A fast, tree-based HTTP router, independent of any framework. The
 [`Application`](./server/application.md) of `@ditojs/server` routes its
 controllers with it, and takes another router with the same `add()` and
 `find()` methods through its `router` option. The package has one entry
-point, an ES module without TypeScript types.
+point, an ES module with TypeScript types.
 
 ```js
 const router = new Router()

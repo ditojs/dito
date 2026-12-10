@@ -22,7 +22,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter ./packages/ui --filter ./packages/admin run build
+      - run: pnpm build
       - run: >-
           pnpm dlx pkg-pr-new@0.0.92 publish --pnpm
           ./packages/utils ./packages/router ./packages/build ./packages/server

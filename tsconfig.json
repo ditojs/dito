@@ -3,6 +3,7 @@
     "target": "esnext",
     "module": "esnext",
     "moduleResolution": "bundler",
+    "customConditions": ["@ditojs/source"],
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,

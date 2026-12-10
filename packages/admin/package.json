@@ -29,7 +29,7 @@
     "!src/**/node_modules/"
   ],
   "scripts": {
-    "build": "vite build",
+    "build": "vite build --configLoader native",
     "watch": "pnpm run build --mode 'development' --watch",
     "prepare": "pnpm run build"
   },
