@@ -29,9 +29,10 @@
     "!src/**/node_modules/"
   ],
   "scripts": {
-    "build": "vite build --configLoader native",
-    "watch": "pnpm run build --mode 'development' --watch",
-    "prepare": "pnpm run build"
+    "build:vite": "vite build --configLoader native",
+    "build": "pnpm run build:vite && vue-tsc -p tsconfig.build.json",
+    "watch": "pnpm run build:vite --mode 'development' --watch",
+    "prepare": "pnpm run build:vite"
   },
   "engines": {
     "node": ">= 24.0.0"

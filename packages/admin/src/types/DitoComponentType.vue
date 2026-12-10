@@ -22,6 +22,7 @@ component(
 import {
   computed,
   defineComponent,
+  type Component,
   type ComponentOptions,
   type SetupContext
 } from 'vue'
@@ -90,7 +91,7 @@ defineType({
 })
 
 // Custom types render their component through the same contract:
-export function wrapCustomComponent(component: ComponentOptions) {
+export function wrapCustomComponent(component: ComponentOptions): Component {
   checkContract(component)
   return {
     ...DitoComponentType,

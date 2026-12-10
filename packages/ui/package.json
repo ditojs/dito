@@ -27,9 +27,9 @@
   "scripts": {
     "build:icons": "inline-assets src/icons/*.svg --template src/icons/template.ts > src/styles/mixins/_icons.scss",
     "build:vite": "vite build --configLoader native",
-    "build": "pnpm run build:icons && pnpm run build:vite",
+    "build": "pnpm run build:icons && pnpm run build:vite && vue-tsc -p tsconfig.build.json",
     "watch": "pnpm run build:vite --mode 'development' --watch",
-    "prepare": "pnpm run build"
+    "prepare": "pnpm run build:icons && pnpm run build:vite"
   },
   "engines": {
     "node": ">= 24.0.0"
