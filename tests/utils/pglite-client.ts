@@ -2,7 +2,7 @@
 // https://github.com/czeidler/knex-pglite
 import { createRequire } from 'module'
 import { dirname, join } from 'path'
-import { PGlite } from '@electric-sql/pglite'
+import { PGlite, type PGliteOptions } from '@electric-sql/pglite'
 import type { Knex } from 'knex'
 
 const require = createRequire(import.meta.url)
@@ -12,8 +12,9 @@ const Client_PG: any = require(
   join(dirname(require.resolve('knex')), 'lib/dialects/postgres/index.js')
 )
 
+// The connection holds the options of the database:
 type KnexPGliteConfig = Knex.Config & {
-  connection?: { pglite?: PGlite } | (() => { pglite?: PGlite })
+  connection?: PGliteOptions
 }
 
 class ClientPGLiteImpl extends Client_PG {
@@ -25,25 +26,15 @@ class ClientPGLiteImpl extends Client_PG {
   }
 
   _driver() {
-    const connection = this.config.connection as any
-    const pglite =
-      typeof connection === 'function'
-        ? connection().pglite
-        : connection?.pglite
-
-    this.pglite = (
-      pglite ??
-      new PGlite(
-        connection?.filename ??
-        connection?.connectionString
-      )
-    )
+    // PGlite runs in this process, see `_acquireOnlyConnection()`.
   }
 
   async _acquireOnlyConnection() {
-    const connection = this.pglite
-    await connection.waitReady
-    return connection
+    // Start the database on the first query, as test files create many apps
+    // up front, and starting all their databases at once takes long:
+    this.pglite ??= new PGlite(this.connectionSettings)
+    await this.pglite.waitReady
+    return this.pglite
   }
 
   async destroyRawConnection(connection: PGlite) {
