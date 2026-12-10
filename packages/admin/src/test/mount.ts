@@ -6,7 +6,12 @@
 // unless a real server answers them, see `mountAdmin()`.
 import { vi, afterEach } from 'vitest'
 import { nextTick, type ComponentPublicInstance } from 'vue'
-import { VueWrapper, DOMWrapper, flushPromises } from '@vue/test-utils'
+import {
+  VueWrapper,
+  DOMWrapper,
+  flushPromises,
+  type BaseWrapper
+} from '@vue/test-utils'
 import type { DetachedWindowAPI } from 'happy-dom'
 import { clone } from '@ditojs/utils'
 import DitoAdmin from '../DitoAdmin.ts'
@@ -21,11 +26,12 @@ import type { ApiConfig, Fields, RequestMethod } from '../../types/index.d.ts'
 
 // The `vm` of test-utils, which also reads the state of script setup that the
 // types of the components don't list:
-type Vm = ComponentPublicInstance & Record<string, any>
-type RequestOptions = Parameters<RequestMethod>[0]
+export type Vm = ComponentPublicInstance & Record<string, any>
+export type RequestOptions = Parameters<RequestMethod>[0]
 // Answers requests with `{ data }`, or throws:
-type Request = (options: RequestOptions) => unknown
-type Admin = Awaited<ReturnType<typeof mountAdmin>>
+export type Request = (options: RequestOptions) => unknown
+export type Admin = Awaited<ReturnType<typeof mountAdmin>>
+export type MountResult = ReturnType<typeof createMountResult>
 type Views = NonNullable<ConstructorParameters<typeof DitoAdmin>[1]>['views']
 
 interface MountOptions {
@@ -194,7 +200,7 @@ export async function mountAdmin({
     app._instance!.proxy!.$refs.root as ComponentPublicInstance
   )
   // The `vm` of test-utils, which reads the state of script setup:
-  const root = wrapper.vm
+  const root = wrapper.vm as Vm
   // Wait for `DitoRoot` to fetch the user and add the routes of the views, or
   // to ask to log in:
   await vi.waitFor(() => {
@@ -411,19 +417,20 @@ export function getDialogLabel(dialog: DOMWrapper<Element>) {
 
 // Clicks the first info in `wrapper`, and returns the content of its popup,
 // which is in the pane or else next to the info:
-export async function openInfo(wrapper: DOMWrapper<Element>) {
+export async function openInfo(wrapper: BaseWrapper<Node>) {
   const info = wrapper.find('.dito-info')
   await info.trigger('click')
   await flushPromises()
   const id = info.attributes('aria-controls')
-  return (info.element.getRootNode() as ParentNode).querySelector(
+  return (info.element.getRootNode() as ParentNode).querySelector<HTMLElement>(
     `[id="${id}"] .dito-info__content`
-  )
+  )!
 }
 
 function createMountResult(admin: Admin, routeComponent: Vm) {
   const { wrapper } = admin
-  const schemaComponent = admin.getSchemaComponent(routeComponent)
+  // Route components display their data in a schema component:
+  const schemaComponent = admin.getSchemaComponent(routeComponent)!
 
   // Returns the first type component of the route component's data that
   // displays the value at `dataPath`, e.g. `authors/0/name`. Unnested
@@ -477,7 +484,7 @@ function createMountResult(admin: Admin, routeComponent: Vm) {
     const call = admin.request.mock.calls
       .slice(callCount)
       .find(([{ method = 'get' }]) => method !== 'get')
-    return call?.[0].data ?? null
+    return (call?.[0].data as Data | undefined) ?? null
   }
 
   return {

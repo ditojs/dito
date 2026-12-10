@@ -1,5 +1,10 @@
 {
   "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    // The tests import the icons' JavaScript template, which stays unchecked.
+    "allowJs": true,
+    "checkJs": false
+  },
   "include": ["src/**/*.ts", "src/**/*.vue"],
   "vueCompilerOptions": {
     "plugins": ["@vue/language-plugin-pug"]

@@ -1,0 +1,14 @@
+{
+  // The admin's tests import its Vue components, which `vue-tsc` checks, and
+  // its last JavaScript modules, as in `packages/admin/tsconfig.json`:
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false
+  },
+  "include": ["**/*.ts"],
+  "exclude": [],
+  "vueCompilerOptions": {
+    "plugins": ["@vue/language-plugin-pug"]
+  }
+}
