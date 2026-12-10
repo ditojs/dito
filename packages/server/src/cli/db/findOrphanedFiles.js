@@ -6,6 +6,8 @@ export async function findOrphanedFiles(app, ...args) {
     .find(arg => arg.startsWith('--older-than='))
     ?.slice('--older-than='.length)
   const storages = args.filter(arg => !arg.startsWith('--'))
+  // The CLI doesn't start the app, so the storages aren't set up yet:
+  await app.setupStorages()
   const files = await app.findOrphanedFiles({
     remove,
     ...(olderThan && { olderThan }),
