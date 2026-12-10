@@ -7,5 +7,6 @@
     "rewriteRelativeImportExtensions": true,
     "rootDir": "src",
     "outDir": "dist"
-  }
+  },
+  "exclude": ["src/**/*.test.ts", "src/**/__fixtures__"]
 }

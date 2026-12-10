@@ -570,7 +570,7 @@ export class Application extends Koa {
     )
   }
 
-  async defineAdminViteConfig(config: Schema) {
+  async defineAdminViteConfig(config?: Schema) {
     return (await this.getAdminController()?.defineViteConfig(config)) || null
   }
 

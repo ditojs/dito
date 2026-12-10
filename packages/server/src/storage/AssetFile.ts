@@ -85,7 +85,10 @@ export class AssetFile {
     return this.storage?.readFile(this) || null
   }
 
-  static convert(object: object, storage: Storage) {
+  static convert(
+    object: object,
+    storage: Storage
+  ): asserts object is AssetFile {
     Object.setPrototypeOf(object, AssetFile.prototype)
     setHiddenProperty(object, SYMBOL_STORAGE, storage)
   }

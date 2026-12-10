@@ -127,6 +127,7 @@ interface ModelBaseClass extends EventEmitter, KnexHelper {
     trx?: objection.TransactionOrKnex
   ): QueryBuilder
   fromJson(json: Schema, options?: ModelOptions): OrPromiseOf<Model>
+  fromDatabaseJson(json: Schema): Model
   fetchGraph(
     modelOrObject: OrArrayOf<Schema>,
     expression: unknown,
@@ -1107,7 +1108,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   }
 
   // @override
-  static createNotFoundError(ctx: objection.QueryContext, error: unknown) {
+  static createNotFoundError(ctx: objection.QueryContext, error?: unknown) {
     // Objection.js passes `{}` as the default error data, which only replaces
     // the message reporting the id when it actually holds anything:
     const hasErrorData = isPlainObject(error) ? !isEmpty(error) : !!error
