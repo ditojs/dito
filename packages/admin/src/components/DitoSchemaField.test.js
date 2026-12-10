@@ -5,7 +5,7 @@ import {
   mountSchema,
   mountForm,
   enterValue
-} from '../test/mount.js'
+} from '../test/mount.ts'
 import DitoSchemaField from './DitoSchemaField.vue'
 
 // A layout component that places the fields of `names` with `DitoSchemaField`:

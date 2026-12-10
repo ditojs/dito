@@ -1,4 +1,4 @@
-import { mountSchema } from '../test/mount.js'
+import { mountSchema } from '../test/mount.ts'
 import { flushPromises } from '@vue/test-utils'
 
 describe('DitoTableHead', () => {

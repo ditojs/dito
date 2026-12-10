@@ -43,7 +43,7 @@ export {
   DitoTreeListField,
   DitoTreeLevel,
   DitoCustomField
-} from './widgets.js'
+} from './widgets.ts'
 export { default as DitoSection } from './DitoSection.vue'
 export { default as DitoTabs } from './DitoTabs.vue'
 export { default as DitoPanel } from './DitoPanel.vue'

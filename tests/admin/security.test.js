@@ -5,7 +5,7 @@ import { TOTP } from 'otpauth'
 import {
   mountAdmin,
   getDialogLabel
-} from '../../packages/admin/src/test/mount.js'
+} from '../../packages/admin/src/test/mount.ts'
 import { Credential } from '../e2e/passkeys/models/Credential.ts'
 import { Session } from '../e2e/passkeys/models/Session.ts'
 import { User } from '../e2e/passkeys/models/User.ts'

@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import SchemaContext from '../SchemaContext.ts'
-import { mountSchema, enterValue } from '../test/mount.js'
+import { mountSchema, enterValue } from '../test/mount.ts'
 
 describe('useSchemaEvents()', () => {
   afterEach(() => {

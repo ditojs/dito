@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { h } from 'vue'
 import { useRoute } from 'vue-router'
 import { flushPromises } from '@vue/test-utils'
-import { mountAdmin, enterValue, stubConfirm } from '../test/mount.js'
+import { mountAdmin, enterValue, stubConfirm } from '../test/mount.ts'
 import { RequestError } from '../utils/request.ts'
 import {
   useDitoForm,

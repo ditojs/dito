@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { mountSchema } from '../test/mount.js'
+import { mountSchema } from '../test/mount.ts'
 
 function mountBooks(form = {}) {
   return mountSchema({

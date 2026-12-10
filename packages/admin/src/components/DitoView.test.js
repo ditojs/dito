@@ -1,6 +1,6 @@
 import { toRaw } from 'vue'
 import { flushPromises } from '@vue/test-utils'
-import { mountAdmin, mountSchema, mountForm, isView } from '../test/mount.js'
+import { mountAdmin, mountSchema, mountForm, isView } from '../test/mount.ts'
 
 describe('DitoView', () => {
   it('gives each view its own data', async () => {

@@ -11,10 +11,10 @@ import {
   stubConfirm,
   isView,
   isForm
-} from '../test/mount.js'
+} from '../test/mount.ts'
 import { DitoSchemaField, useDitoContext } from '../index.js'
 import DitoButtonType from '../types/DitoButtonType.vue'
-import { transientNote } from '../utils/dialogs.js'
+import { transientNote } from '../utils/dialogs.ts'
 
 const maliciousName = '<img src="x" onerror="alert(1)">'
 const escapedName = '&lt;img src=&quot;x&quot; onerror=&quot;alert(1)&quot;&gt;'

@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { reactive, nextTick } from 'vue'
 import SchemaContext from './SchemaContext.ts'
 import { defineType } from './utils/schema/types.ts'
-import { mountSchema } from './test/mount.js'
+import { mountSchema } from './test/mount.ts'
 
 // Define minimal types, as the actual type components can't be
 // imported without a Vue SFC compiler:

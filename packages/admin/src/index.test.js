@@ -1,7 +1,7 @@
 import { h } from 'vue'
 import DefaultExport, * as exports from './index.js'
-import DitoAdmin from './DitoAdmin.js'
-import { mountSchema } from './test/mount.js'
+import DitoAdmin from './DitoAdmin.ts'
+import { mountSchema } from './test/mount.ts'
 import { initializeData } from './utils/schema/data.ts'
 import {
   defineType as defineTypeDescriptor,

@@ -5,18 +5,41 @@
 // request with a user, and passes all other requests to the test's `request()`,
 // unless a real server answers them, see `mountAdmin()`.
 import { vi, afterEach } from 'vitest'
-import { nextTick } from 'vue'
+import { nextTick, type ComponentPublicInstance } from 'vue'
 import { VueWrapper, DOMWrapper, flushPromises } from '@vue/test-utils'
+import type { DetachedWindowAPI } from 'happy-dom'
 import { clone } from '@ditojs/utils'
-import DitoAdmin from '../DitoAdmin.js'
+import DitoAdmin from '../DitoAdmin.ts'
 import DitoView from '../components/DitoView.vue'
 import DitoForm from '../components/DitoForm.vue'
 import DitoContainer from '../components/DitoContainer.vue'
 import DitoSchema from '../components/DitoSchema.vue'
 import { appendDataPath } from '../utils/data.ts'
+import type { Authentication } from '../utils/AdminContext.ts'
+import type { Data, Schema } from '../utils/types.ts'
+import type { ApiConfig, Fields, RequestMethod } from '../../types/index.d.ts'
 
-const mountedAdmins = new Set()
-const confirmObservers = new Set()
+// The `vm` of test-utils, which also reads the state of script setup that the
+// types of the components don't list:
+type Vm = ComponentPublicInstance & Record<string, any>
+type RequestOptions = Parameters<RequestMethod>[0]
+// Answers requests with `{ data }`, or throws:
+type Request = (options: RequestOptions) => unknown
+type Admin = Awaited<ReturnType<typeof mountAdmin>>
+type Views = NonNullable<ConstructorParameters<typeof DitoAdmin>[1]>['views']
+
+interface MountOptions {
+  request?: Request | null
+  server?: string | null
+  path?: string
+  api?: ApiConfig
+  settings?: Record<string, any>
+  authentication?: Authentication
+  options?: Record<string, any>
+}
+
+const mountedAdmins = new Set<Admin>()
+const confirmObservers = new Set<MutationObserver>()
 
 // Unmounts all admins that are still mounted, see `mountAdmin()`. Called after
 // each test, so tests don't need to clean up themselves.
@@ -40,7 +63,7 @@ export async function mountSchema({
   schema,
   data = {},
   ...options
-}) {
+}: { schema: Schema; data?: Data } & MountOptions) {
   const name = 'test'
   const admin = await mountAdmin({
     views: {
@@ -49,7 +72,8 @@ export async function mountSchema({
     ...options
   })
   await admin.navigate(`/${name}`)
-  const view = admin.getRouteComponent(isView)
+  // The admin is at the view's route now:
+  const view = admin.getRouteComponent(isView)!
   view.dataContext.resetItem(clone(data))
   await settle(view)
   return createMountResult(admin, view)
@@ -67,7 +91,12 @@ export async function mountForm({
   request = null,
   path = null,
   ...options
-}) {
+}: {
+  schema: Schema
+  data?: Data | null
+  request?: Request | null
+  path?: string | null
+} & Omit<MountOptions, 'request' | 'path'>) {
   const id = data?.id ?? 1
   const admin = await mountAdmin({
     views: {
@@ -96,7 +125,8 @@ export async function mountForm({
   if (!path) {
     await admin.navigate(data ? `/items/${id}` : '/items/create')
   }
-  const form = admin.getRouteComponent(isForm)
+  // The admin is at the route of a form now:
+  const form = admin.getRouteComponent(isForm)!
   await settle(form)
   return createMountResult(admin, form)
 }
@@ -118,16 +148,19 @@ export async function mountAdmin({
   settings = {},
   authentication = {},
   options = {}
-}) {
+}: { views: Views } & MountOptions) {
   if (server) {
     // Run the admin on the server's origin, which keeps its session cookie:
-    window.happyDOM.setURL(server)
+    const { happyDOM } = window as typeof window & {
+      happyDOM: DetachedWindowAPI
+    }
+    happyDOM.setURL(server)
   }
   // The router uses the web history, reset it to start at `path`:
   window.history.replaceState(null, '', path)
   const element = document.createElement('div')
   document.body.appendChild(element)
-  const requestStub = vi.fn(async options => {
+  const requestStub = vi.fn(async (options: RequestOptions) => {
     const { method = 'get', url } = options
     if (method === 'get' && url === '/session') {
       return { data: { user: { id: 1, username: 'tester' } } }
@@ -148,13 +181,18 @@ export async function mountAdmin({
           // Unlike browsers, happy-dom caches responses without cache headers:
           headers: { 'Cache-Control': 'no-cache', ...api.headers }
         }
-      : { url: '/', ...api, request: requestStub },
+      : // The admin only reads the `data` of the responses:
+        { url: '/', ...api, request: requestStub as RequestMethod },
     views,
     ...options
   })
   const { app, context } = dito
   const { router } = context
-  const wrapper = new VueWrapper(app, app._instance.proxy.$refs.root)
+  // `app` is mounted, with the `root` ref of its render function:
+  const wrapper = new VueWrapper(
+    app,
+    app._instance!.proxy!.$refs.root as ComponentPublicInstance
+  )
   // The `vm` of test-utils, which reads the state of script setup:
   const root = wrapper.vm
   // Wait for `DitoRoot` to fetch the user and add the routes of the views, or
@@ -164,7 +202,7 @@ export async function mountAdmin({
       throw new Error('Views not resolved yet')
     }
   })
-  const routeComponentsByInstance = new WeakMap()
+  const routeComponentsByInstance = new WeakMap<object, Vm>()
   const admin = {
     dito,
     app,
@@ -175,7 +213,7 @@ export async function mountAdmin({
     request: requestStub,
     wrapper,
 
-    async navigate(path) {
+    async navigate(path: string) {
       await router.push(path)
       await flushPromises()
     },
@@ -183,25 +221,27 @@ export async function mountAdmin({
     // Returns the route components by route level that match `filter()`,
     // through the `vm` of test-utils, which reads the state of script setup.
     // Each wrapper has a new `vm`, so keep the first one of each instance:
-    getRouteComponents(filter = () => true) {
+    getRouteComponents(
+      filter: (component: Vm) => boolean = () => true
+    ): Vm[] {
       const components = [DitoView, DitoForm].flatMap(component =>
-        wrapper.findAllComponents(component).map(({ vm }) => {
+        wrapper.findAllComponents(component).map(({ vm }: { vm: Vm }) => {
           if (!routeComponentsByInstance.has(vm.$)) {
             routeComponentsByInstance.set(vm.$, vm)
           }
-          return routeComponentsByInstance.get(vm.$)
+          return routeComponentsByInstance.get(vm.$)!
         })
       )
       return context.routes
         .map(route =>
           components.find(({ routeContext }) => routeContext === route)
         )
-        .filter(component => component && filter(component))
+        .filter(component => component && filter(component)) as Vm[]
     },
 
     // Returns the route component of the deepest route level that matches
     // `filter()`, e.g. the open form.
-    getRouteComponent(filter) {
+    getRouteComponent(filter?: (component: Vm) => boolean): Vm | null {
       return admin.getRouteComponents(filter).at(-1) ?? null
     },
 
@@ -209,10 +249,10 @@ export async function mountAdmin({
     // `routeComponent` that displays the value at `dataPath`, e.g.
     // `authors/0/name`. Unnested components, e.g. sections, are found by the
     // data path of their parent and their name, e.g. `authors/0/details`.
-    getContainer(routeComponent, dataPath) {
+    getContainer(routeComponent: Vm, dataPath: string): Vm | null {
       const containers = wrapper
         .findAllComponents(DitoContainer)
-        .map(({ vm }) => vm)
+        .map(({ vm }): Vm => vm)
         .filter(
           ({ field }) => (
             field.services.dataContext === routeComponent.dataContext
@@ -236,25 +276,28 @@ export async function mountAdmin({
 
     // Returns the type component of the container, see `getContainer()`,
     // through the `vm` of test-utils, as refs hide the state of script setup.
-    getComponent(routeComponent, dataPath) {
+    getComponent(routeComponent: Vm, dataPath: string): Vm | null {
       const component = admin.getContainer(routeComponent, dataPath)?.$refs
-        .component
-      return component ? new VueWrapper(app, component.$.proxy).vm : null
+        .component as Vm | undefined
+      return component ? new VueWrapper(app, component.$.proxy!).vm : null
     },
 
     // Returns the context of the field of the container, see `getContainer()`.
-    getContext(routeComponent, dataPath) {
+    getContext(routeComponent: Vm, dataPath: string) {
       return admin.getContainer(routeComponent, dataPath)?.field.context ?? null
     },
 
     // Returns the schema component that displays the data of `routeComponent`,
     // the first one of its data context:
-    getSchemaComponent(routeComponent) {
+    getSchemaComponent(routeComponent: Vm): Vm | null {
       return (
         wrapper
           .findAllComponents(DitoSchema)
-          .find(({ vm }) => vm.dataContext === routeComponent.dataContext)
-          ?.vm ?? null
+          .find(
+            ({ vm }: { vm: Vm }) => (
+              vm.dataContext === routeComponent.dataContext
+            )
+          )?.vm ?? null
       )
     }
   }
@@ -266,7 +309,13 @@ export async function mountAdmin({
 // components edit in their forms, see `DitoOptionsEditButtons`, and navigates
 // to a `test` view with `fields` and `data`.
 // Returns the `admin` and the `view`.
-export async function mountAdminWithGenresView({ fields, data = {} }) {
+export async function mountAdminWithGenresView({
+  fields,
+  data = {}
+}: {
+  fields: Fields
+  data?: Data
+}) {
   const admin = await mountAdmin({
     views: {
       genres: {
@@ -281,13 +330,14 @@ export async function mountAdminWithGenresView({ fields, data = {} }) {
     }
   })
   await admin.navigate('/test')
-  const view = admin.getRouteComponent(isView)
+  // The admin is at the view's route now:
+  const view = admin.getRouteComponent(isView)!
   view.dataContext.resetItem(data)
   await settle(view)
   return { admin, view }
 }
 
-export function unmountAdmin(admin) {
+export function unmountAdmin(admin: Admin) {
   mountedAdmins.delete(admin)
   admin.app.unmount()
   admin.element.remove()
@@ -295,18 +345,18 @@ export function unmountAdmin(admin) {
 
 // Tell the route components of views and forms apart, e.g. in
 // `admin.getRouteComponent(isForm)`:
-export function isView(component) {
+export function isView(component: Vm) {
   return !component.routeContext.isForm
 }
 
-export function isForm(component) {
+export function isForm(component: Vm) {
   return component.routeContext.isForm
 }
 
 // Waits until rendering, events and requests are done, and the data model of
 // `component` settled, i.e. its options and data schemas are loaded and the
 // computed values are written into the data.
-export async function settle(component) {
+export async function settle(component: Vm) {
   await flushPromises()
   await component.dataContext?.model.waitUntilSettled()
   await flushPromises()
@@ -314,21 +364,22 @@ export async function settle(component) {
 }
 
 // Answers the confirmation dialogs, e.g. to delete items, see `confirm()` in
-// `utils/dialogs.js`: Once a dialog shows, the returned mock is called with the
+// `utils/dialogs.ts`: Once a dialog shows, the returned mock is called with the
 // text of its message, and its return value decides whether to click the
 // confirm or the cancel button. Change the answer and check the questions
 // through the mock. The answering stops after each test.
 export function stubConfirm(answer = true) {
-  const confirm = vi.fn(() => answer)
+  const confirm = vi.fn<(message: string | null) => boolean>(() => answer)
   const observer = new MutationObserver(() => {
-    for (const message of document.querySelectorAll(
+    for (const message of document.querySelectorAll<HTMLElement>(
       '.dito-dialog .dito-confirm-message:not([data-answered])'
     )) {
       message.dataset.answered = ''
-      const dialog = message.closest('.dito-dialog')
+      // Messages are in dialogs with both buttons, see the selector:
+      const dialog = message.closest('.dito-dialog')!
       const button = confirm(message.textContent)
-        ? dialog.querySelector('button[type="submit"]')
-        : dialog.querySelector('.dito-button--cancel')
+        ? dialog.querySelector<HTMLElement>('button[type="submit"]')!
+        : dialog.querySelector<HTMLElement>('.dito-button--cancel')!
       button.click()
     }
   })
@@ -340,7 +391,10 @@ export function stubConfirm(answer = true) {
 // Enters `value` into the input or textarea of `wrapper` like a user does:
 // Unlike `setValue()`, which triggers `change` right after `input`, the
 // `change` event is triggered once the input updated the data, as in browsers.
-export async function enterValue(wrapper, value) {
+export async function enterValue(
+  wrapper: DOMWrapper<HTMLInputElement | HTMLTextAreaElement>,
+  value: string
+) {
   wrapper.element.value = value
   await wrapper.trigger('input')
   await flushPromises()
@@ -350,24 +404,24 @@ export async function enterValue(wrapper, value) {
 
 // The label of the `.dito-dialog` wrapper, the text of the title that labels
 // its `role="dialog"` element:
-export function getDialogLabel(dialog) {
+export function getDialogLabel(dialog: DOMWrapper<Element>) {
   const id = dialog.find('[role="dialog"]').attributes('aria-labelledby')
   return dialog.find(`[id="${id}"]`).text()
 }
 
 // Clicks the first info in `wrapper`, and returns the content of its popup,
 // which is in the pane or else next to the info:
-export async function openInfo(wrapper) {
+export async function openInfo(wrapper: DOMWrapper<Element>) {
   const info = wrapper.find('.dito-info')
   await info.trigger('click')
   await flushPromises()
   const id = info.attributes('aria-controls')
-  return info.element
-    .getRootNode()
-    .querySelector(`[id="${id}"] .dito-info__content`)
+  return (info.element.getRootNode() as ParentNode).querySelector(
+    `[id="${id}"] .dito-info__content`
+  )
 }
 
-function createMountResult(admin, routeComponent) {
+function createMountResult(admin: Admin, routeComponent: Vm) {
   const { wrapper } = admin
   const schemaComponent = admin.getSchemaComponent(routeComponent)
 
@@ -375,33 +429,36 @@ function createMountResult(admin, routeComponent) {
   // displays the value at `dataPath`, e.g. `authors/0/name`. Unnested
   // components, e.g. sections, are found by the data path of their parent and
   // their name, e.g. `authors/0/details`.
-  const getComponent = dataPath => admin.getComponent(routeComponent, dataPath)
+  const getComponent = (dataPath: string) =>
+    admin.getComponent(routeComponent, dataPath)
 
   // Returns the context of the component at `dataPath`.
-  const getContext = dataPath => admin.getContext(routeComponent, dataPath)
+  const getContext = (dataPath: string) =>
+    admin.getContext(routeComponent, dataPath)
 
   // Focuses the component at `dataPath`, revealing it first, as showing its
   // errors does.
-  const focusField = dataPath =>
+  const focusField = (dataPath: string) =>
     routeComponent.dataContext.componentTree.reveal(
-      admin.getContainer(routeComponent, dataPath).componentPath,
+      admin.getContainer(routeComponent, dataPath)!.componentPath,
       { focus: true }
     )
 
   // Returns a wrapper of `element`, or an empty one that doesn't exist:
-  const wrapElement = element =>
+  const wrapElement = (element: Element | null | undefined) =>
     element ? new DOMWrapper(element) : wrapper.find('.dito-missing-element')
 
   // Returns the wrapper of the element of the component at `dataPath`.
-  const findField = dataPath => wrapElement(getComponent(dataPath)?.$el)
+  const findField = (dataPath: string) =>
+    wrapElement(getComponent(dataPath)?.$el)
 
   // Returns the wrapper of the container of the component at `dataPath`,
   // with its label, the component and its errors.
-  const findContainer = dataPath =>
+  const findContainer = (dataPath: string) =>
     wrapElement(getComponent(dataPath)?.$el?.closest?.('.dito-container'))
 
   // Returns the error messages that the component at `dataPath` displays.
-  const getErrors = dataPath => {
+  const getErrors = (dataPath: string) => {
     const container = findContainer(dataPath)
     return container.exists()
       ? container.findAll('.dito-errors li').map(item => item.text())

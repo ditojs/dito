@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { mountAdmin, enterValue, getDialogLabel } from '../test/mount.js'
+import { mountAdmin, enterValue, getDialogLabel } from '../test/mount.ts'
 
 // Shows a dialog through `DitoRoot.showDialog()`, and returns its promise, the
 // dialog element, whether it's still shown, and whether the promise settled.

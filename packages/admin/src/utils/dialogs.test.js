@@ -1,14 +1,14 @@
 import { vi } from 'vitest'
 import { html } from '@ditojs/utils'
 import { flushPromises } from '@vue/test-utils'
-import { mountAdmin, enterValue, getDialogLabel } from '../test/mount.js'
+import { mountAdmin, enterValue, getDialogLabel } from '../test/mount.ts'
 import {
   confirm,
   prompt,
   alert,
   confirmAndRemove,
   transientNote
-} from './dialogs.js'
+} from './dialogs.ts'
 
 // Shows the dialog of `ask(root)` in a new admin, and returns its promise and
 // the dialog element.

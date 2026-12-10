@@ -1,4 +1,4 @@
-import { mountForm, settle } from '../test/mount.js'
+import { mountForm, settle } from '../test/mount.ts'
 
 function getChaptersSchema(form = {}) {
   return {

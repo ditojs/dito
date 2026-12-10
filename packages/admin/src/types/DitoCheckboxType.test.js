@@ -1,4 +1,4 @@
-import { mountSchema, mountForm } from '../test/mount.js'
+import { mountSchema, mountForm } from '../test/mount.ts'
 
 describe('DitoCheckboxType', () => {
   it('checks the checkbox for `true` and writes the checked state', async () => {

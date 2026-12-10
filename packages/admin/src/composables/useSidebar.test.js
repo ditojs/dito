@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { mountAdmin } from '../test/mount.js'
+import { mountAdmin } from '../test/mount.ts'
 
 // Sets the width that the media queries of the sidebars match against:
 function setViewportWidth(width) {

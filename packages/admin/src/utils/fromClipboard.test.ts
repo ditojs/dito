@@ -1,7 +1,7 @@
 // Register the actual type components, for their `serializeValue()`. Copies of
 // relations to records outside of them need their options, which only the data
 // model loads, see `DitoClipboard.test.js`:
-import '../types/index.js'
+import '../types/index.ts'
 import { fromClipboard } from './fromClipboard.ts'
 import { serializeData } from './schema/data.ts'
 

@@ -13,7 +13,7 @@ import {
   settle,
   unmountAdmin,
   isForm
-} from '../test/mount.js'
+} from '../test/mount.ts'
 import DitoSchema from '../components/DitoSchema.vue'
 import DitoSchemaInlined from '../components/DitoSchemaInlined.vue'
 import DitoSchemaField from '../components/DitoSchemaField.vue'

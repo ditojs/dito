@@ -1,4 +1,4 @@
-import { mountSchema, mountForm } from '../test/mount.js'
+import { mountSchema, mountForm } from '../test/mount.ts'
 
 describe('DitoTextareaType', () => {
   it('displays the value in a textarea with the number of `lines`', async () => {

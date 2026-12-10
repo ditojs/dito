@@ -9,7 +9,7 @@ import {
   stubConfirm,
   isForm,
   getDialogLabel
-} from '../test/mount.js'
+} from '../test/mount.ts'
 
 describe('useSchemaContext()', () => {
   const mountLibrary = (titleSchema = {}) =>

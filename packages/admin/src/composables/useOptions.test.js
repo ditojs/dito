@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { toRaw } from 'vue'
 import { flushPromises } from '@vue/test-utils'
-import { mountAdmin, mountForm, mountSchema } from '../test/mount.js'
+import { mountAdmin, mountForm, mountSchema } from '../test/mount.ts'
 
 describe('useOptions()', () => {
   afterEach(() => {

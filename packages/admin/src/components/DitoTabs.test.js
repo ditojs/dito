@@ -1,5 +1,5 @@
 import { html } from '@ditojs/utils'
-import { mountForm } from '../test/mount.js'
+import { mountForm } from '../test/mount.ts'
 
 describe('DitoTabs', () => {
   it('shows the labels of tabs as text', async () => {

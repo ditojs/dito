@@ -1,7 +1,12 @@
-import { labelize, html } from '@ditojs/utils'
+import { labelize, html, type Html } from '@ditojs/utils'
 import DitoConfirmMessage from '../components/DitoConfirmMessage.vue'
 import { getHtml, getText } from './html.ts'
-import { getVerbs } from './services.ts'
+import { getVerbs, type Services } from './services.ts'
+import type { AdminContext, DialogOptions } from './AdminContext.ts'
+import type { Field } from '../../types/index.d.ts'
+
+type Message = string | Html
+type DialogServices = Pick<Services, 'adminContext'>
 
 export const transientNote = html([
   '<b>Note</b>: the parent still needs to be saved ' +
@@ -9,9 +14,9 @@ export const transientNote = html([
 ])
 
 export async function confirm(
-  { adminContext },
-  message,
-  { action = 'OK' } = {}
+  { adminContext }: DialogServices,
+  message: Message,
+  { action = 'OK' }: { action?: string } = {}
 ) {
   const result = await showMessageDialog(adminContext, message, {
     buttons: {
@@ -24,9 +29,13 @@ export async function confirm(
 }
 
 export async function prompt(
-  { adminContext },
-  message,
-  { action = 'OK', value = null, type = 'text' } = {}
+  { adminContext }: DialogServices,
+  message: Message,
+  {
+    action = 'OK',
+    value = null,
+    type = 'text'
+  }: { action?: string; value?: unknown; type?: string } = {}
 ) {
   // Labels are cut off, so the message above labels the field instead, by the
   // id of its component path, unique across dialogs:
@@ -34,12 +43,14 @@ export async function prompt(
   const result = await showMessageDialog(adminContext, message, {
     messageName,
     fields: {
+      // Any type that holds a value, also the custom ones of apps, which
+      // `Field` doesn't list:
       value: {
         type,
         label: false,
         labelledBy: messageName,
         autofocus: true
-      }
+      } as Field
     },
     buttons: {
       cancel: {},
@@ -52,9 +63,9 @@ export async function prompt(
 
 // Escape closes the alert too, as it has only one button:
 export async function alert(
-  { adminContext },
-  message,
-  { action = 'OK' } = {}
+  { adminContext }: DialogServices,
+  message: Message,
+  { action = 'OK' }: { action?: string } = {}
 ) {
   await showMessageDialog(adminContext, message, {
     buttons: {
@@ -66,8 +77,18 @@ export async function alert(
 // Transient removals still need the parent to be saved, so they are confirmed
 // with the verbs for removing instead of deleting, and note that.
 export async function confirmAndRemove(
-  services,
-  { label, isTransient, remove }
+  services: Services,
+  {
+    label,
+    isTransient,
+    remove
+  }: {
+    // The label of the item, which `html` renders:
+    label: unknown
+    isTransient: boolean
+    // Returns `false` if there was nothing to remove:
+    remove: () => unknown
+  }
 ) {
   const verbs = getVerbs(services)
   const [verb, pastVerb] = isTransient
@@ -87,12 +108,18 @@ export async function confirmAndRemove(
   }
 }
 
+// Message dialogs resolve to their data, or to `undefined` when cancelled:
 function showMessageDialog(
-  adminContext,
-  message,
-  { messageName = 'message', fields, buttons, data }
+  adminContext: AdminContext,
+  message: Message,
+  {
+    messageName = 'message',
+    fields,
+    buttons,
+    data
+  }: Omit<DialogOptions, 'settings'> & { messageName?: string }
 ) {
-  return adminContext.showDialog({
+  return adminContext.showDialog<Record<string, unknown>>({
     fields: {
       [messageName]: {
         type: 'component',
@@ -103,7 +130,8 @@ function showMessageDialog(
     },
     buttons,
     data: { [messageName]: getHtml(message), ...data },
-    settings: { label: getText(message) }
+    // Messages are never empty, so neither is their text:
+    settings: { label: getText(message)! }
   })
 }
 

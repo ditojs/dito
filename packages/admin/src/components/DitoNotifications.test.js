@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { html } from '@ditojs/utils'
 import { flushPromises } from '@vue/test-utils'
-import { mountAdmin } from '../test/mount.js'
+import { mountAdmin } from '../test/mount.ts'
 
 function findNotifications() {
   return [...document.querySelectorAll('.dito-notification')]

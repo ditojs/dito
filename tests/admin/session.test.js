@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
-import { mountAdmin } from '../../packages/admin/src/test/mount.js'
+import { mountAdmin } from '../../packages/admin/src/test/mount.ts'
 import AdminUser from '../../packages/admin/src/AdminUser.ts'
 import { sentPasswordResets } from '../e2e/passkeys/app.ts'
 import { Session } from '../e2e/passkeys/models/Session.ts'

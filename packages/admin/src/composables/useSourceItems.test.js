@@ -1,7 +1,7 @@
 import { toRaw } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { html } from '@ditojs/utils'
-import { mountSchema, mountForm } from '../test/mount.js'
+import { mountSchema, mountForm } from '../test/mount.ts'
 import { useSourceItems } from './useSourceItems.ts'
 
 const bookForm = {

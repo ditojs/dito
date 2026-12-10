@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import SchemaContext from '../SchemaContext.ts'
-import { mountSchema, isForm } from '../test/mount.js'
+import { mountSchema, isForm } from '../test/mount.ts'
 
 const blocksSchema = {
   fields: {

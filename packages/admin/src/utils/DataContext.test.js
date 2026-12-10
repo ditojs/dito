@@ -7,7 +7,7 @@ import {
   mountSchema,
   settle,
   isForm
-} from '../test/mount.js'
+} from '../test/mount.ts'
 import DitoDialog from '../components/DitoDialog.vue'
 import DitoPanel from '../components/DitoPanel.vue'
 import DitoSchema from '../components/DitoSchema.vue'

@@ -1,4 +1,4 @@
-import { createApp, h as createElement } from 'vue'
+import { createApp, h as createElement, type App } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import {
   isString,
@@ -7,8 +7,8 @@ import {
   camelize,
   defaultFormats
 } from '@ditojs/utils'
-import * as components from './components/index.js'
-import * as types from './types/index.js'
+import * as components from './components/index.ts'
+import * as types from './types/index.ts'
 import DitoRoot from './components/DitoRoot.vue'
 import DitoView from './components/DitoView.vue'
 import ResizeDirective from './directives/resize.js'
@@ -17,20 +17,40 @@ import { request, getApiUrl, isApiUrl } from './utils/request.ts'
 import { ViewRegistry } from './utils/ViewRegistry.ts'
 import { AdminContext } from './utils/AdminContext.ts'
 import { adminContextKey } from './utils/keys.ts'
+import type { Api, Resource } from './utils/types.ts'
+import type {
+  DitoAdmin as PublicDitoAdmin,
+  GlobalConfig
+} from '../types/index.d.ts'
+
+type DitoAdminOptions = NonNullable<
+  ConstructorParameters<typeof PublicDitoAdmin>[1]
+>
 
 // The options other than `dito`, `api` and `views`:
 const knownOptions = ['login', 'spinner', 'account']
 
 export default class DitoAdmin {
-  constructor(el, {
-    // The `dito` object passed from `AdminController`:
-    dito: ditoObject = globalThis.dito ?? {},
-    api,
-    views = {},
-    ...options
-  } = {}) {
-    // Merge the `api` settings of `config.admin` with the passed ones:
-    this.api = api = assignDeeply({}, ditoObject.api, api)
+  readonly el: Element
+  readonly api: Api
+  readonly options: Omit<DitoAdminOptions, 'dito' | 'api' | 'views'>
+  readonly context: AdminContext
+  readonly app: App
+
+  constructor(
+    element: Element | string,
+    {
+      // The `dito` object passed from `AdminController`, a global `const` that
+      // `globalThis` doesn't list:
+      dito: ditoObject = (globalThis as { dito?: GlobalConfig }).dito ?? {},
+      api: apiConfig,
+      views = {},
+      ...options
+    }: DitoAdminOptions = {}
+  ) {
+    // Merge the `api` settings of `config.admin` with the passed ones, and
+    // complete them with the defaults below:
+    const api = (this.api = assignDeeply({}, ditoObject.api, apiConfig) as Api)
     this.options = options
     for (const key of Object.keys(options)) {
       if (!knownOptions.includes(key)) {
@@ -43,8 +63,8 @@ export default class DitoAdmin {
     api.getApiUrl ||= options => getApiUrl(api, options)
     api.isApiUrl ||= url => isApiUrl(api, url)
     // `api.normalizePaths` (plural) sets both directions:
-    api.normalizePath ||= api.normalizePaths ? hyphenate : val => val
-    api.denormalizePath ||= api.normalizePaths ? camelize : val => val
+    api.normalizePath ||= api.normalizePaths ? hyphenate : path => path
+    api.denormalizePath ||= api.normalizePaths ? camelize : path => path
     // Defaults for the schemas of component types, nested per type, as objects
     // or functions that return them or modify the schema directly:
     api.defaults ||= {}
@@ -85,45 +105,47 @@ export default class DitoAdmin {
     users.totp = getResource('totp', { parent: users })
     api.users = users
 
-    // Apps may override the handlers of resource paths:
+    // Apps may override the handlers of resource paths. They receive resource
+    // objects, not the strings that `ApiConfig` allows, and `any()` also the
+    // missing parents of resources:
     api.resources = {
-      any(resource) {
+      any(resource: Resource | null | undefined) {
         const handler = this[resource?.type] || this.default
         return resource && handler.call(this, resource)
       },
 
-      default(resource) {
+      default(resource: Resource) {
         const parentPath = this.any(resource.parent)
         return parentPath
           ? `${parentPath}/${resource.path}`
           : resource.path
       },
 
-      collection(resource) {
+      collection(resource: Resource) {
         return this.default(resource)
       },
 
-      member(resource) {
+      member(resource: Resource) {
         return `${this.default(resource)}/${resource.id}`
       },
 
-      upload(resource) {
+      upload(resource: Resource) {
         // Dito.js Server handles upload routes on the collection resource:
         return `${this.collection(resource.parent)}/upload/${resource.path}`
       },
 
       ...api.resources
-    }
+    } as Api['resources']
 
     api.headers = {
       'Content-Type': 'application/json',
       ...api.headers
     }
 
-    if (isString(el)) {
-      el = document.querySelector(el)
-    }
-    this.el = el
+    // Selectors that match nothing fail when mounting below:
+    const el = (this.el = isString(element)
+      ? document.querySelector(element)!
+      : element)
 
     const router = createRouter({
       // Keep vue-router from complaining until `ViewRegistry` sets up routes:

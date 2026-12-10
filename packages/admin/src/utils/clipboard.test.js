@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import appState from '../appState.ts'
-import { mountForm } from '../test/mount.js'
+import { mountForm } from '../test/mount.ts'
 import {
   getClipboardData,
   hasClipboardData,

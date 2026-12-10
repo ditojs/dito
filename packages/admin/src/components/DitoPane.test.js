@@ -6,7 +6,7 @@ import {
   mountSchema,
   mountForm,
   enterValue
-} from '../test/mount.js'
+} from '../test/mount.ts'
 import DitoSchemaField from './DitoSchemaField.vue'
 import DitoPane from './DitoPane.vue'
 import DitoPaneRows from './DitoPaneRows.vue'

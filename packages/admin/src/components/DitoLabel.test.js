@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { html } from '@ditojs/utils'
-import { mountSchema, openInfo } from '../test/mount.js'
+import { mountSchema, openInfo } from '../test/mount.ts'
 import DitoLabel from './DitoLabel.vue'
 import DitoAffixes from './DitoAffixes.vue'
 

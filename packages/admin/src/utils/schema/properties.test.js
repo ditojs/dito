@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { hyphenate } from '@ditojs/utils'
 import { reactive } from 'vue'
-import '../../types/index.js'
+import '../../types/index.ts'
 import SchemaContext from '../../SchemaContext.ts'
 import { setupForm, checkProperties } from './setup.ts'
 import { defineType } from './types.ts'

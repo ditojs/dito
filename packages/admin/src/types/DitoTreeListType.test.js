@@ -9,7 +9,7 @@ import {
   stubConfirm,
   enterValue,
   isForm
-} from '../test/mount.js'
+} from '../test/mount.ts'
 
 const pageForm = {
   type: 'form',

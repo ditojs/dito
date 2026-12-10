@@ -1,4 +1,4 @@
-import { mountAdmin, mountForm, isView, isForm } from '../test/mount.js'
+import { mountAdmin, mountForm, isView, isForm } from '../test/mount.ts'
 
 describe('useRouteContainer()', () => {
   it('keeps the routes of the new route by level', async () => {

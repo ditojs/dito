@@ -3,14 +3,14 @@ import { flushPromises } from '@vue/test-utils'
 import { startAuthentication } from '@simplewebauthn/browser'
 import appState from '../appState.ts'
 import { html } from '@ditojs/utils'
-import DitoAdmin from '../DitoAdmin.js'
+import DitoAdmin from '../DitoAdmin.ts'
 import {
   mountAdmin,
   mountForm,
   unmountAdmin,
   enterValue,
   openInfo
-} from '../test/mount.js'
+} from '../test/mount.ts'
 
 // The DOM of the tests has no WebAuthn, so we answer passkey logins with a
 // fixed response. The e2e tests run them in a browser:

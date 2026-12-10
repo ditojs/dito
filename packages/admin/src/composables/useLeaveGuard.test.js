@@ -7,7 +7,7 @@ import {
   stubConfirm,
   isView,
   isForm
-} from '../test/mount.js'
+} from '../test/mount.ts'
 import { flushPromises } from '@vue/test-utils'
 
 describe('useLeaveGuard()', () => {

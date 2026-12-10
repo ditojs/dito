@@ -4,7 +4,7 @@ import { flushPromises } from '@vue/test-utils'
 import { isFunction } from '@ditojs/utils'
 import SchemaContext from '../../SchemaContext.ts'
 // Importing the types defines them, so the walk sees their descriptors:
-import '../../types/index.js'
+import '../../types/index.ts'
 import { setupForm } from './setup.ts'
 import { defineType } from './types.ts'
 import {
@@ -27,7 +27,7 @@ import {
   createCatalogue,
   catalogueErrors,
   serializedCatalogue
-} from './catalogue.fixture.js'
+} from './catalogue.fixture.ts'
 
 // The API settings that setting up forms reads, also the forms of `fields()`
 // callbacks, which the services hand out:

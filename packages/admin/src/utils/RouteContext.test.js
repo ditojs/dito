@@ -6,7 +6,7 @@ import {
   settle,
   isView,
   isForm
-} from '../test/mount.js'
+} from '../test/mount.ts'
 
 describe('RouteContext', () => {
   const mountChapters = () =>

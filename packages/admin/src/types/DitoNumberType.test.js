@@ -1,4 +1,4 @@
-import { mountSchema, mountForm, enterValue } from '../test/mount.js'
+import { mountSchema, mountForm, enterValue } from '../test/mount.ts'
 import { defineType } from '../utils/schema/types.ts'
 import { numberTraits } from './traits.ts'
 import DitoNumberType from './DitoNumberType.vue'

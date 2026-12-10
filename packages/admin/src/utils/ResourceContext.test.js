@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { DOMWrapper } from '@vue/test-utils'
-import { mountForm, settle, isForm, enterValue } from '../test/mount.js'
+import { mountForm, settle, isForm, enterValue } from '../test/mount.ts'
 
 describe('ResourceContext', () => {
   const chapterForm = {

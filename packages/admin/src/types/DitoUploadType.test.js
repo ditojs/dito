@@ -8,9 +8,9 @@ import {
   mountForm,
   stubConfirm,
   unmountAdmin
-} from '../test/mount.js'
+} from '../test/mount.ts'
 import { copyClipboardData, getClipboardData } from '../utils/clipboard.ts'
-import { transientNote } from '../utils/dialogs.js'
+import { transientNote } from '../utils/dialogs.ts'
 
 const cover = { name: 'cover.png', size: 2_500_000, type: 'image/png' }
 const scan = { name: 'scan.pdf', size: 12_000, type: 'application/pdf' }

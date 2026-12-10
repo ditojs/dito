@@ -1,5 +1,8 @@
+/* eslint-disable vue/one-component-per-file */
+
 import {
   computed,
+  defineComponent,
   h,
   inject,
   markRaw,
@@ -10,23 +13,42 @@ import {
   ref,
   shallowReactive,
   shallowRef,
-  toRefs
+  toRefs,
+  type ComponentObjectPropsOptions,
+  type Slots
 } from 'vue'
 import { equals } from '@ditojs/utils'
 import DitoContainer from './DitoContainer.vue'
 import { useServices } from '../composables/useSchemaContext.ts'
 import { useWidget, widgetProps } from '../composables/useWidget.ts'
 import { getArrayItemForm } from '../utils/schema/properties.ts'
-import { treeLevelsKey } from '../utils/keys.ts'
+import { treeLevelsKey, type TreeLevel } from '../utils/keys.ts'
+import type { Context } from '../utils/schema/types.ts'
+import type { Schema } from '../utils/types.ts'
+
+interface WidgetDefinition {
+  props?: ComponentObjectPropsOptions
+  hasContent?: boolean
+  // Only widgets with content render without a property:
+  getSchema(property: Schema | null, slots: Slots): Schema
+}
+
+interface SourceWidgetDefinition {
+  props?: ComponentObjectPropsOptions
+  getSchema(property: Schema): Schema
+}
 
 // Cleared strings are empty, unless they're `nullable`:
-const getTextSchema = (type, { maxLength, nullable }) => ({
+const getTextSchema = (type: string, { maxLength, nullable }: Schema) => ({
   type,
   maxLength,
   nullable: nullable ?? false
 })
 
-const getNumberSchema = (type, { minimum, maximum, range }) => ({
+const getNumberSchema = (
+  type: string,
+  { minimum, maximum, range }: Schema
+) => ({
   type,
   minimum,
   maximum,
@@ -34,7 +56,7 @@ const getNumberSchema = (type, { minimum, maximum, range }) => ({
 })
 
 // Static options come from the `enum` of the value, or of its items:
-const getOptionsSchema = (type, property) => {
+const getOptionsSchema = (type: string, property: Schema) => {
   const multiple = property.type === 'array'
   return {
     type,
@@ -45,7 +67,7 @@ const getOptionsSchema = (type, property) => {
 }
 
 // Selects and radio buttons hold one value, unlike checkboxes and multiselects:
-const getSingleOptionsSchema = (type, property) => {
+const getSingleOptionsSchema = (type: string, property: Schema) => {
   if (property.type === 'array') {
     throw new Error(
       `Unsupported array property in '${type}' widgets, use ` +
@@ -81,12 +103,12 @@ export const DitoTextField = defineWidget('DitoTextField', {
   props: {
     type: { type: String, default: undefined }
   },
-  getSchema: property => getTextSchema('text', property)
+  getSchema: (property: Schema) => getTextSchema('text', property)
 })
 
 export const DitoTextareaField = defineWidget('DitoTextareaField', {
   props: linesProps,
-  getSchema: property => getTextSchema('textarea', property)
+  getSchema: (property: Schema) => getTextSchema('textarea', property)
 })
 
 export const DitoCodeField = defineWidget('DitoCodeField', {
@@ -95,7 +117,7 @@ export const DitoCodeField = defineWidget('DitoCodeField', {
     language: { type: [String, Function], default: undefined },
     indentSize: { type: [Number, Function], default: undefined }
   },
-  getSchema: property => getTextSchema('code', property)
+  getSchema: (property: Schema) => getTextSchema('code', property)
 })
 
 export const DitoMarkupField = defineWidget('DitoMarkupField', {
@@ -108,12 +130,12 @@ export const DitoMarkupField = defineWidget('DitoMarkupField', {
     nodes: { type: Object, default: undefined },
     tools: { type: Object, default: undefined }
   },
-  getSchema: property => getTextSchema('markup', property)
+  getSchema: (property: Schema) => getTextSchema('markup', property)
 })
 
 export const DitoNumberField = defineWidget('DitoNumberField', {
   props: numberProps,
-  getSchema: property =>
+  getSchema: (property: Schema) =>
     getNumberSchema(
       property.type === 'integer' ? 'integer' : 'number',
       property
@@ -125,11 +147,11 @@ export const DitoSliderField = defineWidget('DitoSliderField', {
     ...numberProps,
     input: { type: [Boolean, Function], default: undefined }
   },
-  getSchema: property => getNumberSchema('slider', property)
+  getSchema: (property: Schema) => getNumberSchema('slider', property)
 })
 
 export const DitoProgressField = defineWidget('DitoProgressField', {
-  getSchema: property => getNumberSchema('progress', property)
+  getSchema: (property: Schema) => getNumberSchema('progress', property)
 })
 
 export const DitoSwitchField = defineWidget('DitoSwitchField', {
@@ -141,22 +163,25 @@ export const DitoSwitchField = defineWidget('DitoSwitchField', {
 
 // Checkboxes without an answer are `null` only if they're `nullable`:
 export const DitoCheckboxField = defineWidget('DitoCheckboxField', {
-  getSchema: ({ nullable }) => ({ type: 'checkbox', nullable: !!nullable })
+  getSchema: ({ nullable }: Schema) => ({
+    type: 'checkbox',
+    nullable: !!nullable
+  })
 })
 
 export const DitoSelectField = defineWidget('DitoSelectField', {
   props: optionsProps,
-  getSchema: property => getSingleOptionsSchema('select', property)
+  getSchema: (property: Schema) => getSingleOptionsSchema('select', property)
 })
 
 export const DitoRadioField = defineWidget('DitoRadioField', {
   props: { ...optionsProps, ...layoutProps },
-  getSchema: property => getSingleOptionsSchema('radio', property)
+  getSchema: (property: Schema) => getSingleOptionsSchema('radio', property)
 })
 
 export const DitoCheckboxesField = defineWidget('DitoCheckboxesField', {
   props: { ...optionsProps, ...layoutProps },
-  getSchema: property => getOptionsSchema('checkboxes', property)
+  getSchema: (property: Schema) => getOptionsSchema('checkboxes', property)
 })
 
 export const DitoMultiselectField = defineWidget('DitoMultiselectField', {
@@ -169,7 +194,7 @@ export const DitoMultiselectField = defineWidget('DitoMultiselectField', {
     stayOpen: { type: [Boolean, Function], default: undefined },
     taggable: { type: [Boolean, Object, Function], default: undefined }
   },
-  getSchema: property => getOptionsSchema('multiselect', property)
+  getSchema: (property: Schema) => getOptionsSchema('multiselect', property)
 })
 
 // The widget picks the picker, the property only validates the value:
@@ -217,7 +242,10 @@ export const DitoUploadField = defineWidget('DitoUploadField', {
     thumbnailUrl: { type: [String, Function], default: undefined },
     downloadUrl: { type: [String, Function], default: undefined }
   },
-  getSchema: ({ type }) => ({ type: 'upload', multiple: type === 'array' })
+  getSchema: ({ type }: Schema) => ({
+    type: 'upload',
+    multiple: type === 'array'
+  })
 })
 
 // Custom fields pass the field to their slot, as one reactive object whose
@@ -226,7 +254,7 @@ export const DitoUploadField = defineWidget('DitoUploadField', {
 // a value in schema views:
 export const DitoCustomField = defineWidget('DitoCustomField', {
   hasContent: true,
-  getSchema: (property, slots) =>
+  getSchema: (property: Schema | null, slots) =>
     property
       ? {
           type: 'component',
@@ -235,19 +263,21 @@ export const DitoCustomField = defineWidget('DitoCustomField', {
       : {
           type: 'component',
           label: false,
-          component: markRaw({
-            name: 'DitoCustomFieldContent',
-            // Display content has no input that the container's id is for,
-            // but fills the container like other components, with their
-            // classes:
-            inheritAttrs: false,
-            setup(props, { attrs }) {
-              return () => {
-                const { id, ...rest } = attrs
-                return h('div', rest, slots.default?.())
+          component: markRaw(
+            defineComponent({
+              name: 'DitoCustomFieldContent',
+              // Display content has no input that the container's id is for,
+              // but fills the container like other components, with their
+              // classes:
+              inheritAttrs: false,
+              setup(props, { attrs }) {
+                return () => {
+                  const { id, ...rest } = attrs
+                  return h('div', rest, slots.default?.())
+                }
               }
-            }
-          })
+            })
+          )
         }
 })
 
@@ -265,7 +295,7 @@ export const DitoListField = defineSourceWidget('DitoListField', {
     draggable: { type: [Boolean, Function], default: undefined },
     itemLabel: { type: [String, Function, Object, Boolean], default: undefined }
   },
-  getSchema: ({ items, forms, orderKey, idKey }) => {
+  getSchema: ({ items, forms, orderKey, idKey }: Schema) => {
     const { form, itemAdapter } = forms ? {} : getArrayItemForm(items)
     return {
       type: 'list',
@@ -279,7 +309,7 @@ export const DitoListField = defineSourceWidget('DitoListField', {
 
 // Objects that are `nullable` can be created and deleted:
 export const DitoObjectField = defineSourceWidget('DitoObjectField', {
-  getSchema: property => ({
+  getSchema: (property: Schema) => ({
     type: 'object',
     form: property,
     creatable: !!property.nullable,
@@ -298,23 +328,24 @@ const treeLevelProps = {
 // below it the `DitoTreeLevel` in the default slot of each level. Levels lay
 // out the form of the selected item in their `#form` slot, which edits it in
 // place beside the tree, in its own route:
-export const DitoTreeListField = {
+export const DitoTreeListField = defineComponent({
   name: 'DitoTreeListField',
-  props: { ...widgetProps, ...treeLevelProps },
   emits: ['change'],
+  props: { ...widgetProps, ...treeLevelProps },
 
   setup(props, { emit, slots }) {
     const { name, property, isRelevant, getContainerProps, renderWithBreaks } =
       useWidget(props)
-    const levels = shallowReactive([])
+    const levels = shallowReactive<TreeLevel[]>([])
     provide(treeLevelsKey, levels)
     const formSlot = shallowRef(slots.form)
-    const schema = createTreeLevelSchema(name, property, {
+    // Widgets without content always have a property:
+    const schema = createTreeLevelSchema(name, property!, {
       props,
       formSlot,
       levels
     })
-    const onChange = context => emit('change', context)
+    const onChange = (context: Context) => emit('change', context)
     // Render the levels, which render nothing, so that they register, and the
     // tree once they did, as it claims the routes into them. Each render hands
     // the current `#form` slot to the forms of the items:
@@ -336,11 +367,11 @@ export const DitoTreeListField = {
         : null
     }
   }
-}
+})
 
 // A level of a tree, which registers its props and `#form` slot with the level
 // around it while it's mounted:
-export const DitoTreeLevel = {
+export const DitoTreeLevel = defineComponent({
   name: 'DitoTreeLevel',
   props: {
     name: { type: String, required: true },
@@ -354,7 +385,7 @@ export const DitoTreeLevel = {
         `Unable to place the tree level '${props.name}' outside of trees.`
       )
     }
-    const levels = shallowReactive([])
+    const levels = shallowReactive<TreeLevel[]>([])
     provide(treeLevelsKey, levels)
     const level = { props, formSlot: shallowRef(slots.form), levels }
     parentLevels.push(level)
@@ -364,55 +395,63 @@ export const DitoTreeLevel = {
       return slots.default?.()
     }
   }
-}
+})
 
 // Lists and objects lay out the form of their items in their default slot,
 // which receives the context of the item itself, e.g. `v-slot="context"`. The
 // forms of the items provide the scopes of the widgets in them:
-function defineSourceWidget(widgetName, { props = {}, getSchema }) {
-  return {
+function defineSourceWidget(
+  widgetName: string,
+  { props = {}, getSchema }: SourceWidgetDefinition
+) {
+  return defineComponent({
     name: widgetName,
-    props: { ...widgetProps, ...sourceProps, ...props },
     emits: ['change'],
+    props: { ...widgetProps, ...sourceProps, ...props },
 
     setup(props, { emit, slots }) {
       const widget = useWidget(props)
       const schema = {
-        ...getSchema(widget.property),
+        // Widgets without content always have a property:
+        ...getSchema(widget.property!),
         name: widget.name,
         inlined: true,
-        onChange: context => emit('change', context)
+        onChange: (context: Context) => emit('change', context)
       }
-      const renderItem = ({ context }) => slots.default(context)
+      // Only passed with a default slot, see below:
+      const renderItem = ({ context }: Context) => slots.default!(context)
       return () =>
         widget.isRelevant()
           ? widget.renderWithBreaks(
               h(
                 DitoContainer,
                 widget.getContainerProps(schema),
-                slots.default ? { default: renderItem } : null
+                slots.default ? { default: renderItem } : undefined
               )
             )
           : null
     }
-  }
+  })
 }
 
 // The widgets render the type components of fields, with the display schema
 // of the property's hints and of their props. Their `change` event is the one
 // of the field, for edits of the user:
-function defineWidget(name, { props = {}, hasContent, getSchema }) {
-  return {
+function defineWidget(
+  name: string,
+  { props = {}, hasContent, getSchema }: WidgetDefinition
+) {
+  return defineComponent({
     name,
-    props: { ...widgetProps, ...props },
     emits: ['change'],
+    props: { ...widgetProps, ...props },
 
     setup(props, { emit, slots }) {
       const widget = useWidget(props, { hasContent })
       const schema = {
         ...getSchema(widget.property, slots),
         name: widget.name,
-        onChange: context => emit('change', context)
+        onChange: (context: Context) => emit('change', context)
       }
       return () =>
         widget.isRelevant()
@@ -421,13 +460,17 @@ function defineWidget(name, { props = {}, hasContent, getSchema }) {
             )
           : null
     }
-  }
+  })
 }
 
 // The schema of a tree level, with the schema of the level below it while one
 // is registered. Its props are read from the level, so that the schemas only
 // change with the registered levels:
-function createTreeLevelSchema(name, { items, orderKey, idKey }, level) {
+function createTreeLevelSchema(
+  name: string | null,
+  { items, orderKey, idKey }: Schema,
+  level: TreeLevel
+): Schema {
   const { props, formSlot } = level
   const { itemLabel, collapsed, deletable, draggable } = toRefs(props)
   return reactive({
@@ -435,14 +478,16 @@ function createTreeLevelSchema(name, { items, orderKey, idKey }, level) {
     name,
     form: {
       ...items,
-      component: markRaw({
-        name: 'DitoTreeLevelForm',
-        props: {
-          schema: { type: Object, required: true },
-          context: { type: Object, required: true }
-        },
-        setup: props => () => formSlot.value?.(props.context)
-      })
+      component: markRaw(
+        defineComponent({
+          name: 'DitoTreeLevelForm',
+          props: {
+            schema: { type: Object, required: true },
+            context: { type: Object, required: true }
+          },
+          setup: props => () => formSlot.value?.(props.context)
+        })
+      )
     },
     children: computed(() => {
       const { levels } = level
@@ -480,20 +525,21 @@ function createTreeLevelSchema(name, { items, orderKey, idKey }, level) {
 // The component of custom fields with a value, which passes the field to the
 // slot, in an element that receives the container's attributes. Edits are done
 // when the focus leaves the element, writes without focus right away:
-function createCustomFieldComponent(property, slots) {
-  return {
+function createCustomFieldComponent(property: Schema, slots: Slots) {
+  return defineComponent({
     name: 'DitoCustomFieldContent',
+    emits: ['update:modelValue', 'change', 'focus', 'blur'],
     props: {
       schema: { type: Object, required: true },
       context: { type: Object, required: true },
       modelValue: { type: null, default: undefined }
     },
-    emits: ['update:modelValue', 'change', 'focus', 'blur'],
 
     setup(props, { emit }) {
-      const { dataContext } = useServices()
+      // Widgets are only placed in forms, see `useWidget()`:
+      const dataContext = useServices().dataContext!
       let isFocused = false
-      let focusedValue
+      let focusedValue: unknown
       const field = shallowReactive({
         // Read the value from the context, not the `modelValue` prop, which
         // only receives written values with the next render:
@@ -527,8 +573,10 @@ function createCustomFieldComponent(property, slots) {
           emit('focus')
         }
       }
-      const onFocusout = event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
+      // The listeners are on the element below:
+      const onFocusout = (event: FocusEvent) => {
+        const element = event.currentTarget as Element
+        if (!element.contains(event.relatedTarget as Node | null)) {
           isFocused = false
           if (!equals(props.context.value, focusedValue)) {
             emit('change')
@@ -538,5 +586,5 @@ function createCustomFieldComponent(property, slots) {
       }
       return () => h('div', { onFocusin, onFocusout }, slots.default?.(field))
     }
-  }
+  })
 }

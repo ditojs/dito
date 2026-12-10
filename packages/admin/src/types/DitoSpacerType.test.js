@@ -1,4 +1,4 @@
-import { mountForm } from '../test/mount.js'
+import { mountForm } from '../test/mount.ts'
 
 describe('DitoSpacerType', () => {
   it(`doesn't generate a label from its name`, async () => {

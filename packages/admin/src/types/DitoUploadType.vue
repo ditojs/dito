@@ -182,7 +182,7 @@ import {
   getUploadOptions,
   resolveDownloadUrl
 } from '../utils/request.ts'
-import { confirmAndRemove } from '../utils/dialogs.js'
+import { confirmAndRemove } from '../utils/dialogs.ts'
 import { getHtml } from '../utils/html.ts'
 import { isArray, clone, formatFileSize } from '@ditojs/utils'
 import VueUpload from 'vue-upload-component'

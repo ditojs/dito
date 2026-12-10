@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { mountSchema, mountForm } from '../test/mount.js'
+import { mountSchema, mountForm } from '../test/mount.ts'
 
 // Drags the resize `handle` with the pointer from `startY` to `endY`.
 async function dragResizeHandle(handle, startY, endY) {
