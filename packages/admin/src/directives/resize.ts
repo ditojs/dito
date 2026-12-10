@@ -1,39 +1,54 @@
+import type { ObjectDirective } from 'vue'
 import { asArray } from '@ditojs/utils'
+
+type ResizeHandler = (event: ResizeObserverEntry) => void
 
 export default {
   mounted(node, binding) {
-    observeResize(node, binding.value, binding.arg)
+    observeResize(node, binding.value)
   },
 
   unmounted(node, binding) {
-    unobserveResize(node, binding.value, binding.arg)
+    unobserveResize(node, binding.value)
   }
-}
+} satisfies ObjectDirective<Element, ResizeHandler>
 
-export function observeResize(node, handler, options) {
+export function observeResize(
+  node: Element,
+  handler: ResizeHandler,
+  options?: ResizeObserverOptions
+): void {
   Observer.getObserver(options).observe(node, handler)
 }
 
-export function unobserveResize(node, handler, options) {
+export function unobserveResize(
+  node: Element,
+  handler: ResizeHandler,
+  options?: ResizeObserverOptions
+): void {
   Observer.getObserver(options).unobserve(node, handler)
 }
 
 export const isResizeSupported = typeof ResizeObserver !== 'undefined'
 
-const observers = {}
+const observers: Record<string, Observer> = {}
 
 class Observer {
-  constructor(key, options) {
+  key: string
+  options: ResizeObserverOptions
+  observer: ResizeObserver | null
+  handlersByNode = new WeakMap<Element, Set<ResizeHandler>>()
+  nodeCount = 0
+
+  constructor(key: string, options: ResizeObserverOptions) {
     this.key = key
     this.options = options
     this.observer = isResizeSupported
       ? new ResizeObserver(entries => this.handle(entries))
       : null
-    this.handlersByNode = new WeakMap()
-    this.nodeCount = 0
   }
 
-  observe(node, handler) {
+  observe(node: Element, handler: ResizeHandler) {
     let handlers = this.handlersByNode.get(node)
     if (!handlers) {
       handlers = new Set()
@@ -44,7 +59,7 @@ class Observer {
     handlers.add(handler)
   }
 
-  unobserve(node, handler) {
+  unobserve(node: Element, handler: ResizeHandler) {
     const handlers = this.handlersByNode.get(node)
     if (handlers?.delete(handler) && handlers.size === 0) {
       this.handlersByNode.delete(node)
@@ -55,7 +70,7 @@ class Observer {
     }
   }
 
-  handle(entries) {
+  handle(entries: ResizeObserverEntry[]) {
     for (const entry of entries) {
       const handlers = this.handlersByNode.get(entry.target)
       if (handlers) {
@@ -74,7 +89,7 @@ class Observer {
     }
   }
 
-  static getObserver({ box = 'content-box' } = {}) {
+  static getObserver({ box = 'content-box' }: ResizeObserverOptions = {}) {
     const options = { box }
     const key = JSON.stringify(options)
     observers[key] ||= new Observer(key, options)

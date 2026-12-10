@@ -1,4 +1,7 @@
 import { vi } from 'vitest'
+import { h, withDirectives } from 'vue'
+import { mount } from '@vue/test-utils'
+
 // A `ResizeObserver` stub that records its instances, so tests can trigger
 // resize entries.
 class ResizeObserverStub {
@@ -38,7 +41,7 @@ class ResizeObserverStub {
 // `ResizeObserver` support when imported, so import it fresh for each test.
 async function importResize() {
   vi.resetModules()
-  return import('./resize.js')
+  return import('./resize.ts')
 }
 
 describe('resize directive', () => {
@@ -165,13 +168,15 @@ describe('resize directive', () => {
 
   it('observes and unobserves through the directive hooks', async () => {
     const { default: resize } = await importResize()
-    const node = document.createElement('div')
-    const binding = { value: vi.fn(), arg: undefined }
-    resize.mounted(node, binding)
+    const handler = vi.fn()
+    const wrapper = mount({
+      render: () => withDirectives(h('div'), [[resize, handler]])
+    })
+    const node = wrapper.element
     const [observer] = ResizeObserverStub.instances
     observer.resize(node, 10)
-    expect(binding.value).toHaveBeenCalledOnce()
-    resize.unmounted(node, binding)
+    expect(handler).toHaveBeenCalledOnce()
+    wrapper.unmount()
     expect(observer.nodes.has(node)).toBe(false)
   })
 
