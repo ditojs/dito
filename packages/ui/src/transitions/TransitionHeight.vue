@@ -55,3 +55,31 @@ function onLeave(element: Element) {
   setStyle(element, { height: 0 })
 }
 </script>
+
+<style lang="scss">
+@import '../styles/_imports';
+
+$duration: 0.15s;
+
+.dito-height {
+  &-enter-active,
+  &-leave-active {
+    transition: height $duration $ease-out-quart;
+    overflow: hidden;
+    transform-origin: top left;
+  }
+
+  &-enter-active {
+    animation: dito-slide-enter $duration $ease-out-quart;
+  }
+
+  &-leave-active {
+    animation: dito-slide-leave $duration $ease-out-quart;
+  }
+
+  &-enter-from,
+  &-leave-to {
+    height: 0;
+  }
+}
+</style>
