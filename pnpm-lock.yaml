@@ -745,6 +745,9 @@ importers:
       '@ditojs/admin':
         specifier: workspace:^
         version: link:../packages/admin
+      '@ditojs/schema':
+        specifier: workspace:^
+        version: link:../packages/schema
       '@ditojs/server':
         specifier: workspace:^
         version: link:../packages/server

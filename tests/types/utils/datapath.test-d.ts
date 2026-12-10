@@ -62,6 +62,12 @@ describe('parseDataPath', () => {
     expectTypeOf(fromString).toEqualTypeOf<string[]>()
     expectTypeOf(fromArray).toEqualTypeOf<string[]>()
   })
+
+  it('returns undefined for null and undefined input', () => {
+    const fn = {} as typeof parseDataPath
+    const path = {} as string | null | undefined
+    expectTypeOf(fn(path)).toEqualTypeOf<string[] | undefined>()
+  })
 })
 
 describe('normalizeDataPath', () => {

@@ -900,9 +900,12 @@ export function normalizeDataPath(path: OrArrayOf<string>): string
  * Parses a data path string or array into an array of path segments.
  * Supports property access notation (`obj.arr[0].prop`), JSON pointers
  * (`/obj/arr/0/prop`), and relative paths. Always returns a new array
- * to prevent mutation.
+ * to prevent mutation. Returns `undefined` for `null` and `undefined`.
  */
 export function parseDataPath(path: OrArrayOf<string>): string[]
+export function parseDataPath(
+  path: OrArrayOf<string> | null | undefined
+): string[] | undefined
 
 /**
  * Resolves `path` relative to `dataPath`, or from the root if it starts with
