@@ -2,6 +2,7 @@ import { assertType, describe, expectTypeOf, it } from 'vitest'
 import type {
   default as DitoAdmin,
   ApiConfig,
+  ApiResource,
   FormSchema,
   HttpMethod,
   TypeDescriptor,
@@ -67,6 +68,21 @@ describe('DitoAdmin', () => {
         api: { users: { login: { path: 'sign-in' } } }
       }
     ])
+  })
+
+  it('accepts the users resource as a path', () => {
+    assertType<ApiConfig>({ users: 'users' })
+  })
+
+  it('passes resource objects to the handlers of resource paths', () => {
+    assertType<ApiConfig>({
+      resources: {
+        archive(resource) {
+          expectTypeOf(resource).toEqualTypeOf<ApiResource>()
+          return `archive/${this.collection(resource)}`
+        }
+      }
+    })
   })
 
   it(`rejects paths of the authentication features' resources`, () => {

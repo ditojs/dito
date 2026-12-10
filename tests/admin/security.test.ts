@@ -52,7 +52,6 @@ async function openSecurity({
   const admin = await mountAdmin({
     views,
     server: getUrl(),
-    // @ts-expect-error The public types lack the string form of resources.
     api: { users: 'users' },
     authentication
   })

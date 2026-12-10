@@ -121,6 +121,7 @@ See [Schemas](./schemas.md).
 | `SchemaOptionsOption<$Value>`       | One option: a value, or `{ label, value }`.                                        |
 | `NumberSettings<$Item>`             | The options of numbers, sliders and progress bars: `minimum`, `maximum`, `step`, … |
 | `TextSettings<$Item>`               | The `trim` option of text inputs and textareas.                                    |
+| `SchemaLabel`                       | Text, `html` or `{ text, prefix, suffix }`: the `label` of fields and items.       |
 | `AffixSettings<$Item>`              | The `prefix` and `suffix` options.                                                 |
 | `SchemaAffix`                       | One prefix or suffix, see [Affixes](./schemas.md#affixes).                         |
 | `DataSettings<$Item>`               | The `data` and `dataPath` options of `value`.                                      |

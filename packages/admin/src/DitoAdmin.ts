@@ -105,9 +105,8 @@ export default class DitoAdmin {
     users.totp = getResource('totp', { parent: users })
     api.users = users
 
-    // Apps may override the handlers of resource paths. They receive resource
-    // objects, not the strings that `ApiConfig` allows, and `any()` also the
-    // missing parents of resources:
+    // Apps may override the handlers of resource paths. `any()` also receives
+    // the missing parents of resources, which `ApiConfig` leaves out:
     api.resources = {
       any(resource: Resource | null | undefined) {
         const handler = this[resource?.type] || this.default

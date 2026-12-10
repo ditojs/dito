@@ -275,69 +275,72 @@ export interface ApiConfig {
    * user collection endpoint, and `login`, `logout`, and `session`
    * are nested as child resources under it (e.g. `users/login`). The
    * password changes, password resets, passkeys and TOTP use the action
-   * names of `UsersController` under it (e.g. `users/passkey-login`).
+   * names of `UsersController` under it (e.g. `users/passkey-login`). A
+   * string is short for `{ path }`.
    */
-  users?: {
-    /**
-     * The collection path for the user model.
-     *
-     * @defaultValue None: the endpoints are at the root of the API.
-     */
-    path?: string
-    /** Login endpoint. */
-    login?: {
-      /**
-       * @defaultValue `'login'`
-       */
-      path?: string
-      /**
-       * @defaultValue `'post'`
-       */
-      method?: HttpMethod
-    }
-    /** Logout endpoint. */
-    logout?: {
-      /**
-       * @defaultValue `'logout'`
-       */
-      path?: string
-      /**
-       * @defaultValue `'post'`
-       */
-      method?: HttpMethod
-    }
-    /**
-     * Session endpoint for checking an existing authenticated
-     * session on page load.
-     */
-    session?: {
-      /**
-       * @defaultValue `'session'`
-       */
-      path?: string
-      /**
-       * @defaultValue `'get'`
-       */
-      method?: HttpMethod
-    }
-    /**
-     * The endpoint of the logged-in user, which the account settings load
-     * and patch.
-     */
-    self?: {
-      /**
-       * @defaultValue `'self'`
-       */
-      path?: string
-    }
-  }
+  users?:
+    | string
+    | {
+        /**
+         * The collection path for the user model.
+         *
+         * @defaultValue None: the endpoints are at the root of the API.
+         */
+        path?: string
+        /** Login endpoint. */
+        login?: {
+          /**
+           * @defaultValue `'login'`
+           */
+          path?: string
+          /**
+           * @defaultValue `'post'`
+           */
+          method?: HttpMethod
+        }
+        /** Logout endpoint. */
+        logout?: {
+          /**
+           * @defaultValue `'logout'`
+           */
+          path?: string
+          /**
+           * @defaultValue `'post'`
+           */
+          method?: HttpMethod
+        }
+        /**
+         * Session endpoint for checking an existing authenticated
+         * session on page load.
+         */
+        session?: {
+          /**
+           * @defaultValue `'session'`
+           */
+          path?: string
+          /**
+           * @defaultValue `'get'`
+           */
+          method?: HttpMethod
+        }
+        /**
+         * The endpoint of the logged-in user, which the account settings load
+         * and patch.
+         */
+        self?: {
+          /**
+           * @defaultValue `'self'`
+           */
+          path?: string
+        }
+      }
   /**
    * Custom resource path handlers, keyed by resource type. Merged
    * with the built-in handlers (`any`, `default`, `collection`,
    * `member`, `upload`). Each handler receives an
    * {@link ApiResource} and returns the resolved path string.
    */
-  resources?: Record<string, (resource: ApiResource | string) => string>
+  resources?: Record<string, (resource: ApiResource) => string>
 
   /**
    * HTTP headers included in all API requests (where
@@ -2074,7 +2077,6 @@ export interface ListSchema<$Item = { [key: string]: any }>
     [k: string]:
       | ((
           | {
-              label?: string
               filter: 'text'
               /**
                * The operators to choose from, `true` for all of them.
@@ -2085,14 +2087,19 @@ export interface ListSchema<$Item = { [key: string]: any }>
                 | ('contains' | 'equals' | 'starts-with' | 'ends-with')[]
             }
           | {
-              label?: string
               filter: 'date-range'
             }
           | {
-              label?: string
               fields: Fields
             }
         ) & {
+          /**
+           * The label of the filter, which takes what the labels of fields
+           * take.
+           *
+           * @defaultValue The labelized name.
+           */
+          label?: FieldSchemaBase<any>['label']
           /** The width of the filter in the filters panel. */
           width?: FieldSchemaBase<any>['width']
         })
