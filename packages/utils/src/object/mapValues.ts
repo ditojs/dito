@@ -7,7 +7,7 @@ import { asCallback } from './asCallback.ts'
  */
 export function mapValues<
   T extends Dictionary<any>,
-  K extends keyof T[keyof T]
+  K extends Extract<keyof T[keyof T], string>
 >(
   object: T,
   callback: K

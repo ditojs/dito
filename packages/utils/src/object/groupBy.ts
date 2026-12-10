@@ -5,7 +5,7 @@ import { asCallback } from './asCallback.ts'
  * Groups items in a collection by a key returned from the callback function,
  * or by a property name when a string is provided.
  */
-export function groupBy<T, K extends keyof T>(
+export function groupBy<T, K extends Extract<keyof T, string>>(
   collection: T[] | Record<string, T>,
   callback: K
 ): Record<string, T[]>

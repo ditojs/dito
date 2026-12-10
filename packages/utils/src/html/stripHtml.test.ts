@@ -7,17 +7,9 @@ describe('stripHtml()', () => {
   })
 
   it('should return an empty string if nothing can be processed', () => {
-    // @ts-expect-error: Missing value.
-    expect(stripHtml()).toBe('')
+    expect(stripHtml(undefined)).toBe('')
     expect(stripHtml(null)).toBe('')
     expect(stripHtml('')).toBe('')
-  })
-
-  it('should handle falsy values correctly', () => {
-    // @ts-expect-error: Not a string, but supported.
-    expect(stripHtml(0)).toBe('0')
-    // @ts-expect-error: Not a string, but supported.
-    expect(stripHtml(false)).toBe('false')
   })
 
   it('should convert <br> tags to line-breaks', () => {

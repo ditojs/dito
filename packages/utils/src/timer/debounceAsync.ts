@@ -11,9 +11,9 @@ type Callbacks = {
  * invoked.
  *
  * Each time the debounced function is called, it returns a promise
- * which will resolve to the value that the debounced async function resolves
- * to. If the async function throws an error, the last waiting promise is
- * rejected and all others are resolved with undefined. With `immediate`,
+ * which will resolve to the value that the debounced function returns or
+ * resolves to. If the function throws an error, the last waiting promise
+ * is rejected and all others are resolved with undefined. With `immediate`,
  * calls within the delay resolve to the result of the leading call.
  *
  * The debounced function comes with a cancel method to cancel
@@ -26,7 +26,7 @@ type Callbacks = {
  * @param options.immediate Specify invoking on the leading edge of the timeout.
  * @return Returns the new debounced function.
  */
-export function debounceAsync<T extends (...args: any[]) => Promise<any>>(
+export function debounceAsync<T extends (...args: any[]) => any>(
   func: T,
   options:
     | number
@@ -34,9 +34,11 @@ export function debounceAsync<T extends (...args: any[]) => Promise<any>>(
         delay: number
         immediate?: boolean
       }
-): T & { cancel: () => boolean }
+): ((...args: Parameters<T>) => Promise<Awaited<ReturnType<T>>>) & {
+  cancel: () => boolean
+}
 export function debounceAsync(
-  func: (...args: any[]) => Promise<unknown>,
+  func: (...args: any[]) => unknown,
   options: number | { delay: number; immediate?: boolean }
 ): ((...args: any[]) => Promise<unknown>) & { cancel: () => boolean } {
   const { delay, immediate } = isNumber(options) ? { delay: options } : options

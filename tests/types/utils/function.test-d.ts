@@ -51,6 +51,13 @@ describe('debounceAsync', () => {
     expectTypeOf(debounced(1))
       .resolves.toHaveProperty('name')
   })
+
+  it('accepts sync functions and returns promises', () => {
+    const fn = {} as typeof debounceAsync
+    const debounced = fn((id: number) => `${id}`, 200)
+    expectTypeOf(debounced).toBeCallableWith(1)
+    expectTypeOf(debounced(1)).toEqualTypeOf<Promise<string>>()
+  })
 })
 
 describe('toAsync', () => {

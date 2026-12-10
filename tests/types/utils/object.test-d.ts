@@ -61,6 +61,16 @@ describe('groupBy', () => {
     >()
   })
 
+  it('rejects non-string key shorthands', () => {
+    const fn = {} as typeof groupBy
+    const symbol = Symbol('key')
+    const items = [{ 0: 'a', [symbol]: 'b' }]
+    // @ts-expect-error: Only string keys work.
+    fn(items, 0)
+    // @ts-expect-error: Only string keys work.
+    fn(items, symbol)
+  })
+
   it('works with record input', () => {
     const fn = {} as typeof groupBy
     const obj: Record<string, { group: string }> = {}
@@ -143,6 +153,16 @@ describe('pickBy', () => {
     expectTypeOf(result).not.toBeAny()
     expectTypeOf(result).toEqualTypeOf<Partial<{ a: number; b: number }>>()
   })
+
+  it('rejects non-string key shorthands', () => {
+    const fn = {} as typeof pickBy
+    const symbol = Symbol('key')
+    const obj = {} as Record<string, { 0: boolean; [symbol]: boolean }>
+    // @ts-expect-error: Only string keys work.
+    fn(obj, 0)
+    // @ts-expect-error: Only string keys work.
+    fn(obj, symbol)
+  })
 })
 
 describe('mapKeys', () => {
@@ -186,5 +206,15 @@ describe('mapValues', () => {
     const result = fn(obj, 'nested')
     expectTypeOf(result).not.toBeAny()
     expectTypeOf(result).toEqualTypeOf<Record<string, number>>()
+  })
+
+  it('rejects non-string key shorthands', () => {
+    const fn = {} as typeof mapValues
+    const symbol = Symbol('key')
+    const obj = {} as Record<string, { 0: number; [symbol]: number }>
+    // @ts-expect-error: Only string keys work.
+    fn(obj, 0)
+    // @ts-expect-error: Only string keys work.
+    fn(obj, symbol)
   })
 })

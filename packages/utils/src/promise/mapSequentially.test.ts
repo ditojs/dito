@@ -31,9 +31,8 @@ describe('mapSequentially()', () => {
 
   it('should support any iterable as input', async () => {
     const results = await mapSequentially(
-      // @ts-expect-error: Any iterable works.
       new Set(['first', 'second']),
-      (item: string) => item.length
+      item => item.length
     )
     expect(results).toEqual([5, 6])
   })

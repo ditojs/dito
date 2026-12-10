@@ -41,6 +41,16 @@ describe('mapConcurrently', () => {
     expectTypeOf(result).resolves.items.not.toBeAny()
     expectTypeOf(result).resolves.items.toBeString()
   })
+
+  it('accepts thenable input', () => {
+    const fn = {} as typeof mapConcurrently
+    const input = {} as PromiseLike<number[]>
+    const result = fn(input, value => {
+      expectTypeOf(value).toBeNumber()
+      return `${value}`
+    })
+    expectTypeOf(result).resolves.items.toBeString()
+  })
 })
 
 describe('mapSequentially', () => {
@@ -61,6 +71,15 @@ describe('mapSequentially', () => {
       async item => item.id
     )
     expectTypeOf(result).resolves.items.not.toBeAny()
+    expectTypeOf(result).resolves.items.toBeNumber()
+  })
+
+  it('accepts any iterable input', () => {
+    const fn = {} as typeof mapSequentially
+    const result = fn(new Set(['a', 'b']), value => {
+      expectTypeOf(value).toBeString()
+      return value.length
+    })
     expectTypeOf(result).resolves.items.toBeNumber()
   })
 })

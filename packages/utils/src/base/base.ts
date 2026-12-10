@@ -183,7 +183,7 @@ export function asObject(arg: unknown): unknown {
  */
 export function asArray<T>(
   arg: T
-): T extends any[] ? T : Exclude<T, undefined>[]
+): T extends readonly any[] ? T : Exclude<T, undefined>[]
 export function asArray(arg: unknown): unknown[] {
   return isArray(arg) ? arg : arg !== undefined ? [arg] : []
 }
