@@ -87,6 +87,7 @@ interface QueryBuilderBase extends PromiseLike<any> {
   findById(id: unknown): this
   findByIds(ids: unknown[]): this
   relate(ids: unknown): this
+  for(ids: unknown): this
   unrelate(): this
   throwIfNotFound(data?: Schema): this
   first(...args: any[]): this
@@ -97,6 +98,7 @@ interface QueryBuilderBase extends PromiseLike<any> {
   andWhere(...args: any[]): this
   andWhereNot(...args: any[]): this
   orWhere(...args: any[]): this
+  whereNotNull(column: string): this
   orWhereNull(column: string): this
   whereIn(...args: any[]): this
   whereRaw(...args: any[]): this

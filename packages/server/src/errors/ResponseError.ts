@@ -7,7 +7,7 @@ export class ResponseError extends Error {
   declare data: Schema
 
   constructor(
-    error: unknown,
+    error?: unknown,
     defaults: Schema = { message: 'Response error', status: 500 },
     overrides?: Schema | null
   ) {

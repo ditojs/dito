@@ -1,3 +1,5 @@
+// This test stays JavaScript, as the transform of TypeScript adds parentheses
+// to the single parameters of the lambdas that it describes.
 import { describeFunction } from './function.ts'
 
 describe('describeFunction()', () => {

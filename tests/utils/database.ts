@@ -1,6 +1,5 @@
 // tests/utils/database.ts
 import type { Knex } from 'knex'
-import type { Application } from '@ditojs/server'
 
 interface PropertyDefinition {
   type?: string
@@ -10,7 +9,9 @@ interface PropertyDefinition {
   unique?: boolean | string
 }
 
-type TestApp = Application & { knex: Knex }
+// Only what is used here, as the server's own tests pass the application of
+// the sources, not the one that the package declares:
+type TestApp = { models: Record<string, any>; knex: Knex }
 
 export async function createTestDatabase(
   app: TestApp,

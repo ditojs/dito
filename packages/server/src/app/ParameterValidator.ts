@@ -108,7 +108,7 @@ export class ParameterValidator {
   coerceValue(
     type: OrArrayOf<string>,
     value: unknown,
-    modelOptions: ModelOptions
+    modelOptions?: ModelOptions
   ) {
     // See if param needs additional coercion:
     // Arrays of types are never date types, and dates come as strings or
