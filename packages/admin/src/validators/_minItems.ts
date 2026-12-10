@@ -7,6 +7,5 @@ export const minItems: Validator<number> = {
   message: (minItems, { required }) =>
     minItems === 1 && required
       ? 'is required'
-      : // The schema's types don't tell that this message is a function:
-        (keywords.minItems.message as (minItems: number) => string)(minItems)
+      : keywords.minItems.message(minItems)
 }

@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@ditojs/admin": "workspace:^",
+    "@ditojs/schema": "workspace:^",
     "@ditojs/server": "workspace:^",
     "@ditojs/utils": "workspace:^",
     "@electric-sql/pglite": "^0.6.1",
