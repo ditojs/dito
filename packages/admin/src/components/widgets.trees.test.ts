@@ -9,7 +9,7 @@ import {
   DitoTextField,
   DitoTreeListField,
   DitoTreeLevel
-} from '../index.js'
+} from '../index.ts'
 import type { SchemaContext } from '../../types/index.d.ts'
 
 const titleList = {

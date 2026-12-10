@@ -1,4 +1,9 @@
-const renderIcons = icons =>
+interface Icon {
+  name: string
+  url: string
+}
+
+const renderIcons = (icons: Icon[]) =>
   `$icons: ${icons.map(({ name }) => name).join(' ')};
 
 %icon {
@@ -12,7 +17,7 @@ const renderIcons = icons =>
 }
 ${icons.map(renderIcon).join('')}`
 
-const renderIcon = ({ name, url }) =>
+const renderIcon = ({ name, url }: Icon) =>
   `
 %icon--${name} {
   @extend %icon;

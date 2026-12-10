@@ -56,7 +56,7 @@ export function defineViteConfig<Config = UserConfig>({
           cssCodeSplit: false,
           lib: {
             formats: ['es'],
-            entry: './src/index.js',
+            entry: './src/index',
             fileName: format => `${name}.${format}.js`,
             cssFileName: name
           },

@@ -1,11 +1,5 @@
 {
   "extends": "../../tsconfig.json",
-  "compilerOptions": {
-    // TypeScript modules import the admin's last JavaScript modules, its entry
-    // and the `resize` directive, which stay unchecked.
-    "allowJs": true,
-    "checkJs": false
-  },
   "include": ["src/**/*.ts", "src/**/*.vue"],
   "vueCompilerOptions": {
     "plugins": ["@vue/language-plugin-pug"]

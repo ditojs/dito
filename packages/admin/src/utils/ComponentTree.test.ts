@@ -10,7 +10,7 @@ import {
   DitoTextField,
   DitoListField,
   DitoSection
-} from '../index.js'
+} from '../index.ts'
 import type { ComponentNode } from './ComponentTree.ts'
 import type { Schema } from './types.ts'
 import type { SchemaContext } from '../../types/index.d.ts'

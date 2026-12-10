@@ -1,7 +1,7 @@
 /* eslint-disable vue/one-component-per-file */
 import { vi } from 'vitest'
 import { defineComponent, h } from 'vue'
-import { defineType } from '../index.js'
+import { defineType } from '../index.ts'
 import { mountForm, mountSchema } from '../test/mount.ts'
 import type { SchemaContext } from '../../types/index.d.ts'
 import type { Schema } from '../utils/types.ts'

@@ -8,7 +8,7 @@ import {
   isForm,
   type Admin
 } from '../test/mount.ts'
-import { useDitoForm, DitoSchemaForm } from '../index.js'
+import { useDitoForm, DitoSchemaForm } from '../index.ts'
 
 const nameForm = {
   type: 'form',

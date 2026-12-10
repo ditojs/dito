@@ -22,7 +22,7 @@ DitoSchemaForm
 <script setup lang="ts">
 // A page whose template edits a property with its own input, for the tests of
 // `DitoCustomField`:
-import { useDitoForm, DitoSchemaForm, DitoCustomField } from '../index.js'
+import { useDitoForm, DitoSchemaForm, DitoCustomField } from '../index.ts'
 
 const form = useDitoForm({
   resource: 'codes',
