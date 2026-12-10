@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
-import { mountForm, mountSchema } from '../test/mount.js'
+import { mountForm, mountSchema } from '../test/mount.ts'
 
 const stored = {
   cover: {

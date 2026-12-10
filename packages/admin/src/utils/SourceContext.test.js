@@ -4,7 +4,7 @@ import {
   settle,
   enterValue,
   isForm
-} from '../test/mount.js'
+} from '../test/mount.ts'
 
 describe('SourceContext', () => {
   const pageForm = {

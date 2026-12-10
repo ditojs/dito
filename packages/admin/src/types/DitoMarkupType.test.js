@@ -4,7 +4,7 @@ import {
   mountSchema,
   mountForm,
   enterValue
-} from '../test/mount.js'
+} from '../test/mount.ts'
 
 function getButtonLabels(field) {
   return field

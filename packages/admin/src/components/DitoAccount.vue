@@ -12,7 +12,7 @@ import { computed, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { DitoMenuButton } from '@ditojs/ui/src'
 import { adminContextKey } from '../utils/keys.ts'
-import { showSecurityDialog } from '../dialogs/security.js'
+import { showSecurityDialog } from '../dialogs/security.ts'
 
 const adminContext = inject(adminContextKey)!
 const router = useRouter()

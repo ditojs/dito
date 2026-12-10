@@ -1,7 +1,7 @@
 import { afterEach } from 'vitest'
 import { mount, enableAutoUnmount } from '@vue/test-utils'
 import DitoInputAffixes from './DitoInputAffixes.vue'
-import { mountSchema, openInfo } from '../test/mount.js'
+import { mountSchema, openInfo } from '../test/mount.ts'
 
 // Mounts the affixes on their own, without a type component.
 function mountInputAffixes(props) {

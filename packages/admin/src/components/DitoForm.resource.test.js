@@ -7,7 +7,7 @@ import {
   enterValue,
   stubConfirm,
   isForm
-} from '../test/mount.js'
+} from '../test/mount.ts'
 import { RequestError } from '../utils/request.ts'
 import DitoButtonType from '../types/DitoButtonType.vue'
 

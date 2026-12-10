@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { h, toRaw } from 'vue'
 import { flushPromises } from '@vue/test-utils'
-import { mountAdmin, mountForm, mountSchema } from '../test/mount.js'
+import { mountAdmin, mountForm, mountSchema } from '../test/mount.ts'
 import DitoContainer from '../components/DitoContainer.vue'
 import DitoTreeItem from '../components/DitoTreeItem.vue'
 import {

@@ -2,8 +2,8 @@ import { vi } from 'vitest'
 import { asArray, html } from '@ditojs/utils'
 import { flushPromises } from '@vue/test-utils'
 import Sortable from 'sortablejs'
-import { mountForm, stubConfirm, enterValue } from '../test/mount.js'
-import { transientNote } from '../utils/dialogs.js'
+import { mountForm, stubConfirm, enterValue } from '../test/mount.ts'
+import { transientNote } from '../utils/dialogs.ts'
 
 const chapterForm = {
   type: 'form',

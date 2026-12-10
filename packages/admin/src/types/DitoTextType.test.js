@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { html } from '@ditojs/utils'
-import { mountSchema, mountForm, enterValue, openInfo } from '../test/mount.js'
+import { mountSchema, mountForm, enterValue, openInfo } from '../test/mount.ts'
 
 describe('DitoTextType', () => {
   it('displays the value and writes input back into the data', async () => {

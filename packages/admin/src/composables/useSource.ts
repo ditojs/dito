@@ -10,7 +10,7 @@ import {
 import SchemaContext from '../SchemaContext.ts'
 import { ItemStores } from '../utils/ItemStores.ts'
 import { appendDataPath } from '../utils/data.ts'
-import { confirmAndRemove } from '../utils/dialogs.js'
+import { confirmAndRemove } from '../utils/dialogs.ts'
 import {
   adminContextKey,
   resourceContextKey,

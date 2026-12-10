@@ -8,7 +8,7 @@ import {
   settle,
   enterValue,
   isForm
-} from '../test/mount.js'
+} from '../test/mount.ts'
 import DitoSchema from './DitoSchema.vue'
 
 describe('DitoSchema', () => {

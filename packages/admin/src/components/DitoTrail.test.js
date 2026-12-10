@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { html } from '@ditojs/utils'
-import { mountAdmin, mountForm } from '../test/mount.js'
+import { mountAdmin, mountForm } from '../test/mount.ts'
 
 describe('DitoTrail', () => {
   afterEach(() => {

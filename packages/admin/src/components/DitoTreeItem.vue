@@ -125,7 +125,7 @@ import {
 } from '../utils/schema/lookup.ts'
 import { getItemUid } from '../utils/schema/data.ts'
 import { getText } from '../utils/html.ts'
-import { confirmAndRemove } from '../utils/dialogs.js'
+import { confirmAndRemove } from '../utils/dialogs.ts'
 import { isPathWithin } from '../utils/route.ts'
 import type { Data, Schema } from '../utils/types.ts'
 

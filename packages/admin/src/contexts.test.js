@@ -8,7 +8,7 @@ import {
   settle,
   isForm,
   enterValue
-} from './test/mount.js'
+} from './test/mount.ts'
 import { toModelData } from './utils/data.ts'
 
 // The contexts that the callbacks of each kind of component receive, by key:

@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { h } from 'vue'
-import { mountForm, enterValue, isForm, settle } from '../test/mount.js'
+import { mountForm, enterValue, isForm, settle } from '../test/mount.ts'
 import {
   DitoTextField,
   DitoNumberField,

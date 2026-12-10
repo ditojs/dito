@@ -1,6 +1,9 @@
-import { startRegistration } from '@simplewebauthn/browser'
+import {
+  startRegistration,
+  type PublicKeyCredentialCreationOptionsJSON
+} from '@simplewebauthn/browser'
 import DitoQrCode from '../components/DitoQrCode.vue'
-import { confirm } from '../utils/dialogs.js'
+import { confirm } from '../utils/dialogs.ts'
 import {
   codeWidth,
   minDialogWidth,
@@ -9,24 +12,30 @@ import {
   createInvalidPasswordNotification,
   isPasskeyPromptCancelled
 } from './authentication.ts'
+import type { AdminContext, DialogOptions } from '../utils/AdminContext.ts'
+import type { SchemaContext } from '../../types/index.d.ts'
 
 // The Security dialog of the account menu, which changes the password and
 // manages the passkeys and the TOTP of the logged-in user:
-export function showSecurityDialog(adminContext) {
+export function showSecurityDialog(adminContext: AdminContext) {
   const { api, authentication } = adminContext
   const { users } = api
-  const formatDate = ({ value, format }) =>
+  const formatDate = ({ value, format }: SchemaContext) =>
     value ? format(value, { date: true }) : 'Never'
 
   // Ask for a code with `dialog` until `submit(code)` accepts it, or resolve
   // to `null` when the dialog is cancelled or the submit fails otherwise, e.g.
   // after too many attempts or when the setup expired:
-  const submitCode = async (context, dialog, submit) => {
-    const data = await context.showDialog(dialog)
+  const submitCode = async <$Result>(
+    context: SchemaContext,
+    dialog: DialogOptions,
+    submit: (code: string) => Promise<$Result>
+  ): Promise<$Result | null> => {
+    const data = await context.showDialog<{ code: string }>(dialog)
     if (data) {
       try {
         return await submit(data.code)
-      } catch (error) {
+      } catch (error: any) {
         // Cancelled confirmations of the access end quietly:
         if (error.name !== 'AbortError') {
           context.notify({ type: 'error', error, text: error.message })
@@ -60,7 +69,7 @@ export function showSecurityDialog(adminContext) {
           async onClick({ showDialog, request, notify }) {
             // Ask again for invalid passwords, like password resets:
             const changePassword = async () => {
-              const data = await showDialog({
+              const data = await showDialog<{ password: string }>({
                 fields: {
                   username: usernameComponent,
                   ...createNewPasswordComponents({ autofocus: true })
@@ -69,7 +78,8 @@ export function showSecurityDialog(adminContext) {
                   cancel: {},
                   change: { type: 'submit', text: 'Change Password' }
                 },
-                data: { username: adminContext.user.username },
+                // Only logged-in users reach the account menu:
+                data: { username: adminContext.user!.username },
                 settings: { label: 'Change Password', minWidth: minDialogWidth }
               })
               if (data) {
@@ -82,7 +92,7 @@ export function showSecurityDialog(adminContext) {
                     type: 'success',
                     text: 'Your password was changed.'
                   })
-                } catch (error) {
+                } catch (error: any) {
                   if (error.errors) {
                     notify(createInvalidPasswordNotification(error.errors))
                     await changePassword()
@@ -118,9 +128,10 @@ export function showSecurityDialog(adminContext) {
               text: 'Add Passkey',
               // The server names passkeys after their providers:
               async onClick({ request, reload }) {
-                const optionsJSON = await request({
-                  resource: users.passkeyOptions
-                })
+                const optionsJSON =
+                  await request<PublicKeyCredentialCreationOptionsJSON>({
+                    resource: users.passkeyOptions
+                  })
                 await request({
                   resource: users.passkeys,
                   method: 'post',
@@ -155,7 +166,10 @@ export function showSecurityDialog(adminContext) {
               if: ({ item }) => !item.enabled,
               async onClick(context) {
                 const { request, showDialog, reload } = context
-                const { uri, secret } = await request({
+                const { uri, secret } = await request<{
+                  uri: string
+                  secret: string
+                }>({
                   resource: users.totp,
                   method: 'post'
                 })
@@ -185,15 +199,18 @@ export function showSecurityDialog(adminContext) {
                       cancel: {},
                       turnOn: { type: 'submit', text: 'Turn On' }
                     },
-                    // Group the key for reading:
-                    data: { uri, secret: secret.match(/.{1,4}/g).join(' ') },
+                    // Group the key for reading, which is never empty:
+                    data: { uri, secret: secret.match(/.{1,4}/g)!.join(' ') },
                     settings: {
                       label: 'Set Up Two-Factor Authentication',
                       width: codeWidth
                     }
                   },
                   code =>
-                    request({ resource: users.totpConfirm, data: { code } })
+                    request<{ backupCodes: string[] }>({
+                      resource: users.totpConfirm,
+                      data: { code }
+                    })
                 )
                 if (result) {
                   // The codes are stored hashed, so they're only shown now:
@@ -255,7 +272,7 @@ export function showSecurityDialog(adminContext) {
 }
 
 // Two codes per line:
-function formatBackupCodes(codes) {
+function formatBackupCodes(codes: string[]) {
   return codes
     .map((code, index) => (index % 2 ? ` ${code}\n` : code))
     .join('')

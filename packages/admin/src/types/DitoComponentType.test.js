@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { h } from 'vue'
 import { defineType } from '../index.js'
-import { mountForm, mountSchema } from '../test/mount.js'
+import { mountForm, mountSchema } from '../test/mount.ts'
 
 // A custom component, which displays and changes its value through
 // `modelValue` and `update:modelValue`, and emits `change` once it's done:

@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { mountSchema, mountAdmin } from '../test/mount.js'
+import { mountSchema, mountAdmin } from '../test/mount.ts'
 import DitoSchemaPane from './DitoSchemaPane.vue'
 import DitoPaneRows from './DitoPaneRows.vue'
 

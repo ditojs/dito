@@ -3,7 +3,7 @@ import { h, nextTick } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { html } from '@ditojs/utils'
 import { DitoMenuButton } from '@ditojs/ui/src'
-import { mountAdmin, enterValue } from '../test/mount.js'
+import { mountAdmin, enterValue } from '../test/mount.ts'
 import {
   useDitoForm,
   DitoSchemaForm,

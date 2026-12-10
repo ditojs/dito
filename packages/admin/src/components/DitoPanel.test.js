@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { mountSchema, mountForm, enterValue } from '../test/mount.js'
+import { mountSchema, mountForm, enterValue } from '../test/mount.ts'
 import DitoPanel from './DitoPanel.vue'
 import DitoSchema from './DitoSchema.vue'
 

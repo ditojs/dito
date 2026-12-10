@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { h } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { html } from '@ditojs/utils'
-import { mountAdmin, enterValue, openInfo } from '../test/mount.js'
+import { mountAdmin, enterValue, openInfo } from '../test/mount.ts'
 import CustomFieldPage from '../test/CustomFieldPage.vue'
 import {
   useDitoForm,

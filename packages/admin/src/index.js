@@ -1,5 +1,5 @@
 import { asArray } from '@ditojs/utils'
-import DitoAdmin from './DitoAdmin.js'
+import DitoAdmin from './DitoAdmin.ts'
 import {
   defineType as defineTypeDescriptor,
   getTypes,
@@ -40,7 +40,7 @@ export {
   DitoTreeListField,
   DitoTreeLevel,
   DitoCustomField
-} from './components/widgets.js'
+} from './components/widgets.ts'
 export { default as DitoSection } from './components/DitoSection.vue'
 export default DitoAdmin
 

@@ -12,7 +12,7 @@ import {
   settle,
   isView,
   isForm
-} from '../test/mount.js'
+} from '../test/mount.ts'
 
 // A custom component that displays the progress of a job on the server, and
 // hands out its context to send the requests that poll it:

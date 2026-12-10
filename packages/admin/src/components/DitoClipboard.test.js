@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import appState from '../appState.ts'
 import { copyClipboardData, getClipboardData } from '../utils/clipboard.ts'
-import { mountForm, settle, isForm } from '../test/mount.js'
+import { mountForm, settle, isForm } from '../test/mount.ts'
 
 function getNotificationTexts() {
   return [...document.querySelectorAll('.dito-notification')].map(

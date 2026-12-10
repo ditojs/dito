@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { h } from 'vue'
 import { useRoute } from 'vue-router'
-import { mountAdmin } from '../test/mount.js'
+import { mountAdmin } from '../test/mount.ts'
 import { useDitoContext } from '../index.js'
 
 describe('page views', () => {

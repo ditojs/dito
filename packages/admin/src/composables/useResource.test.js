@@ -5,7 +5,7 @@ import {
   mountForm,
   mountSchema,
   unmountAdmin
-} from '../test/mount.js'
+} from '../test/mount.ts'
 import DitoButtonType from '../types/DitoButtonType.vue'
 import { RequestError } from '../utils/request.ts'
 

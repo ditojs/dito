@@ -1,6 +1,6 @@
 import { isReactive } from 'vue'
 import { ItemStores } from './ItemStores.ts'
-import '../types/index.js'
+import '../types/index.ts'
 
 describe('ItemStores', () => {
   const schema = { type: 'list' }

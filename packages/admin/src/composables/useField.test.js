@@ -6,7 +6,7 @@ import {
   mountForm,
   enterValue,
   stubConfirm
-} from '../test/mount.js'
+} from '../test/mount.ts'
 
 describe('useField()', () => {
   describe('focusing', () => {

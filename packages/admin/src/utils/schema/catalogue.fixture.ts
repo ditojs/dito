@@ -1,4 +1,6 @@
-export const showPrices = ({ rootItem }) => rootItem.showPrices
+import type { Context } from './types.ts'
+
+export const showPrices = ({ rootItem }: Context) => rootItem.showPrices
 
 // A catalogue with the structures that the walk handles: unnested sections
 // with `if`, `fields()` callbacks, items of several forms, wrapped primitives,
@@ -17,7 +19,7 @@ export const catalogueForm = {
           name: { type: 'text', required: true },
           code: {
             type: 'text',
-            required: ({ item }) => item.items.length > 1
+            required: ({ item }: Context) => item.items.length > 1
           },
           pricing: {
             type: 'section',
@@ -40,7 +42,7 @@ export const catalogueForm = {
                   price: {
                     type: 'number',
                     if: showPrices,
-                    required: ({ item }) => item.onSale
+                    required: ({ item }: Context) => item.onSale
                   },
                   chapters: {
                     type: 'list',
@@ -64,7 +66,7 @@ export const catalogueForm = {
                   },
                   details: {
                     type: 'section',
-                    fields: ({ item }) =>
+                    fields: ({ item }: Context) =>
                       item.pages > 100
                         ? { summary: { type: 'text', required: true } }
                         : { blurb: { type: 'text', maxLength: 10 } }

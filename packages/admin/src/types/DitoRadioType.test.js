@@ -2,7 +2,7 @@ import {
   mountSchema,
   mountForm,
   mountAdminWithGenresView
-} from '../test/mount.js'
+} from '../test/mount.ts'
 
 const genres = [
   { value: 'fiction', label: 'Fiction' },

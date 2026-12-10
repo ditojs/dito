@@ -10,7 +10,7 @@ import {
   unmountAdmin,
   isView,
   isForm
-} from '../test/mount.js'
+} from '../test/mount.ts'
 import DitoListType from '../types/DitoListType.vue'
 import { getTypeDescriptor } from '../utils/schema/types.ts'
 

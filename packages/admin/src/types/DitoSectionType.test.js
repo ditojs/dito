@@ -3,7 +3,7 @@ import { toRaw } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { hyphenate, html } from '@ditojs/utils'
 import { setupView } from '../utils/schema/setup.ts'
-import { mountSchema, mountForm, enterValue } from '../test/mount.js'
+import { mountSchema, mountForm, enterValue } from '../test/mount.ts'
 import DitoSectionType from './DitoSectionType.vue'
 
 describe('DitoSectionType', () => {

@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 // Register the actual type components, for their `deserializeValue()`:
-import '../types/index.js'
+import '../types/index.ts'
 import { ref } from 'vue'
 import { html } from '@ditojs/utils'
 import {

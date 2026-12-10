@@ -1,7 +1,7 @@
 import { nextTick, reactive } from 'vue'
 import SchemaContext from '../../SchemaContext.ts'
 // Importing the types defines them, so the walk sees their descriptors:
-import '../../types/index.js'
+import '../../types/index.ts'
 import { setupForm } from './setup.ts'
 import {
   initializeData,
@@ -19,7 +19,7 @@ import {
   createCatalogue,
   catalogueErrors,
   serializedCatalogue
-} from './catalogue.fixture.js'
+} from './catalogue.fixture.ts'
 
 // Today's results of the data operations, which the data core refactor keeps,
 // except where marked. `walk.test.js` covers the catalogue itself.

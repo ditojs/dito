@@ -1,6 +1,6 @@
 import { html } from '@ditojs/utils'
 import { mountSchema, mountForm, mountAdmin, stubConfirm } from './mount.js'
-import { confirm } from '../utils/dialogs.js'
+import { confirm } from '../utils/dialogs.ts'
 
 describe('mountSchema()', () => {
   it('renders the components of the schema with the data', async () => {

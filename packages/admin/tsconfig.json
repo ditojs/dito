@@ -1,8 +1,8 @@
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
-    // TypeScript modules import the admin's JavaScript modules, which stay
-    // unchecked until they're migrated.
+    // TypeScript modules import the admin's last JavaScript modules, its entry
+    // and the `resize` directive, which stay unchecked.
     "allowJs": true,
     "checkJs": false
   },

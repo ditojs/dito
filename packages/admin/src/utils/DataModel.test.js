@@ -10,7 +10,7 @@ import {
 import { isPlainObject } from '@ditojs/utils'
 import { defineType } from './schema/types.ts'
 // Importing the types defines them, so the model sees their descriptors:
-import '../types/index.js'
+import '../types/index.ts'
 import { DataModel } from './DataModel.ts'
 import { cloneWithUids } from './uid.ts'
 

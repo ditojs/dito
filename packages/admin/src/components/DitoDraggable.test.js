@@ -1,5 +1,5 @@
 import Sortable from 'sortablejs'
-import { mountForm } from '../test/mount.js'
+import { mountForm } from '../test/mount.ts'
 import DitoDraggable from './DitoDraggable.vue'
 
 const scan = {

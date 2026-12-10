@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { h, ref } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { defineType } from '../index.js'
-import { mountSchema, mountForm, openInfo } from '../test/mount.js'
+import { mountSchema, mountForm, openInfo } from '../test/mount.ts'
 import DitoErrors from './DitoErrors.vue'
 import DitoSchemaField from './DitoSchemaField.vue'
 

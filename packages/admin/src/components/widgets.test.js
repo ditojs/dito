@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { h, nextTick, ref } from 'vue'
 import { flushPromises } from '@vue/test-utils'
-import { mountAdmin, enterValue } from '../test/mount.js'
+import { mountAdmin, enterValue } from '../test/mount.ts'
 import {
   useDitoForm,
   DitoSchemaForm,

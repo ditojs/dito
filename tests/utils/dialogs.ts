@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 
 // Confirmations are dialogs of the admin, not native ones, see `confirm()` in
-// `packages/admin/src/utils/dialogs.js`: They are answered through their
+// `packages/admin/src/utils/dialogs.ts`: They are answered through their
 // buttons, Cancel or the submit button that names the verb, e.g. 'Delete'.
 
 export function getConfirmDialog(page: Page) {

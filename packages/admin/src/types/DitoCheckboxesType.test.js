@@ -1,5 +1,5 @@
 import { html } from '@ditojs/utils'
-import { mountSchema, mountAdminWithGenresView } from '../test/mount.js'
+import { mountSchema, mountAdminWithGenresView } from '../test/mount.ts'
 
 const genres = [
   { value: 'fiction', label: 'Fiction' },

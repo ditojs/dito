@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { mountSchema, mountForm, enterValue } from '../test/mount.js'
+import { mountSchema, mountForm, enterValue } from '../test/mount.ts'
 
 describe('DitoValueType', () => {
   it('computes the value from other values of the item', async () => {

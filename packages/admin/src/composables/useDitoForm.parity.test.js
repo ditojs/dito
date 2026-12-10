@@ -2,7 +2,7 @@ import { h } from 'vue'
 import { useRoute } from 'vue-router'
 import { flushPromises } from '@vue/test-utils'
 import { clone } from '@ditojs/utils'
-import { mountAdmin } from '../test/mount.js'
+import { mountAdmin } from '../test/mount.ts'
 import { useDitoForm, DitoSchemaForm } from '../index.js'
 
 // The form and the properties of the items of lists and objects:

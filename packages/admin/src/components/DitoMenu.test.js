@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { mountAdmin, isForm } from '../test/mount.js'
+import { mountAdmin, isForm } from '../test/mount.ts'
 
 describe('DitoMenu', () => {
   const views = {

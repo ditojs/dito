@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { mountAdmin, isForm, settle, enterValue } from '../test/mount.js'
+import { mountAdmin, isForm, settle, enterValue } from '../test/mount.ts'
 
 describe('DitoAccount', () => {
   const views = { test: { type: 'view', label: 'Test', fields: {} } }

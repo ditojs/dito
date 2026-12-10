@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import DitoAdmin from './DitoAdmin.js'
-import { mountAdmin } from './test/mount.js'
+import DitoAdmin from './DitoAdmin.ts'
+import { mountAdmin } from './test/mount.ts'
 
 describe('DitoAdmin', () => {
   const createdAdmins = []

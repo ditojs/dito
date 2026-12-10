@@ -1,6 +1,6 @@
 import { clone } from '@ditojs/utils'
 import { CalendarDate, CalendarDateTime } from '@internationalized/date'
-import { mountSchema, mountForm } from '../test/mount.js'
+import { mountSchema, mountForm } from '../test/mount.ts'
 
 // Adds `getText(name)`, the text of the field with its parts, and
 // `enterDate(name, date)`, which enters a date of `@internationalized/date` as

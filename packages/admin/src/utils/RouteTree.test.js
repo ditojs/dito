@@ -1,5 +1,5 @@
-import { mountAdmin, isForm } from '../test/mount.js'
-import { DitoView, DitoForm } from '../components/index.js'
+import { mountAdmin, isForm } from '../test/mount.ts'
+import { DitoView, DitoForm } from '../components/index.ts'
 
 const createForm = (fields = {}) => ({
   type: 'form',
