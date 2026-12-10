@@ -313,6 +313,9 @@ importers:
       stylelint-scss:
         specifier: ^7.5.0
         version: 7.5.0(stylelint@18.1.0)
+      vite:
+        specifier: ^8.4.0
+        version: 8.4.0(@types/node@26.6.6)(sass@1.108.2)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.6)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4(patch_hash=39e9b66e1cbef0a96e81fb5da1a4fe37f1952de564367fadb4c253141d103668))(vite@8.4.0(@types/node@26.6.6)(sass@1.108.2)(yaml@2.9.1))
@@ -484,7 +487,7 @@ importers:
         version: link:../utils
       '@vitejs/plugin-vue':
         specifier: ^6.0.11
-        version: 6.0.11(vite@8.4.0(@types/node@26.6.6)(sass@1.108.2)(yaml@2.9.1))(vue@3.5.46(typescript@6.0.3))
+        version: 6.0.11(vite@8.4.0(@types/node@26.6.11)(sass@1.108.2)(yaml@2.9.1))(vue@3.5.46(typescript@6.0.3))
       autoprefixer:
         specifier: ^10.7.1
         version: 10.7.1(postcss@8.5.34)
@@ -514,22 +517,43 @@ importers:
         version: 1.108.2
       vite:
         specifier: ^8.4.0
-        version: 8.4.0(@types/node@26.6.6)(sass@1.108.2)(yaml@2.9.1)
+        version: 8.4.0(@types/node@26.6.11)(sass@1.108.2)(yaml@2.9.1)
       vue:
         specifier: ^3.5.46
         version: 3.5.46(typescript@6.0.3)
+    devDependencies:
+      '@types/minimist':
+        specifier: ^1.2.5
+        version: 1.2.5
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
 
   packages/router:
     dependencies:
       '@ditojs/utils':
         specifier: workspace:^
         version: link:../utils
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
 
   packages/schema:
     dependencies:
       '@ditojs/utils':
         specifier: workspace:^
         version: link:../utils
+    devDependencies:
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
 
   packages/server:
     dependencies:
@@ -736,6 +760,9 @@ importers:
 
   packages/utils:
     devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -785,6 +812,9 @@ importers:
       otpauth:
         specifier: ^9.6.0
         version: 9.6.0
+      vite:
+        specifier: ^8.4.0
+        version: 8.4.0(@types/node@26.6.6)(sass@1.108.2)(yaml@2.9.1)
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.6)(@vitest/coverage-v8@5.1.2)(happy-dom@21.0.4(patch_hash=39e9b66e1cbef0a96e81fb5da1a4fe37f1952de564367fadb4c253141d103668))(vite@8.4.0(@types/node@26.6.6)(sass@1.108.2)(yaml@2.9.1))
@@ -1997,6 +2027,9 @@ packages:
 
   '@types/koa__multer@2.0.8':
     resolution: {integrity: sha512-XkD9YzmGKzKfOkxwHepueQkP61okAeu6ibAieL4NSqwM1lyGOkgbT2XmP+xROd2agQVsewPqsFOsfgVmlEqJmg==}
+
+  '@types/minimist@1.2.5':
+    resolution: {integrity: sha512-hov8bUuiLiyFPGyFPE1lwWhmzYbirOXQNNo40+y3zow8aFVTeyn3VWL0VFFfdNddA8S4Vf0Tc062rzyNr7Paag==}
 
   '@types/node@26.6.11':
     resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
@@ -7184,6 +7217,8 @@ snapshots:
   '@types/koa__multer@2.0.8':
     dependencies:
       '@types/koa': 3.0.3
+
+  '@types/minimist@1.2.5': {}
 
   '@types/node@26.6.11':
     dependencies:

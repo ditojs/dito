@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Window } from 'happy-dom'
-import { getPackageName } from '../packages/build/src/rollup.js'
+import { getPackageName } from '@ditojs/build'
 
 const packages = [
   {

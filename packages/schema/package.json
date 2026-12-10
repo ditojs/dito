@@ -6,23 +6,31 @@
   "repository": "https://github.com/ditojs/dito/tree/main/packages/schema",
   "author": "Jürg Lehni <juerg@scratchdisk.com> (http://scratchdisk.com)",
   "license": "MIT",
-  "main": "./src/index.js",
-  "types": "./types/index.d.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./types/index.d.ts",
-      "import": "./src/index.js"
+      "@ditojs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
     "./package.json": "./package.json"
   },
   "files": [
-    "src/",
-    "types/",
-    "!src/**/*.test.js",
-    "!src/cases.js"
+    "dist/"
   ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
   },
   "engines": {
     "node": ">= 24.0.0"
@@ -36,5 +44,8 @@
   ],
   "dependencies": {
     "@ditojs/utils": "workspace:^"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3"
   }
 }

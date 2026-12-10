@@ -1,5 +1,5 @@
 import { Validator, convertSchema, type Schema } from '@ditojs/server'
-import * as cases from '../../packages/schema/src/cases.js'
+import * as cases from '../../packages/schema/src/cases.ts'
 import { getValueValidationErrors } from '../../packages/admin/src/utils/schema/validation.ts'
 
 // The shared cases that both sides validate: the admin has no `color`, `empty`,
@@ -36,7 +36,7 @@ const entries = [
       schema: { type: 'integer' },
       message,
       // Without `''`, as the empty value of number fields is `null`:
-      values: [...valid, ...invalid]
+      values: [...valid!, ...invalid!]
     })),
   ...keywordNames.flatMap(name =>
     cases.keywords[name].map(({ setting, valid, invalid, message }) => ({
@@ -45,8 +45,9 @@ const entries = [
       schema: { [name]: setting },
       message,
       // Without `''` for `pattern`, see the differences below, and only
-      // numbers for `decimals`, which Ajv applies to numbers only:
-      values: [...new Set([...valid, ...invalid, ''])].filter(value =>
+      // numbers for `decimals`, which Ajv applies to numbers only. Only the
+      // cases of `enum` and `multipleOf` list no values:
+      values: [...new Set([...valid!, ...invalid!, ''])].filter(value =>
         name === 'decimals'
           ? typeof value === 'number'
           : value !== '' || name !== 'pattern'
