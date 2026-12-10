@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { Readable } from 'stream'
 import Koa from 'koa'
-import { logRequests } from './logRequests.js'
+import { logRequests } from './logRequests.ts'
 
 function createLogger({ levels = ['info', 'warn'] } = {}) {
   const entries = []

@@ -1,4 +1,4 @@
-import Registry from './Registry.js'
+import Registry from './Registry.ts'
 
 describe('Registry', () => {
   it('registers single handlers by name', () => {

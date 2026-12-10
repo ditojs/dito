@@ -10,7 +10,7 @@ import {
   QueryBuilderError,
   ResponseError,
   ValidationError
-} from './index.js'
+} from './index.ts'
 
 describe('ResponseError subclasses', () => {
   it.each([

@@ -6,19 +6,21 @@ import {
   NotFoundError,
   ValidationError
 } from '@ditojs/server'
-import {
-  GraphProcessor,
-  ensureModelArray,
-  modelGraphToExpression,
-  rejectGraphControlProps
-  // @ts-expect-error -- The graph module is internal and not exported by the
-  // package, so it comes without type declarations.
-} from '../../packages/server/src/graph/index.js'
+import * as graph from '../../packages/server/src/graph/index.ts'
 import {
   createTestApp,
   createTestDatabase,
   destroyTestApp
 } from './setup.js'
+
+// The graph module is internal and not exported by the package, so its types
+// describe the sources' own `Model`, not the one that the package declares:
+const {
+  GraphProcessor,
+  ensureModelArray,
+  modelGraphToExpression,
+  rejectGraphControlProps
+} = graph as any
 
 class Author extends Model {
   declare id: number

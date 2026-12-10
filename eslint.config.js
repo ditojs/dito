@@ -132,6 +132,7 @@ export default [
 
     rules: {
       // TypeScript checks these, also for types, which these rules don't know.
+      'constructor-super': 'off',
       'no-undef': 'off',
       'no-unused-vars': 'off',
       'no-redeclare': 'off'

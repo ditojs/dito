@@ -1,5 +1,5 @@
 import { Readable } from 'stream'
-import { convertModelsToJson } from './model.js'
+import { convertModelsToJson } from './model.ts'
 
 function createModel(json) {
   return {

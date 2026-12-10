@@ -1,8 +1,8 @@
 import path from 'path'
-import { resolveFileUrl } from './asset.js'
-import { isHttpMethod } from './http.js'
-import { formatJson } from './json.js'
-import { getScope } from './scope.js'
+import { resolveFileUrl } from './asset.ts'
+import { isHttpMethod } from './http.ts'
+import { formatJson } from './json.ts'
+import { getScope } from './scope.ts'
 
 describe('resolveFileUrl()', () => {
   it('resolves relative file urls to absolute ones', () => {

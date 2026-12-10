@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
-import { Application } from '../../app/Application.js'
-import { Model, SessionModel } from '../../models/index.js'
-import { deleteExpiredRecords } from './deleteExpiredRecords.js'
+import { Application } from '../../app/Application.ts'
+import { Model, SessionModel } from '../../models/index.ts'
+import { deleteExpiredRecords } from './deleteExpiredRecords.ts'
 import { createTestKnex } from '../../../../../tests/utils/test-knex.ts'
 import { createTestDatabase } from '../../../../../tests/utils/database.ts'
 

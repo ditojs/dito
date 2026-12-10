@@ -1,6 +1,6 @@
 import Koa from 'koa'
-import { handleError } from './handleError.js'
-import { ResponseError } from '../errors/index.js'
+import { handleError } from './handleError.ts'
+import { ResponseError } from '../errors/index.ts'
 
 async function request(handler, path = '/', headers = {}, options) {
   const app = new Koa()

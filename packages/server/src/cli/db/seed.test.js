@@ -5,7 +5,7 @@ import path from 'path'
 import { execFile } from 'child_process'
 import { pathToFileURL } from 'url'
 import { promisify, stripVTControlCharacters } from 'util'
-import { seed } from './seed.js'
+import { seed } from './seed.ts'
 
 // Seeds insert their related models with ids, instead of relating them:
 const graphOptions = { relations: { '*': { added: 'insert' } } }
@@ -167,7 +167,7 @@ describe('seed()', () => {
   // verifiable in a separate, plain Node.js process.
   it('imports JSON seeds in plain Node.js', async () => {
     await writeSeed('Author.json', '[{ "name": "Ada" }]')
-    const seedUrl = pathToFileURL(path.resolve(import.meta.dirname, 'seed.js'))
+    const seedUrl = pathToFileURL(path.resolve(import.meta.dirname, 'seed.ts'))
     const script = `
       const { seed } = await import(${JSON.stringify(seedUrl.href)})
       const Author = {

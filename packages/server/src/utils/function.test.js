@@ -1,4 +1,4 @@
-import { describeFunction } from './function.js'
+import { describeFunction } from './function.ts'
 
 describe('describeFunction()', () => {
   it('describes normal functions', () => {

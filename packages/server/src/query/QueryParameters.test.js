@@ -1,4 +1,4 @@
-import { QueryParameters } from './QueryParameters.js'
+import { QueryParameters } from './QueryParameters.ts'
 
 function createQueryRecorder() {
   const calls = []

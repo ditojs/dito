@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'async_hooks'
-import { setupRequestStorage } from './setupRequestStorage.js'
+import { setupRequestStorage } from './setupRequestStorage.ts'
 
 describe('setupRequestStorage()', () => {
   it('exposes the current transaction and logger of the request', async () => {

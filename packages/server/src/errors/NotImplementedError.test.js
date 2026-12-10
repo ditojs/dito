@@ -1,4 +1,4 @@
-import { NotImplementedError } from './NotImplementedError.js'
+import { NotImplementedError } from './NotImplementedError.ts'
 
 describe('NotImplementedError', () => {
   it('responds with status 501 Not Implemented', () => {

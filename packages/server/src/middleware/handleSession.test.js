@@ -1,5 +1,5 @@
 import Koa from 'koa'
-import { handleSession } from './handleSession.js'
+import { handleSession } from './handleSession.ts'
 
 // A minimal stand-in for a session model class, storing values in a map.
 function createSessionModel() {

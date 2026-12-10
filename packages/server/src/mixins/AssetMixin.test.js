@@ -1,5 +1,5 @@
-import { Application } from '../app/Application.js'
-import { AssetModel } from '../models/AssetModel.js'
+import { Application } from '../app/Application.ts'
+import { AssetModel } from '../models/AssetModel.ts'
 
 class Asset extends AssetModel {}
 

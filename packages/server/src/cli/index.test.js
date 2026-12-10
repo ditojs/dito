@@ -3,9 +3,9 @@ import fs from 'fs/promises'
 import os from 'os'
 import path from 'path'
 import { stripVTControlCharacters } from 'util'
-import * as db from './db/index.js'
-import startConsole from './console.js'
-import execute from './index.js'
+import * as db from './db/index.ts'
+import startConsole from './console.ts'
+import execute from './index.ts'
 
 vi.mock('./db/index.js', () => ({
   migrate: vi.fn(async () => true),
@@ -151,13 +151,13 @@ describe('dito cli', () => {
   it('executes when run directly as a script', async () => {
     process.argv = [
       'node',
-      path.join(import.meta.dirname, 'index.js'),
+      path.join(import.meta.dirname, 'index.ts'),
       'library:list',
       'app.js'
     ]
     // Evaluate the module again, now as the script that node runs.
     vi.resetModules()
-    await import('./index.js')
+    await import('./index.ts')
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1))
     expect(errors[0]).toMatch(/^Error: Unknown command: library:list/)
   })

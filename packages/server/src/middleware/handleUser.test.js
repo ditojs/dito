@@ -1,7 +1,7 @@
 import { createTestKnex } from '../../../../tests/utils/test-knex.ts'
-import { Application } from '../app/Application.js'
-import { Controller } from '../controllers/index.js'
-import { Model, UserModel } from '../models/index.js'
+import { Application } from '../app/Application.ts'
+import { Controller } from '../controllers/index.ts'
+import { Model, UserModel } from '../models/index.ts'
 
 const uuid = '4b0b6f1e-2c3d-4e5f-8a9b-0c1d2e3f4a5b'
 const goneId = '00000000-0000-4000-8000-000000000000'

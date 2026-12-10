@@ -1,4 +1,4 @@
-import { getDuration, addDuration, subtractDuration } from './duration.js'
+import { getDuration, addDuration, subtractDuration } from './duration.ts'
 
 describe('getDuration()', () => {
   it('returns numbers as milliseconds unchanged', () => {

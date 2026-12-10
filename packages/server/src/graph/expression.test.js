@@ -1,8 +1,8 @@
-import { QueryBuilder } from '../query/index.js'
+import { QueryBuilder } from '../query/index.ts'
 import {
   collectExpressionPaths,
   expressionPathToString
-} from './expression.js'
+} from './expression.ts'
 
 function parse(expr) {
   return QueryBuilder.parseRelationExpression(expr)

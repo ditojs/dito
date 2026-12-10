@@ -1,7 +1,7 @@
 import fs from 'fs/promises'
 import os from 'os'
 import path from 'path'
-import { exists, removeIfEmpty } from './fs.js'
+import { exists, removeIfEmpty } from './fs.ts'
 
 let dir
 

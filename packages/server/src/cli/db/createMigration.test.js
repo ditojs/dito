@@ -2,9 +2,9 @@ import { vi } from 'vitest'
 import fs from 'fs/promises'
 import os from 'os'
 import path from 'path'
-import { Application } from '../../app/Application.js'
-import { Model } from '../../models/Model.js'
-import { createMigration } from './createMigration.js'
+import { Application } from '../../app/Application.ts'
+import { Model } from '../../models/Model.ts'
+import { createMigration } from './createMigration.ts'
 
 class Author extends Model {
   static properties = {

@@ -7,7 +7,7 @@ import {
   mergeAsReversedArrays,
   getInheritanceChain,
   setupPropertyInheritance
-} from './object.js'
+} from './object.ts'
 
 const object = Object.create({ a: 1 })
 object.b = 2
