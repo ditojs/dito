@@ -125,7 +125,7 @@ describe('validate keyword', () => {
   })
 
   it('passes when all validate functions succeed', () => {
-    const recipe = Recipe.fromJson({ title: 'Soup', servings: 4 }) as Recipe
+    const recipe = Recipe.fromJson({ title: 'Soup', servings: 4 })
     expect(recipe).toBeInstanceOf(Recipe)
     expect(recipe.title).toBe('Soup')
   })
@@ -224,7 +224,7 @@ describe('validate keyword', () => {
   })
 
   it('skips async validate functions in synchronous validation', () => {
-    expect((Recipe.fromJson({ code: 'abc' }) as Recipe).code).toBe('abc')
+    expect(Recipe.fromJson({ code: 'abc' }).code).toBe('abc')
   })
 
   it('runs async validate functions in asynchronous validation', async () => {
@@ -235,7 +235,7 @@ describe('validate keyword', () => {
 
   it('reports errors of async validate functions', async () => {
     const errors = await getAsyncValidationErrors(
-      Recipe.fromJson({ code: 'abc' }, { async: true }) as Promise<Recipe>
+      Recipe.fromJson({ code: 'abc' }, { async: true })
     )
     expect(errors).toEqual({
       code: [
@@ -250,10 +250,7 @@ describe('validate keyword', () => {
 
   it('reports sync and async errors together in async validation', async () => {
     const errors = await getAsyncValidationErrors(
-      Recipe.fromJson(
-        { title: ' Soup', code: 'abc' },
-        { async: true }
-      ) as Promise<Recipe>
+      Recipe.fromJson({ title: ' Soup', code: 'abc' }, { async: true })
     )
     expect(Object.keys(errors).toSorted()).toEqual(['code', 'title'])
   })
@@ -287,7 +284,7 @@ describe('instanceof keyword', () => {
 
   it('accepts instances of built-in constructors', () => {
     const label = Buffer.from('flour')
-    const pantry = Pantry.fromJson({ label, stockedAt: new Date() }) as Pantry
+    const pantry = Pantry.fromJson({ label, stockedAt: new Date() })
     expect(pantry.label).toBe(label)
   })
 
@@ -303,8 +300,8 @@ describe('instanceof keyword', () => {
   })
 
   it('accepts instances of models registered with the app', () => {
-    const favorite = Ingredient.fromJson({ name: 'Salt' }) as Ingredient
-    expect((Pantry.fromJson({ favorite }) as Pantry).favorite).toBe(favorite)
+    const favorite = Ingredient.fromJson({ name: 'Salt' })
+    expect(Pantry.fromJson({ favorite }).favorite).toBe(favorite)
   })
 
   it('rejects plain objects in place of model instances', () => {
@@ -335,9 +332,7 @@ describe('instanceof keyword', () => {
     }
     createApp({ Shelf })
     const restockedAt = new Date()
-    expect((Shelf.fromJson({ restockedAt }) as Shelf).restockedAt).toBe(
-      restockedAt
-    )
+    expect(Shelf.fromJson({ restockedAt }).restockedAt).toBe(restockedAt)
   })
 
   it('rejects types that are neither names nor constructors', () => {
@@ -493,7 +488,7 @@ describe('relate keyword', () => {
   createApp({ Author, Book })
 
   it('accepts id references for related models', () => {
-    const book = Book.fromJson({ title: 'Dune', author: { id: 1 } }) as Book
+    const book = Book.fromJson({ title: 'Dune', author: { id: 1 } })
     expect(book.author).toBeInstanceOf(Author)
     expect(book.author.id).toBe(1)
   })
@@ -502,7 +497,7 @@ describe('relate keyword', () => {
     const book = Book.fromJson(
       { title: 'Dune', author: { '#ref': 'frank' } },
       { graph: true }
-    ) as Book
+    )
     expect(book.author['#ref']).toBe('frank')
   })
 
@@ -605,9 +600,7 @@ describe('built-in types', () => {
   createApp({ Swatch })
 
   it('accepts the colors that the admin stores for the color type', () => {
-    expect((Swatch.fromJson({ color: '#ff8800' }) as Swatch).color).toBe(
-      '#ff8800'
-    )
+    expect(Swatch.fromJson({ color: '#ff8800' }).color).toBe('#ff8800')
   })
 
   it('rejects other color strings for the color type', () => {
@@ -632,8 +625,8 @@ describe('built-in types', () => {
       width: 640,
       height: 480
     }
-    expect((Swatch.fromJson({ image }) as Swatch).image).toEqual(image)
-    expect((Swatch.fromJson({ image: null }) as Swatch).image).toBe(null)
+    expect(Swatch.fromJson({ image }).image).toEqual(image)
+    expect(Swatch.fromJson({ image: null }).image).toBe(null)
   })
 
   it('rejects asset objects with missing or unknown properties', () => {

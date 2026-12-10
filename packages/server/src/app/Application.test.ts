@@ -102,7 +102,7 @@ class Kitchen extends Controller {
       return {
         dishes: ['soup', 'stew'],
         logger: ctx.app.logger === ctx.logger,
-        found: (ctx.state as Schema).routeFound
+        found: ctx.state.routeFound
       }
     },
 

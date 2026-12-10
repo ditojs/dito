@@ -68,7 +68,7 @@ class Readers extends Controller {
     },
 
     async 'post shelf-login'(ctx: Context) {
-      await ctx.login(await Shelf.fromJson({ id: 1 }))
+      await ctx.login(Shelf.fromJson({ id: 1 }))
       return getState(ctx)
     },
 

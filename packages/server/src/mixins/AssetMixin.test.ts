@@ -17,7 +17,7 @@ describe('AssetMixin#$parseJson()', () => {
       storage: 'files',
       createdAt: '2026-05-14T10:00:00.000Z',
       updatedAt: '2026-05-15T10:00:00.000Z'
-    }) as Asset
+    })
     expect(asset.createdAt).toBeInstanceOf(Date)
     expect(asset.createdAt.toISOString()).toBe('2026-05-14T10:00:00.000Z')
     expect(asset.updatedAt).toBeInstanceOf(Date)

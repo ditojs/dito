@@ -302,18 +302,14 @@ describe('Storage: public files', () => {
 
 describe('Storage.register()', () => {
   it('derives the type from the class name', () => {
-    class CloudArchiveStorage extends Storage {
-      declare static type: string
-    }
+    class CloudArchiveStorage extends Storage {}
     Storage.register(CloudArchiveStorage)
     expect(CloudArchiveStorage.type).toBe('cloud-archive')
     expect(Storage.get('cloud-archive')).toBe(CloudArchiveStorage)
   })
 
   it('accepts class names without a `Storage` suffix', () => {
-    class Shelf extends Storage {
-      declare static type: string
-    }
+    class Shelf extends Storage {}
     Storage.register(Shelf)
     expect(Shelf.type).toBe('shelf')
   })
