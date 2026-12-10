@@ -1119,8 +1119,8 @@ and changing filters resets the page.
 | `{ filter: 'date-range' }` | `label`, `width`              | Two date-time inputs, `from` and `to`.                                                                                                                                                                                                                    |
 | `{ fields }`               | `label`, `width`              | A custom filter: its fields' values are passed to the server's filter as arguments, in their order.                                                                                                                                                       |
 
-`label` defaults to the labelized name; the labels of the filter's inputs
-become their placeholders. `sticky: true` next to the filters keeps the
+`label` takes what the `label` of fields takes and defaults to the labelized
+name; the labels of the filter's inputs become their placeholders. `sticky: true` next to the filters keeps the
 panel's header at the top while scrolling. Unknown filter types throw
 `Invalid filter '…': Unknown filter type '…'.`
 

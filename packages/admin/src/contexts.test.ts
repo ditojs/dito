@@ -770,7 +770,6 @@ describe('the contexts of components', () => {
 
     it('describe the item that holds the list of filters', async () => {
       const admin = await mountAdmin({
-        // @ts-expect-error The public types of filters lack label callbacks.
         views: {
           test: {
             type: 'view',

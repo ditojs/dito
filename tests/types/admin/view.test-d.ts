@@ -1,5 +1,6 @@
 import { expectTypeOf, assertType, describe, it } from 'vitest'
 import type { FormSchema, View } from '@ditojs/admin'
+import { html } from '@ditojs/utils'
 import type { Entry } from './fixtures.ts'
 
 describe('View with list field', () => {
@@ -166,6 +167,23 @@ describe('List filters', () => {
                 options: ['active', 'inactive']
               }
             }
+          }
+        }
+      }
+    }
+  })
+
+  it('accepts the labels of fields as labels of filters', () => {
+    const view: View<Entry> = {
+      type: 'view',
+      field: {
+        type: 'list',
+        filters: {
+          title: { filter: 'text', label: html`<em>Title</em>` },
+          createdAt: { filter: 'date-range', label: { text: 'Created' } },
+          status: {
+            label: () => 'Status',
+            fields: { status: { type: 'text' } }
           }
         }
       }
