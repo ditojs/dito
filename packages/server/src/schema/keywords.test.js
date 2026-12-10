@@ -1,6 +1,6 @@
-import { Application } from '../app/Application.js'
-import { Model } from '../models/Model.js'
-import { ValidationError } from '../errors/index.js'
+import { Application } from '../app/Application.ts'
+import { Model } from '../models/Model.ts'
+import { ValidationError } from '../errors/index.ts'
 
 function createApp(models) {
   return new Application({

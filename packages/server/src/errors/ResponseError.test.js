@@ -1,5 +1,5 @@
-import { ResponseError } from './ResponseError.js'
-import { NotFoundError } from './NotFoundError.js'
+import { ResponseError } from './ResponseError.ts'
+import { NotFoundError } from './NotFoundError.ts'
 
 describe('ResponseError', () => {
   it('uses the default message and status without arguments', () => {

@@ -1,6 +1,6 @@
 import Koa from 'koa'
 import mount from 'koa-mount'
-import { handleConnectMiddleware } from './handleConnectMiddleware.js'
+import { handleConnectMiddleware } from './handleConnectMiddleware.ts'
 
 async function serve(app, callback) {
   const server = app.listen(0, '127.0.0.1')

@@ -1,6 +1,6 @@
-import { Application } from '../../app/Application.js'
-import { ModelError, ValidationError } from '../../errors/index.js'
-import { Model } from '../Model.js'
+import { Application } from '../../app/Application.ts'
+import { ModelError, ValidationError } from '../../errors/index.ts'
+import { Model } from '../Model.ts'
 
 // Uses the PostgreSQL dialect without a connection, to compile queries to SQL.
 function createApp(models) {

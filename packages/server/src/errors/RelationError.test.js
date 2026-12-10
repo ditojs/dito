@@ -1,4 +1,4 @@
-import { RelationError } from './RelationError.js'
+import { RelationError } from './RelationError.ts'
 
 describe('RelationError', () => {
   it('uses the default message and status 400', () => {

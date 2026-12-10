@@ -1,4 +1,4 @@
-import { convertSchema } from './schema.js'
+import { convertSchema } from './schema.ts'
 
 describe('convertSchema()', () => {
   it('expands objects with properties to full JSON schemas', () => {

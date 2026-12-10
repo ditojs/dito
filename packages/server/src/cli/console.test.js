@@ -84,7 +84,7 @@ function createApp() {
 }
 
 async function startConsole(app, config) {
-  const { default: startConsole } = await import('./console.js')
+  const { default: startConsole } = await import('./console.ts')
   const promise = startConsole(app, config)
   // Wait for the server to be resumed after the app was started.
   await vi.waitFor(() => {

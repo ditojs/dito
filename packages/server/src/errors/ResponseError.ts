@@ -1,0 +1,74 @@
+import { isPlainObject, isString } from '@ditojs/utils'
+import type { Schema } from '../types.ts'
+
+export class ResponseError extends Error {
+  declare status: number
+  declare expose: boolean
+  declare data: Schema
+
+  constructor(
+    error: unknown,
+    defaults: Schema = { message: 'Response error', status: 500 },
+    overrides?: Schema | null
+  ) {
+    const object: Schema = isPlainObject(error)
+      ? error
+      : error instanceof Error
+        ? getErrorObject(error)
+        : isString(error)
+          ? { message: error }
+          : error || {}
+    const {
+      message,
+      status,
+      expose,
+      stack,
+      // Wrapped errors become the cause, unless one is provided explicitly,
+      // e.g. the native error in `DatabaseError`.
+      cause = error instanceof Error ? error : undefined,
+      ...data
+    } = {
+      ...defaults,
+      ...object,
+      ...overrides
+    }
+    super(message, cause ? { cause } : {})
+    this.status = status
+    // Koa's flag for errors whose message is meant for the client, or not:
+    if (expose != null) {
+      this.expose = expose
+    }
+    if (Object.keys(data).length > 0) {
+      this.data = data
+    }
+    // Allow `stack` overrides, e.g. for `RelationError`.
+    if (stack != null) {
+      this.stack = stack
+    }
+  }
+
+  toJSON() {
+    return {
+      // Include the message in the JSON data sent back.
+      message: this.message,
+      ...this.data
+    }
+  }
+}
+
+// Errors of other libraries carry these properties, e.g. Koa's and Node's:
+function getErrorObject(error: Error & Schema) {
+  const object: Schema = {
+    // For generic errors, explicitly copy message.
+    message: error.message,
+    ...error.toJSON?.()
+  }
+  // Additionally copy status and code if present.
+  if (error.status != null) {
+    object.status = error.status
+  }
+  if (error.code != null) {
+    object.code = error.code
+  }
+  return object
+}

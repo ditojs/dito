@@ -7,7 +7,7 @@ import {
   UniqueViolationError,
   ForeignKeyViolationError
 } from 'objection'
-import { DatabaseError } from './DatabaseError.js'
+import { DatabaseError } from './DatabaseError.ts'
 
 function createDBError(ErrorClass, message = 'Native error') {
   return new ErrorClass({

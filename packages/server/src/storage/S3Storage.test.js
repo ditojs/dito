@@ -1,9 +1,9 @@
 import { PassThrough, Readable } from 'stream'
 import awsLite from '@aws-lite/client'
-import { Application } from '../app/Application.js'
-import { S3Storage } from './S3Storage.js'
-import { AssetFile } from './AssetFile.js'
-import { Storage } from './index.js'
+import { Application } from '../app/Application.ts'
+import { S3Storage } from './S3Storage.ts'
+import { AssetFile } from './AssetFile.ts'
+import { Storage } from './index.ts'
 
 const { testing } = awsLite
 const MB = 1024 * 1024

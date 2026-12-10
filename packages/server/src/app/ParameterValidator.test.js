@@ -1,6 +1,6 @@
-import { Application } from './Application.js'
-import { ParameterValidator } from './ParameterValidator.js'
-import { Model } from '../models/index.js'
+import { Application } from './Application.ts'
+import { ParameterValidator } from './ParameterValidator.ts'
+import { Model } from '../models/index.ts'
 
 class Recipe extends Model {
   static properties = {

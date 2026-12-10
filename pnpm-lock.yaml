@@ -696,12 +696,18 @@ importers:
       '@simplewebauthn/server':
         specifier: ^14.1.0
         version: 14.1.0
+      '@types/bytes':
+        specifier: ^3.1.7
+        version: 3.1.7
       '@types/koa-bodyparser':
         specifier: ^4.3.13
         version: 4.3.13
       '@types/koa-compress':
         specifier: ^4.0.7
         version: 4.0.7
+      '@types/koa-conditional-get':
+        specifier: ^2.0.4
+        version: 2.0.4
       '@types/koa-mount':
         specifier: ^4.0.5
         version: 4.0.5
@@ -717,9 +723,21 @@ importers:
       '@types/koa__multer':
         specifier: ^2.0.8
         version: 2.0.8
+      '@types/mime-types':
+        specifier: ^3.0.1
+        version: 3.0.1
+      '@types/multer':
+        specifier: ^2.3.0
+        version: 2.3.0
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
+      '@types/picomatch':
+        specifier: ^4.0.3
+        version: 4.0.3
+      '@types/pluralize':
+        specifier: ^0.0.33
+        version: 0.0.33
       aaguids:
         specifier: ^0.0.74
         version: 0.0.74
@@ -1950,6 +1968,9 @@ packages:
   '@types/body-parser@1.19.6':
     resolution: {integrity: sha512-HLFeCYgz89uk22N5Qg3dvGvsv46B8GLvKKo1zKG4NybA8U2DiEO3w9lqGg29t/tfLRJpJ6iQxnVw4OnB7MoM9g==}
 
+  '@types/bytes@3.1.7':
+    resolution: {integrity: sha512-r8MhI3qNTjcnHvIG20+z+qMZnqGsHTMxfJUssNidIiecInEyGE3DZ90V0SKZwGSMSMCbNd+i3w+J+tCCIBpZug==}
+
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
 
@@ -2007,6 +2028,9 @@ packages:
   '@types/koa-compress@4.0.7':
     resolution: {integrity: sha512-NqP9qCBfXCu2+RYkGzEENBkqXWExOPeBEsvj3F0xtVxKDwwdfRRtVdpxJeTRAq2Ml3qlUnDbK8bKHWwe6V1kkg==}
 
+  '@types/koa-conditional-get@2.0.4':
+    resolution: {integrity: sha512-0Ta+1w9IkME+OH8cRoLiOZhdMqme5tPSxl15qeJ2icjj+l6tU0siLO/fCrZS4bSdVjKRWowBb8v0eVh3vaSEdg==}
+
   '@types/koa-mount@4.0.5':
     resolution: {integrity: sha512-pV1njJ7r94iqAFzT9D5sGSYKUHFGudCLAnmr4WFli7V5tJf5MAgRQK9leTPJ4gjvgr+hnTf86fZsKoFN358c7w==}
 
@@ -2028,8 +2052,14 @@ packages:
   '@types/koa__multer@2.0.8':
     resolution: {integrity: sha512-XkD9YzmGKzKfOkxwHepueQkP61okAeu6ibAieL4NSqwM1lyGOkgbT2XmP+xROd2agQVsewPqsFOsfgVmlEqJmg==}
 
+  '@types/mime-types@3.0.1':
+    resolution: {integrity: sha512-xRMsfuQbnRq1Ef+C+RKaENOxXX87Ygl38W1vDfPHRku02TgQr+Qd8iivLtAMcR0KF5/29xlnFihkTlbqFrGOVQ==}
+
   '@types/minimist@1.2.5':
     resolution: {integrity: sha512-hov8bUuiLiyFPGyFPE1lwWhmzYbirOXQNNo40+y3zow8aFVTeyn3VWL0VFFfdNddA8S4Vf0Tc062rzyNr7Paag==}
+
+  '@types/multer@2.3.0':
+    resolution: {integrity: sha512-i7STIm9V4K2MPH4ZYMtrZAwNxs3kglk2LgleaTuB9pUXgADBcQYQuYMd7+6xgTIxfoggIkFA/DkkvycdZpIARA==}
 
   '@types/node@26.6.11':
     resolution: {integrity: sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ==}
@@ -2039,6 +2069,12 @@ packages:
 
   '@types/parse-path@7.0.3':
     resolution: {integrity: sha512-LriObC2+KYZD3FzCrgWGv/qufdUy4eXrxcLgQMfYXgPbLIecKIsVBaQgUPmxSSLcjmYbDTQbMgr6qr6l/eb7Bg==}
+
+  '@types/picomatch@4.0.3':
+    resolution: {integrity: sha512-iG0T6+nYJ9FAPmx9SsUlnwcq1ZVRuCXcVEvWnntoPlrOpwtSTKNDC9uVAxTsC3PUvJ+99n4RpAcNgBbHX3JSnQ==}
+
+  '@types/pluralize@0.0.33':
+    resolution: {integrity: sha512-JOqsl+ZoCpP4e8TDke9W79FDcSgPAR0l6pixx2JHkhnRjvShyYiAYw2LVsnA7K08Y6DeOnaU6ujmENO4os/cYg==}
 
   '@types/prismjs@1.26.6':
     resolution: {integrity: sha512-vqlvI7qlMvcCBbVe0AKAb4f97//Hy0EBTaiW8AalRnG/xAN5zOiWWyrNqNXeq8+KAuvRewjCVY1+IPxk4RdNYw==}
@@ -7116,6 +7152,8 @@ snapshots:
       '@types/connect': 3.4.38
       '@types/node': 26.6.11
 
+  '@types/bytes@3.1.7': {}
+
   '@types/chai@5.2.3':
     dependencies:
       '@types/deep-eql': 4.0.2
@@ -7182,6 +7220,10 @@ snapshots:
       '@types/koa': 3.0.3
       '@types/node': 26.6.11
 
+  '@types/koa-conditional-get@2.0.4':
+    dependencies:
+      '@types/koa': 3.0.3
+
   '@types/koa-mount@4.0.5':
     dependencies:
       '@types/koa': 3.0.3
@@ -7218,7 +7260,13 @@ snapshots:
     dependencies:
       '@types/koa': 3.0.3
 
+  '@types/mime-types@3.0.1': {}
+
   '@types/minimist@1.2.5': {}
+
+  '@types/multer@2.3.0':
+    dependencies:
+      '@types/express': 5.0.6
 
   '@types/node@26.6.11':
     dependencies:
@@ -7229,6 +7277,10 @@ snapshots:
       undici-types: 8.9.0
 
   '@types/parse-path@7.0.3': {}
+
+  '@types/picomatch@4.0.3': {}
+
+  '@types/pluralize@0.0.33': {}
 
   '@types/prismjs@1.26.6': {}
 

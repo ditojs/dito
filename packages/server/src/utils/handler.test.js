@@ -1,4 +1,4 @@
-import { parseHandlerDefinition } from './handler.js'
+import { parseHandlerDefinition } from './handler.ts'
 
 describe('parseHandlerDefinition()', () => {
   it('parses the function form with settings as function properties', () => {

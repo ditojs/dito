@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { handleRoute } from './handleRoute.js'
+import { handleRoute } from './handleRoute.ts'
 
 function createContext(route) {
   const headers = {}

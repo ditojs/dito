@@ -2,9 +2,9 @@ import fs from 'fs/promises'
 import os from 'os'
 import path from 'path'
 import { Readable } from 'stream'
-import { DiskStorage } from './DiskStorage.js'
-import { AssetFile } from './AssetFile.js'
-import { Storage } from './index.js'
+import { DiskStorage } from './DiskStorage.ts'
+import { AssetFile } from './AssetFile.ts'
+import { Storage } from './index.ts'
 
 let basePath
 

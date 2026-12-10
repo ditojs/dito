@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
-import { Application } from '../app/Application.js'
-import { Service } from './Service.js'
+import { Application } from '../app/Application.ts'
+import { Service } from './Service.ts'
 
 class BookCatalogService extends Service {
   books = []

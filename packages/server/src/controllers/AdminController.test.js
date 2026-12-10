@@ -3,8 +3,8 @@ import fs from 'fs/promises'
 import os from 'os'
 import path from 'path'
 import { createServer } from 'vite'
-import { Application } from '../app/Application.js'
-import { AdminController } from './AdminController.js'
+import { Application } from '../app/Application.ts'
+import { AdminController } from './AdminController.ts'
 
 vi.mock('vite', async importOriginal => ({
   ...(await importOriginal()),

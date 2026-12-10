@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { EventEmitter } from './EventEmitter.js'
+import { EventEmitter } from './EventEmitter.ts'
 
 class Library {
   constructor(events, options) {

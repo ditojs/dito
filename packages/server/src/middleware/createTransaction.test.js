@@ -3,9 +3,9 @@ import {
   createTestKnex,
   isSQLiteTest
 } from '../../../../tests/utils/test-knex.ts'
-import { createTransaction } from './createTransaction.js'
-import { Application } from '../app/Application.js'
-import { DatabaseError } from '../errors/index.js'
+import { createTransaction } from './createTransaction.ts'
+import { Application } from '../app/Application.ts'
+import { DatabaseError } from '../errors/index.ts'
 
 // Booting PGlite can exceed the default timeout under full-suite load.
 describe('createTransaction()', { timeout: 30_000 }, () => {

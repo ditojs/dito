@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
-import { Application } from '../app/Application.js'
-import { Controller } from './Controller.js'
+import { Application } from '../app/Application.ts'
+import { Controller } from './Controller.ts'
 
 const events = []
 

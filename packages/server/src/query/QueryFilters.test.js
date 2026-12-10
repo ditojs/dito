@@ -1,4 +1,4 @@
-import { QueryFilters } from './QueryFilters.js'
+import { QueryFilters } from './QueryFilters.ts'
 
 function createQueryRecorder({ isPostgreSQL = true } = {}) {
   const calls = []

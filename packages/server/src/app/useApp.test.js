@@ -1,4 +1,4 @@
-import { Application, useApp } from './Application.js'
+import { Application, useApp } from './Application.ts'
 
 // The application instance is state of the module, which each test file
 // gets afresh, so these tests run in order in a file of their own:

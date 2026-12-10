@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import * as objection from 'objection'
-import { Validator } from './Validator.js'
-import { convertSchema } from '../schema/index.js'
+import { Validator } from './Validator.ts'
+import { convertSchema } from '../schema/index.ts'
 
 describe('Validator.getKeyword()', () => {
   it('finds keywords registered with a leading underscore', () => {

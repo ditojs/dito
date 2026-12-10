@@ -5,13 +5,13 @@ import {
   HasManyRelation,
   ManyToManyRelation
 } from 'objection'
-import { Model } from '../models/index.js'
+import { Model } from '../models/index.ts'
 import {
   getRelationClass,
   convertRelation,
   convertRelations,
   addRelationSchemas
-} from './relations.js'
+} from './relations.ts'
 
 describe('getRelationClass()', () => {
   it('returns the corresponding relation classes', () => {

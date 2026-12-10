@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { stripVTControlCharacters } from 'util'
-import { listAssetConfig, migrate, reset, rollback, unlock } from './index.js'
+import { listAssetConfig, migrate, reset, rollback, unlock } from './index.ts'
 
 let info
 

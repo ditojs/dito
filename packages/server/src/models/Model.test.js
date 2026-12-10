@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import * as objection from 'objection'
-import { Application } from '../app/Application.js'
+import { Application } from '../app/Application.ts'
 import {
   GraphError,
   ModelError,
@@ -8,9 +8,9 @@ import {
   RelationError,
   ResponseError,
   ValidationError
-} from '../errors/index.js'
-import { Model } from './Model.js'
-import RelationAccessor from './RelationAccessor.js'
+} from '../errors/index.ts'
+import { Model } from './Model.ts'
+import RelationAccessor from './RelationAccessor.ts'
 
 // Uses the PostgreSQL dialect without a connection, to compile queries to SQL.
 function createApp(models, knex = { client: 'pg' }) {

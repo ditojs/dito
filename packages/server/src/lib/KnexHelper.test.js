@@ -1,4 +1,4 @@
-import { KnexHelper } from './KnexHelper.js'
+import { KnexHelper } from './KnexHelper.ts'
 
 class Catalog {
   static knex() {
