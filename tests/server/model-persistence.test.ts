@@ -279,10 +279,7 @@ describe('Model persistence', () => {
 
   describe('graph helpers', () => {
     it('removes relations that are not in the expression', async () => {
-      const team = Team.fromJson({
-        name: 'Blue',
-        members: [{ name: 'Ada' }]
-      }) as Team
+      const team = Team.fromJson({ name: 'Blue', members: [{ name: 'Ada' }] })
       expect(team.$filterGraph(team, 'members')).toBe(team)
       expect(team.members).toHaveLength(1)
       const [filtered] = Team.filterGraph([team], '[]') as any
@@ -293,16 +290,10 @@ describe('Model persistence', () => {
     it('populates references with the referenced data', async () => {
       const { id } = await createTeam('Blue', [])
       const options = { skipValidation: true }
-      const member = Member.fromJson(
-        { name: 'Ada', team: { id } },
-        options
-      ) as Member
+      const member = Member.fromJson({ name: 'Ada', team: { id } }, options)
       await Member.populateGraph(member, 'team')
       expect(member.team!.name).toBe('Blue')
-      const other = Member.fromJson(
-        { name: 'Grace', team: { id } },
-        options
-      ) as Member
+      const other = Member.fromJson({ name: 'Grace', team: { id } }, options)
       await other.$populateGraph(other, 'team')
       expect(other.team!.name).toBe('Blue')
     })

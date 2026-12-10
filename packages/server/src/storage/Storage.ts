@@ -23,9 +23,7 @@ export type StorageFile = multer.File & {
   height?: number
 }
 
-type StorageClass = typeof Storage & { type?: string }
-
-const storageClasses: Record<string, StorageClass> = {}
+const storageClasses: Record<string, typeof Storage> = {}
 
 // NOTE: Videos with their index at the end, which isn't optimized for the web,
 // need more than the head, and are stored without dimensions when larger.
@@ -41,6 +39,8 @@ export class Storage {
   declare concurrency: number
   declare storage: multer.StorageEngine | null
 
+  // Set by `register()`, unless the storage class defines it:
+  declare static type?: string
   static _fallbackSecret?: Buffer
 
   isInitialized = false
@@ -71,7 +71,7 @@ export class Storage {
   // @overridable
   async initialize() {}
 
-  static register(storageClass: StorageClass) {
+  static register(storageClass: typeof Storage) {
     const type = (
       storageClass.type ||
       hyphenate(storageClass.name.match(/^(.*?)(?:Storage|)$/)![1])

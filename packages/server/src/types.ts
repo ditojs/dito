@@ -21,7 +21,7 @@ export interface LoginOptions {
 
 // The Koa context, with the properties that dito's middleware adds:
 export type Context = ParameterizedContext<
-  { user?: Model | null },
+  { user?: Model | null; [key: string]: unknown },
   DefaultContext & {
     app: Application
     // The data that clients send, of any shape:

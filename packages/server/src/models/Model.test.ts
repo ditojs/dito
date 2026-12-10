@@ -198,31 +198,28 @@ describe('Model#$is()', () => {
   beforeAll(() => app.setupModels())
 
   it('compares instances by a custom id column', () => {
-    const entry = Entry.fromJson({ code: 'a' }) as Entry
-    expect(entry.$is(Entry.fromJson({ code: 'a' }) as Entry)).toBe(true)
-    expect(entry.$is(Entry.fromJson({ code: 'b' }) as Entry)).toBe(false)
+    const entry = Entry.fromJson({ code: 'a' })
+    expect(entry.$is(Entry.fromJson({ code: 'a' }))).toBe(true)
+    expect(entry.$is(Entry.fromJson({ code: 'b' }))).toBe(false)
   })
 
   it('compares instances by a composite id', () => {
-    const membership = Membership.fromJson({
-      groupId: 1,
-      memberId: 2
-    }) as Membership
+    const membership = Membership.fromJson({ groupId: 1, memberId: 2 })
     expect(
       membership.$is(
-        Membership.fromJson({ groupId: 1, memberId: 2 }) as Membership
+        Membership.fromJson({ groupId: 1, memberId: 2 })
       )
     ).toBe(true)
     expect(
       membership.$is(
-        Membership.fromJson({ groupId: 1, memberId: 3 }) as Membership
+        Membership.fromJson({ groupId: 1, memberId: 3 })
       )
     ).toBe(false)
   })
 
   it('never matches instances of other model classes', () => {
     class OtherEntry extends Entry {}
-    const entry = Entry.fromJson({ code: 'a' }) as Entry
+    const entry = Entry.fromJson({ code: 'a' })
     expect(entry.$is(Object.assign(new OtherEntry(), { code: 'a' }))).toBe(
       false
     )
@@ -297,11 +294,7 @@ describe('Model.getReference() and Model.isReference()', () => {
   })
 
   it('creates references from models, omitting other properties', () => {
-    const member = Member.fromJson({
-      id: 1,
-      name: 'Ada',
-      email: 'a@b.c'
-    }) as Member
+    const member = Member.fromJson({ id: 1, name: 'Ada', email: 'a@b.c' })
     expect({ ...Member.getReference(member) }).toEqual({ id: 1 })
     expect({ ...Member.getReference(member, ['name', 'phone']) }).toEqual({
       id: 1,
@@ -460,20 +453,20 @@ describe('Model JSON conversion', () => {
     const event = Event.fromJson({
       day: '2026-05-14',
       startsAt: '2026-05-14T10:30:00.000Z'
-    }) as Event
+    })
     expect(event.day).toEqual(new Date(2026, 4, 14))
     expect(event.startsAt).toEqual(new Date('2026-05-14T10:30:00.000Z'))
   })
 
   it('keeps null dates when formatting', () => {
-    expect((Event.fromJson({ day: null }) as Event).toJSON()).toEqual({
+    expect(Event.fromJson({ day: null }).toJSON()).toEqual({
       day: null
     })
   })
 
   it('keeps date objects and null values when parsing', () => {
     const startsAt = new Date()
-    const event = Event.fromJson({ startsAt, day: null }) as Event
+    const event = Event.fromJson({ startsAt, day: null })
     expect(event.startsAt).toBe(startsAt)
     expect(event.day).toBe(null)
   })
@@ -484,7 +477,7 @@ describe('Model JSON conversion', () => {
       day: '2026-05-14',
       startsAt: '2026-05-14T10:30:00.000Z',
       secret: 'shh'
-    }) as Event
+    })
     const json = event.toJSON()
     expect(json).not.toHaveProperty('secret')
     expect(json.day).toBe('2026-05-14')
@@ -499,7 +492,7 @@ describe('Model JSON conversion', () => {
       day: '2026-05-14',
       startsAt: '2026-05-14T10:30:00.000Z',
       isPublic: true
-    }) as Event
+    })
     event.isFull = false
     expect(event.$toDatabaseJson()).toEqual({
       day: '2026-05-14',
@@ -526,13 +519,13 @@ describe('Model JSON conversion', () => {
     }
     createApp({ Task }, { client: 'sqlite3', useNullAsDefault: true })
     expect(Task.isSQLite()).toBe(true)
-    expect((Task.fromJson({ done: true }) as Task).$toDatabaseJson()).toEqual({
+    expect(Task.fromJson({ done: true }).$toDatabaseJson()).toEqual({
       done: 1
     })
-    expect((Task.fromJson({ done: false }) as Task).$toDatabaseJson()).toEqual({
+    expect(Task.fromJson({ done: false }).$toDatabaseJson()).toEqual({
       done: 0
     })
-    expect((Task.fromJson({ title: 'x' }) as Task).$toDatabaseJson()).toEqual({
+    expect(Task.fromJson({ title: 'x' }).$toDatabaseJson()).toEqual({
       title: 'x'
     })
     expect(Task.fromDatabaseJson({ done: 1 }).done).toBe(true)
@@ -578,7 +571,7 @@ describe('Model#$setJson() with $initialize()', () => {
         previous: { id: 1, seriesKey: 'abc', title: 'First' }
       },
       { graph: true }
-    ) as Edition
+    )
     expect(edition.seriesKey).toBe('abc')
     expect(initialized).toContain('Second')
   })
@@ -605,7 +598,7 @@ describe('Model#$setJson() with $initialize()', () => {
     const edition = Edition.fromJson(
       { title: 'Draft' },
       { skipValidation: true }
-    ) as Edition
+    )
     expect(edition.seriesKey).toBeUndefined()
     expect(initialized).toEqual(['Draft'])
   })
@@ -622,7 +615,7 @@ describe('Model#$setJson() with $initialize()', () => {
         previous: { id: 1, seriesKey: 'abc', title: 'First' }
       },
       { skipParseRelations: true }
-    ) as Edition
+    )
     expect(edition.previous).not.toBeInstanceOf(Edition)
     expect(edition.seriesKey).toBe('abc')
     expect(initialized).toEqual(['Second'])
@@ -630,10 +623,7 @@ describe('Model#$setJson() with $initialize()', () => {
 
   it('does not call $initialize() for patches and references', () => {
     Edition.fromJson({ title: 'Patch' }, { patch: true })
-    const reference = Edition.fromJson(
-      { id: 1 },
-      { skipValidation: true }
-    ) as Edition
+    const reference = Edition.fromJson({ id: 1 }, { skipValidation: true })
     expect(reference.id).toBe(1)
     expect(initialized).toEqual([])
   })
@@ -685,7 +675,7 @@ describe('Model#$validate()', () => {
     const recipe = Recipe.fromJson(
       { title: 'Soup', ingredients: [{ name: 3 }] },
       { skipValidation: true }
-    ) as Recipe
+    )
     await expect(recipe.$validateGraph()).rejects.toThrow(ValidationError)
   })
 
@@ -742,7 +732,7 @@ describe('Model validation of relations and nullable references', () => {
   createApp({ Author, Book })
 
   async function getGraphErrors(json: Schema) {
-    const book = Book.fromJson(json, { skipValidation: true }) as Book
+    const book = Book.fromJson(json, { skipValidation: true })
     const error = await book.$validateGraph().catch(error => error)
     expect(error).toBeInstanceOf(ValidationError)
     return error.data.errors
@@ -750,7 +740,7 @@ describe('Model validation of relations and nullable references', () => {
 
   it('accepts null and references for relations', async () => {
     for (const author of [null, { id: 1 }]) {
-      const book = Book.fromJson({ author }, { skipValidation: true }) as Book
+      const book = Book.fromJson({ author }, { skipValidation: true })
       await expect(book.$validateGraph()).resolves.toBe(book)
     }
   })
@@ -777,7 +767,7 @@ describe('Model validation of relations and nullable references', () => {
   })
 
   it('accepts null for nullable references', () => {
-    const book = Book.fromJson({ editor: null, cover: null }) as Book
+    const book = Book.fromJson({ editor: null, cover: null })
     expect(book).toMatchObject({ editor: null, cover: null })
   })
 
@@ -785,14 +775,14 @@ describe('Model validation of relations and nullable references', () => {
     const book = Book.fromJson({
       editor: { name: 'Ursula' },
       cover: { color: 'red' }
-    }) as Book
+    })
     expect(book.editor).toEqual({ name: 'Ursula', awards: [] })
     expect(book.cover).toEqual({ color: 'red', size: 1 })
   })
 
   it('applies the defaults of nullable reference properties', () => {
-    expect((Book.fromJson({}) as Book).tint).toBe('#ffffff')
-    expect((Book.fromJson({ tint: null }) as Book).tint).toBeNull()
+    expect(Book.fromJson({}).tint).toBe('#ffffff')
+    expect(Book.fromJson({ tint: null }).tint).toBeNull()
   })
 })
 

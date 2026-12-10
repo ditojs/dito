@@ -412,6 +412,24 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   }
 
   // @override
+  static fromJson<M extends Model>(
+    this: new () => M,
+    json: Schema,
+    options: ModelOptions & { async: true }
+  ): Promise<M>
+
+  static fromJson<M extends Model>(
+    this: new () => M,
+    json: Schema,
+    options?: ModelOptions & { async?: false }
+  ): M
+
+  static fromJson<M extends Model>(
+    this: new () => M,
+    json: Schema,
+    options?: ModelOptions
+  ): OrPromiseOf<M>
+
   static fromJson(
     json: Schema,
     options: ModelOptions = {}

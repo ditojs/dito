@@ -94,7 +94,7 @@ class Patron extends UserMixin(Account) {
 const app = createTestApp({ models: { Shelf, Librarian, Patron } })
 
 function createLibrarian(json: Record<string, any>) {
-  return Librarian.fromJson(json) as Librarian
+  return Librarian.fromJson(json)
 }
 
 function createLoginContext(body: Record<string, any>): any {
