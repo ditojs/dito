@@ -6,6 +6,8 @@ import {
   publicDescriptorKeys
 } from './utils/schema/types.ts'
 import { wrapCustomComponent } from './types/DitoComponentType.vue'
+import type { ComponentOptions } from 'vue'
+import type { TypeDescriptor } from '../types/index.d.ts'
 
 export { DitoAdmin }
 // Layouts place their components with `DitoSchemaField` and `DitoPane`:
@@ -45,7 +47,7 @@ export { default as DitoSection } from './components/DitoSection.vue'
 export default DitoAdmin
 
 // The keys of 3.x and what replaces them:
-const replacedDescriptorKeys = {
+const replacedDescriptorKeys: Record<string, string> = {
   excludeValue: 'defaultExclude',
   generateLabel: 'generatesLabel',
   ignoreMissingValue: 'ignoresMissingValue',
@@ -62,8 +64,11 @@ const builtInTypes = new Set(getTypes())
 
 // Custom type components receive `schema`, `context` and `modelValue`, like the
 // components of `type: 'component'`:
-/** @param {import('../types/index.d.ts').TypeDescriptor} descriptor */
-export function defineType({ component, override, ...descriptor }) {
+export function defineType({
+  component,
+  override,
+  ...descriptor
+}: TypeDescriptor) {
   for (const key of Object.keys(descriptor)) {
     if (!publicDescriptorKeys.has(key)) {
       const replacement = replacedDescriptorKeys[key]
@@ -83,6 +88,9 @@ export function defineType({ component, override, ...descriptor }) {
   }
   return defineTypeDescriptor({
     ...descriptor,
-    component: wrapCustomComponent(component)
+    // Components of `.vue` files and `defineComponent()` are option objects,
+    // functional ones carry `props` and `emits` too, all that the contract
+    // reads. Vue's `Component` type has no member that says so:
+    component: wrapCustomComponent(component as ComponentOptions)
   })
 }

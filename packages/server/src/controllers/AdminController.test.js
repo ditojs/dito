@@ -179,11 +179,11 @@ describe('AdminController', () => {
           exports: {
             '.': { import: './dist/index.js' },
             './style.css': './dist/style.css',
-            './src': './src/index.js'
+            './src': './src/index.ts'
           }
         })
       )
-      for (const file of ['src/index.js', 'dist/index.js', 'dist/style.css']) {
+      for (const file of ['src/index.ts', 'dist/index.js', 'dist/style.css']) {
         await fs.writeFile(path.join(packagePath, file), '')
       }
       return packagePath
@@ -246,9 +246,9 @@ describe('AdminController', () => {
     it('loads linked packages from their sources in development mode', async () => {
       await createCheckout()
       expect(await resolveImports('development', ids)).toEqual({
-        '@ditojs/admin': 'dito/packages/admin/src/index.js',
+        '@ditojs/admin': 'dito/packages/admin/src/index.ts',
         '@ditojs/admin/style.css': 'empty',
-        '@ditojs/ui': 'dito/packages/ui/src/index.js',
+        '@ditojs/ui': 'dito/packages/ui/src/index.ts',
         '@ditojs/ui/style.css': 'empty'
       })
     })

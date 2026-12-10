@@ -6,7 +6,7 @@ import {
   DitoNumberField,
   DitoSliderField,
   DitoSwitchField
-} from '../index.js'
+} from '../index.ts'
 import type { SchemaContext } from '../../types/index.d.ts'
 import type { Schema } from '../utils/types.ts'
 

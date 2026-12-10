@@ -30,7 +30,7 @@ import {
   DitoUploadField,
   DitoCustomField,
   DitoListField
-} from '../index.js'
+} from '../index.ts'
 import type { Data } from '../utils/types.ts'
 import type {
   SchemaContext,

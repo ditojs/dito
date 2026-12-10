@@ -28,7 +28,7 @@ import {
   DitoTextField,
   DitoTreeListField,
   DitoTreeLevel
-} from '../index.js'
+} from '../index.ts'
 
 useDitoForm({
   resource: 'fonts',

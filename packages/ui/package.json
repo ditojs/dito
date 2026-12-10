@@ -12,7 +12,7 @@
       "import": "./dist/dito-ui.es.js"
     },
     "./style.css": "./dist/dito-ui.css",
-    "./src": "./src/index.js",
+    "./src": "./src/index.ts",
     "./imports.scss": "./src/styles/_imports.scss",
     "./package.json": "./package.json"
   },
@@ -25,7 +25,7 @@
     "!src/**/node_modules/"
   ],
   "scripts": {
-    "build:icons": "inline-assets src/icons/*.svg --template src/icons/template.js > src/styles/mixins/_icons.scss",
+    "build:icons": "inline-assets src/icons/*.svg --template src/icons/template.ts > src/styles/mixins/_icons.scss",
     "build:vite": "vite build --configLoader native",
     "build": "pnpm run build:icons && pnpm run build:vite",
     "watch": "pnpm run build:vite --mode 'development' --watch",

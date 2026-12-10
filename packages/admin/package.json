@@ -14,7 +14,7 @@
       "import": "./dist/dito-admin.es.js"
     },
     "./style.css": "./dist/dito-admin.css",
-    "./src": "./src/index.js",
+    "./src": "./src/index.ts",
     "./imports.scss": "./src/styles/_imports.scss",
     "./package.json": "./package.json"
   },

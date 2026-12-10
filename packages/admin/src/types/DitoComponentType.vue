@@ -27,11 +27,7 @@ import {
 } from 'vue'
 import { isArray } from '@ditojs/utils'
 import { defineType, getOptionsDataSchema } from '../utils/schema/types.ts'
-import {
-  fieldProps,
-  useField,
-  type FieldProps
-} from '../composables/useField.ts'
+import { fieldProps, useField } from '../composables/useField.ts'
 import { resolveSchemaComponent } from '../utils/schema/setup.ts'
 import type { Schema } from '../utils/types.ts'
 
@@ -99,7 +95,8 @@ export function wrapCustomComponent(component: ComponentOptions) {
   return {
     ...DitoComponentType,
 
-    setup(props: FieldProps, context: SetupContext) {
+    // Vue's `Component` type gives the `setup()` of options untyped props:
+    setup(props: any, context: SetupContext) {
       return {
         ...DitoComponentType.setup!(props, context),
         customComponent: component,

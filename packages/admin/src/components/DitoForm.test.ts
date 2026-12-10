@@ -16,7 +16,7 @@ import {
   type MountResult,
   type Request
 } from '../test/mount.ts'
-import { DitoSchemaField, useDitoContext } from '../index.js'
+import { DitoSchemaField, useDitoContext } from '../index.ts'
 import DitoButtonType from '../types/DitoButtonType.vue'
 import { transientNote } from '../utils/dialogs.ts'
 import type { Data, Schema } from '../utils/types.ts'

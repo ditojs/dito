@@ -14,7 +14,7 @@ import {
   DitoSchemaForm,
   DitoSchemaField,
   DitoPane
-} from '../index.js'
+} from '../index.ts'
 import type { Data } from '../utils/types.ts'
 import type {
   ApiConfig,

@@ -1,6 +1,6 @@
 /* eslint-disable vue/one-component-per-file */
 import { defineComponent, h } from 'vue'
-import DefaultExport, * as exports from './index.js'
+import DefaultExport, * as exports from './index.ts'
 import DitoAdmin from './DitoAdmin.ts'
 import { mountSchema } from './test/mount.ts'
 import { initializeData } from './utils/schema/data.ts'

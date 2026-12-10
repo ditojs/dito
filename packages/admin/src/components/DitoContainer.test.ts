@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { h, ref, defineComponent } from 'vue'
 import { flushPromises } from '@vue/test-utils'
-import { defineType } from '../index.js'
+import { defineType } from '../index.ts'
 import { mountSchema, mountForm, openInfo } from '../test/mount.ts'
 import type { SchemaContext } from '../../types/index.d.ts'
 import type { Schema } from '../utils/types.ts'

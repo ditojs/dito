@@ -48,7 +48,7 @@ describe('defineViteConfig()', () => {
       cssCodeSplit: false,
       lib: {
         formats: ['es'],
-        entry: './src/index.js',
+        entry: './src/index',
         cssFileName: 'book-shelf'
       }
     })

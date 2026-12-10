@@ -1,4 +1,4 @@
-import renderIcons from './template.js'
+import renderIcons from './template.ts'
 
 describe('icons template', () => {
   const icons = [

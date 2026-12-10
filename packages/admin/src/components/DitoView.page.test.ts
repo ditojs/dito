@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { h } from 'vue'
 import { useRoute } from 'vue-router'
 import { mountAdmin, type Admin } from '../test/mount.ts'
-import { useDitoContext } from '../index.js'
+import { useDitoContext } from '../index.ts'
 import type { View } from '../../types/index.d.ts'
 
 describe('page views', () => {
