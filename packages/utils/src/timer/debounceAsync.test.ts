@@ -147,7 +147,6 @@ describe('debounceAsync()', () => {
         throw new Error('boom')
       }
     })
-    // @ts-expect-error: Sync functions work too.
     const debounced = debounceAsync(func, { delay: 1000, immediate: true })
     const promises = []
     promises.push(debounced())

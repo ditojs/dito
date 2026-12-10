@@ -9,7 +9,10 @@ import { asCallback } from './asCallback.ts'
  * @param callback Callback invoked with three arguments: (value, key, item),
  * or a property name string to check for truthiness.
  */
-export function pickBy<T extends Dictionary<any>, K extends keyof T[keyof T]>(
+export function pickBy<
+  T extends Dictionary<any>,
+  K extends Extract<keyof T[keyof T], string>
+>(
   object: T,
   callback: K
 ): Partial<T>

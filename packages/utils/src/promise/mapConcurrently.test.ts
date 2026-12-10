@@ -38,10 +38,9 @@ describe('mapConcurrently()', () => {
   it('should resolve a promise or thenable passed as input', async () => {
     // Mirrors passing a lazy query builder that resolves to rows.
     const rows = [{ id: 1 }, { id: 2 }]
-    const thenable = {
-      then: (resolve: (value: typeof rows) => void) => resolve(rows)
+    const thenable: PromiseLike<typeof rows> = {
+      then: (resolve, reject) => Promise.resolve(rows).then(resolve, reject)
     }
-    // @ts-expect-error: Thenables work too.
     expect(await mapConcurrently(thenable, row => row.id)).toEqual([1, 2])
     expect(
       await mapConcurrently(Promise.resolve(rows), async row => row.id * 10)

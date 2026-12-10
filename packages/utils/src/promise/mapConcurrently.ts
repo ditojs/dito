@@ -3,12 +3,12 @@
  * Executes all promises in parallel by default, or limits concurrent
  * execution when the `concurrency` option is set.
  *
- * @param input An array or a promise that resolves to an array.
+ * @param input An array or a promise or thenable that resolves to an array.
  * @param callback Async function called for each element.
  * @param options.concurrency Max concurrent promises (0 = unlimited).
  */
 export async function mapConcurrently<T, R>(
-  input: Promise<T[]> | T[],
+  input: PromiseLike<T[]> | T[],
   callback: (value: T, index: number, array: T[]) => Promise<R> | R,
   { concurrency = 0 }: { concurrency?: number } = {}
 ): Promise<R[]> {

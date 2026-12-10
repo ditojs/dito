@@ -13,7 +13,9 @@ const entities: Record<string, string> = {
  * @param html The html to escape.
  * @returns The newly escaped html.
  */
-export function escapeHtml(html: string | null | undefined): string {
+export function escapeHtml(
+  html: string | number | boolean | null | undefined
+): string {
   return html != null
     ? html.toString().replace(/["'&<>]/g, chr => entities[chr])
     : ''

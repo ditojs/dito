@@ -19,9 +19,7 @@ describe('escapeHtml()', () => {
   })
 
   it('should handle falsy values correctly', () => {
-    // @ts-expect-error: Not a string, but supported.
     expect(escapeHtml(0)).toBe('0')
-    // @ts-expect-error: Not a string, but supported.
     expect(escapeHtml(false)).toBe('false')
   })
 })

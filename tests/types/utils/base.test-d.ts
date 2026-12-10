@@ -141,6 +141,12 @@ describe('asArray', () => {
     expectTypeOf(result).toEqualTypeOf<number[]>()
   })
 
+  it('passes readonly arrays through unchanged', () => {
+    const fn = {} as typeof asArray
+    const arr: readonly number[] = [1, 2, 3]
+    expectTypeOf(fn(arr)).toEqualTypeOf<readonly number[]>()
+  })
+
   it('wraps non-array in array', () => {
     const fn = {} as typeof asArray
     const result = fn('hello')

@@ -14,9 +14,7 @@ describe('stripHtml()', () => {
   })
 
   it('should handle falsy values correctly', () => {
-    // @ts-expect-error: Not a string, but supported.
     expect(stripHtml(0)).toBe('0')
-    // @ts-expect-error: Not a string, but supported.
     expect(stripHtml(false)).toBe('false')
   })
 
