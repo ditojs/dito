@@ -12,6 +12,7 @@
   },
   "include": ["**/*.ts"],
   "exclude": [
+    "admin/**",
     "e2e/**",
     "utils/admin-app/**",
     "types/server/from-model-js/**"

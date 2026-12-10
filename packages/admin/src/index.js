@@ -62,6 +62,7 @@ const builtInTypes = new Set(getTypes())
 
 // Custom type components receive `schema`, `context` and `modelValue`, like the
 // components of `type: 'component'`:
+/** @param {import('../types/index.d.ts').TypeDescriptor} descriptor */
 export function defineType({ component, override, ...descriptor }) {
   for (const key of Object.keys(descriptor)) {
     if (!publicDescriptorKeys.has(key)) {

@@ -6,7 +6,8 @@ import {
   asArray,
   clone,
   labelize,
-  getValueAtDataPath
+  getValueAtDataPath,
+  type Html
 } from '@ditojs/utils'
 import { getTypeDescriptor, getSourceType } from './types.ts'
 import {
@@ -27,6 +28,7 @@ interface SchemaValueOptions {
 
 export type Label =
   | string
+  | Html
   | { text?: string; html?: string; prefix?: any; suffix?: any }
 
 export function getSchemaValue(
@@ -140,7 +142,10 @@ export function hasValueFromDataSchema(schema: Schema): boolean {
   )
 }
 
-export function getMultipleValue(schema: Schema, context: Context): boolean {
+export function getMultipleValue(
+  schema: Schema,
+  context?: Context | null
+): boolean {
   return getSchemaValue('multiple', {
     type: Boolean,
     schema,

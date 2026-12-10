@@ -22,7 +22,6 @@
     "src/",
     "dist/",
     "types/",
-    "!src/**/*.test.js",
     "!src/**/*.test.ts",
     "!src/**/*.fixture.ts",
     "!src/**/__snapshots__/",
