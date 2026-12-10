@@ -1905,26 +1905,27 @@ describe('DitoListType', () => {
             chapters: {
               type: 'list',
               inlined: true,
-              form: { type: 'form', ...createRecipeSchema() }
+              form: { type: 'form', ...createLongRecipeSchema() }
             }
           }
         },
         data: {
-          chapters: Array.from({ length: 12 }, () => ({
-            ingredients: createIngredients(12)
+          chapters: Array.from({ length: 2 }, () => ({
+            ingredients: createIngredients(4)
           }))
         }
       })
       const getCounts = () =>
-        Array.from({ length: 12 }, (_, index) =>
+        Array.from({ length: 2 }, (_, index) =>
           findField(`chapters/${index}/ingredients`)
         )
           .filter(field => field.exists())
           .map(field => getItemNames(field).length)
-      // Chapters count their header, their list and its 12 items of 2 fields:
-      expect(getCounts()).toEqual([12, 12, 12])
+      // Lists of 4 long items render 3 of them first, but nested in a chapter
+      // they render along with it, and the chapters one per step:
+      expect(getCounts()).toEqual([4])
       await runFrames()
-      expect(getCounts()).toEqual(Array(12).fill(12))
+      expect(getCounts()).toEqual([4, 4])
     })
 
     describe(`collapsible: 'all'`, () => {

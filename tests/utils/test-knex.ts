@@ -13,5 +13,5 @@ export function createTestKnex() {
         connection: { filename: ':memory:' },
         useNullAsDefault: true
       }
-    : createPGliteKnex().knex
+    : createPGliteKnex()
 }
