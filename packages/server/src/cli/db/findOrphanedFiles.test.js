@@ -18,6 +18,10 @@ class MemoryStorage extends Storage {
   }
 
   async _listFiles() {
+    // Like `S3Storage`, it lists no files before it is set up:
+    if (!this.isInitialized) {
+      throw new Error('Storage is not set up.')
+    }
     return [...this.keys].map(key => ({ key, lastModified }))
   }
 }
