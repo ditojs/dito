@@ -3,7 +3,7 @@ import type { Component } from 'vue'
 import type {
   ApiConfig,
   TypeDescriptor as PublicTypeDescriptor
-} from '../../../types/index.d.ts'
+} from '../../schema/index.ts'
 import type { Schema } from '../types.ts'
 import type { Services } from '../services.ts'
 

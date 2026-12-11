@@ -37,7 +37,7 @@ import type {
   Services
 } from './utils/services.ts'
 import type { Data, Resource, Schema } from './utils/types.ts'
-import type { SchemaContext as PublicSchemaContext } from '../types/index.d.ts'
+import type { SchemaContext as PublicSchemaContext } from './schema/index.ts'
 
 // The values of a context, which inherit from its services. Components pass
 // their own, e.g. `isRunning`, and their services more, e.g. `submit()`:

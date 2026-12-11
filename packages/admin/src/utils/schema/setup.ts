@@ -27,7 +27,7 @@ import {
 } from './structure.ts'
 import { validatorsByFormat } from './validation.ts'
 import { getText } from '../html.ts'
-import type { Field } from '../../../types/index.d.ts'
+import type { Field } from '../../schema/index.ts'
 import type { Api, Schema } from '../types.ts'
 
 // Schemas as apps declare them, also in functions and modules that resolve to

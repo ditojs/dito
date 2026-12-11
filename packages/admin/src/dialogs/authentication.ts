@@ -4,7 +4,7 @@ import type {
   NotifyOptions
 } from '../utils/AdminContext.ts'
 import type { User } from '../utils/Session.ts'
-import type { Field } from '../../types/index.d.ts'
+import type { Field } from '../schema/index.ts'
 
 // The TOTP setup dialog fits the key:
 export const codeWidth = '25em'

@@ -1,4 +1,4 @@
-import type { ApiConfig, ApiResource } from '../../types/index.d.ts'
+import type { ApiConfig, ApiResource } from '../schema/index.ts'
 
 // The schemas, data and resources that the admin's modules handle, which they
 // don't type further:
@@ -30,3 +30,13 @@ export type Api = Omit<ApiConfig, 'users'> &
     // parents at least:
     users: Record<string, ApiResource & { path: string }>
   }
+
+/**
+ * Strips properties with `never` values from a type.
+ */
+export type OmitNever<T> = {
+  [K in keyof T as [T[K]] extends [never] ? never : K]: T[K]
+} & {}
+
+export type LiteralUnion<T extends U, U = string> =
+  T | (U & Record<never, never>)

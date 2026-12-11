@@ -20,7 +20,7 @@ import type { DataModel } from '../utils/DataModel.ts'
 import type { SubmitButton, SubmitOptions } from '../utils/ResourceContext.ts'
 import type { Context } from '../utils/schema/types.ts'
 import type { Schema } from '../utils/types.ts'
-import type { HttpMethod } from '../../types/index.d.ts'
+import type { HttpMethod } from '../schema/index.ts'
 
 export interface TransientSubmitOptions {
   // Resolve to `true` to suppress the notification:
