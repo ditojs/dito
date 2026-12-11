@@ -82,7 +82,7 @@
     "objection": "^4.4.5",
     "pg": "^8.23.1",
     "prettier": "~3.10.1",
-    "prettier-plugin-penere": "^0.6.1",
+    "prettier-plugin-penere": "^0.7.0",
     "stylelint": "^18.1.0",
     "stylelint-config-css-modules": "^4.6.0",
     "stylelint-config-standard-scss": "^18.0.0",
