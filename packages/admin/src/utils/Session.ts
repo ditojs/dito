@@ -13,7 +13,7 @@ import {
 import type { ViewRegistry } from './ViewRegistry.ts'
 import type { AdminContext } from './AdminContext.ts'
 import type { Api } from './types.ts'
-import type { RequestMethodResponse } from '../../types/index.d.ts'
+import type { RequestMethodResponse } from '../schema/index.ts'
 
 export type User = Record<string, any>
 

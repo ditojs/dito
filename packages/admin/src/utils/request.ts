@@ -4,7 +4,7 @@ import type { Api } from './types.ts'
 import type {
   RequestMethod,
   RequestMethodResponse
-} from '../../types/index.d.ts'
+} from '../schema/index.ts'
 
 // The API options that requests need, so `DitoAdmin` can pass the API while
 // it sets it up:

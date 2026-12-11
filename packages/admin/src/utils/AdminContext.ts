@@ -9,7 +9,7 @@ import type { RouteTree } from './RouteTree.ts'
 import { Session, type User, type LoginOptions } from './Session.ts'
 import type { ViewRegistry } from './ViewRegistry.ts'
 import type { Api, Schema } from './types.ts'
-import type { AdminContext as PublicAdminContext } from '../../types/index.d.ts'
+import type { AdminContext as PublicAdminContext } from '../schema/index.ts'
 
 export type DialogOptions = Parameters<PublicAdminContext['showDialog']>[0]
 export type NotifyOptions = Parameters<PublicAdminContext['notify']>[0]

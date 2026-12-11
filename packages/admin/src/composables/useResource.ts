@@ -17,7 +17,7 @@ import type {
 } from '../utils/ResourceContext.ts'
 import type { RouteContext } from '../utils/RouteContext.ts'
 import type { Schema } from '../utils/types.ts'
-import type { ApiResource, HttpMethod } from '../../types/index.d.ts'
+import type { ApiResource, HttpMethod } from '../schema/index.ts'
 
 export interface RequestHandlerOptions {
   method: HttpMethod

@@ -18,10 +18,8 @@ import { ViewRegistry } from './utils/ViewRegistry.ts'
 import { AdminContext } from './utils/AdminContext.ts'
 import { adminContextKey } from './utils/keys.ts'
 import type { Api, Resource } from './utils/types.ts'
-import type {
-  DitoAdmin as PublicDitoAdmin,
-  GlobalConfig
-} from '../types/index.d.ts'
+import type { GlobalConfig } from './schema/index.ts'
+import type { DitoAdmin as PublicDitoAdmin } from '../types/index.d.ts'
 
 type DitoAdminOptions = NonNullable<
   ConstructorParameters<typeof PublicDitoAdmin>[1]

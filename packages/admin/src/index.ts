@@ -7,7 +7,7 @@ import {
 } from './utils/schema/types.ts'
 import { wrapCustomComponent } from './types/DitoComponentType.vue'
 import type { ComponentOptions } from 'vue'
-import type { TypeDescriptor } from '../types/index.d.ts'
+import type { TypeDescriptor } from './schema/index.ts'
 
 export { DitoAdmin }
 // Layouts place their components with `DitoSchemaField` and `DitoPane`:
@@ -44,6 +44,7 @@ export {
   DitoCustomField
 } from './components/widgets.ts'
 export { default as DitoSection } from './components/DitoSection.vue'
+export type * from './schema/index.ts'
 export default DitoAdmin
 
 // The keys of 3.x and what replaces them:

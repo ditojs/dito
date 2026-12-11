@@ -3,7 +3,7 @@ import DitoConfirmMessage from '../components/DitoConfirmMessage.vue'
 import { getHtml, getText } from './html.ts'
 import { getVerbs, type Services } from './services.ts'
 import type { AdminContext, DialogOptions } from './AdminContext.ts'
-import type { Field } from '../../types/index.d.ts'
+import type { Field } from '../schema/index.ts'
 
 type Message = string | Html
 type DialogServices = Pick<Services, 'adminContext'>

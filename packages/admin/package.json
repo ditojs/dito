@@ -18,6 +18,12 @@
     "./imports.scss": "./src/styles/_imports.scss",
     "./package.json": "./package.json"
   },
+  "imports": {
+    "#schema": {
+      "@ditojs/source": "./src/schema/index.ts",
+      "types": "./dist/schema/index.d.ts"
+    }
+  },
   "files": [
     "src/",
     "dist/",

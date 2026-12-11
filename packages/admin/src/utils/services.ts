@@ -8,7 +8,7 @@ import type { DataContext } from './DataContext.ts'
 import type { ResourceContext, SubmitOptions } from './ResourceContext.ts'
 import type { RouteContext } from './RouteContext.ts'
 import type { SourceContext } from './SourceContext.ts'
-import type { HttpMethod, SchemaContext } from '../../types/index.d.ts'
+import type { HttpMethod, SchemaContext } from '../schema/index.ts'
 import type { Resource } from './types.ts'
 
 export interface Services {

@@ -1,4 +1,4 @@
-import type { AdminUser as PublicAdminUser } from '../types/index.d.ts'
+import type { AdminUser as PublicAdminUser } from './schema/index.ts'
 
 // The prototype of the users that the server returns, with their properties:
 export default class AdminUser implements PublicAdminUser {

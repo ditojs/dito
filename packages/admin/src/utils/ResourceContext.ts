@@ -1,6 +1,6 @@
 import type { Context } from './schema/types.ts'
 import type { Resource, Schema } from './types.ts'
-import type { ApiResource, SchemaContext } from '../../types/index.d.ts'
+import type { ApiResource, SchemaContext } from '../schema/index.ts'
 
 export type SubmitOptions = NonNullable<Parameters<SchemaContext['submit']>[0]>
 

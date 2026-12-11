@@ -13,7 +13,7 @@ import {
   isPasskeyPromptCancelled
 } from './authentication.ts'
 import type { AdminContext, DialogOptions } from '../utils/AdminContext.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 // The Security dialog of the account menu, which changes the password and
 // manages the passkeys and the TOTP of the logged-in user:

@@ -22,7 +22,7 @@ import DitoSchema from '../components/DitoSchema.vue'
 import { appendDataPath } from '../utils/data.ts'
 import type { Authentication } from '../utils/AdminContext.ts'
 import type { Data, Schema } from '../utils/types.ts'
-import type { ApiConfig, Fields, RequestMethod } from '../../types/index.d.ts'
+import type { ApiConfig, Fields, RequestMethod } from '../schema/index.ts'
 
 // The `vm` of test-utils, which also reads the state of script setup that the
 // types of the components don't list:
