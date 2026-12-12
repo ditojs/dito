@@ -13,7 +13,7 @@ import { RequestError } from '../utils/request.ts'
 import type { Data, Schema } from '../utils/types.ts'
 import type {
   RequestMethodResponse
-} from '../../types/index.d.ts'
+} from '../schema/index.ts'
 
 // Returns a request that is pending until `resolve()` or `reject()` is called,
 // or until its signal aborts, like `fetch()` does.

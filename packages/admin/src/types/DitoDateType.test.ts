@@ -10,7 +10,7 @@ import {
   type Vm,
   type MountResult
 } from '../test/mount.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 // Adds `getText(name)`, the text of the field with its parts, and
 // `enterDate(name, date)`, which enters a date of `@internationalized/date` as

@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { html } from '@ditojs/utils'
 import { mountSchema, mountForm, enterValue, openInfo } from '../test/mount.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 describe('DitoTextType', () => {
   it('displays the value and writes input back into the data', async () => {

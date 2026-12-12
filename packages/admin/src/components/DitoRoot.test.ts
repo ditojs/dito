@@ -13,7 +13,7 @@ import {
 } from '../test/mount.ts'
 import type { Authentication } from '../utils/AdminContext.ts'
 import type { Data } from '../utils/types.ts'
-import type { Buttons, RequestMethod } from '../../types/index.d.ts'
+import type { Buttons, RequestMethod } from '../schema/index.ts'
 
 // The DOM of the tests has no WebAuthn, so we answer passkey logins with a
 // fixed response. The e2e tests run them in a browser:

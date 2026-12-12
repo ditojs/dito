@@ -4,7 +4,6 @@
 import {
   DefineComponent,
   DefineSetupFnComponent,
-  MaybeRefOrGetter,
   SlotsType
 } from 'vue'
 import type {
@@ -14,9 +13,7 @@ import type {
   CodeSchema,
   ColorSchema,
   DateSchema,
-  Fields,
   FormSchema,
-  GlobalConfig,
   InputSchema,
   ListSchema,
   MarkupSchema,
@@ -24,11 +21,8 @@ import type {
   NumberSchema,
   ObjectSchema,
   OrArrayOf,
-  OrFunctionReturning,
   OrPromiseOf,
   RadioSchema,
-  ResolvableForm,
-  Resource,
   SchemaAffix,
   SchemaContext,
   SchemaLabel,
@@ -41,16 +35,14 @@ import type {
   TypeDescriptor,
   UploadSchema,
   View
-} from '#schema'
+} from '../dist/schema/index.js'
+import type {
+  AdminOptions,
+  DitoAdminOptions,
+  UseDitoFormOptions
+} from '../dist/schema/admin.js'
 
-export type * from '#schema'
-
-declare global {
-  const dito: GlobalConfig
-  interface Window {
-    dito: GlobalConfig
-  }
-}
+export type * from '../dist/schema/index.js'
 
 export default DitoAdmin
 
@@ -71,57 +63,7 @@ export class DitoAdmin<
   /** The constructor options other than `dito`, `api` and `views`. */
   options: AdminOptions
 
-  constructor(
-    element: Element | string,
-    options?: AdminOptions & {
-      /**
-       * The base, api, settings and authentication passed from
-       * `AdminController`.
-       *
-       * @defaultValue `globalThis.dito`
-       */
-      dito?: GlobalConfig
-      api?: ApiConfig
-      /**
-       * The views keyed by name, or an array of views with names, e.g. of
-       * dynamic imports of modules that export one view by name.
-       *
-       * @defaultValue `{}`
-       */
-      views?: OrFunctionReturning<
-        OrPromiseOf<
-          | $Views
-          | OrFunctionReturning<OrPromiseOf<View | Record<string, View>>>[]
-        >
-      >
-    }
-  )
-}
-
-interface AdminOptions {
-  login?: {
-    /**
-     * Fields added to the login dialog after `username` and `password`. Their
-     * values are sent with the credentials.
-     */
-    additionalFields?: Fields
-    redirectAfterLogin?: string
-  }
-  /**
-   * Controls the loading spinner displayed in the
-   * admin header. Set to `null` to disable it.
-   */
-  spinner?: {
-    size?: string
-    color?: string
-  } | null
-  account?: {
-    /**
-     * The form of the account settings, which edit the logged-in user through
-     * `api.users.self` in a view that the account menu opens.
-     */
-    settings?: ResolvableForm
-  }
+  constructor(element: Element | string, options?: DitoAdminOptions<$Views>)
 }
 
 /**
@@ -166,19 +108,7 @@ export function useDitoContext<$Item = any>(): SchemaContext<$Item>
  * leaving the route asks to discard unsaved changes.
  */
 export function useDitoForm<$Item = any>(
-  options: Omit<FormSchema<$Item>, 'type'> & {
-    /**
-     * The resource of the item. Forms without one only validate their data
-     * when they're submitted, without a request.
-     */
-    resource?: Resource
-    /**
-     * The id of the item to load and save, or `null` to create one.
-     *
-     * @defaultValue `null`
-     */
-    id?: MaybeRefOrGetter<string | number | null>
-  }
+  options: UseDitoFormOptions<$Item>
 ): SchemaContext<$Item>
 
 /**

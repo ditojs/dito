@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import type { DOMWrapper } from '@vue/test-utils'
 import { mountSchema, mountForm, enterValue } from '../test/mount.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 describe('DitoValueType', () => {
   it('computes the value from other values of the item', async () => {

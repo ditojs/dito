@@ -9,7 +9,7 @@ import {
   type MountResult
 } from '../test/mount.ts'
 import type { Data, Schema } from '../utils/types.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 function getNotificationTexts() {
   return [...document.querySelectorAll('.dito-notification')].map(

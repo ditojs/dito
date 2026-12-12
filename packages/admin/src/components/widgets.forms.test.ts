@@ -7,7 +7,7 @@ import {
   DitoSliderField,
   DitoSwitchField
 } from '../index.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 import type { Schema } from '../utils/types.ts'
 
 // The nested forms of a schema view that describe their data with `properties`

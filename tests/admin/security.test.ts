@@ -10,7 +10,7 @@ import {
 import type {
   RequestMethod,
   View
-} from '../../packages/admin/types/index.d.ts'
+} from '../../packages/admin/src/schema/index.ts'
 import { Credential } from '../e2e/passkeys/models/Credential.ts'
 import { Session } from '../e2e/passkeys/models/Session.ts'
 import { User } from '../e2e/passkeys/models/User.ts'

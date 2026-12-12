@@ -7,7 +7,7 @@ import {
   enterValue,
   type Admin
 } from '../test/mount.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 function getButtonLabels(field: DOMWrapper<Element>) {
   return field

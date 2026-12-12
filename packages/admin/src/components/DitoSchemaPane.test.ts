@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { mountSchema, mountAdmin, type Vm } from '../test/mount.ts'
 import type { Data } from '../utils/types.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 import DitoSchemaPane from './DitoSchemaPane.vue'
 import DitoPaneRows from './DitoPaneRows.vue'
 

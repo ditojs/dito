@@ -3,7 +3,7 @@ import { flushPromises, type DOMWrapper } from '@vue/test-utils'
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { mountForm, mountSchema } from '../test/mount.ts'
 import type { Data } from '../utils/types.ts'
-import type { ClipboardConfig, SchemaContext } from '../../types/index.d.ts'
+import type { ClipboardConfig, SchemaContext } from '../schema/index.ts'
 
 const stored = {
   cover: {

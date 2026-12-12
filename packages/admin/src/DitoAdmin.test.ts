@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import DitoAdmin from './DitoAdmin.ts'
 import { mountAdmin } from './test/mount.ts'
-import type { Fields, RequestMethod } from '../types/index.d.ts'
+import type { Fields, RequestMethod } from './schema/index.ts'
 
 type DitoAdminOptions = NonNullable<ConstructorParameters<typeof DitoAdmin>[1]>
 

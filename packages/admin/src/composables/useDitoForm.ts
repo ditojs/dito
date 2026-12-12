@@ -25,7 +25,7 @@ import { useResource } from './useResource.ts'
 import { useForm } from './useForm.ts'
 import type { SubmitButton, SubmitOptions } from '../utils/ResourceContext.ts'
 import type { Schema } from '../utils/types.ts'
-import type { useDitoForm as publicUseDitoForm } from '../../types/index.d.ts'
+import type { UseDitoFormOptions } from '../schema/admin.ts'
 
 // Set up a form in the calling component, which loads, edits and submits the
 // item of its resource, for `DitoSchemaForm` to render.
@@ -34,7 +34,7 @@ export function useDitoForm({
   id = null,
   buttons,
   ...formSchema
-}: Parameters<typeof publicUseDitoForm>[0]) {
+}: UseDitoFormOptions<unknown>) {
   checkFormProperties(formSchema)
   const adminContext = inject(adminContextKey)!
   const routeContext = inject(routeContextKey, null)

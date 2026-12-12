@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { html } from '@ditojs/utils'
 import { mountSchema, mountForm } from '../test/mount.ts'
 import { useSourceItems } from './useSourceItems.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 const bookForm = {
   type: 'form',

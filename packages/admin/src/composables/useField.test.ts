@@ -9,7 +9,7 @@ import {
   type Vm
 } from '../test/mount.ts'
 import type { Data, Schema } from '../utils/types.ts'
-import type { InputSchema, SchemaContext } from '../../types/index.d.ts'
+import type { InputSchema, SchemaContext } from '../schema/index.ts'
 
 describe('useField()', () => {
   describe('focusing', () => {

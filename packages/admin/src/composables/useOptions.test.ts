@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { toRaw } from 'vue'
 import { flushPromises, type DOMWrapper } from '@vue/test-utils'
 import { mountAdmin, mountForm, mountSchema } from '../test/mount.ts'
-import type { MultiselectSchema, SchemaContext } from '../../types/index.d.ts'
+import type { MultiselectSchema, SchemaContext } from '../schema/index.ts'
 
 describe('useOptions()', () => {
   afterEach(() => {

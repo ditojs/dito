@@ -16,7 +16,7 @@ import {
   isForm,
   type Request
 } from '../test/mount.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 // A custom component that displays the progress of a job on the server, and
 // hands out its context to send the requests that poll it:

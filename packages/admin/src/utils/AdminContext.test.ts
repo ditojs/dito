@@ -5,7 +5,7 @@ import SchemaContext from '../SchemaContext.ts'
 import { mountAdmin, mountSchema, isView, type Vm } from '../test/mount.ts'
 import type { Data } from './types.ts'
 import type { Services } from './services.ts'
-import type { View } from '../../types/index.d.ts'
+import type { View } from '../schema/index.ts'
 
 describe('AdminContext', () => {
   afterEach(() => {

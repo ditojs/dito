@@ -7,7 +7,7 @@ import {
   enterValue,
   type Admin
 } from '../test/mount.ts'
-import type { View } from '../../types/index.d.ts'
+import type { View } from '../schema/index.ts'
 
 describe('DitoAccount', () => {
   const views: Record<string, View> = {

@@ -4,9 +4,9 @@ import { resolveSchema, resolveViews, setupView } from './schema/setup.ts'
 import { RouteTree, type RouteComponents } from './RouteTree.ts'
 import type { RouteRecordRaw, Router } from 'vue-router'
 import type { Api, Schema } from './types.ts'
-import type { DitoAdmin } from '../../types/index.d.ts'
+import type { AdminOptions } from '../schema/admin.ts'
 
-type Account = NonNullable<DitoAdmin['options']['account']>
+type Account = NonNullable<AdminOptions['account']>
 
 // The views are resolved anew for each login, as the schemas may depend on the
 // user, e.g. through functions or modules that request the API.

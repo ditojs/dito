@@ -3,7 +3,7 @@ import { html } from '@ditojs/utils'
 import { flushPromises } from '@vue/test-utils'
 import { mountAdmin } from '../test/mount.ts'
 import type DitoNotifications from './DitoNotifications.vue'
-import type { ApiConfig } from '../../types/index.d.ts'
+import type { ApiConfig } from '../schema/index.ts'
 
 type Notifications = InstanceType<typeof DitoNotifications>
 

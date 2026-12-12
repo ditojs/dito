@@ -10,7 +10,7 @@ import {
   applyNestedSchemaDefaults
 } from './filter.ts'
 import type { Api, Data, Schema } from './types.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 type Query = Record<string, any>
 

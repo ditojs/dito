@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { html } from '@ditojs/utils'
 import type { RouteLocationRaw } from 'vue-router'
 import { mountAdmin, mountForm, type Admin } from '../test/mount.ts'
-import type { View } from '../../types/index.d.ts'
+import type { View } from '../schema/index.ts'
 
 describe('DitoTrail', () => {
   afterEach(() => {

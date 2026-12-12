@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { flushPromises, type DOMWrapper } from '@vue/test-utils'
 import { mountAdmin, enterValue, getDialogLabel } from '../test/mount.ts'
 import type { DialogOptions } from '../utils/AdminContext.ts'
-import type { ButtonSchema, Field, Fields } from '../../types/index.d.ts'
+import type { ButtonSchema, Field, Fields } from '../schema/index.ts'
 
 // Shows a dialog through `DitoRoot.showDialog()`, and returns its promise, the
 // dialog element, whether it's still shown, and whether the promise settled.

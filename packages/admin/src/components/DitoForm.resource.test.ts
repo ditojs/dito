@@ -16,7 +16,7 @@ import type { Data, Schema } from '../utils/types.ts'
 import type {
   RequestMethodResponse,
   SchemaContext
-} from '../../types/index.d.ts'
+} from '../schema/index.ts'
 
 // How forms load and save their item through their resource, as they do now.
 

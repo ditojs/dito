@@ -1,6 +1,6 @@
 import type { DOMWrapper } from '@vue/test-utils'
 import { mountSchema, mountForm } from '../test/mount.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 describe('DitoTextareaType', () => {
   it('displays the value in a textarea with the number of `lines`', async () => {

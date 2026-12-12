@@ -10,7 +10,7 @@ import {
 } from './validation.ts'
 import { getDataValidationErrors } from './data.ts'
 import type { Schema } from '../types.ts'
-import type { SchemaContext } from '../../../types/index.d.ts'
+import type { SchemaContext } from '../../schema/index.ts'
 
 // `setupForm()` needs the admin's API, see `getFormSchemas()`:
 vi.mock('./setup.ts', () => ({ setupForm: async (form: Schema) => form }))

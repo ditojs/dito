@@ -3,7 +3,7 @@ import { h } from 'vue'
 import { useRoute } from 'vue-router'
 import { mountAdmin, type Admin } from '../test/mount.ts'
 import { useDitoContext } from '../index.ts'
-import type { View } from '../../types/index.d.ts'
+import type { View } from '../schema/index.ts'
 
 describe('page views', () => {
   // Renders the label of its schema and the route params:

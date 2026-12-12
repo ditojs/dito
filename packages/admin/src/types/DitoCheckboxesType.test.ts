@@ -1,7 +1,7 @@
 import type { DOMWrapper } from '@vue/test-utils'
 import { html } from '@ditojs/utils'
 import { mountSchema, mountAdminWithGenresView } from '../test/mount.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 const genres = [
   { value: 'fiction', label: 'Fiction' },

@@ -61,8 +61,9 @@ pnpm -C tests serve account --port 8080
 ### Linting & Code Quality
 
 ```bash
-# Run linters, types and type tests in parallel, as a quick local check. The
-# full suites (coverage, e2e, screenshots) run on CI.
+# Build, then run linters, types and type tests in parallel, as a quick local
+# check: the type tests read admin's built declarations, as apps do. The full
+# suites (coverage, e2e, screenshots) run on CI.
 pnpm run check
 
 # Run all linters

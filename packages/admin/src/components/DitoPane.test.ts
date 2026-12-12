@@ -8,7 +8,7 @@ import {
   enterValue,
   type Vm
 } from '../test/mount.ts'
-import type { Field } from '../../types/index.d.ts'
+import type { Field } from '../schema/index.ts'
 import DitoSchemaField from './DitoSchemaField.vue'
 import DitoPane from './DitoPane.vue'
 import DitoPaneRows from './DitoPaneRows.vue'
