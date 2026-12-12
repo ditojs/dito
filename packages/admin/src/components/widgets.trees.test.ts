@@ -10,7 +10,7 @@ import {
   DitoTreeListField,
   DitoTreeLevel
 } from '../index.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 const titleList = {
   type: 'array',

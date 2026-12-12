@@ -30,7 +30,7 @@ import type {
   ButtonSchema,
   RequestMethodResponse,
   SchemaContext
-} from '../../types/index.d.ts'
+} from '../schema/index.ts'
 import type { Data, Schema } from '../utils/types.ts'
 
 const ingredientForm = {

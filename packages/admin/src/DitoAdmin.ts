@@ -19,11 +19,7 @@ import { AdminContext } from './utils/AdminContext.ts'
 import { adminContextKey } from './utils/keys.ts'
 import type { Api, Resource } from './utils/types.ts'
 import type { GlobalConfig } from './schema/index.ts'
-import type { DitoAdmin as PublicDitoAdmin } from '../types/index.d.ts'
-
-type DitoAdminOptions = NonNullable<
-  ConstructorParameters<typeof PublicDitoAdmin>[1]
->
+import type { DitoAdminOptions } from './schema/admin.ts'
 
 // The options other than `dito`, `api` and `views`:
 const knownOptions = ['login', 'spinner', 'account']

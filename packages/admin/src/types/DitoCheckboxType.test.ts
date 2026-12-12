@@ -1,5 +1,5 @@
 import { mountSchema, mountForm } from '../test/mount.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 describe('DitoCheckboxType', () => {
   it('checks the checkbox for `true` and writes the checked state', async () => {

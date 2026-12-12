@@ -7,7 +7,7 @@ import {
   enterValue
 } from '../test/mount.ts'
 import DitoSchemaField from './DitoSchemaField.vue'
-import type { Field, SchemaContext } from '../../types/index.d.ts'
+import type { Field, SchemaContext } from '../schema/index.ts'
 
 // A layout component that places the fields of `names` with `DitoSchemaField`:
 function createLayout(...names: string[]) {

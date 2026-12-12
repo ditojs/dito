@@ -8,7 +8,7 @@ import type {
   ClipboardConfig,
   Fields,
   SchemaContext
-} from '../../types/index.d.ts'
+} from '../schema/index.ts'
 
 function getNotificationTexts() {
   return [...document.querySelectorAll('.dito-notification')].map(

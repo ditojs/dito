@@ -6,7 +6,7 @@ import {
   mountForm,
   mountAdminWithGenresView
 } from '../test/mount.ts'
-import type { SchemaContext, SelectSchema } from '../../types/index.d.ts'
+import type { SchemaContext, SelectSchema } from '../schema/index.ts'
 
 const genres = [
   { value: 'fiction', label: 'Fiction' },

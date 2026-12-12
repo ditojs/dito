@@ -9,7 +9,7 @@ import {
 import type {
   MultiselectSchema,
   SchemaContext
-} from '../../types/index.d.ts'
+} from '../schema/index.ts'
 import type { Schema } from '../utils/types.ts'
 
 const genres = [

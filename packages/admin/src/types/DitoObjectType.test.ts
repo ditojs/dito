@@ -8,7 +8,7 @@ import {
   stubConfirm
 } from '../test/mount.ts'
 import DitoSchemaField from '../components/DitoSchemaField.vue'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 const addressForm = {
   type: 'form',

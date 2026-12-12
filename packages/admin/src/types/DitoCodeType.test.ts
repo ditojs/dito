@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import type { DOMWrapper } from '@vue/test-utils'
 import { mountSchema, mountForm } from '../test/mount.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 // Drags the resize `handle` with the pointer from `startY` to `endY`.
 async function dragResizeHandle(

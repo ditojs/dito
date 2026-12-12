@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { mountSchema, mountForm } from '../test/mount.ts'
 import { defineType } from '../utils/schema/types.ts'
 import DitoButtonType from './DitoButtonType.vue'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 function getNotificationTexts() {
   return [...document.querySelectorAll('.dito-notification')].map(

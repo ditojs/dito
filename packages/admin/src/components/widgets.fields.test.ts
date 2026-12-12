@@ -35,7 +35,7 @@ import type { Data } from '../utils/types.ts'
 import type {
   SchemaContext,
   View
-} from '../../types/index.d.ts'
+} from '../schema/index.ts'
 
 type PageRequest = Awaited<ReturnType<typeof mountPage>>['request']
 

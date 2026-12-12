@@ -20,7 +20,7 @@ import {
   setupNestedSchemas
 } from './setup.ts'
 import type { Api, Schema } from '../types.ts'
-import type { SchemaContext } from '../../../types/index.d.ts'
+import type { SchemaContext } from '../../schema/index.ts'
 
 // Define minimal types, as the actual type components can't be
 // imported without a Vue SFC compiler. Their `setupSchema()` delegate to the

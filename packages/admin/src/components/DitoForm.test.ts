@@ -24,7 +24,7 @@ import type {
   FormSchema,
   ListSchema,
   SchemaContext
-} from '../../types/index.d.ts'
+} from '../schema/index.ts'
 
 const maliciousName = '<img src="x" onerror="alert(1)">'
 const escapedName = '&lt;img src=&quot;x&quot; onerror=&quot;alert(1)&quot;&gt;'

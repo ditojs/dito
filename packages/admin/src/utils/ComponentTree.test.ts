@@ -13,7 +13,7 @@ import {
 } from '../index.ts'
 import type { ComponentNode } from './ComponentTree.ts'
 import type { Schema } from './types.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 // The component paths of all nodes in the tree:
 function getTreePaths(node: ComponentNode, paths: string[] = []) {

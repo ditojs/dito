@@ -8,7 +8,7 @@ import {
   type Vm,
   type MountResult
 } from '../test/mount.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 describe('DitoView', () => {
   it('gives each view its own data', async () => {

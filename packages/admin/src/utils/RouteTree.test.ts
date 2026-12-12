@@ -1,7 +1,7 @@
 import { mountAdmin, isForm } from '../test/mount.ts'
 import { DitoView, DitoForm } from '../components/index.ts'
 import type { Data, Schema } from './types.ts'
-import type { ListSchema, View } from '../../types/index.d.ts'
+import type { ListSchema, View } from '../schema/index.ts'
 
 const createForm = (fields: Schema = {}): Schema => ({
   type: 'form',

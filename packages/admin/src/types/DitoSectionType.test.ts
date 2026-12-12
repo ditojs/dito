@@ -5,7 +5,7 @@ import { hyphenate, html } from '@ditojs/utils'
 import { setupView } from '../utils/schema/setup.ts'
 import { mountSchema, mountForm, enterValue, type Vm } from '../test/mount.ts'
 import DitoSectionType from './DitoSectionType.vue'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 import type { Api, Data } from '../utils/types.ts'
 
 describe('DitoSectionType', () => {

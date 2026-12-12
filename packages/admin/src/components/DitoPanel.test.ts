@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { mountSchema, mountForm, enterValue, type Vm } from '../test/mount.ts'
 import DitoPanel from './DitoPanel.vue'
 import DitoSchema from './DitoSchema.vue'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 import type { Data } from '../utils/types.ts'
 
 describe('DitoPanel', () => {

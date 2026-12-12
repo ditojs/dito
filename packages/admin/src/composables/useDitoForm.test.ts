@@ -20,7 +20,7 @@ import type {
   ApiConfig,
   RequestMethodResponse,
   View
-} from '../../types/index.d.ts'
+} from '../schema/index.ts'
 
 const fields = {
   name: { type: 'text', label: 'Name', required: true, width: '1/2' },

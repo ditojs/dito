@@ -12,7 +12,7 @@ import {
   type Vm
 } from '../test/mount.ts'
 import type { Schema } from '../utils/types.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 describe('useSchemaContext()', () => {
   const mountLibrary = (titleSchema: Schema = {}) =>

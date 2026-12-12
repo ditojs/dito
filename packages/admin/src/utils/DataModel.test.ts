@@ -15,7 +15,7 @@ import { DataModel, type DataModelOptions } from './DataModel.ts'
 import { cloneWithUids } from './uid.ts'
 import type { FieldEntry } from './schema/walk.ts'
 import type { Data, Schema } from './types.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 // `setupForm()` needs the admin's API, see `getFormSchemas()`:
 vi.mock('./schema/setup.ts', () => ({

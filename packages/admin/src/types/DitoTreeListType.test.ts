@@ -10,7 +10,7 @@ import {
   enterValue,
   isForm
 } from '../test/mount.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 import type { Api, Data, Schema } from '../utils/types.ts'
 
 const pageForm = {

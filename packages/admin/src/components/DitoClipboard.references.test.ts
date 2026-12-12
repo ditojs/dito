@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { copyClipboardData, getClipboardData } from '../utils/clipboard.ts'
 import { mountForm } from '../test/mount.ts'
 import type { Data } from '../utils/types.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 function getNotificationTexts() {
   return [...document.querySelectorAll('.dito-notification')].map(

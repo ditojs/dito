@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { hyphenate } from '@ditojs/utils'
 import { setupView } from '../utils/schema/setup.ts'
 import { mountSchema, mountForm, enterValue } from '../test/mount.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 import type { Api } from '../utils/types.ts'
 
 describe('DitoColorType', () => {

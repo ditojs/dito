@@ -14,7 +14,7 @@ import DitoPanel from '../components/DitoPanel.vue'
 import DitoSchema from '../components/DitoSchema.vue'
 import DitoTextType from '../types/DitoTextType.vue'
 import type { Data } from './types.ts'
-import type { SchemaContext } from '../../types/index.d.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 describe('DataContext', () => {
   const chaptersSchema = {

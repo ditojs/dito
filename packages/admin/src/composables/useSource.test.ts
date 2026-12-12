@@ -23,7 +23,7 @@ import type {
   ListSchema,
   SchemaContext,
   View
-} from '../../types/index.d.ts'
+} from '../schema/index.ts'
 
 async function mountBookForm({
   itemLabel = 'title',

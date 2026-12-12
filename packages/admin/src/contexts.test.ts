@@ -11,7 +11,7 @@ import {
 } from './test/mount.ts'
 import { toModelData } from './utils/data.ts'
 import type { Data, Schema } from './utils/types.ts'
-import type { SchemaContext } from '../types/index.d.ts'
+import type { SchemaContext } from './schema/index.ts'
 
 // The contexts that the callbacks of each kind of component receive, by key:
 let contexts: Record<string, SchemaContext>

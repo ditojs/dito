@@ -16,7 +16,7 @@ import type {
   FormSchema,
   SchemaValue,
   SchemaValueCallback
-} from '../../types/index.d.ts'
+} from '../schema/index.ts'
 
 describe('DitoSchema', () => {
   it('shares the width of inlined schemas with their components', async () => {
