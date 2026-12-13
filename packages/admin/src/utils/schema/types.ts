@@ -1,42 +1,9 @@
 import { asArray, isString } from '@ditojs/utils'
 import type { Component } from 'vue'
-import type {
-  ApiConfig,
-  TypeDescriptor as PublicTypeDescriptor
-} from '../../schema/index.ts'
+import type { TypeDescriptor } from '../../schema/index.ts'
 import type { Schema } from '../types.ts'
-import type { Services } from '../services.ts'
 
 export type Context = Record<string, any>
-
-// The members that only dito's own types use:
-export type TypeDescriptor = PublicTypeDescriptor & {
-  // Only multiselects read `search` from their schema:
-  readonly hasSearch?: boolean
-  // Inputs show the info of fields without a label in their suffix:
-  readonly hasInputAffixes?: boolean
-  // Lists and objects show their buttons in the row of their label:
-  readonly hasLabelButtons?: boolean
-  // Sources hold their items in a list or an object:
-  readonly sourceType?: 'list' | 'object'
-  // Parse the value that the component edits, before the schema's
-  // `parseValue()`:
-  parseValue?(context: Context): any
-  // The type of the field's data as a property of the server's models, which
-  // `getFormProperties()` completes with the field's other data keywords.
-  // `schema` is the field without callbacks, `context.schema` the field:
-  getProperty?(schema: Schema, context: Context): Record<string, any> | null
-  // The sources routed next to the forms of the items, e.g. of trees:
-  getChildSourceSchemas?(schema: Schema): Schema[]
-  getItemAdapter?(schema: Schema): ItemAdapter | null
-  getPanelSchema?(
-    api: ApiConfig,
-    schema: Schema,
-    dataPath: string,
-    // The services of the component, e.g. for the panel of a list's filters:
-    services: Services | null
-  ): Schema | null | undefined
-}
 
 // Wrap the primitive values of a list in objects for the forms of its items to
 // edit, and unwrap them again:
@@ -55,8 +22,8 @@ const typeDefaults = {
   alignsBelowLabels: true
 }
 
-// The members of the public `TypeDescriptor` that custom types may define,
-// besides the ones that the public `defineType()` handles itself:
+// The members of `TypeDescriptor` that custom types may define, besides the
+// ones that the public `defineType()` handles itself and dito's own:
 export const publicDescriptorKeys = new Set(
   Object.keys({
     type: true,
@@ -83,7 +50,19 @@ export const publicDescriptorKeys = new Set(
     deserializeValue: true,
     serializeValue: true
   } satisfies Record<
-    Exclude<keyof PublicTypeDescriptor, 'component' | 'override'>,
+    Exclude<
+      keyof TypeDescriptor,
+      | 'component'
+      | 'override'
+      | 'hasSearch'
+      | 'hasInputAffixes'
+      | 'hasLabelButtons'
+      | 'sourceType'
+      | 'parseValue'
+      | 'getChildSourceSchemas'
+      | 'getItemAdapter'
+      | 'getPanelSchema'
+    >,
     true
   >)
 )
@@ -123,7 +102,7 @@ export function getTypeComponent(type: string): Component | null {
 
 export function getSourceType(
   schemaOrType: Schema | string | null | undefined
-): TypeDescriptor['sourceType'] | null {
+): 'list' | 'object' | null {
   return getTypeDescriptor(schemaOrType)?.sourceType ?? null
 }
 

@@ -38,7 +38,7 @@ import {
   type Validations
 } from './validation.ts'
 import { getRelateKey } from './options.ts'
-import type { Context, ItemAdapter, TypeDescriptor } from './types.ts'
+import type { Context, ItemAdapter } from './types.ts'
 import type {
   DataEntry,
   DataNode,
@@ -48,6 +48,7 @@ import type {
   RecordedSchema
 } from './walk.ts'
 import type { Services } from '../services.ts'
+import type { TypeDescriptor } from '../../schema/index.ts'
 import type { Schema } from '../types.ts'
 
 // The fields that the keywords of derived properties came from, and the field
@@ -700,7 +701,7 @@ function getFieldProperty(
 // so `getProperty()` reads them through `readCallback()`:
 function getTypeProperty(
   field: Schema,
-  context: Context,
+  context: SchemaContext,
   readCallback: (callback: (context: Context) => unknown) => unknown = () =>
     undefined
 ): Schema | null {

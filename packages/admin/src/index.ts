@@ -63,13 +63,17 @@ const replacedDescriptorKeys: Record<string, string> = {
 // All types defined so far are dito's own, as `DitoAdmin` imports them:
 const builtInTypes = new Set(getTypes())
 
-// Custom type components receive `schema`, `context` and `modelValue`, like the
-// components of `type: 'component'`:
+/**
+ * Defines a type of fields, registered under its `type`. Its
+ * component receives the props of {@link CustomComponentProps} and emits the
+ * events of {@link CustomComponentEmits}, like the components of
+ * `type: 'component'`.
+ */
 export function defineType({
   component,
   override,
   ...descriptor
-}: TypeDescriptor) {
+}: TypeDescriptor): TypeDescriptor {
   for (const key of Object.keys(descriptor)) {
     if (!publicDescriptorKeys.has(key)) {
       const replacement = replacedDescriptorKeys[key]

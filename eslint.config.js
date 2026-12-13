@@ -197,7 +197,10 @@ export default [
       'no-undef': 'off',
       'no-redeclare': 'off',
       'no-unused-vars': 'off',
-      'no-use-before-define': 'off'
+      'no-use-before-define': 'off',
+      // TypeScript checks these after the build, which emits the declarations
+      // that the published ones re-export.
+      'import/no-unresolved': 'off'
     }
   }
 ]

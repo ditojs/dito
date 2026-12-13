@@ -25,6 +25,8 @@ import type {
 } from './context.ts'
 import type { ApiConfig, Resource } from './api.ts'
 import type { Buttons, Details, FormSchema, ResolvableForm } from './form.ts'
+import type { ItemAdapter } from '../utils/schema/types.ts'
+import type { Services } from '../utils/services.ts'
 
 export interface ComponentSchema<
   $Item = any
@@ -1085,4 +1087,37 @@ export interface TypeDescriptor {
   deserializeValue?(context: TypeDescriptorContext): any
   /** Converts the edited value for storage, before the schema. */
   serializeValue?(context: TypeDescriptorContext): any
+
+  // The members that only dito's own types use, left out of the published
+  // declarations:
+
+  // Only multiselects read `search` from their schema:
+  /** @internal */
+  readonly hasSearch?: boolean
+  // Inputs show the info of fields without a label in their suffix:
+  /** @internal */
+  readonly hasInputAffixes?: boolean
+  // Lists and objects show their buttons in the row of their label:
+  /** @internal */
+  readonly hasLabelButtons?: boolean
+  // Sources hold their items in a list or an object:
+  /** @internal */
+  readonly sourceType?: 'list' | 'object'
+  // Parse the value that the component edits, before the schema's
+  // `parseValue()`:
+  /** @internal */
+  parseValue?(context: TypeDescriptorContext): any
+  // The sources routed next to the forms of the items, e.g. of trees:
+  /** @internal */
+  getChildSourceSchemas?(schema: Record<string, any>): Record<string, any>[]
+  /** @internal */
+  getItemAdapter?(schema: Record<string, any>): ItemAdapter | null
+  /** @internal */
+  getPanelSchema?(
+    api: ApiConfig,
+    schema: Record<string, any>,
+    dataPath: string,
+    // The services of the component, e.g. for the panel of a list's filters:
+    services: Services | null
+  ): Record<string, any> | null | undefined
 }
