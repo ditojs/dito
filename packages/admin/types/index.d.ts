@@ -32,7 +32,6 @@ import type {
   TextOrHtml,
   TextareaSchema,
   TreeListSchema,
-  TypeDescriptor,
   UploadSchema,
   View
 } from '../dist/schema/index.js'
@@ -43,6 +42,7 @@ import type {
 } from '../dist/schema/admin.js'
 
 export type * from '../dist/schema/index.js'
+export { defineType } from '../dist/index.js'
 
 export default DitoAdmin
 
@@ -65,14 +65,6 @@ export class DitoAdmin<
 
   constructor(element: Element | string, options?: DitoAdminOptions<$Views>)
 }
-
-/**
- * Defines a type of fields, registered under its `type`. Its
- * component receives the props of {@link CustomComponentProps} and emits the
- * events of {@link CustomComponentEmits}, like the components of
- * `type: 'component'`.
- */
-export function defineType(descriptor: TypeDescriptor): TypeDescriptor
 
 /**
  * Places the field `name` of the `fields` of a layout section, see

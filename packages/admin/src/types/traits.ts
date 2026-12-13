@@ -7,7 +7,8 @@ import {
   pickBy
 } from '@ditojs/utils'
 import tinycolor from 'tinycolor2'
-import type { Context, TypeDescriptor } from '../utils/schema/types.ts'
+import type { Context } from '../utils/schema/types.ts'
+import type { TypeDescriptor } from '../schema/index.ts'
 import type { Api, Schema } from '../utils/types.ts'
 import {
   isInlined,

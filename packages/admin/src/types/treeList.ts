@@ -6,7 +6,7 @@ import {
   assertRemovedSchemaKeys
 } from '../utils/schema/setup.ts'
 import DitoTreeListType from './DitoTreeListType.vue'
-import type { TypeDescriptor } from '../utils/schema/types.ts'
+import type { TypeDescriptor } from '../schema/index.ts'
 import type { Api } from '../utils/types.ts'
 
 const treeTraits: Omit<TypeDescriptor, 'type'> = {

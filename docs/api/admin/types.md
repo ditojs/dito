@@ -2,7 +2,8 @@
 
 The TypeScript types that `@ditojs/admin` exports. Most schema types take the
 type of the edited item as `$Item`, which types the `item` of the contexts
-that callbacks receive.
+that callbacks receive. The types need `"moduleResolution": "bundler"` in the
+app's `tsconfig.json`.
 
 ```ts
 import type { FormSchema, SchemaContext } from '@ditojs/admin'
