@@ -28,36 +28,40 @@ export async function confirm(
   return result !== undefined
 }
 
-export async function prompt(
+export async function prompt<$Value = unknown>(
   { adminContext }: DialogServices,
   message: Message,
   {
     action = 'OK',
     value = null,
     type = 'text'
-  }: { action?: string; value?: unknown; type?: string } = {}
+  }: { action?: string; value?: $Value | null; type?: string } = {}
 ) {
   // Labels are cut off, so the message above labels the field instead, by the
   // id of its component path, unique across dialogs:
   const messageName = `dito-prompt-message-${++promptCount}`
-  const result = await showMessageDialog(adminContext, message, {
-    messageName,
-    fields: {
-      // Any type that holds a value, also the custom ones of apps, which
-      // `Field` doesn't list:
-      value: {
-        type,
-        label: false,
-        labelledBy: messageName,
-        autofocus: true
-      } as Field
-    },
-    buttons: {
-      cancel: {},
-      confirm: { type: 'submit', text: action }
-    },
-    data: { value }
-  })
+  const result = await showMessageDialog<{ value: $Value }>(
+    adminContext,
+    message,
+    {
+      messageName,
+      fields: {
+        // Any type that holds a value, also the custom ones of apps, which
+        // `Field` doesn't list:
+        value: {
+          type,
+          label: false,
+          labelledBy: messageName,
+          autofocus: true
+        } as Field
+      },
+      buttons: {
+        cancel: {},
+        confirm: { type: 'submit', text: action }
+      },
+      data: { value }
+    }
+  )
   return result?.value
 }
 
@@ -109,7 +113,7 @@ export async function confirmAndRemove(
 }
 
 // Message dialogs resolve to their data, or to `undefined` when cancelled:
-function showMessageDialog(
+function showMessageDialog<$Result = Record<string, unknown>>(
   adminContext: AdminContext,
   message: Message,
   {
@@ -119,7 +123,7 @@ function showMessageDialog(
     data
   }: Omit<DialogOptions, 'settings'> & { messageName?: string }
 ) {
-  return adminContext.showDialog<Record<string, unknown>>({
+  return adminContext.showDialog<$Result>({
     fields: {
       [messageName]: {
         type: 'component',

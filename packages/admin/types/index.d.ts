@@ -7,8 +7,6 @@ import {
   SlotsType
 } from 'vue'
 import type {
-  AdminContext,
-  ApiConfig,
   CheckboxesSchema,
   CodeSchema,
   ColorSchema,
@@ -21,7 +19,6 @@ import type {
   NumberSchema,
   ObjectSchema,
   OrArrayOf,
-  OrPromiseOf,
   RadioSchema,
   SchemaAffix,
   SchemaContext,
@@ -32,39 +29,12 @@ import type {
   TextOrHtml,
   TextareaSchema,
   TreeListSchema,
-  UploadSchema,
-  View
+  UploadSchema
 } from '../dist/schema/index.js'
-import type {
-  AdminOptions,
-  DitoAdminOptions,
-  UseDitoFormOptions
-} from '../dist/schema/admin.js'
+import type { UseDitoFormOptions } from '../dist/schema/admin.js'
 
 export type * from '../dist/schema/index.js'
-export { defineType } from '../dist/index.js'
-
-export default DitoAdmin
-
-export class DitoAdmin<
-  $Views extends Record<string, OrPromiseOf<View>> = Record<
-    string,
-    OrPromiseOf<View>
-  >
-> {
-  /** The DOM element the admin is mounted to, also when given a selector. */
-  el: Element
-  /** The resolved API configuration. */
-  api: ApiConfig
-  /** The context of the admin. */
-  context: AdminContext
-  /** The Vue application instance. */
-  app: import('vue').App
-  /** The constructor options other than `dito`, `api` and `views`. */
-  options: AdminOptions
-
-  constructor(element: Element | string, options?: DitoAdminOptions<$Views>)
-}
+export { default, DitoAdmin, defineType } from '../dist/index.js'
 
 /**
  * Places the field `name` of the `fields` of a layout section, see

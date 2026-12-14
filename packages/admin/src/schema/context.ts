@@ -1,10 +1,15 @@
 import type { format as utilsFormat, Html } from '@ditojs/utils'
 import type { Router as VueRouter } from 'vue-router'
 import type { LiteralUnion, OmitNever } from '../utils/types.ts'
-import type { ApiConfig, GlobalConfig, HttpMethod, Resource } from './api.ts'
+import type AdminUser from '../AdminUser.ts'
+import type { ApiConfig, HttpMethod, Resource } from './api.ts'
 import type { Field, Fields, OrArrayOf } from './field.ts'
 import type { PageSchema, View, ViewSchema } from './view.ts'
 import type { Buttons } from './form.ts'
+
+// The user and the context of the admin are declared by their classes:
+export type { default as AdminUser } from '../AdminUser.ts'
+export type { AdminContext } from '../utils/AdminContext.ts'
 
 /**
  * Handlers can be async, as events are awaited, e.g. by buttons that show
@@ -64,14 +69,6 @@ export type SchemaValueCallback<
   $Params extends {} = {},
   $ReturnValue = any
 > = (context: Merge<SchemaContext<$Item>, $Params>) => $ReturnValue
-
-/** The user that is logged in to the admin. */
-/** The user of the server's session, with the properties of its model. */
-export interface AdminUser {
-  roles?: string[]
-  hasRole(...roles: string[]): boolean
-  [key: string]: any
-}
 
 export type SchemaContext<$Item = any> = {
   /**
@@ -570,43 +567,4 @@ export type SchemaContext<$Item = any> = {
      */
     text: OrArrayOf<string | Html | false | null>
   }): void
-}
-
-/**
- * The context of the admin, as `DitoAdmin.context`. `user`, `views` and
- * `flattenedViews` change with each login, and are reactive.
- */
-export interface AdminContext {
-  /** The admin API configuration. */
-  readonly api: ApiConfig
-  /** The settings of the `dito` object, e.g. `rootClass`. */
-  readonly settings: NonNullable<GlobalConfig['settings']>
-  /** Logs users in and out through the `api.users` resources. */
-  readonly session: {
-    /**
-     * Asks for the credentials and logs in, again after
-     * each failure, until it succeeds or the user cancels.
-     */
-    login(): Promise<SchemaContext['user']>
-    /** Logs out, and resolves to whether it worked. */
-    logout(): Promise<boolean>
-    /** Fetches the user of the server's session. */
-    fetchUser(): Promise<SchemaContext['user']>
-    /**
-     * Asks to log in if the session expired, and resolves to the user, or
-     * `null` if the user cancels.
-     */
-    ensureUser(): Promise<SchemaContext['user']>
-  }
-  /** The logged in user, `null` when logged out. */
-  readonly user: SchemaContext['user']
-  /** All registered top-level views. */
-  readonly views: Record<string, View>
-  /** All views flattened into a single record. */
-  readonly flattenedViews: Record<string, ViewSchema | PageSchema>
-  showDialog: SchemaContext['showDialog']
-  confirm: SchemaContext['confirm']
-  prompt: SchemaContext['prompt']
-  alert: SchemaContext['alert']
-  notify: SchemaContext['notify']
 }
