@@ -25,5 +25,5 @@ jobs:
       - run: pnpm build
       - run: >-
           pnpm dlx pkg-pr-new@0.0.92 publish --pnpm
-          ./packages/utils ./packages/router ./packages/build ./packages/server
-          ./packages/ui ./packages/admin
+          ./packages/utils ./packages/schema ./packages/router ./packages/build
+          ./packages/server ./packages/ui ./packages/admin
