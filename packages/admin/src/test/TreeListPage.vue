@@ -15,7 +15,7 @@ DitoSchemaForm
       template(#form="context")
         DitoTextField(
           name="title"
-          :label="`Cut ${context.itemIndex + 1}`"
+          :label="`Cut ${(context.itemIndex ?? 0) + 1}`"
         )
 </template>
 
