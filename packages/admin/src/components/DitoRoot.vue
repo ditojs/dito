@@ -304,8 +304,9 @@ function removeDialog(key: string) {
 
 .dito-root {
   // Only the admin's containers scroll. Clip what reaches beyond the window,
-  // e.g. the header backgrounds, so that phones can't pan it:
-  overflow: hidden;
+  // e.g. the header backgrounds, so that phones can't pan it, without becoming
+  // a scroll container that scrolling into view could move:
+  overflow: clip;
 }
 
 .dito-page {

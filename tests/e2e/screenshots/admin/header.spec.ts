@@ -58,4 +58,22 @@ test.describe('header', () => {
       expect(await getAccountEdges(page)).toEqual([x])
     })
   }
+
+  test('keeps the admin in place when scrolling fields into view', async ({
+    page,
+    url
+  }) => {
+    // The backgrounds of the headers reach beyond the window, and scrolling a
+    // field into view, as automation does before clicking, must not move the
+    // admin towards them:
+    await page.setViewportSize({ width: 1024, height: 768 })
+    await openProject(page, url)
+    await page
+      .getByLabel('Name', { exact: true })
+      .evaluate(element =>
+        element.scrollIntoView({ block: 'center', inline: 'center' })
+      )
+    const root = page.locator('.dito-root')
+    expect(await root.evaluate(element => element.scrollLeft)).toBe(0)
+  })
 })
