@@ -31,10 +31,15 @@ import type {
   TreeListSchema,
   UploadSchema
 } from '../dist/schema/index.js'
-import type { UseDitoFormOptions } from '../dist/schema/admin.js'
 
 export type * from '../dist/schema/index.js'
-export { default, DitoAdmin, defineType } from '../dist/index.js'
+export {
+  default,
+  DitoAdmin,
+  defineType,
+  useDitoContext,
+  useDitoForm
+} from '../dist/index.js'
 
 /**
  * Places the field `name` of the `fields` of a layout section, see
@@ -55,23 +60,6 @@ export const DitoPane: DefineComponent<{
   /** The keys of the fields in the section's `fields`. */
   names?: string[]
 }>
-
-/**
- * Returns the context of the form or page, or of the list item, that the
- * calling component is in.
- */
-export function useDitoContext<$Item = any>(): SchemaContext<$Item>
-
-/**
- * Sets up a form in the calling component, with the options of
- * {@link FormSchema}, which {@link DitoSchemaForm} renders. It loads the item
- * of `id` from `resource` and saves it, or creates one when `id` is `null`.
- * Returns the context of the form, e.g. for `isDirty` or `submit()`. In routes,
- * leaving the route asks to discard unsaved changes.
- */
-export function useDitoForm<$Item = any>(
-  options: UseDitoFormOptions<$Item>
-): SchemaContext<$Item>
 
 /**
  * Renders the form of {@link useDitoForm} of the component that it's in, with

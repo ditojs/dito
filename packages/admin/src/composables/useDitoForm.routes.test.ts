@@ -9,18 +9,32 @@ import {
   type Admin
 } from '../test/mount.ts'
 import { useDitoForm, DitoSchemaForm } from '../index.ts'
+import type {
+  FormSchema,
+  ListSchema,
+  SchemaContext
+} from '../schema/index.ts'
 
 const nameForm = {
   type: 'form',
   label: 'Item',
   fields: { name: { type: 'text', label: 'Name' } }
-}
+} satisfies FormSchema
 
 const nameList = {
   type: 'list',
   itemLabel: 'name',
   editable: true,
   form: nameForm
+} satisfies ListSchema
+
+// The item of the pages' forms, whose tree of sets types the `children`:
+type Named = { name: string }
+type Font = {
+  title: string
+  sets: (Named & { cuts: Named[] })[]
+  notes: Named[]
+  groups: { items: Named[] }[]
 }
 
 const createSets = () => [
@@ -37,7 +51,7 @@ const generator = {
 }
 
 // The forms of the pages, set up by `createPage()`:
-const forms: Record<string, ReturnType<typeof useDitoForm>> = {}
+const forms: Record<string, SchemaContext> = {}
 
 // A page whose form edits a tree of sets and their cuts, a list of notes, and
 // the items of inlined groups, all in routed forms:
@@ -50,7 +64,7 @@ function createPage(
 ) {
   return {
     setup() {
-      forms[name] = useDitoForm({
+      forms[name] = useDitoForm<Font>({
         ...(resource && { resource, id: 1 }),
         fields: {
           title: { type: 'text', label: 'Title' },

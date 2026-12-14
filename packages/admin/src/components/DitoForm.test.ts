@@ -420,7 +420,7 @@ describe('DitoForm', () => {
     })
 
     it('reads the context of the form with useDitoContext()', async () => {
-      let context: ReturnType<typeof useDitoContext> | null = null
+      let context: SchemaContext | null = null
       const { wrapper } = await mountLayoutForm({
         props: ['schema', 'context'],
         setup() {
@@ -502,7 +502,7 @@ describe('DitoForm', () => {
     })
 
     it('submits the form of useDitoContext() in layout components', async () => {
-      let context: ReturnType<typeof useDitoContext> | null = null
+      let context: SchemaContext | null = null
       const { wrapper, request, settle } = await mountSubmittingForm({
         component: {
           props: ['schema', 'context'],

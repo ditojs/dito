@@ -26,15 +26,21 @@ import { useForm } from './useForm.ts'
 import type { SubmitButton, SubmitOptions } from '../utils/ResourceContext.ts'
 import type { Schema } from '../utils/types.ts'
 import type { UseDitoFormOptions } from '../schema/admin.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
-// Set up a form in the calling component, which loads, edits and submits the
-// item of its resource, for `DitoSchemaForm` to render.
-export function useDitoForm({
+/**
+ * Sets up a form in the calling component, with the options of
+ * {@link FormSchema}, which {@link DitoSchemaForm} renders. It loads the item
+ * of `id` from `resource` and saves it, or creates one when `id` is `null`.
+ * Returns the context of the form, e.g. for `isDirty` or `submit()`. In routes,
+ * leaving the route asks to discard unsaved changes.
+ */
+export function useDitoForm<$Item = any>({
   resource,
   id = null,
   buttons,
   ...formSchema
-}: UseDitoFormOptions<unknown>) {
+}: UseDitoFormOptions<$Item>): SchemaContext<$Item> {
   checkFormProperties(formSchema)
   const adminContext = inject(adminContextKey)!
   const routeContext = inject(routeContextKey, null)
@@ -173,5 +179,6 @@ export function useDitoForm({
     buttonSchemas: form.buttonSchemas,
     isPageForm: isInPage && !isInDialog
   })
-  return form.context
+  // The contexts are untyped internally, `$Item` types them for the caller:
+  return form.context as SchemaContext<$Item>
 }

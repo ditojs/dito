@@ -50,7 +50,7 @@ const item = {
 // The contexts that the form slots of the levels received last:
 const contexts: Record<string, SchemaContext> = {}
 
-let form: ReturnType<typeof useDitoForm> | null = null
+let form: SchemaContext | null = null
 
 // A page that edits a tree of shop sets and their cuts, a level each, with the
 // props of the levels:

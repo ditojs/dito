@@ -18,7 +18,9 @@ import {
 import type { Data } from '../utils/types.ts'
 import type {
   ApiConfig,
+  Fields,
   RequestMethodResponse,
+  SchemaContext,
   View
 } from '../schema/index.ts'
 
@@ -26,10 +28,10 @@ const fields = {
   name: { type: 'text', label: 'Name', required: true, width: '1/2' },
   price: { type: 'number', label: 'Price', width: '1/2' },
   notes: { type: 'textarea', label: 'Notes' }
-}
+} satisfies Fields
 
 // The form of the page, set up by `ProductPage`:
-let form: ReturnType<typeof useDitoForm> | null = null
+let form: SchemaContext | null = null
 
 // A page that loads the product of its route's id, or creates one without:
 const ProductPage = {
