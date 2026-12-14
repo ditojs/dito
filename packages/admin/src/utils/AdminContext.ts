@@ -6,13 +6,20 @@ import type { RouteContext } from './RouteContext.ts'
 import { flattenViews } from './schema/setup.ts'
 import { confirm, prompt, alert } from './dialogs.ts'
 import type { RouteTree } from './RouteTree.ts'
-import { Session, type User, type LoginOptions } from './Session.ts'
+import { Session, type LoginOptions } from './Session.ts'
 import type { ViewRegistry } from './ViewRegistry.ts'
-import type { Api, Schema } from './types.ts'
-import type { AdminContext as PublicAdminContext } from '../schema/index.ts'
+import type { Api } from './types.ts'
+import type AdminUser from '../AdminUser.ts'
+import type {
+  GlobalConfig,
+  PageSchema,
+  SchemaContext,
+  View,
+  ViewSchema
+} from '../schema/index.ts'
 
-export type DialogOptions = Parameters<PublicAdminContext['showDialog']>[0]
-export type NotifyOptions = Parameters<PublicAdminContext['notify']>[0]
+export type DialogOptions = Parameters<SchemaContext['showDialog']>[0]
+export type NotifyOptions = Parameters<SchemaContext['notify']>[0]
 
 // The authentication features that the server enables:
 export interface Authentication {
@@ -21,6 +28,8 @@ export interface Authentication {
   hasPasswordChange?: boolean
   hasPasswordReset?: boolean
 }
+
+type Settings = NonNullable<GlobalConfig['settings']>
 
 // Rendered by `DitoRoot`:
 export interface DialogsAndNotifications {
@@ -32,24 +41,39 @@ export interface DialogsAndNotifications {
   notify(options: NotifyOptions): void
 }
 
-// The user and the views change with each login, and are read reactively:
-export class AdminContext {
+/**
+ * The context of the admin, as `DitoAdmin.context`. `user`, `views` and
+ * `flattenedViews` change with each login, and are reactive.
+ */
+export class AdminContext implements Pick<
+  SchemaContext,
+  'showDialog' | 'confirm' | 'prompt' | 'alert' | 'notify'
+> {
+  /** The admin API configuration. */
   readonly api: Api
+  /** @internal */
   readonly router: Router
-  readonly settings: Record<string, any>
+  /** The settings of the `dito` object, e.g. `rootClass`. */
+  readonly settings: Settings
+  /** @internal */
   readonly authentication: Authentication
+  /** Logs users in and out through the `api.users` resources. */
   readonly session: Session
-  readonly #user = shallowRef<User | null>(null)
+  readonly #user = shallowRef<AdminUser | null>(null)
+  /** @internal */
   readonly title = document.title || 'Dito.js Admin'
   // The pending requests of the admin, for the header's spinner:
+  /** @internal */
   readonly loadingTracker = new LoadingTracker()
   // The routes by level. Routes that are being left stay until they're
   // unmounted, or replaced by the ones of the new route:
+  /** @internal */
   readonly routes = shallowReactive<RouteContext[]>([])
   readonly #viewRegistry: ViewRegistry
   readonly #flattenedViews = computed(() => flattenViews(this.views))
   #dialogsAndNotifications: DialogsAndNotifications | null = null
 
+  /** @internal */
   constructor({
     api,
     router,
@@ -61,7 +85,7 @@ export class AdminContext {
     api: Api
     router: Router
     viewRegistry: ViewRegistry
-    settings: Record<string, any>
+    settings: Settings
     authentication: Authentication
     login?: LoginOptions
   }) {
@@ -78,26 +102,34 @@ export class AdminContext {
     this.#viewRegistry = viewRegistry
   }
 
-  get user(): User | null {
+  /** The logged in user, `null` when logged out. */
+  get user(): AdminUser | null {
     return this.#user.value
   }
 
+  /** @internal */
   get isWidePage(): boolean {
     return this.routes.some(route => route.isActive && route.isWide)
   }
 
+  /** @internal */
   get routeTree(): RouteTree | null {
     return this.#viewRegistry.routeTree
   }
 
-  get views(): Record<string, Schema> {
-    return this.#viewRegistry.views
+  // The views are the app's views, resolved, which the registry and
+  // `flattenViews()` handle as plain schemas:
+  /** All registered top-level views. */
+  get views(): Record<string, View> {
+    return this.#viewRegistry.views as Record<string, View>
   }
 
-  get flattenedViews(): Record<string, Schema> {
-    return this.#flattenedViews.value
+  /** All views flattened into a single record. */
+  get flattenedViews(): Record<string, ViewSchema | PageSchema> {
+    return this.#flattenedViews.value as Record<string, ViewSchema | PageSchema>
   }
 
+  /** @internal */
   attachDialogsAndNotifications(
     dialogsAndNotifications: DialogsAndNotifications
   ) {
@@ -115,10 +147,10 @@ export class AdminContext {
     return confirm({ adminContext: this }, message, options)
   }
 
-  prompt(
+  prompt<$Value = unknown>(
     message: string | Html,
-    options?: { action?: string; value?: any; type?: string }
-  ): Promise<unknown> {
+    options?: { action?: string; value?: $Value; type?: string }
+  ): Promise<$Value | undefined> {
     return prompt({ adminContext: this }, message, options)
   }
 

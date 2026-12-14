@@ -19,16 +19,21 @@ import { AdminContext } from './utils/AdminContext.ts'
 import { adminContextKey } from './utils/keys.ts'
 import type { Api, Resource } from './utils/types.ts'
 import type { GlobalConfig } from './schema/index.ts'
-import type { DitoAdminOptions } from './schema/admin.ts'
+import type { AdminOptions, DitoAdminOptions } from './schema/admin.ts'
 
 // The options other than `dito`, `api` and `views`:
 const knownOptions = ['login', 'spinner', 'account']
 
 export default class DitoAdmin {
+  /** The DOM element the admin is mounted to, also when given a selector. */
   readonly el: Element
+  /** The resolved API configuration. */
   readonly api: Api
-  readonly options: Omit<DitoAdminOptions, 'dito' | 'api' | 'views'>
+  /** The constructor options other than `dito`, `api` and `views`. */
+  readonly options: AdminOptions
+  /** The context of the admin. */
   readonly context: AdminContext
+  /** The Vue application instance. */
   readonly app: App
 
   constructor(

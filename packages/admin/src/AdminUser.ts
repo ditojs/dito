@@ -1,8 +1,10 @@
-import type { AdminUser as PublicAdminUser } from './schema/index.ts'
-
-// The prototype of the users that the server returns, with their properties:
-export default class AdminUser implements PublicAdminUser {
+/**
+ * The user of the server's session, with the properties of its model, that is
+ * logged in to the admin.
+ */
+export default class AdminUser {
   [key: string]: any
+  declare roles?: string[]
 
   hasRole(...roles: string[]): boolean {
     if (this.roles) {

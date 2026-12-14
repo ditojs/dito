@@ -15,8 +15,6 @@ import type { AdminContext } from './AdminContext.ts'
 import type { Api } from './types.ts'
 import type { RequestMethodResponse } from '../schema/index.ts'
 
-export type User = Record<string, any>
-
 // The `login` options of the admin:
 export interface LoginOptions {
   additionalFields?: Record<string, any>
@@ -32,12 +30,14 @@ export class Session {
   readonly #api: Api
   readonly #viewRegistry: ViewRegistry
   readonly #login: LoginOptions
-  readonly #user: ShallowRef<User | null>
+  readonly #user: ShallowRef<AdminUser | null>
   #renewal: Promise<void> | null = null
   #logins = 0
   // The responses of `request({ cache: 'global' })`, kept for the same user:
+  /** @internal */
   loadCache: Record<string, Promise<any>> = {}
 
+  /** @internal */
   constructor({
     adminContext,
     viewRegistry,
@@ -46,7 +46,7 @@ export class Session {
   }: {
     adminContext: AdminContext
     viewRegistry: ViewRegistry
-    user: ShallowRef<User | null>
+    user: ShallowRef<AdminUser | null>
     login?: LoginOptions
   }) {
     this.#adminContext = adminContext
@@ -56,6 +56,7 @@ export class Session {
     this.#login = login
   }
 
+  /** @internal */
   async start() {
     const { router } = this.#adminContext
     // The current route is the opened URL only after the first navigation:
@@ -78,8 +79,11 @@ export class Session {
     }
   }
 
-  // Ask again after each failure, until it succeeds or the user cancels:
-  async login(): Promise<User | null> {
+  /**
+   * Asks for the credentials and logs in, again after each failure, until it
+   * succeeds or the user cancels.
+   */
+  async login(): Promise<AdminUser | null> {
     const loginData = await this.#adminContext.showDialog<
       Record<string, any> | 'passkey' | 'passwordReset'
     >(
@@ -161,6 +165,7 @@ export class Session {
   // Security changes need a recent login, or a confirmation of the access with
   // the password and the code of users with TOTP, or with a passkey. Ask again
   // after each failure, and resolve to whether the access was confirmed:
+  /** @internal */
   async confirmAccess(): Promise<boolean> {
     const data = await this.#adminContext.showDialog<
       { password: string } | 'passkey'
@@ -246,7 +251,7 @@ export class Session {
     }
   }
 
-  // Resolve to whether the user was logged out:
+  /** Logs out, and resolves to whether it worked. */
   async logout(): Promise<boolean> {
     try {
       const response = await this.#request(this.#api.users.logout)
@@ -260,8 +265,9 @@ export class Session {
     return false
   }
 
+  /** Fetches the user of the server's session. */
   async fetchUser() {
-    let user: User | null = null
+    let user: AdminUser | null = null
     try {
       const response = await this.#request(this.#api.users.session)
       user = response.data.user || null
@@ -272,7 +278,11 @@ export class Session {
     return user
   }
 
-  async ensureUser(): Promise<User | null> {
+  /**
+   * Asks to log in if the session expired, and resolves to the user, or `null`
+   * if the user cancels.
+   */
+  async ensureUser(): Promise<AdminUser | null> {
     return (await this.fetchUser()) || this.login()
   }
 
@@ -283,6 +293,7 @@ export class Session {
   // already logged in. Security changes answer `confirmationRequired` without
   // a recent login, so we confirm the access and send them again. Cancelled
   // confirmations end the request quietly, like aborted ones:
+  /** @internal */
   async send<$Response>(send: () => Promise<$Response>): Promise<$Response> {
     const logins = this.#logins
     try {
@@ -318,7 +329,7 @@ export class Session {
     return logins !== this.#logins
   }
 
-  #setUser(user: User | null) {
+  #setUser(user: AdminUser | null) {
     if (!user || user.id !== this.#user.value?.id) {
       this.loadCache = {}
     }

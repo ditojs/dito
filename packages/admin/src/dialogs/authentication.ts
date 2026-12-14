@@ -1,9 +1,9 @@
+import type AdminUser from '../AdminUser.ts'
 import type {
   Authentication,
   DialogOptions,
   NotifyOptions
 } from '../utils/AdminContext.ts'
-import type { User } from '../utils/Session.ts'
 import type { Field } from '../schema/index.ts'
 
 // The TOTP setup dialog fits the key:
@@ -147,7 +147,7 @@ export function createNewPasswordDialog(): DialogOptions {
 // confirm the access with a passkey:
 export function createConfirmAccessDialog(
   authentication: Authentication,
-  user: User
+  user: AdminUser
 ): DialogOptions {
   return {
     fields: {
