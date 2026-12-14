@@ -1,7 +1,7 @@
 import { modelGraphToExpression } from './expression.ts'
 import { createControlPropError } from './graph.ts'
 import type { Model } from '../models/Model.ts'
-import type { Context, OrArrayOf, Schema } from '../types.ts'
+import type { Context, OrArrayOf, PlainObject } from '../types.ts'
 
 // Controllers with `delta = true`, whose model has a version, send the model's
 // record graph in the `Dito-Record-Graph` header: for graph controllers the
@@ -20,7 +20,7 @@ export function setRecordGraph(ctx: Context, model: OrArrayOf<Model> | null) {
   )
 }
 
-export function isDelta(body: Schema | undefined) {
+export function isDelta(body: PlainObject | undefined) {
   return body?.[deltaProp] !== undefined
 }
 

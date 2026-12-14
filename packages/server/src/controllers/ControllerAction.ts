@@ -23,7 +23,7 @@ import type {
 import type { ErrorObject } from 'ajv'
 import type { Application } from '../app/Application.ts'
 import type { Model } from '../models/Model.ts'
-import type { Context, OrArrayOf, Schema } from '../types.ts'
+import type { Context, OrArrayOf, PlainObject } from '../types.ts'
 
 export default class ControllerAction {
   declare app: Application
@@ -156,7 +156,9 @@ export default class ControllerAction {
   getParams(ctx: Context, from: string = this.paramsName) {
     // Read the parameters from the request by name:
     const params =
-      from === 'path' ? ctx.params : (ctx.request as unknown as Schema)[from]
+      from === 'path'
+        ? ctx.params
+        : (ctx.request as unknown as PlainObject)[from]
     // koa-bodyparser always sets an object, even when there is no body.
     // Detect this here and return null instead.
     const isNull = (
@@ -245,7 +247,7 @@ export default class ControllerAction {
     }
     // NOTE: The data can be either an object or an array.
     const data = this.getParams(ctx)
-    const params: Schema = {}
+    const params: PlainObject = {}
     const { dataName } = this.parameters
     let unwrapRoot = false
     for (const {
@@ -325,7 +327,7 @@ export default class ControllerAction {
     return response
   }
 
-  async collectArguments(ctx: Context, params: Schema | null) {
+  async collectArguments(ctx: Context, params: PlainObject | null) {
     const { list, asObject } = this.parameters
 
     // The arguments of handlers are whatever their parameters describe:
@@ -358,15 +360,15 @@ export default class ControllerAction {
     return { args, member }
   }
 
-  getFilteredQuery(ctx: Context, params: Schema | null, wrapped: boolean) {
+  getFilteredQuery(ctx: Context, params: PlainObject | null, wrapped: boolean) {
     // `params` only holds the validated parameters, so filter the full query.
     return params && !wrapped && this.paramsName === 'query'
       ? this.filterParameters(ctx.query)
       : ctx.query
   }
 
-  filterParameters(params: Schema) {
-    const filtered: Schema = {}
+  filterParameters(params: PlainObject) {
+    const filtered: PlainObject = {}
     const consumedNames = Object.fromEntries(
       this.parameters.list
         .filter(param => !!param.name)
@@ -380,7 +382,7 @@ export default class ControllerAction {
     return filtered
   }
 
-  async getMember(ctx: Context, param: Schema): Promise<Model | null> {
+  async getMember(ctx: Context, param: PlainObject): Promise<Model | null> {
     // Members are resolved by `MemberAction`, from the id in the route. The
     // collection actions of one-to-one relations address their single related
     // model though, so resolve it as their member.

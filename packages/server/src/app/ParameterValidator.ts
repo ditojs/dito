@@ -2,7 +2,7 @@ import { isString, isObject, asArray } from '@ditojs/utils'
 import type { Application } from './Application.ts'
 import type { Validator } from './Validator.ts'
 import type { ModelOptions } from '../models/Model.ts'
-import type { Schema, OrArrayOf, OrPromiseOf } from '../types.ts'
+import type { PlainObject, OrArrayOf, OrPromiseOf } from '../types.ts'
 
 type CompiledParameters = ReturnType<Application['compileParametersValidator']>
 type Parameter = CompiledParameters['list'][number]
@@ -50,7 +50,9 @@ export class ParameterValidator {
    * @return the validation errors, returned as a promise if the validator is
    *   asynchronous
    */
-  validateParameters(params: Schema): OrPromiseOf<ValidationErrorObject[]> {
+  validateParameters(
+    params: PlainObject
+  ): OrPromiseOf<ValidationErrorObject[]> {
     const errors = this.coerceParameters(params)
     // Ajv throws its `ValidationError`, and validators anything:
     const addErrors = (error: any) => {
@@ -69,7 +71,7 @@ export class ParameterValidator {
     return errors
   }
 
-  coerceParameters(params: Schema) {
+  coerceParameters(params: PlainObject) {
     const errors: ValidationErrorObject[] = []
     for (const parameter of this.list) {
       // Member parameters are resolved separately, see `MemberAction`.

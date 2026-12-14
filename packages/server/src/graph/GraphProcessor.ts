@@ -3,7 +3,7 @@ import { ensureModelArray, createControlPropError } from './graph.ts'
 import { removedProp } from './records.ts'
 import { GraphError } from '../errors/index.ts'
 import type { Model, ModelClass } from '../models/Model.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 // Graphs hold models, or data of any shape:
 type ModelGraph = any
@@ -15,11 +15,11 @@ type ModelGraph = any
 // `null` replaces the related record, as without deltas.
 export class GraphProcessor {
   declare rootModelClass: ModelClass
-  declare options: Schema
+  declare options: PlainObject
   declare delta: boolean
-  declare defaults: Schema
-  declare relations: Record<string, Schema>
-  declare settings: Record<string, Schema>
+  declare defaults: PlainObject
+  declare relations: Record<string, PlainObject>
+  declare settings: Record<string, PlainObject>
   declare extras: Record<string, string[] | undefined>
   declare removed: Record<string, string | undefined>
   declare data: ModelGraph
@@ -27,14 +27,14 @@ export class GraphProcessor {
   constructor(
     rootModelClass: ModelClass,
     data: ModelGraph,
-    { delta = false, ...options }: Schema = {},
-    defaults: Schema
+    { delta = false, ...options }: PlainObject = {},
+    defaults: PlainObject
   ) {
     // The call's settings come after the generated ones and would win over the
     // `preserve` of deltas, so that rows left out would be removed:
     if (
       delta &&
-      Object.values<Schema | undefined>(options.relations ?? {}).some(
+      Object.values<PlainObject | undefined>(options.relations ?? {}).some(
         settings => settings?.removed !== undefined
       )
     ) {
@@ -79,7 +79,7 @@ export class GraphProcessor {
     }
   }
 
-  getRelationSettings(relation: Schema) {
+  getRelationSettings(relation: PlainObject) {
     const { operation, owner, related } = this.defaults
     // `graphOptions` serve all graph methods, but `insertGraph()` neither
     // removes nor keeps rows:
@@ -90,7 +90,7 @@ export class GraphProcessor {
     }
   }
 
-  getSettings(relationPath: string[]): Schema {
+  getSettings(relationPath: string[]): PlainObject {
     // Let Objection.js resolve the settings of the path from the generated
     // ones and the call's `relations`, as it does when writing the graph:
     const key = relationPath.join('.')

@@ -3,7 +3,7 @@ import { isNumber, isArray } from '@ditojs/utils'
 import type { ErrorObject } from 'ajv'
 import type { DataValidationCxt } from 'ajv/dist/types/index.js'
 import type { ValidatorContext } from 'objection'
-import type { Schema } from '../../types.ts'
+import type { SchemaObject } from '../../types.ts'
 
 type ValidateHandler = (params: ReturnType<typeof getParams>) => unknown
 
@@ -17,7 +17,7 @@ export const validate = {
     this: ValidatorContext,
     func: ValidateHandler,
     data: unknown,
-    parentSchema: Schema,
+    parentSchema: SchemaObject,
     dataCtx: DataValidationCxt
   ) {
     // The validator's `ctx` as passed to Ajv with passContext as `this`:
@@ -46,7 +46,7 @@ export const validateAsync = {
     this: ValidatorContext,
     func: ValidateHandler,
     data: unknown,
-    parentSchema: Schema,
+    parentSchema: SchemaObject,
     dataCtx: DataValidationCxt
   ) {
     // The validator's `ctx` as passed to Ajv with passContext as `this`:
@@ -63,7 +63,7 @@ export const validateAsync = {
 function getParams(
   ctx: ValidatorContext,
   data: unknown,
-  parentSchema: Schema,
+  parentSchema: SchemaObject,
   dataCtx: DataValidationCxt
 ) {
   const { instancePath, parentData, parentDataProperty, rootData } = dataCtx

@@ -1,6 +1,6 @@
 import { isObject, asArray } from '@ditojs/utils'
 import type { Model } from '../models/Model.ts'
-import type { OrArrayOf, Schema } from '../types.ts'
+import type { OrArrayOf, PlainObject } from '../types.ts'
 
 type ExpressionPathEntry = {
   relation: string
@@ -9,7 +9,7 @@ type ExpressionPathEntry = {
 }
 type ExpressionPath = ExpressionPathEntry[]
 
-export function collectExpressionPaths(expr: Schema) {
+export function collectExpressionPaths(expr: PlainObject) {
   const paths: ExpressionPath[] = []
   for (const key of Object.keys(expr)) {
     const child = expr[key]
@@ -46,8 +46,8 @@ export function expressionPathToString(path: ExpressionPath, start = 0) {
 
 export function modelGraphToExpression(
   modelGraph: OrArrayOf<Model> | null | undefined,
-  expr?: Schema
-): Schema | undefined {
+  expr?: PlainObject
+): PlainObject | undefined {
   if (modelGraph) {
     expr ||= {}
     for (const model of asArray(modelGraph)) {

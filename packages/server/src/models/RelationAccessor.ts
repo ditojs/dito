@@ -1,7 +1,7 @@
 import { QueryBuilder } from '../query/index.ts'
 import type * as objection from 'objection'
 import type { Model, ModelClass, Relation } from './Model.ts'
-import type { OrArrayOf, Schema } from '../types.ts'
+import type { OrArrayOf, PlainObject } from '../types.ts'
 
 export default class RelationAccessor {
   static {
@@ -34,7 +34,7 @@ export default class RelationAccessor {
 
   // The models to load the relation for and the options, or only the options
   // when the relation is loaded for the model:
-  load(arg0: OrArrayOf<Schema>, ...args: [options?: Schema]) {
+  load(arg0: OrArrayOf<PlainObject>, ...args: [options?: PlainObject]) {
     return this.modelClass
       ? this.modelClass.fetchGraph(arg0, this.name, ...args)
       : this.model!.$fetchGraph(this.name, arg0, ...(args as []))

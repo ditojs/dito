@@ -1,11 +1,11 @@
 import { mixin } from '@ditojs/utils'
 import type { ModelClass } from '../models/Model.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject, SchemaObject } from '../types.ts'
 
 export const CredentialMixin = mixin<ModelClass>(
   Model =>
     class extends Model {
-      static properties: Schema = {
+      static properties: SchemaObject = {
         type: {
           type: 'string',
           required: true
@@ -51,8 +51,8 @@ export const CredentialMixin = mixin<ModelClass>(
         }
       }
 
-      static hooks: Schema = {
-        'before:insert'({ inputItems }: { inputItems: Schema[] }) {
+      static hooks: PlainObject = {
+        'before:insert'({ inputItems }: { inputItems: PlainObject[] }) {
           const now = new Date()
           for (const item of inputItems) {
             item.createdAt = now

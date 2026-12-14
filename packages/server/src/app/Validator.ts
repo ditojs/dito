@@ -21,7 +21,7 @@ import {
 import type { ErrorObject, FormatDefinition, Options as AjvOptions } from 'ajv'
 import type { Application } from './Application.ts'
 import type { Model, ModelOptions } from '../models/Model.ts'
-import type { Schema, OrPromiseOf } from '../types.ts'
+import type { PlainObject, SchemaObject, OrPromiseOf } from '../types.ts'
 
 // Ajv's options, and dito's additions:
 type ValidatorOptions = AjvOptions & {
@@ -59,10 +59,10 @@ type ValidatorArgs = Omit<objection.ValidatorArgs, 'model' | 'options'> & {
 export class Validator extends objection.Validator {
   declare app: Application
   declare options: ValidatorOptions
-  declare keywords: Record<string, Schema>
-  declare formats: Record<string, FormatDefinition<string> & Schema>
-  declare types: Record<string, Schema>
-  declare schemas: Schema[]
+  declare keywords: Record<string, PlainObject>
+  declare formats: Record<string, FormatDefinition<string> & PlainObject>
+  declare types: Record<string, SchemaObject>
+  declare schemas: SchemaObject[]
   declare ajvCache: Record<string, { ajv: Ajv; options: ValidatorOptions }>
 
   constructor({
@@ -72,9 +72,9 @@ export class Validator extends objection.Validator {
     types
   }: {
     options?: ValidatorOptions
-    keywords?: Record<string, Schema>
-    formats?: Record<string, FormatDefinition<string> & Schema>
-    types?: Record<string, Schema>
+    keywords?: Record<string, PlainObject>
+    formats?: Record<string, FormatDefinition<string> & PlainObject>
+    types?: Record<string, SchemaObject>
   } = {}) {
     super()
 
@@ -171,7 +171,7 @@ export class Validator extends objection.Validator {
   }
 
   compile(
-    jsonSchema: Schema,
+    jsonSchema: SchemaObject,
     options: ValidatorOptions = {}
   ): CompiledValidator {
     const ajv = this.getAjv(options)
@@ -226,7 +226,7 @@ export class Validator extends objection.Validator {
     return getDefinitionByAjvName(this.formats, format)
   }
 
-  addSchema(jsonSchema: Schema) {
+  addSchema(jsonSchema: SchemaObject) {
     this.schemas.push(jsonSchema)
     // Add schema to all previously created Ajv instances, so they can reference
     // the models.
@@ -235,7 +235,7 @@ export class Validator extends objection.Validator {
     }
   }
 
-  processSchema(jsonSchema: Schema, options: ValidatorOptions = {}) {
+  processSchema(jsonSchema: SchemaObject, options: ValidatorOptions = {}) {
     const { patch, async } = options
     const schema = clone(jsonSchema, {
       processValue: value => {
@@ -246,7 +246,9 @@ export class Validator extends objection.Validator {
             // 'required' formats, so values that are sent are still checked:
             if (value.discriminator) {
               // `isObject()` narrows to values of unknown type:
-              value.required = [(value.discriminator as Schema).propertyName]
+              value.required = [
+                (value.discriminator as PlainObject).propertyName
+              ]
             } else {
               delete value.required
             }
@@ -270,7 +272,7 @@ export class Validator extends objection.Validator {
     })
     if (async) {
       schema.$async = true
-      for (const definition of Object.values<Schema>(
+      for (const definition of Object.values<SchemaObject>(
         schema.definitions || {}
       )) {
         definition.$async = true
@@ -285,7 +287,7 @@ export class Validator extends objection.Validator {
   ) {
     // Convert from Ajv errors array to Objection-style errorHash,
     // with additional parsing and processing.
-    const errorHash: Record<string, Schema[]> = {}
+    const errorHash: Record<string, PlainObject[]> = {}
     const duplicates: Record<string, boolean> = {}
     for (const error of errors) {
       // NOTE: As of Ajv 8, `error.dataPath` is now called `error.instancePath`,
@@ -440,9 +442,9 @@ function getAjvName(name: string) {
 }
 
 function getDefinitionByAjvName(
-  definitions: Record<string, Schema>,
+  definitions: Record<string, SchemaObject>,
   ajvName: string
-): Schema | undefined {
+): SchemaObject | undefined {
   return definitions[ajvName] ?? definitions[`_${ajvName}`]
 }
 

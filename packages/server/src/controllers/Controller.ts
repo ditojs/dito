@@ -41,7 +41,13 @@ import type { ListenerFn } from 'eventemitter2'
 import type { Application } from '../app/Application.ts'
 import type { Model } from '../models/Model.ts'
 import type { StorageFile } from '../storage/Storage.ts'
-import type { Context, Next, OrArrayOf, OrPromiseOf, Schema } from '../types.ts'
+import type {
+  Context,
+  Next,
+  OrArrayOf,
+  OrPromiseOf,
+  PlainObject
+} from '../types.ts'
 
 // The values of action objects are handlers, their definitions and settings,
 // or `false` to drop inherited actions, so they stay untyped. Their handlers
@@ -95,7 +101,7 @@ export class Controller {
   name: string = null! // Set by `configure()`
   path: string = null! // Set by `configure()`
   url: string = null! // Set by `configure()`
-  assets: boolean | Schema | null = null
+  assets: boolean | PlainObject | null = null
   actions: Actions | null = null
   transacted: boolean | null = null
   isInitialized = false
@@ -352,7 +358,7 @@ export class Controller {
     return assets
   }
 
-  setupAssetRoute(dataPath: string, config: Schema, authorize: Authorize) {
+  setupAssetRoute(dataPath: string, config: PlainObject, authorize: Authorize) {
     const {
       storage: storageName,
       // TODO: What exactly should control the use of `transacted`?
@@ -661,7 +667,7 @@ export class Controller {
   }
 
   async getMember(
-    ..._args: [ctx: Context, base?: unknown, param?: Schema]
+    ..._args: [ctx: Context, base?: unknown, param?: PlainObject]
   ): Promise<Model | null> {
     // This is only defined in `CollectionController`, where it resolves to the
     // member represented by the given route.

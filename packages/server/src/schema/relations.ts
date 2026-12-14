@@ -19,7 +19,7 @@ import { RelationError } from '../errors/index.ts'
 import type { RelationType } from 'objection'
 import type { ModelClass } from '../models/Model.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
-import type { Schema, OrArrayOf } from '../types.ts'
+import type { PlainObject, SchemaObject, OrArrayOf } from '../types.ts'
 
 // objection's relation classes, which its types only declare on `Model`:
 declare module 'objection' {
@@ -171,7 +171,7 @@ export function isThroughRelationClass(relationClass: RelationType) {
   return throughRelationClasses[relationClass.name]
 }
 
-export function convertRelation(schema: Schema, models: Models) {
+export function convertRelation(schema: PlainObject, models: Models) {
   let {
     relation,
     // Dito.js-style relation description:
@@ -306,10 +306,10 @@ export function convertRelation(schema: Schema, models: Models) {
 
 export function convertRelations(
   ownerModelClass: ModelClass,
-  relations: Schema,
+  relations: PlainObject,
   models: Models
 ) {
-  const converted: Schema = {}
+  const converted: PlainObject = {}
   for (const [name, relation] of Object.entries(relations)) {
     try {
       converted[name] = convertRelation(relation, models)
@@ -326,14 +326,17 @@ export function convertRelations(
 /**
  * Adds JSON schema properties for each of the modelClass' relations.
  */
-export function addRelationSchemas(modelClass: ModelClass, properties: Schema) {
+export function addRelationSchemas(
+  modelClass: ModelClass,
+  properties: SchemaObject
+) {
   for (const relationInstance of Object.values(modelClass.getRelations())) {
     const { name, ownerModelClass, relatedModelClass } = relationInstance
     const relationDefinition = ownerModelClass.definition.relations[name]
     const isOneToOne = relationInstance.isOneToOne()
     const { owner } = relationDefinition
     const $ref = relatedModelClass.name
-    const anyOf: Schema[] = []
+    const anyOf: SchemaObject[] = []
     if (isOneToOne) {
       // Allow null-value on one-to-one relations
       anyOf.push({ type: 'null' })

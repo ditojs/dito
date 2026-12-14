@@ -15,7 +15,7 @@ import {
 import { exists } from '../../utils/fs.ts'
 import type { Application } from '../../app/Application.ts'
 import type { ModelClass } from '../../models/Model.ts'
-import type { Schema } from '../../types.ts'
+import type { PlainObject, SchemaObject } from '../../types.ts'
 
 type Table = { tableName: string; statements: string[] }
 
@@ -103,7 +103,7 @@ async function collectModelTables(
   const statements: string[] = []
   tables.push({ tableName, statements })
   const uniqueComposites: Record<string, string[]> = {}
-  for (const [name, property] of Object.entries<Schema>(properties)) {
+  for (const [name, property] of Object.entries<SchemaObject>(properties)) {
     // Skip the internal properties for Objection's #id and #ref references
     // that Dito.js adds to all models, see `definitions/properties.js`.
     const isGraphReferenceProperty = (
@@ -176,7 +176,7 @@ async function collectModelTables(
         statement.push(`defaultTo(${value})`)
       }
       if (foreign) {
-        for (const relation of Object.values<Schema>(relations)) {
+        for (const relation of Object.values<PlainObject>(relations)) {
           // TODO: Support composite keys for foreign references:
           // Use `asArray(from)`, `asArray(to)`
           const { from, to, owner } = relation
@@ -222,7 +222,7 @@ async function collectThroughTables(
   tables: Table[]
 ) {
   const { relations } = modelClass.definition
-  for (const relation of Object.values<Schema>(relations)) {
+  for (const relation of Object.values<PlainObject>(relations)) {
     const { from, to, inverse } = relation
     // Setting up the models validated their relations:
     const relationClass = getRelationClass(relation.relation)!
@@ -276,7 +276,7 @@ function getTimestamp() {
 }
 
 function getReferencedType(
-  properties: Schema,
+  properties: SchemaObject,
   $ref: string | undefined
 ): string | undefined {
   if ($ref) {
@@ -294,11 +294,11 @@ function findDefinition(
   schema: unknown,
   $ref: string,
   visited = new Set<object>()
-): Schema | null {
+): SchemaObject | null {
   if ((isObject(schema) || isArray(schema)) && !visited.has(schema)) {
     visited.add(schema)
     // Arrays hold no definitions:
-    const definition = (schema as Schema).definitions?.[$ref]
+    const definition = (schema as SchemaObject).definitions?.[$ref]
     if (definition) {
       return definition
     }

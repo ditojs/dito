@@ -5,7 +5,7 @@ import { S3Storage } from './S3Storage.ts'
 import { AssetFile } from './AssetFile.ts'
 import { Storage } from './index.ts'
 import type { IncomingMessage } from 'http'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 import type { StorageFile } from './Storage.ts'
 
 const { testing } = awsLite
@@ -13,29 +13,32 @@ const MB = 1024 * 1024
 
 // S3 can't be reached in tests, so aws-lite's testing mode answers the
 // requests of the real client with these mocks of a bucket instead:
-const objects = new Map<string, Schema>()
-const uploads = new Map<string, { params: Schema; parts: Buffer[] }>()
-let pages: Schema | null = null
+const objects = new Map<string, PlainObject>()
+const uploads = new Map<string, { params: PlainObject; parts: Buffer[] }>()
+let pages: PlainObject | null = null
 
 beforeEach(() => {
   objects.clear()
   uploads.clear()
   pages = null
   testing.enable()
-  testing.mock('S3.PutObject', ({ Key, Body, ...params }: Schema) => {
+  testing.mock('S3.PutObject', ({ Key, Body, ...params }: PlainObject) => {
     objects.set(Key, { ...getObjectParams(params), Body: Buffer.from(Body) })
     return {}
   })
-  testing.mock('S3.CreateMultipartUpload', (params: Schema) => {
+  testing.mock('S3.CreateMultipartUpload', (params: PlainObject) => {
     const UploadId = `upload-${uploads.size + 1}`
     uploads.set(UploadId, { params, parts: [] })
     return { UploadId }
   })
-  testing.mock('S3.UploadPart', ({ UploadId, PartNumber, Body }: Schema) => {
-    uploads.get(UploadId)!.parts.push(Body)
-    return { ETag: `"etag-${PartNumber}"` }
-  })
-  testing.mock('S3.CompleteMultipartUpload', ({ UploadId }: Schema) => {
+  testing.mock(
+    'S3.UploadPart',
+    ({ UploadId, PartNumber, Body }: PlainObject) => {
+      uploads.get(UploadId)!.parts.push(Body)
+      return { ETag: `"etag-${PartNumber}"` }
+    }
+  )
+  testing.mock('S3.CompleteMultipartUpload', ({ UploadId }: PlainObject) => {
     const {
       params: { Key, ...params },
       parts
@@ -44,19 +47,19 @@ beforeEach(() => {
     uploads.delete(UploadId)
     return {}
   })
-  testing.mock('S3.AbortMultipartUpload', ({ UploadId }: Schema) => {
+  testing.mock('S3.AbortMultipartUpload', ({ UploadId }: PlainObject) => {
     uploads.delete(UploadId)
     return {}
   })
-  testing.mock('S3.GetObject', ({ Key }: Schema) => {
+  testing.mock('S3.GetObject', ({ Key }: PlainObject) => {
     const { Body, ContentType } = objects.get(Key)!
     return { Body, ContentType }
   })
-  testing.mock('S3.DeleteObject', ({ Key }: Schema) => {
+  testing.mock('S3.DeleteObject', ({ Key }: PlainObject) => {
     objects.delete(Key)
     return {}
   })
-  testing.mock('S3.ListObjectsV2', ({ ContinuationToken }: Schema) => {
+  testing.mock('S3.ListObjectsV2', ({ ContinuationToken }: PlainObject) => {
     return pages![ContinuationToken ?? 'first']
   })
 })
@@ -66,7 +69,7 @@ afterAll(() => {
 })
 
 // Leave out the params that aws-lite adds to requests:
-function getObjectParams(params: Schema) {
+function getObjectParams(params: PlainObject) {
   const { Bucket, ACL, ContentType, Metadata, CacheControl } = params
   return Object.fromEntries(
     Object.entries({ Bucket, ACL, ContentType, Metadata, CacheControl }).filter(
@@ -85,7 +88,7 @@ const s3Config = {
   credentials: { accessKeyId: 'key', secretAccessKey: 'secret' }
 }
 
-async function createS3Storage(config: Schema = {}) {
+async function createS3Storage(config: PlainObject = {}) {
   const storage = new S3Storage(
     { keys: ['secret'], basePath: '/app' } as Application,
     'covers',
@@ -108,7 +111,7 @@ function uploadFile(
     mimetype,
     chunks
   }: { originalname: string; mimetype?: string; chunks: Buffer[] },
-  config: Schema = {}
+  config: PlainObject = {}
 ) {
   const uploadStorage = storage.getUploadStorage(config)
   const file = {

@@ -73,7 +73,7 @@ import type { EventCallbacks } from '../lib/EventEmitter.ts'
 import type { Model as DitoModel, ModelClass } from '../models/Model.ts'
 import type { Middleware } from '../controllers/Controller.ts'
 import type { QueryBuilder } from '../query/index.ts'
-import type { Context, Schema, OrArrayOf } from '../types.ts'
+import type { Context, PlainObject, SchemaObject, OrArrayOf } from '../types.ts'
 
 type Models = Record<string, ModelClass> | ModelClass[]
 
@@ -93,7 +93,7 @@ type AssetReference = {
   id: unknown
   dataPath: string
   storage: string
-  config: Schema
+  config: PlainObject
 }
 
 // The emitter method that `EventEmitter.mixin()` adds to Koa's own:
@@ -113,16 +113,16 @@ export class Application extends Koa {
 
   declare basePath: string
   // The configuration, which apps extend with their own keys:
-  declare config: Schema
+  declare config: PlainObject
   declare validator: Validator
-  declare router: Router<Schema>
+  declare router: Router<PlainObject>
   declare storages: Record<string, Storage>
   declare services: Record<string, Service>
   declare models: Record<string, ModelClass>
   declare controllers: Record<string, Controller>
   declare server: Server | null
   declare isRunning: boolean
-  declare requestStorage: AsyncLocalStorage<Schema>
+  declare requestStorage: AsyncLocalStorage<PlainObject>
   declare knex: Knex.Knex
 
   constructor({
@@ -137,9 +137,9 @@ export class Application extends Koa {
     controllers
   }: {
     basePath?: string
-    config?: Schema
+    config?: PlainObject
     validator?: Validator
-    router?: Router<Schema>
+    router?: Router<PlainObject>
     events?: EventCallbacks
     middleware?: Koa.Middleware
     services?: Record<string, Service | typeof Service>
@@ -306,7 +306,7 @@ export class Application extends Koa {
     return this.storages[name] || null
   }
 
-  addStorage(config: Schema | Storage, name?: string) {
+  addStorage(config: PlainObject | Storage, name?: string) {
     let storage: Storage | null = null
     if (isPlainObject(config)) {
       // `isPlainObject()` narrows to values of unknown type:
@@ -332,7 +332,7 @@ export class Application extends Koa {
     return storage
   }
 
-  addStorages(storages: Record<string, Schema | Storage>) {
+  addStorages(storages: Record<string, PlainObject | Storage>) {
     this.fixModuleClassNames(storages)
     for (const [key, config] of Object.entries(storages)) {
       this.addStorage(config, key)
@@ -475,12 +475,12 @@ export class Application extends Koa {
         const shouldLog = (option: unknown) => (
           option === true || asArray(option).includes(modelClass.name)
         )
-        const data: Schema = {}
+        const data: PlainObject = {}
         if (shouldLog(log.schema)) {
           data.schema = modelClass.getJsonSchema()
         }
         if (shouldLog(log.relations)) {
-          data.relations = clone<Schema | string>(
+          data.relations = clone<PlainObject | string>(
             modelClass.getRelationMappings(),
             {
               processValue: value =>
@@ -570,7 +570,7 @@ export class Application extends Koa {
     )
   }
 
-  async defineAdminViteConfig(config?: Schema) {
+  async defineAdminViteConfig(config?: PlainObject) {
     return (await this.getAdminController()?.defineViteConfig(config)) || null
   }
 
@@ -594,7 +594,7 @@ export class Application extends Koa {
     models = Object.keys(this.models),
     normalizeDbNames = this.config.knex.normalizeDbNames
   }: { models?: string[]; normalizeDbNames?: boolean } = {}) {
-    const assetConfig: Schema = {}
+    const assetConfig: PlainObject = {}
     for (const modelName of models) {
       const modelClass = this.models[modelName]
       const { assets } = modelClass.definition
@@ -602,7 +602,7 @@ export class Application extends Koa {
         const normalizedModelName = normalizeDbNames
           ? this.normalizeIdentifier(modelName)
           : modelName
-        const convertedAssets: Schema = {}
+        const convertedAssets: PlainObject = {}
         for (const [assetDataPath, config] of Object.entries(assets)) {
           const {
             property,
@@ -632,25 +632,29 @@ export class Application extends Koa {
     return assetConfig
   }
 
-  compileJsonSchema(jsonSchema: Schema | null, options?: ValidatorOptions) {
+  compileJsonSchema(
+    jsonSchema: SchemaObject | null,
+    options?: ValidatorOptions
+  ) {
     return jsonSchema
       ? this.validator.compile(jsonSchema, options)
       : null
   }
 
-  compileDitoSchema(schema: Schema, options?: ValidatorOptions) {
+  compileDitoSchema(schema: SchemaObject, options?: ValidatorOptions) {
     return this.compileJsonSchema(convertSchema(schema, options), options)
   }
 
   compileParametersValidator(
-    parameters: Schema[] | Record<string, Schema | null> | null | undefined,
+    parameters:
+      SchemaObject[] | Record<string, SchemaObject | null> | null | undefined,
     options: ValidatorOptions & { dataName?: string } = {}
   ) {
-    const list: (Schema & { name: string | null })[] = []
+    const list: (SchemaObject & { name: string | null })[] = []
     const { dataName = 'data' } = options
 
-    let properties: Schema | null = null
-    const addParameter = (name: string | null, parameter: Schema) => {
+    let properties: SchemaObject | null = null
+    const addParameter = (name: string | null, parameter: SchemaObject) => {
       list.push({
         name: name ?? null,
         ...parameter
@@ -692,7 +696,7 @@ export class Application extends Koa {
 
     // Method to recursively check the compiled JSON schema and its sub-schemas
     // to see if it has any `$ref` references to model schemas:
-    const hasModelRefs = (schema: Schema | null): boolean => (
+    const hasModelRefs = (schema: SchemaObject | null): boolean => (
       !!this.models[schema?.$ref] ||
       (isArray(schema) || isPlainObject(schema)) &&
       Object.values(schema).some(hasModelRefs)
@@ -1658,7 +1662,7 @@ export function useApp() {
   return appInstance
 }
 
-function getOptions(options: unknown): Schema {
+function getOptions(options: unknown): PlainObject {
   return isObject(options) ? options : {}
 }
 

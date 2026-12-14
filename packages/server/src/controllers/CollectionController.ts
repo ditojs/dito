@@ -10,7 +10,7 @@ import type ControllerAction from './ControllerAction.ts'
 import type { Model, ModelClass } from '../models/Model.ts'
 import type { QueryBuilder } from '../query/index.ts'
 import type { Knex } from 'knex'
-import type { Context, OrArrayOf, OrPromiseOf, Schema } from '../types.ts'
+import type { Context, OrArrayOf, OrPromiseOf, PlainObject } from '../types.ts'
 
 export type Modify = (query: QueryBuilder, trx?: Knex.Transaction) => unknown
 export type Execute = (
@@ -19,7 +19,7 @@ export type Execute = (
 ) => OrPromiseOf<unknown>
 
 interface MemberOptions {
-  query?: Schema
+  query?: PlainObject
   modify?: Modify | null
   forUpdate?: boolean
 }
@@ -147,7 +147,7 @@ export class CollectionController extends Controller {
     return ctx.extend({ memberId })
   }
 
-  getModelId(model: Schema) {
+  getModelId(model: PlainObject) {
     const idProperty = this.modelClass.getIdProperty()
     // Handle both composite keys and normal ones.
     return isArray(idProperty)
@@ -157,7 +157,7 @@ export class CollectionController extends Controller {
 
   getCollectionIds(ctx: Context) {
     return asArray(ctx.request.body).map(
-      (model: Schema) => this.validateId(this.getModelId(model))
+      (model: PlainObject) => this.validateId(this.getModelId(model))
     )
   }
 
@@ -167,7 +167,7 @@ export class CollectionController extends Controller {
       // Updates need the ids of all models, new ones are created with POST:
       const ids = this.modelClass.getIdPropertyArray()
       if (
-        asArray(body).some((model: Schema) =>
+        asArray(body).some((model: PlainObject) =>
           ids.some(key => model?.[key] == null)
         )
       ) {
@@ -307,13 +307,13 @@ export class CollectionController extends Controller {
     action: 'insert' | 'update' | 'patch',
     ctx: Context,
     modify?: Modify | null,
-    body: OrArrayOf<Schema> = ctx.request.body
+    body: OrArrayOf<PlainObject> = ctx.request.body
   ) {
     await checkUserChanges(
       ctx,
       this.modelClass,
       action,
-      asArray(body).map((model): [unknown, Schema] => [
+      asArray(body).map((model): [unknown, PlainObject] => [
         this.getModelId(model),
         model
       ])
@@ -328,7 +328,7 @@ export class CollectionController extends Controller {
     action: 'update' | 'patch',
     ctx: Context,
     modify?: Modify | null,
-    body: Schema = ctx.request.body
+    body: PlainObject = ctx.request.body
   ) {
     await checkUserChanges(ctx, this.modelClass, action, [
       [ctx.memberId, body]
@@ -353,10 +353,12 @@ export class CollectionController extends Controller {
       ctx,
       this.modelClass,
       'relate',
-      asArray(ctx.request.body).map((model: Schema): [unknown, Schema] => [
-        this.getModelId(model),
-        model
-      ])
+      asArray(ctx.request.body).map(
+        (model: PlainObject): [unknown, PlainObject] => [
+          this.getModelId(model),
+          model
+        ]
+      )
     )
     // Use patchGraphAndFetch() to insert the model and relate the existing
     // models in its graph. RelationController overrides this to relate models
@@ -472,10 +474,14 @@ async function checkUserChanges(
   ctx: Context,
   modelClass: ModelClass,
   action: string,
-  models: [unknown, Schema][]
+  models: [unknown, PlainObject][]
 ) {
-  const users: [ModelClass, unknown, Schema][] = []
-  const collectUsers = (modelClass: ModelClass, id: unknown, model: Schema) => {
+  const users: [ModelClass, unknown, PlainObject][] = []
+  const collectUsers = (
+    modelClass: ModelClass,
+    id: unknown,
+    model: PlainObject
+  ) => {
     if (id != null && modelClass.definition.options.passwordProperty) {
       users.push([modelClass, id, model])
     }

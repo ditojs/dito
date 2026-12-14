@@ -1,5 +1,5 @@
 import { asArray } from '@ditojs/utils'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 export const getOwnKeys = Object.keys
 
@@ -12,7 +12,7 @@ export function getAllKeys(object: object) {
   return keys
 }
 
-export function getOwnProperty(object: Schema, key: string) {
+export function getOwnProperty(object: PlainObject, key: string) {
   return object.hasOwnProperty(key) ? object[key] : undefined
 }
 
@@ -23,11 +23,15 @@ export function createLookup(keys: string | string[]) {
   }, Object.create(null))
 }
 
-export function mergeReversed(objects: Iterable<Schema | undefined>): Schema {
+export function mergeReversed(
+  objects: Iterable<PlainObject | undefined>
+): PlainObject {
   return Object.assign({}, ...[...objects].reverse())
 }
 
-export function mergeReversedOrNull(objects: Iterable<Schema | undefined>) {
+export function mergeReversedOrNull(
+  objects: Iterable<PlainObject | undefined>
+) {
   const merged = mergeReversed(objects)
   return Object.keys(merged).length > 0 ? merged : null
 }
@@ -47,10 +51,10 @@ export function mergeAsReversedArrays<T>(objects: Record<string, T>[]) {
   return res
 }
 
-export function getInheritanceChain(object: Schema) {
+export function getInheritanceChain(object: PlainObject) {
   // Returns an array of objects from the inheritance chain of `object`,
   // starting with the object itself and ending at `Object.prototype`.
-  const chain: Schema[] = []
+  const chain: PlainObject[] = []
   let current = object
   while (current && current !== Object.prototype) {
     chain.push(current)
@@ -60,7 +64,7 @@ export function getInheritanceChain(object: Schema) {
 }
 
 export function setupPropertyInheritance(
-  object: Schema,
+  object: PlainObject,
   key: string,
   baseValue: object | null = null
 ) {

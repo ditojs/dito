@@ -1,5 +1,5 @@
 import { convertSchema } from './schema.ts'
-import type { Schema } from '../types.ts'
+import type { SchemaObject } from '../types.ts'
 
 describe('convertSchema()', () => {
   it('expands objects with properties to full JSON schemas', () => {
@@ -963,7 +963,7 @@ describe('convertSchema()', () => {
   it('converts schemas that reference themselves through definitions', () => {
     // A shared schema that is contained in its own nested definition, the way
     // recursive content structures are declared across schema modules.
-    const step: Schema = {
+    const step: SchemaObject = {
       $ref: '#step',
       definitions: {
         '#step': {
@@ -1000,7 +1000,7 @@ describe('convertSchema()', () => {
   })
 
   it('converts root schemas that are referenced from their definitions', () => {
-    const recipe: Schema = {
+    const recipe: SchemaObject = {
       type: 'object',
       properties: {
         step: {
@@ -1036,7 +1036,7 @@ describe('convertSchema()', () => {
   })
 
   it('converts directly self-referencing schemas', () => {
-    const step: Schema = {
+    const step: SchemaObject = {
       type: 'object',
       properties: {
         name: { type: 'text' }

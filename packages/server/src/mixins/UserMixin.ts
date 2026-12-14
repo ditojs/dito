@@ -10,7 +10,7 @@ import type { Knex } from 'knex'
 import type { Model, ModelClass, ModelOptions } from '../models/Model.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import type { UserModel } from '../models/UserModel.ts'
-import type { Context, Schema } from '../types.ts'
+import type { Context, PlainObject } from '../types.ts'
 
 // The statics that `UserMixin` adds, for the code that handles the users of
 // any user model class, as `mixin()` returns the type of the class it receives:
@@ -24,7 +24,7 @@ export type UserModelClass = ModelClass & {
 export const UserMixin = mixin<ModelClass>(
   Model =>
     class extends Model {
-      static options: Schema = {
+      static options: PlainObject = {
         usernameProperty: 'username',
         passwordProperty: 'password',
         // This option can be used to specify (eager) scopes to be applied when
@@ -70,7 +70,7 @@ export const UserMixin = mixin<ModelClass>(
         }
       }
 
-      static hooks: Schema = {
+      static hooks: PlainObject = {
         // Credentials refer to their users without foreign keys, so we delete
         // them along with their users:
         async 'before:delete'(
@@ -129,7 +129,7 @@ export const UserMixin = mixin<ModelClass>(
       }
 
       // @override
-      $parseJson(json: Schema, options: ModelOptions = {}) {
+      $parseJson(json: PlainObject, options: ModelOptions = {}) {
         const { trusted = false } = options
         // Hashes are only set through the password property, or come from the
         // database:
@@ -198,7 +198,7 @@ export const UserMixin = mixin<ModelClass>(
         const {
           [usernameProperty]: username,
           [passwordProperty]: password
-        } = ctx.request.body as Schema
+        } = ctx.request.body as PlainObject
         if (username && password) {
           // Usernames that aren't strings are compared like unknown ones:
           const user = isString(username)

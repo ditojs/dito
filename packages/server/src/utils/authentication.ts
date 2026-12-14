@@ -3,7 +3,7 @@ import { AuthorizationError } from '../errors/index.ts'
 import type { Knex } from 'knex'
 import type { Model, ModelClass } from '../models/Model.ts'
 import type { UserModel } from '../models/UserModel.ts'
-import type { Context, Schema } from '../types.ts'
+import type { Context, PlainObject } from '../types.ts'
 
 // The time to answer passkey challenges, and to confirm new TOTP secrets and
 // complete the logins of users with TOTP:
@@ -81,7 +81,7 @@ export function getCredentialQuery(
 export function insertCredential(
   user: UserModel,
   type: string,
-  values: Schema,
+  values: PlainObject,
   trx?: Knex.Transaction
 ) {
   const { credentialClass, name } = user.constructor

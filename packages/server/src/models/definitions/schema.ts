@@ -1,6 +1,6 @@
 import { mergeReversed } from '../../utils/object.ts'
-import type { Schema } from '../../types.ts'
+import type { SchemaObject } from '../../types.ts'
 
-export default function schema(values: Schema[]) {
+export default function schema(values: SchemaObject[]) {
   return mergeReversed(values)
 }

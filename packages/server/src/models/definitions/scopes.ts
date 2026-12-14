@@ -3,11 +3,11 @@ import { ModelError } from '../../errors/index.ts'
 import { mergeReversed } from '../../utils/object.ts'
 import type { ModelClass } from '../Model.ts'
 import type { QueryBuilder } from '../../query/QueryBuilder.ts'
-import type { Schema } from '../../types.ts'
+import type { PlainObject } from '../../types.ts'
 
 type Scope = (query: QueryBuilder) => QueryBuilder
 
-export default function scopes(this: ModelClass, values: Schema[]) {
+export default function scopes(this: ModelClass, values: PlainObject[]) {
   const scopes: Record<string, Scope> = {}
   // Use mergeAsReversedArrays() to keep lists of filters to be inherited per
   // scope, so they can be called in sequence.

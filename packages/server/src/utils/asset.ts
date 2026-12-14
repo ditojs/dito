@@ -1,6 +1,6 @@
 import path from 'path'
 import { isString } from '@ditojs/utils'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 export function resolveFileUrl(url: string) {
   return url?.startsWith('file://')
@@ -11,7 +11,7 @@ export function resolveFileUrl(url: string) {
 // Reads add the `url` of the file's storage, so it isn't stored. Signatures are
 // removed when files are converted, and dropped here too, as responses add new
 // ones. Values that aren't files, such as raw SQL, stay as they are.
-export function formatDatabaseFile(file: Schema) {
+export function formatDatabaseFile(file: PlainObject) {
   if (isString(file?.key)) {
     const { url, signature, ...rest } = file
     return rest
