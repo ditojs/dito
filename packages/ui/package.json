@@ -7,8 +7,10 @@
   "author": "Jürg Lehni <juerg@scratchdisk.com> (http://scratchdisk.com)",
   "license": "MIT",
   "main": "./dist/dito-ui.es.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "types": "./dist/index.d.ts",
       "import": "./dist/dito-ui.es.js"
     },
     "./style.css": "./dist/dito-ui.css",
