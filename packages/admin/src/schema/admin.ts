@@ -4,8 +4,8 @@ import type { Fields, OrFunctionReturning, OrPromiseOf } from './field.ts'
 import type { FormSchema, ResolvableForm } from './form.ts'
 import type { View } from './view.ts'
 
-// The declarations that the sources and `types/index.d.ts` share, which
-// `index.ts` doesn't export.
+// The declarations that the public API's signatures use, which `index.ts`
+// doesn't export.
 
 declare global {
   const dito: GlobalConfig
