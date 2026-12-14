@@ -19,7 +19,8 @@
     "dist/"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json",
+    "watch": "tsc -p tsconfig.build.json --watch --preserveWatchOutput"
   },
   "bin": {
     "inline-assets": "./src/cli/inline-assets.ts"

@@ -24,7 +24,9 @@ Dito.js is a declarative web framework with two main components: **Dito.js Serve
 pnpm install
 pnpm run build
 
-# Watch mode for all packages (development builds)
+# Watch mode for all packages, rebuilding their `dist/` (development builds).
+# The workspace runs the sources through the `@ditojs/source` condition, apps
+# that link a dito checkout load `dist/` unless they set that condition too.
 pnpm run watch
 
 # Build specific package
