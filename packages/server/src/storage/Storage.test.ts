@@ -6,7 +6,7 @@ import { AssetFile } from './AssetFile.ts'
 import type multer from '@koa/multer'
 import type { IncomingMessage } from 'http'
 import type { Application } from '../app/Application.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 import type { StorageFile } from './Storage.ts'
 
 function createStorage(keys = ['test-secret']) {
@@ -151,23 +151,23 @@ describe('Storage: asset key signature verification', () => {
 class MemoryStorage extends Storage {
   dataByKey = new Map<string, Buffer>()
 
-  _getFilePath(file: Schema) {
+  _getFilePath(file: PlainObject) {
     return this._getPath(file.key)
   }
 
-  _getFileUrl(file: Schema) {
+  _getFileUrl(file: PlainObject) {
     return this._getUrl(file.key)
   }
 
-  async _addFile(file: Schema, data: Buffer) {
+  async _addFile(file: PlainObject, data: Buffer) {
     this.dataByKey.set(file.key, data)
   }
 
-  async _removeFile(file: Schema) {
+  async _removeFile(file: PlainObject) {
     this.dataByKey.delete(file.key)
   }
 
-  async _readFile(file: Schema) {
+  async _readFile(file: PlainObject) {
     return this.dataByKey.get(file.key)
   }
 
@@ -176,7 +176,7 @@ class MemoryStorage extends Storage {
   }
 }
 
-function createMemoryStorage(config: Schema = {}) {
+function createMemoryStorage(config: PlainObject = {}) {
   const app = {
     keys: ['test-secret'],
     basePath: '/app',
@@ -491,7 +491,7 @@ describe('Storage: conversion of files', () => {
 describe('Storage: signatures', () => {
   it('signs files so that they can be verified', () => {
     const storage = createMemoryStorage()
-    const file: Schema = { key: 'a.png' }
+    const file: PlainObject = { key: 'a.png' }
     storage.signAssetFile(file)
     expect(file.signature).toMatch(/^[0-9a-f]{64}$/)
     expect(storage.verifyAssetFile(file)).toBe(true)
@@ -550,7 +550,7 @@ describe('Storage: signatures', () => {
 
   it('rejects missing, malformed and truncated signatures', () => {
     const storage = createMemoryStorage()
-    const file: Schema = { key: 'a.png' }
+    const file: PlainObject = { key: 'a.png' }
     // @ts-expect-error Invalid on purpose.
     expect(storage.verifyAssetFile(null)).toBe(false)
     expect(storage.verifyAssetFile(file)).toBe(false)

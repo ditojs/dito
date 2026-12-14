@@ -4,7 +4,7 @@ import type { ErrorObject } from 'ajv'
 import { Validator } from './Validator.ts'
 import { convertSchema } from '../schema/index.ts'
 import type { Application } from './Application.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject, SchemaObject } from '../types.ts'
 
 describe('Validator.getKeyword()', () => {
   it('finds keywords registered with a leading underscore', () => {
@@ -92,7 +92,7 @@ describe('color type', () => {
 
 describe('formats', () => {
   const validator = new Validator()
-  const compile = (schema: Schema) =>
+  const compile = (schema: SchemaObject) =>
     validator.compile(schema, { throw: false })
 
   describe.each([
@@ -254,7 +254,7 @@ describe('Validator.addSchema()', () => {
       properties: { title: { type: 'string' } },
       definitions: { Chapter: { type: 'object' } }
     })
-    const schema = ajv.getSchema('Book')!.schema as Schema
+    const schema = ajv.getSchema('Book')!.schema as SchemaObject
     expect(schema.$async).toBe(true)
     expect(schema.definitions.Chapter.$async).toBe(true)
   })
@@ -474,10 +474,13 @@ describe('Validator model validation', () => {
     return validator
   }
 
-  function createModel(jsonSchema: Schema | null, methods: Schema = {}) {
+  function createModel(
+    jsonSchema: SchemaObject | null,
+    methods: PlainObject = {}
+  ) {
     const modelClass = {
       getJsonSchema: () => jsonSchema,
-      createValidationError: ({ errors }: Schema) =>
+      createValidationError: ({ errors }: PlainObject) =>
         Object.assign(new Error('Invalid book'), { errors })
     }
     return Object.assign(Object.create({ constructor: modelClass }), methods)
@@ -488,7 +491,11 @@ describe('Validator model validation', () => {
     const jsonSchema = validator.schemas[0]
     const replaced = { ...jsonSchema, $id: 'Book' }
     const model = createModel(jsonSchema, {
-      $beforeValidate(schema: Schema, json: Schema, options: Schema) {
+      $beforeValidate(
+        schema: SchemaObject,
+        json: PlainObject,
+        options: PlainObject
+      ) {
         // Receives a clone that it can modify.
         expect(schema).toEqual(jsonSchema)
         expect(schema).not.toBe(jsonSchema)
@@ -496,7 +503,7 @@ describe('Validator model validation', () => {
         return replaced
       }
     })
-    const ctx: Schema = {}
+    const ctx: PlainObject = {}
     validator.beforeValidate({ json: { title: 'A' }, model, ctx, options: {} })
     expect(ctx).toMatchObject({ validator, jsonSchema: replaced, options: {} })
   })
@@ -506,7 +513,7 @@ describe('Validator model validation', () => {
     const jsonSchema = validator.schemas[0]
     const beforeValidate = vi.fn(() => {})
     const model = createModel(jsonSchema, { $beforeValidate: beforeValidate })
-    const ctx: Schema = {}
+    const ctx: PlainObject = {}
     validator.beforeValidate({ json: {}, model, ctx, options: {} })
     expect(beforeValidate).toHaveBeenCalled()
     // Handlers without parameters receive no clone.
@@ -544,7 +551,7 @@ describe('Validator model validation', () => {
     const validator = createValidator()
     const jsonSchema = validator.schemas[0]
     const model = createModel(jsonSchema)
-    const validate = (json: Schema) =>
+    const validate = (json: PlainObject) =>
       validator.validate({
         json,
         model,
@@ -567,7 +574,7 @@ describe('Validator model validation', () => {
     const model = createModel(jsonSchema, {
       $beforeValidate: objection.Model.prototype.$beforeValidate
     })
-    const ctx: Schema = {}
+    const ctx: PlainObject = {}
     validator.beforeValidate({ json: {}, model, ctx, options: {} })
     expect(ctx.jsonSchema).toBe(jsonSchema)
     expect($beforeValidate).not.toHaveBeenCalled()

@@ -7,7 +7,7 @@ import { AssetFile } from './AssetFile.ts'
 import { Storage } from './index.ts'
 import type { IncomingMessage } from 'http'
 import type { Application } from '../app/Application.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 import type { StorageFile } from './Storage.ts'
 
 let basePath: string
@@ -20,7 +20,7 @@ afterEach(async () => {
   await fs.rm(basePath, { recursive: true, force: true })
 })
 
-async function createDiskStorage(config: Schema = {}) {
+async function createDiskStorage(config: PlainObject = {}) {
   const app = { keys: ['secret'], basePath } as Application
   const storage = new DiskStorage(app, 'covers', {
     path: 'covers',
@@ -42,7 +42,7 @@ function uploadFile(
     data,
     mimetype
   }: { originalname: string; data: Buffer; mimetype: string },
-  config: Schema = {}
+  config: PlainObject = {}
 ) {
   const uploadStorage = storage.getUploadStorage(config)
   const file = {

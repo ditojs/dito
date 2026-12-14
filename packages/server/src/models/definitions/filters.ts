@@ -7,13 +7,13 @@ import type { ErrorObject } from 'ajv'
 import type { Application } from '../../app/Application.ts'
 import type { ModelClass } from '../Model.ts'
 import type { QueryBuilder } from '../../query/QueryBuilder.ts'
-import type { Schema } from '../../types.ts'
+import type { PlainObject } from '../../types.ts'
 
 // Filters receive the values of query parameters, of any type:
 type FilterHandler = (query: QueryBuilder, ...args: any[]) => unknown
 type FilterDescriptor = NonNullable<ReturnType<typeof parseHandlerDefinition>>
 
-export default function filters(this: ModelClass, values: Schema[]) {
+export default function filters(this: ModelClass, values: PlainObject[]) {
   const filters: Record<string, FilterHandler> = {}
   for (const [name, definition] of Object.entries(mergeReversed(values))) {
     const descriptor = parseFilterDefinition(name, definition)
@@ -29,9 +29,11 @@ export default function filters(this: ModelClass, values: Schema[]) {
 
 function parseFilterDefinition(
   name: string,
-  definition: Schema
+  definition: PlainObject
 ): FilterDescriptor | null {
-  const { filter, properties }: Schema = isObject(definition) ? definition : {}
+  const { filter, properties }: PlainObject = isObject(definition)
+    ? definition
+    : {}
   if (!filter) {
     return parseHandlerDefinition(definition)
   }

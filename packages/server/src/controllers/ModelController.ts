@@ -5,7 +5,7 @@ import { RelationController } from './RelationController.ts'
 import { ControllerError } from '../errors/index.ts'
 import { setupPropertyInheritance } from '../utils/object.ts'
 import type { Execute } from './CollectionController.ts'
-import type { Context, Schema } from '../types.ts'
+import type { Context, PlainObject } from '../types.ts'
 
 export class ModelController extends CollectionController {
   // @override
@@ -64,7 +64,7 @@ export class ModelController extends CollectionController {
     return relations
   }
 
-  setupRelation(object: Schema, name: string) {
+  setupRelation(object: PlainObject, name: string) {
     const relationInstance = this.modelClass.getRelations()[name]
     const relationDefinition = this.modelClass.definition.relations[name]
     if (!relationInstance || !relationDefinition) {

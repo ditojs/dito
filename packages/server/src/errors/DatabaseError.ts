@@ -6,10 +6,10 @@ import {
   NotNullViolationError,
   ConstraintViolationError
 } from 'objection'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 export class DatabaseError extends ResponseError {
-  constructor(error: DBError, overrides?: Schema) {
+  constructor(error: DBError, overrides?: PlainObject) {
     super(
       error,
       {

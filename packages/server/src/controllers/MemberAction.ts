@@ -1,5 +1,5 @@
 import ControllerAction from './ControllerAction.ts'
-import type { Context, Schema } from '../types.ts'
+import type { Context, PlainObject } from '../types.ts'
 
 export default class MemberAction extends ControllerAction {
   // @override
@@ -9,7 +9,7 @@ export default class MemberAction extends ControllerAction {
   }
 
   // @override
-  async getMember(ctx: Context, param: Schema) {
+  async getMember(ctx: Context, param: PlainObject) {
     // member parameters can provide special query parameters as well,
     // and they can even control `forUpdate()` behavior:
     // {

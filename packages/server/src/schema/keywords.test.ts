@@ -1,7 +1,7 @@
 import { Application } from '../app/Application.ts'
 import { Model, type ModelClass } from '../models/Model.ts'
 import { ValidationError } from '../errors/index.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 function createApp(models: Record<string, ModelClass>) {
   return new Application({
@@ -10,7 +10,7 @@ function createApp(models: Record<string, ModelClass>) {
   })
 }
 
-function getValidationErrors(callback: () => unknown): Schema {
+function getValidationErrors(callback: () => unknown): PlainObject {
   try {
     callback()
   } catch (error) {
@@ -22,7 +22,7 @@ function getValidationErrors(callback: () => unknown): Schema {
 
 async function getAsyncValidationErrors(
   promise: Promise<unknown>
-): Promise<Schema> {
+): Promise<PlainObject> {
   const error = await promise.then(
     () => {
       throw new Error('Expected a validation error')
@@ -34,7 +34,7 @@ async function getAsyncValidationErrors(
 }
 
 describe('validate keyword', () => {
-  const receivedParams: Schema[] = []
+  const receivedParams: PlainObject[] = []
 
   class Recipe extends Model {
     static properties = {
@@ -55,7 +55,7 @@ describe('validate keyword', () => {
         type: 'array',
         items: {
           type: 'string',
-          validate(params: Schema) {
+          validate(params: PlainObject) {
             receivedParams.push(params)
             return true
           }
@@ -66,7 +66,7 @@ describe('validate keyword', () => {
         patternProperties: {
           '^[a-z]+$': {
             type: 'string',
-            validate(params: Schema) {
+            validate(params: PlainObject) {
               receivedParams.push(params)
               return true
             }
@@ -77,7 +77,9 @@ describe('validate keyword', () => {
         type: 'string',
         validate({ data }: { data: string }) {
           // Throw an error that carries Ajv-style errors itself.
-          const error: Error & { errors?: Schema[] } = new Error('invalid slug')
+          const error: Error & { errors?: PlainObject[] } = new Error(
+            'invalid slug'
+          )
           error.errors = [
             {
               instancePath: '/0',
@@ -109,7 +111,7 @@ describe('validate keyword', () => {
 
     // Root-level validation, validating properties in context of each other.
     static schema = {
-      validate({ data: recipe }: { data: Schema }) {
+      validate({ data: recipe }: { data: PlainObject }) {
         if (recipe.servings > 8 && !recipe.title) {
           throw new Error('large recipes need a title')
         }

@@ -1,11 +1,11 @@
 import { mixin } from '@ditojs/utils'
 import type { ModelClass } from '../models/Model.ts'
-import type { Schema } from '../types.ts'
+import type { SchemaObject } from '../types.ts'
 
 export const SessionMixin = mixin<ModelClass>(
   Model =>
     class extends Model {
-      static properties: Schema = {
+      static properties: SchemaObject = {
         id: {
           type: 'string',
           primary: true

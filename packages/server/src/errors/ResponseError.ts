@@ -1,17 +1,17 @@
 import { isPlainObject, isString } from '@ditojs/utils'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 export class ResponseError extends Error {
   declare status: number
   declare expose: boolean
-  declare data: Schema
+  declare data: PlainObject
 
   constructor(
     error?: unknown,
-    defaults: Schema = { message: 'Response error', status: 500 },
-    overrides?: Schema | null
+    defaults: PlainObject = { message: 'Response error', status: 500 },
+    overrides?: PlainObject | null
   ) {
-    const object: Schema = isPlainObject(error)
+    const object: PlainObject = isPlainObject(error)
       ? error
       : error instanceof Error
         ? getErrorObject(error)
@@ -57,8 +57,8 @@ export class ResponseError extends Error {
 }
 
 // Errors of other libraries carry these properties, e.g. Koa's and Node's:
-function getErrorObject(error: Error & Schema) {
-  const object: Schema = {
+function getErrorObject(error: Error & PlainObject) {
+  const object: PlainObject = {
     // For generic errors, explicitly copy message.
     message: error.message,
     ...error.toJSON?.()

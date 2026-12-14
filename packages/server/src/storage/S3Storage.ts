@@ -9,7 +9,7 @@ import { Storage, type StorageFile } from './Storage.ts'
 import { importPeer } from '../utils/module.ts'
 import type multer from '@koa/multer'
 import type { IncomingMessage } from 'http'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 export class S3Storage extends Storage {
   static type = 's3'
@@ -17,7 +17,7 @@ export class S3Storage extends Storage {
   // The S3 client of aws-lite, an optional peer that is imported untyped:
   s3: any = null
   bucket: string | null = null
-  uploadParams: Schema | null = null
+  uploadParams: PlainObject | null = null
 
   // @override
   async setup() {
@@ -95,23 +95,23 @@ export class S3Storage extends Storage {
   }
 
   // @override
-  _getFilePath(_file: Schema) {
+  _getFilePath(_file: PlainObject) {
     // There is no "local" file-path to files on S3.
     return undefined
   }
 
   // @override
-  _getFileUrl(file: Schema) {
+  _getFileUrl(file: PlainObject) {
     return this._getUrl(file.key)
   }
 
   // @override
-  async _addFile(file: Schema, data: Buffer | string) {
+  async _addFile(file: PlainObject, data: Buffer | string) {
     await this._upload(file.key, data, { ContentType: file.type })
   }
 
   // @override
-  async _removeFile(file: Schema) {
+  async _removeFile(file: PlainObject) {
     await this.s3.DeleteObject({
       Bucket: this.bucket,
       Key: file.key
@@ -120,7 +120,7 @@ export class S3Storage extends Storage {
   }
 
   // @override
-  async _readFile(file: Schema) {
+  async _readFile(file: PlainObject) {
     const {
       ContentType: type,
       Body: buffer
@@ -161,7 +161,11 @@ export class S3Storage extends Storage {
     return files
   }
 
-  async _upload(key: string, data: Readable | Buffer | string, params: Schema) {
+  async _upload(
+    key: string,
+    data: Readable | Buffer | string,
+    params: PlainObject
+  ) {
     const { s3 } = this
     const object = { Bucket: this.bucket, Key: key }
     params = { ...object, ...this.uploadParams, ...params }

@@ -11,10 +11,10 @@ import { ControllerError } from '../errors/index.ts'
 import { formatJson } from '../utils/json.ts'
 import { importPeer } from '../utils/module.ts'
 import type { Application } from '../app/Application.ts'
-import type { Context, Next, Schema } from '../types.ts'
+import type { Context, Next, PlainObject } from '../types.ts'
 
 export class AdminController extends Controller {
-  declare config: Schema
+  declare config: PlainObject
   declare mode: string
   declare isClosed: boolean
   declare koa: Koa

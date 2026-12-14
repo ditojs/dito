@@ -5,7 +5,7 @@ import type { Controller } from './Controller.ts'
 import type ControllerAction from './ControllerAction.ts'
 import type { Model, ModelClass } from '../models/Model.ts'
 import type { QueryBuilder } from '../query/index.ts'
-import type { Context, Schema } from '../types.ts'
+import type { Context, PlainObject } from '../types.ts'
 
 // Models mark one property with `version: true`. Member actions that return
 // such a model send its version in the `Dito-Record-Version` header, and saves
@@ -116,7 +116,7 @@ export async function sendRecordVersion(this: ControllerAction, ctx: Context) {
 export function addNextVersion(
   ctx: Context,
   modelClass: ModelClass,
-  body: Schema
+  body: PlainObject
 ) {
   const name = modelClass.versionProperty
   return name && body && ctx.memberVersion !== undefined

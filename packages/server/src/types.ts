@@ -7,8 +7,11 @@ import type { Controller } from './controllers/Controller.ts'
 import type ControllerAction from './controllers/ControllerAction.ts'
 import type { Model } from './models/Model.ts'
 
-// Schemas, and the data that they describe, are plain objects of any shape:
-export type Schema = Record<string, any>
+// Data, options and configs, as plain objects of any shape:
+export type PlainObject = Record<string, any>
+
+// Schemas, as plain objects of any shape:
+export type SchemaObject = Record<string, any>
 
 export type OrArrayOf<T> = T | T[]
 
@@ -28,8 +31,8 @@ export type Context = ParameterizedContext<
     request: { body: any }
     // koa-session's sessions, which hold data of any shape, and are cleared
     // by setting `null`:
-    get session(): Schema
-    set session(session: Schema | null)
+    get session(): PlainObject
+    set session(session: PlainObject | null)
     route: Record<string, any>
     params: Record<string, string>
     controller?: Controller
@@ -39,7 +42,7 @@ export type Context = ParameterizedContext<
     memberId?: unknown
     // Versions are integers or timestamps, see `checkVersion()`:
     memberVersion?: number | Date | null
-    filteredQuery?: Schema
+    filteredQuery?: PlainObject
     mountPath?: string
     login(user: Model, options?: LoginOptions): Promise<void>
     logout(options?: Record<string, unknown>): Promise<void>

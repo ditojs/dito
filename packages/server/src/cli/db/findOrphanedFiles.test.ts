@@ -4,7 +4,7 @@ import { Application } from '../../app/Application.ts'
 import { Model } from '../../models/index.ts'
 import { AssetMixin } from '../../mixins/index.ts'
 import { Storage } from '../../storage/index.ts'
-import type { Schema } from '../../types.ts'
+import type { PlainObject } from '../../types.ts'
 import { findOrphanedFiles } from './findOrphanedFiles.ts'
 import { createTestKnex } from '../../../../../tests/utils/test-knex.ts'
 import { createTestDatabase } from '../../../../../tests/utils/database.ts'
@@ -14,7 +14,7 @@ const lastModified = new Date('2026-11-01T10:00:00Z')
 class MemoryStorage extends Storage {
   keys = new Set<string>()
 
-  async _removeFile(file: Schema) {
+  async _removeFile(file: PlainObject) {
     this.keys.delete(file.key)
   }
 

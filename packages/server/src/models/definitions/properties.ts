@@ -1,11 +1,11 @@
 import { mergeReversed } from '../../utils/object.ts'
 import type { ModelClass, Relation } from '../Model.ts'
-import type { Schema } from '../../types.ts'
+import type { SchemaObject } from '../../types.ts'
 
-export default function properties(this: ModelClass, values: Schema[]) {
+export default function properties(this: ModelClass, values: SchemaObject[]) {
   const properties = mergeReversed(values)
   // Include auto-generated 'id' properties for models and relations.
-  const addIdProperty = (name: string, schema: Schema) => {
+  const addIdProperty = (name: string, schema: SchemaObject) => {
     if (!(name in properties)) {
       properties[name] = {
         type: 'integer',
@@ -57,11 +57,11 @@ export default function properties(this: ModelClass, values: Schema[]) {
   // - `name: type` to `name: { type }`
   // - `name: [...items]` to `name: { type: 'array', items }
   // NOTE: Substitutions on all other levels happen in convertSchema()
-  const ids: [string, Schema][] = []
-  const rest: [string, Schema][] = []
+  const ids: [string, SchemaObject][] = []
+  const rest: [string, SchemaObject][] = []
   for (const [name, property] of Object.entries(properties)) {
     // Also sort properties by kind: primary id > foreign id > rest:
-    const entry: [string, Schema] = [name, property]
+    const entry: [string, SchemaObject] = [name, property]
     if (property.primary) {
       ids.unshift(entry)
     } else if (property.foreign) {
@@ -71,7 +71,7 @@ export default function properties(this: ModelClass, values: Schema[]) {
     }
   }
   // Finally recompile a new properties object out of the sorted properties.
-  return [...ids, ...rest].reduce((merged: Schema, [name, property]) => {
+  return [...ids, ...rest].reduce((merged: SchemaObject, [name, property]) => {
     merged[name] = property
     return merged
   }, {})

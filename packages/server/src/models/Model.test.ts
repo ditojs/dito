@@ -13,7 +13,7 @@ import {
 import { Model, type ModelClass } from './Model.ts'
 import RelationAccessor from './RelationAccessor.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject, SchemaObject } from '../types.ts'
 
 // Uses the PostgreSQL dialect without a connection, to compile queries to SQL.
 function createApp(
@@ -37,8 +37,8 @@ describe('Model.getProperty: type inference for $ref/discriminator schemas', () 
     definitions = {}
   }: {
     name: string
-    properties: Schema
-    definitions?: Schema
+    properties: SchemaObject
+    definitions?: SchemaObject
   }) {
     return Model.getProperty.call(
       { definition: { properties }, jsonSchema: { definitions } },
@@ -124,8 +124,8 @@ describe('Model.getPropertyOrRelationAtDataPath: traversal through inferred type
     definitions = {}
   }: {
     dataPath: string
-    properties: Schema
-    definitions?: Schema
+    properties: SchemaObject
+    definitions?: SchemaObject
   }) {
     const host = {
       definition: { properties },
@@ -731,7 +731,7 @@ describe('Model validation of relations and nullable references', () => {
 
   createApp({ Author, Book })
 
-  async function getGraphErrors(json: Schema) {
+  async function getGraphErrors(json: PlainObject) {
     const book = Book.fromJson(json, { skipValidation: true })
     const error = await book.$validateGraph().catch(error => error)
     expect(error).toBeInstanceOf(ValidationError)
@@ -1159,7 +1159,7 @@ describe('Model relation accessors', () => {
     const { joinModelClass } = Team.$members
     expect(joinModelClass!.tableName).toBe('TeamMember')
     // The query builder methods are mixed into model classes untyped:
-    expect(typeof (joinModelClass as Schema).where).toBe('function')
+    expect(typeof (joinModelClass as PlainObject).where).toBe('function')
     expect(Team.$members.joinModelClass).toBe(joinModelClass)
     expect(Team.$captain.joinModelClass).toBe(null)
   })

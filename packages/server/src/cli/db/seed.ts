@@ -6,10 +6,11 @@ import pluralize from 'pluralize'
 import { isFunction, isArray, camelize } from '@ditojs/utils'
 import type { Application } from '../../app/Application.ts'
 import type { ModelClass } from '../../models/Model.ts'
-import type { OrArrayOf, Schema } from '../../types.ts'
+import type { OrArrayOf, PlainObject } from '../../types.ts'
 
 // Seeds are the data of models, or functions that seed them:
-type Seed = OrArrayOf<Schema> | ((models: Application['models']) => unknown)
+type Seed =
+  OrArrayOf<PlainObject> | ((models: Application['models']) => unknown)
 
 export async function seed(app: Application) {
   const seedDir = path.join(app.basePath, 'seeds')

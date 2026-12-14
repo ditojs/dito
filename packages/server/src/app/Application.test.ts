@@ -18,7 +18,7 @@ import {
   createTestKnex,
   isSQLiteTest
 } from '../../../../tests/utils/test-knex.ts'
-import type { Context, Schema } from '../types.ts'
+import type { Context, PlainObject, SchemaObject } from '../types.ts'
 
 type ApplicationOptions = NonNullable<
   ConstructorParameters<typeof Application>[0]
@@ -656,7 +656,7 @@ describe('Application', () => {
 
     it(`compiles Dito.js' schema format`, () => {
       const app = createApp()
-      const compile = (schema: Schema) =>
+      const compile = (schema: SchemaObject) =>
         app.compileDitoSchema(schema, { throw: false })!
       const validateEmail = compile({
         type: 'string',
@@ -744,7 +744,7 @@ describe('Application', () => {
       const errors = [
         { instancePath: '/title', keyword: 'type', message: 'is wrong' }
       ] as ErrorObject[]
-      const create = (log: Schema) =>
+      const create = (log: PlainObject) =>
         createApp({ config: { log } }).createValidationError({
           type: 'ParameterValidation',
           message: 'Invalid',
@@ -790,7 +790,7 @@ describe('Application', () => {
         headers: { vary: 'Origin' },
         status: 500
       })
-      const formatted = createApp().formatError(error) as Schema
+      const formatted = createApp().formatError(error) as PlainObject
       expect(formatted.headers).toBeUndefined()
       expect(formatted.status).toBe(500)
       expect(formatted.message).toBe('Burnt')
@@ -1007,7 +1007,10 @@ describe('Application', () => {
       return { Pantry, Fridge }
     }
 
-    async function getDeletedWhileRunning(config: Schema, duration: number) {
+    async function getDeletedWhileRunning(
+      config: PlainObject,
+      duration: number
+    ) {
       const deleted: string[] = []
       const app = createApp({
         config: { app: config, log: { errors: false } },
@@ -1076,7 +1079,7 @@ describe('Application', () => {
   })
 
   describe('middleware', () => {
-    const createKitchenApp = (config?: Schema) =>
+    const createKitchenApp = (config?: PlainObject) =>
       createApp({
         config: { app: { normalizePaths: true, ...config } },
         controllers: { Kitchen },
@@ -1297,7 +1300,7 @@ describe('Application', () => {
 
   // Booting PGlite can exceed the default timeout under full-suite load.
   describe('knex', { timeout: 30_000 }, () => {
-    const createKnexApp = ({ knex, ...config }: Schema = {}) =>
+    const createKnexApp = ({ knex, ...config }: PlainObject = {}) =>
       createApp({
         config: {
           knex: { ...createTestKnex(), ...knex },

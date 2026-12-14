@@ -1,6 +1,6 @@
 import { AssetFile } from './AssetFile.ts'
 import type { Storage } from './Storage.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 const uuidPattern = (
   '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-' +
@@ -145,7 +145,7 @@ describe('AssetFile', () => {
   describe('convert()', () => {
     it('turns plain objects into files bound to the storage', async () => {
       const storage = {
-        getFilePath: (file: Schema) => `/library/${file.key}`,
+        getFilePath: (file: PlainObject) => `/library/${file.key}`,
         readFile: async () => Buffer.from('content')
       } as Partial<Storage> as Storage
       const object = { key: 'abc.txt', name: 'a.txt', type: 'text/plain' }

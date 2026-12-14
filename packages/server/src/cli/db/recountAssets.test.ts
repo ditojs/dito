@@ -4,7 +4,7 @@ import { Application } from '../../app/Application.ts'
 import { Model } from '../../models/index.ts'
 import { AssetMixin } from '../../mixins/index.ts'
 import { AssetFile, Storage } from '../../storage/index.ts'
-import type { Schema } from '../../types.ts'
+import type { PlainObject } from '../../types.ts'
 import { recountAssets } from './recountAssets.ts'
 import { createTestKnex } from '../../../../../tests/utils/test-knex.ts'
 import { createTestDatabase } from '../../../../../tests/utils/database.ts'
@@ -12,7 +12,7 @@ import { createTestDatabase } from '../../../../../tests/utils/database.ts'
 class MemoryStorage extends Storage {
   keys = new Set<string>()
 
-  async _addFile(file: Schema) {
+  async _addFile(file: PlainObject) {
     this.keys.add(file.key)
   }
 

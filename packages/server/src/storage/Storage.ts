@@ -12,7 +12,7 @@ import { resolveFileUrl } from '../utils/asset.ts'
 import type { IncomingMessage } from 'http'
 import type { Readable } from 'stream'
 import type { Application } from '../app/Application.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 // The file objects of multer, with the properties that storages add, and the
 // stream of the upload that multer passes on to storage engines:
@@ -32,7 +32,7 @@ const headLength = 8 * 1024 * 1024
 export class Storage {
   declare app: Application
   declare name: string
-  declare config: Schema
+  declare config: PlainObject
   declare url?: string
   declare path?: string
   declare isPublic: boolean
@@ -45,7 +45,7 @@ export class Storage {
 
   isInitialized = false
 
-  constructor(app: Application, name: string, config: Schema) {
+  constructor(app: Application, name: string, config: PlainObject) {
     this.app = app
     this.name = name
     this.config = config
@@ -84,7 +84,7 @@ export class Storage {
     return storageClasses[type] || null
   }
 
-  getUploadStorage(config: Schema): multer.StorageEngine | null {
+  getUploadStorage(config: PlainObject): multer.StorageEngine | null {
     // Returns a storage that inherits from this.storage but overrides
     // _handleFile to pass on `config` to the call of `handleUpload()`
     return this.storage
@@ -107,7 +107,7 @@ export class Storage {
       : null
   }
 
-  getUploadHandler(config: Schema & multer.Options) {
+  getUploadHandler(config: PlainObject & multer.Options) {
     const storage = this.getUploadStorage(config)
     return storage ? multer({ ...config, storage }).any() : null
   }
@@ -125,7 +125,7 @@ export class Storage {
     )
   }
 
-  convertAssetFile(file: Schema, { trusted = false } = {}) {
+  convertAssetFile(file: PlainObject, { trusted = false } = {}) {
     const isInstance = file instanceof AssetFile
     // Files from allowed sources keep their `url`, as imports fetch their data
     // from it. `AssetFile` instances that are converted again keep theirs, as
@@ -177,7 +177,7 @@ export class Storage {
 
   convertStorageFile(storageFile: StorageFile) {
     // Convert multer file object to our own file object format:
-    const file: Schema = {
+    const file: PlainObject = {
       key: storageFile.key,
       name: storageFile.originalname,
       type: storageFile.mimetype,
@@ -195,7 +195,7 @@ export class Storage {
     return storageFiles.map(storageFile => this.convertStorageFile(storageFile))
   }
 
-  async addFile(file: Schema, data: Buffer | string) {
+  async addFile(file: PlainObject, data: Buffer | string) {
     await this._addFile(file, data)
     file.size = Buffer.byteLength(data)
     // TODO: Support `config.readDimensions`, but this can only be done once
@@ -204,11 +204,11 @@ export class Storage {
     return file
   }
 
-  async removeFile(file: Schema) {
+  async removeFile(file: PlainObject) {
     await this._removeFile(file)
   }
 
-  async readFile(file: Schema) {
+  async readFile(file: PlainObject) {
     return this._readFile(file)
   }
 
@@ -220,19 +220,19 @@ export class Storage {
     return this._listFiles()
   }
 
-  getFilePath(file: Schema) {
+  getFilePath(file: PlainObject) {
     return this._getFilePath(file)
   }
 
-  getFileUrl(file: Schema) {
+  getFileUrl(file: PlainObject) {
     return this.isPublic ? this._getFileUrl(file) : undefined
   }
 
-  signAssetFile(file: Schema) {
+  signAssetFile(file: PlainObject) {
     file.signature = this._signAssetFile(file)
   }
 
-  verifyAssetFile(file: Schema) {
+  verifyAssetFile(file: PlainObject) {
     // Files without a string key can't carry a valid signature.
     if (isString(file?.key)) {
       const expected = this._signAssetFile(file)
@@ -249,7 +249,7 @@ export class Storage {
     return false
   }
 
-  _signAssetFile(file: Schema) {
+  _signAssetFile(file: PlainObject) {
     // Koa also accepts a `Keygrip` as `keys`, but the application sets arrays:
     const secret = (
       (this.app.keys as string[] | undefined)?.[0] ??
@@ -287,23 +287,23 @@ export class Storage {
   }
 
   // @overridable
-  _getFilePath(_file: Schema): string | undefined {
+  _getFilePath(_file: PlainObject): string | undefined {
     return undefined
   }
 
   // @overridable
-  _getFileUrl(_file: Schema): string | undefined {
+  _getFileUrl(_file: PlainObject): string | undefined {
     return undefined
   }
 
   // @overridable
-  async _addFile(_file: Schema, _data: Buffer | string) {}
+  async _addFile(_file: PlainObject, _data: Buffer | string) {}
 
   // @overridable
-  async _removeFile(_file: Schema) {}
+  async _removeFile(_file: PlainObject) {}
 
   // @overridable
-  async _readFile(_file: Schema): Promise<Buffer | undefined> {
+  async _readFile(_file: PlainObject): Promise<Buffer | undefined> {
     return undefined
   }
 
@@ -322,7 +322,7 @@ export class Storage {
   async _handleUpload(
     req: IncomingMessage,
     file: StorageFile,
-    config: Schema
+    config: PlainObject
   ) {
     if (
       config.readDimensions &&

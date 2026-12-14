@@ -19,7 +19,7 @@ import { createLookup } from '../utils/object.ts'
 import { getScope } from '../utils/scope.ts'
 import type { Knex } from 'knex'
 import type { Model, ModelClass } from '../models/Model.ts'
-import type { Schema, OrArrayOf } from '../types.ts'
+import type { PlainObject, OrArrayOf } from '../types.ts'
 
 // objection's private API to convert raw builders, see `raw()`:
 declare module 'objection' {
@@ -49,9 +49,9 @@ interface QueryBuilderBase extends PromiseLike<any> {
   knex(): Knex
   clone(): this
   execute(): Promise<any>
-  childQueryOf(query: QueryBuilder, options?: Schema): this
+  childQueryOf(query: QueryBuilder, options?: PlainObject): this
   context(): objection.QueryContext
-  context(context: Schema): this
+  context(context: PlainObject): this
   transacting(trx: Knex.Transaction): this
   runAfter(callback: (result: any, query: this) => any): this
   onError(callback: (error: Error, query: this) => any): this
@@ -63,19 +63,19 @@ interface QueryBuilderBase extends PromiseLike<any> {
   isInternal(): boolean
   isJoinChildQuery(): boolean
   hasSelects(): boolean
-  graphExpressionObject(): Schema | null
+  graphExpressionObject(): PlainObject | null
   toKnexQuery(): Knex.QueryBuilder
   tableRefFor(modelClass: ModelClass): string
   resultSize(): Promise<number>
-  modifiers(modifiers: Schema): this
+  modifiers(modifiers: PlainObject): this
   withGraph(expr: unknown, options?: objection.WithGraphOptions): this
   truncate(): PromiseLike<unknown>
   insert(data?: unknown): this
   insertAndFetch(data?: unknown): this
-  insertGraph(data: unknown, options?: Schema): this
-  insertGraphAndFetch(data: unknown, options?: Schema): this
-  upsertGraph(data: unknown, options?: Schema): this
-  upsertGraphAndFetch(data: unknown, options?: Schema): this
+  insertGraph(data: unknown, options?: PlainObject): this
+  insertGraphAndFetch(data: unknown, options?: PlainObject): this
+  upsertGraph(data: unknown, options?: PlainObject): this
+  upsertGraphAndFetch(data: unknown, options?: PlainObject): this
   update(data?: unknown): this
   updateAndFetch(data: unknown): this
   updateAndFetchById(id: unknown, data: unknown): this
@@ -89,7 +89,7 @@ interface QueryBuilderBase extends PromiseLike<any> {
   relate(ids: unknown): this
   for(ids: unknown): this
   unrelate(): this
-  throwIfNotFound(data?: Schema): this
+  throwIfNotFound(data?: PlainObject): this
   first(...args: any[]): this
   findOne(...args: any[]): this
   select(...args: any[]): this
@@ -192,7 +192,7 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
   }
 
   // @override
-  childQueryOf(query: QueryBuilder, options?: Schema) {
+  childQueryOf(query: QueryBuilder, options?: PlainObject) {
     super.childQueryOf(query, options)
     if (this.isInternal()) {
       // Internal queries shouldn't apply or inherit any scopes, not even the
@@ -567,16 +567,16 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
   }
 
   // @override
-  insert(data: OrArrayOf<Schema>) {
+  insert(data: OrArrayOf<PlainObject>) {
     return this.#insert(data, 'insert')
   }
 
   // @override
-  insertAndFetch(data: OrArrayOf<Schema>) {
+  insertAndFetch(data: OrArrayOf<PlainObject>) {
     return this.#insert(data, 'insertAndFetch')
   }
 
-  #insert(data: OrArrayOf<Schema>, method: 'insert' | 'insertAndFetch') {
+  #insert(data: OrArrayOf<PlainObject>, method: 'insert' | 'insertAndFetch') {
     // Objection may split arrays into several queries, so insert them in one
     // transaction:
     if (isArray(data) && data.length > 1) {
@@ -621,13 +621,13 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
   }
 
   // @override
-  patchAndFetchById(id: unknown, data: Schema) {
+  patchAndFetchById(id: unknown, data: PlainObject) {
     this.context({ byId: id })
     return super.patchAndFetchById(id, data)
   }
 
   // @override
-  updateAndFetchById(id: unknown, data: Schema) {
+  updateAndFetchById(id: unknown, data: PlainObject) {
     this.context({ byId: id })
     return super.updateAndFetchById(id, data)
   }
@@ -642,28 +642,28 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
   // arrays of models, each saved by its id, in one transaction.
   // See: https://gitter.im/Vincit/objection.js?at=5f994a5900a0f3369d366d6f
 
-  patchAndFetch(data: OrArrayOf<Schema>) {
+  patchAndFetch(data: OrArrayOf<PlainObject>) {
     return isArray(data)
       ? this.#saveById(data, 'patch', 'upsertGraphAndFetch')
       : super.patchAndFetch(data)
   }
 
-  updateAndFetch(data: OrArrayOf<Schema>) {
+  updateAndFetch(data: OrArrayOf<PlainObject>) {
     return isArray(data)
       ? this.#saveById(data, 'update', 'upsertGraphAndFetch')
       : super.updateAndFetch(data)
   }
 
-  upsert(data: Schema[]) {
+  upsert(data: PlainObject[]) {
     return this.#saveById(data, 'upsert', 'upsertGraph')
   }
 
-  upsertAndFetch(data: Schema[]) {
+  upsertAndFetch(data: PlainObject[]) {
     return this.#saveById(data, 'upsert', 'upsertGraphAndFetch')
   }
 
   #saveById(
-    data: Schema[],
+    data: PlainObject[],
     action: 'patch' | 'update' | 'upsert',
     graphMethod: 'upsertGraph' | 'upsertGraphAndFetch'
   ) {
@@ -696,12 +696,12 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
   }
 
   // @override
-  insertGraph(data: OrArrayOf<Schema>, options?: Schema) {
+  insertGraph(data: OrArrayOf<PlainObject>, options?: PlainObject) {
     return this.#writeGraph('insertGraph', data, options, insertGraphDefaults)
   }
 
   // @override
-  insertGraphAndFetch(data: OrArrayOf<Schema>, options?: Schema) {
+  insertGraphAndFetch(data: OrArrayOf<PlainObject>, options?: PlainObject) {
     return this.#writeGraph(
       'insertGraphAndFetch',
       data,
@@ -711,12 +711,12 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
   }
 
   // @override
-  upsertGraph(data: OrArrayOf<Schema>, options?: Schema) {
+  upsertGraph(data: OrArrayOf<PlainObject>, options?: PlainObject) {
     return this.#writeGraph('upsertGraph', data, options, upsertGraphDefaults)
   }
 
   // @override
-  upsertGraphAndFetch(data: OrArrayOf<Schema>, options?: Schema) {
+  upsertGraphAndFetch(data: OrArrayOf<PlainObject>, options?: PlainObject) {
     return this.#writeGraph(
       'upsertGraphAndFetch',
       data,
@@ -725,11 +725,11 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
     )
   }
 
-  patchGraph(data: OrArrayOf<Schema>, options?: Schema) {
+  patchGraph(data: OrArrayOf<PlainObject>, options?: PlainObject) {
     return this.#writeGraph('upsertGraph', data, options, patchGraphDefaults)
   }
 
-  patchGraphAndFetch(data: OrArrayOf<Schema>, options?: Schema) {
+  patchGraphAndFetch(data: OrArrayOf<PlainObject>, options?: PlainObject) {
     return this.#writeGraph(
       'upsertGraphAndFetch',
       data,
@@ -738,11 +738,11 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
     )
   }
 
-  updateGraph(data: OrArrayOf<Schema>, options?: Schema) {
+  updateGraph(data: OrArrayOf<PlainObject>, options?: PlainObject) {
     return this.#writeGraph('upsertGraph', data, options, updateGraphDefaults)
   }
 
-  updateGraphAndFetch(data: OrArrayOf<Schema>, options?: Schema) {
+  updateGraphAndFetch(data: OrArrayOf<PlainObject>, options?: PlainObject) {
     return this.#writeGraph(
       'upsertGraphAndFetch',
       data,
@@ -751,7 +751,11 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
     )
   }
 
-  upsertGraphAndFetchById(id: unknown, data: Schema, options?: Schema) {
+  upsertGraphAndFetchById(
+    id: unknown,
+    data: PlainObject,
+    options?: PlainObject
+  ) {
     this.context({ byId: id })
     return this.upsertGraphAndFetch(
       {
@@ -762,7 +766,11 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
     )
   }
 
-  patchGraphAndFetchById(id: unknown, data: Schema, options?: Schema) {
+  patchGraphAndFetchById(
+    id: unknown,
+    data: PlainObject,
+    options?: PlainObject
+  ) {
     this.context({ byId: id })
     return this.patchGraphAndFetch(
       {
@@ -773,7 +781,11 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
     )
   }
 
-  updateGraphAndFetchById(id: unknown, data: Schema, options?: Schema) {
+  updateGraphAndFetchById(
+    id: unknown,
+    data: PlainObject,
+    options?: PlainObject
+  ) {
     this.context({ byId: id })
     return this.updateGraphAndFetch(
       {
@@ -786,9 +798,9 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
 
   #writeGraph(
     method: GraphMethod,
-    data: OrArrayOf<Schema>,
-    options: Schema | undefined,
-    defaults: Schema
+    data: OrArrayOf<PlainObject>,
+    options: PlainObject | undefined,
+    defaults: PlainObject
   ) {
     rejectGraphControlProps(this.modelClass(), data)
     const graphProcessor = new GraphProcessor(
@@ -906,9 +918,9 @@ for (const key of [
 }
 
 // Strip relations, as array saves only write the models:
-function omitRelations(modelClass: ModelClass, data: OrArrayOf<Schema>) {
+function omitRelations(modelClass: ModelClass, data: OrArrayOf<PlainObject>) {
   const relations = modelClass.getRelations()
-  const omit = (model: Schema) =>
+  const omit = (model: PlainObject) =>
     model instanceof modelClass
       ? model.$clone({ shallow: true })
       : pickBy(model, (value, key) => !(key in relations))
@@ -992,11 +1004,11 @@ const updateGraphDefaults = {
 
 function addGraphScope(
   modelClass: ModelClass,
-  expr: Schema,
+  expr: PlainObject,
   scopes: string[],
-  modifiers: Schema,
+  modifiers: PlainObject,
   isRoot = false
-): Schema {
+): PlainObject {
   if (isRoot) {
     expr = clone(expr)
   } else {

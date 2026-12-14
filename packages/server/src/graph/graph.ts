@@ -15,25 +15,25 @@ import type {
   ModelOptions,
   Relation
 } from '../models/Model.ts'
-import type { OrArrayOf, Schema } from '../types.ts'
+import type { OrArrayOf, PlainObject } from '../types.ts'
 
 // objection's private API to parse relation expressions:
 declare module 'objection' {
   namespace QueryBuilder {
-    function parseRelationExpression(expr: unknown): Schema
+    function parseRelationExpression(expr: unknown): PlainObject
   }
 }
 
 // The models that relations are parsed into, by their data:
 type ParseOptions = ModelOptions & { cache?: Map<object, unknown> }
-type ModelData = OrArrayOf<Schema> | null | undefined
+type ModelData = OrArrayOf<PlainObject> | null | undefined
 // Graphs hold models, or data of any shape that `ensureModelGraph()` converts:
 type ModelGraph = any
 
 // Similar to Objection's private `modelClass.ensureModel(model)`:
 export function ensureModel(
   modelClass: ModelClass,
-  model: Schema | null | undefined,
+  model: PlainObject | null | undefined,
   options?: ParseOptions
 ) {
   return !model
@@ -122,7 +122,7 @@ function ensureModelGraph(
 
 function parseRelationsIntoModelInstances(
   model: Model,
-  json: Schema,
+  json: PlainObject,
   options: ParseOptions = {}
 ) {
   if (!options.cache) {
@@ -193,7 +193,7 @@ function parseRelationObject(
 export function filterGraph(
   rootModelClass: ModelClass,
   modelGraph: ModelGraph,
-  expr: string | Schema
+  expr: string | PlainObject
 ) {
   expr = QueryBuilder.parseRelationExpression(expr)
   modelGraph = ensureModelGraph(rootModelClass, modelGraph, {
@@ -227,7 +227,7 @@ export function filterGraph(
 export async function populateGraph(
   rootModelClass: ModelClass,
   graph: ModelGraph,
-  expr: string | Schema,
+  expr: string | PlainObject,
   trx?: objection.TransactionOrKnex
 ) {
   // TODO: Optimize the scenario where an item that isn't a leaf is a

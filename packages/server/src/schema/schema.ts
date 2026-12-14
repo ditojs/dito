@@ -1,5 +1,5 @@
 import { isObject, isArray, isString, isEmpty, equals } from '@ditojs/utils'
-import type { Schema } from '../types.ts'
+import type { SchemaObject } from '../types.ts'
 
 // The options are shared with the validator, see `compileDitoSchema()`:
 type ConvertOptions = { useInstanceOf?: boolean; [key: string]: any }
@@ -11,7 +11,7 @@ type AnySchema = any
 
 interface Entry {
   schema: AnySchema
-  definitions: Schema
+  definitions: SchemaObject
   parentEntries: Entry[]
 }
 
@@ -68,9 +68,9 @@ export function convertSchema(
   // To prevent circular references, cache the entry before all conversion work.
   schemaCache.set(original, entry)
 
-  let definitions: Schema | null = null
+  let definitions: SchemaObject | null = null
   let jsonType: string | null = null
-  let unwrappedSchema: Schema | null = null
+  let unwrappedSchema: SchemaObject | null = null
   if (isArray(schema)) {
     // Needed for allOf, anyOf, oneOf, not, items, see below. The items are
     // converted once `entry.schema` is set, see below:
@@ -79,7 +79,7 @@ export function convertSchema(
     // Create a shallow clone so we can modify and return:
     // Also collect and propagate the definitions up to the root schema through
     // `options.definitions`, as passed from `Model static get jsonSchema()`:
-    const { definitions: defs, ...rest }: Schema = schema
+    const { definitions: defs, ...rest }: SchemaObject = schema
     definitions = defs
     schema = rest
     const { $ref, type }: { $ref: unknown; type: string } = schema
@@ -191,7 +191,7 @@ export function convertSchema(
 }
 
 function convertNestedSchemas(
-  schema: Schema,
+  schema: SchemaObject,
   jsonType: string | null,
   options: ConvertOptions,
   entry: Entry,
@@ -311,11 +311,11 @@ function convertNestedSchemas(
 }
 
 function convertProperties(
-  schemaProperties: Schema,
+  schemaProperties: SchemaObject,
   options: ConvertOptions,
   entry: Entry
 ) {
-  const properties: Schema = {}
+  const properties: SchemaObject = {}
   const required: string[] = []
   for (const [key, property] of Object.entries(schemaProperties)) {
     properties[key] = convertSchema(property, options, entry)
@@ -328,11 +328,11 @@ function convertProperties(
 }
 
 function convertDefinitions(
-  definitions: Schema,
+  definitions: SchemaObject,
   options: ConvertOptions,
   entry: Entry
 ) {
-  let converted: Schema | null = null
+  let converted: SchemaObject | null = null
   for (const [key, schema] of Object.entries(definitions)) {
     if (!key.startsWith('#')) {
       throw new Error(
@@ -349,7 +349,7 @@ function convertDefinitions(
   return converted
 }
 
-function mergeDefinitions(definitions: Schema, defs: Schema) {
+function mergeDefinitions(definitions: SchemaObject, defs: SchemaObject) {
   for (const [key, def] of Object.entries(defs)) {
     const definition = definitions[key]
     if (definition && !equals(definition, def)) {
@@ -367,7 +367,7 @@ function mergeDefinitions(definitions: Schema, defs: Schema) {
 
 function mergeDefinitionsRecursively(
   entry: Entry,
-  definitions: Schema,
+  definitions: SchemaObject,
   visited = new WeakSet<Entry>()
 ) {
   if (!visited.has(entry)) {
@@ -382,11 +382,11 @@ function mergeDefinitionsRecursively(
   }
 }
 
-function addFormat(schema: Schema, newFormat: string) {
+function addFormat(schema: SchemaObject, newFormat: string) {
   // Support multiple `format` keywords through `allOf`:
   const { allOf, format, ...rest } = schema
   if (format || allOf) {
-    if (!allOf?.find(({ format }: Schema) => format === newFormat)) {
+    if (!allOf?.find(({ format }: SchemaObject) => format === newFormat)) {
       schema = {
         ...rest,
         allOf: [

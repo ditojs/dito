@@ -1,6 +1,6 @@
 import { isObject, isFunction, asArray } from '@ditojs/utils'
 import { getInheritanceChain } from './object.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 /**
  * Parses a handler definition into a plain descriptor, without modifying the
@@ -17,7 +17,7 @@ import type { Schema } from '../types.ts'
  * @return the descriptor, or `null` if the definition doesn't provide a
  *   handler function
  */
-export function parseHandlerDefinition(definition: Schema) {
+export function parseHandlerDefinition(definition: PlainObject) {
   const isFunctionDefinition = isFunction(definition)
   if (!isFunctionDefinition && !isFunction(definition?.handler)) {
     return null
@@ -34,7 +34,7 @@ export function parseHandlerDefinition(definition: Schema) {
     response,
     options = {},
     ...extra
-  }: Schema = isFunctionDefinition ? { ...definition } : definition
+  }: PlainObject = isFunctionDefinition ? { ...definition } : definition
 
   // Leftovers of the former `returns` would otherwise be silently ignored,
   // skipping the validation of the response:
@@ -75,7 +75,7 @@ export function parseHandlerDefinition(definition: Schema) {
 // Parse the handler definitions on all levels of `values` once, as levels are
 // shared, and replace object-form ones with their handlers, so `super` finds
 // functions, and let `super` in `handler()` reach the parent level:
-export function convertHandlerDefinitions(values: Schema) {
+export function convertHandlerDefinitions(values: PlainObject) {
   for (const level of getInheritanceChain(values)) {
     const definitions = definitionsByLevel.get(level) ?? {}
     for (const [key, value] of Object.entries(level)) {
@@ -90,7 +90,7 @@ export function convertHandlerDefinitions(values: Schema) {
 }
 
 // Get the definition of `values[key]` as given on the level that defines it:
-export function getHandlerDefinition(values: Schema, key: string) {
+export function getHandlerDefinition(values: PlainObject, key: string) {
   const level = getInheritanceChain(values).find(
     object => Object.hasOwn(object, key)
   )
@@ -99,7 +99,7 @@ export function getHandlerDefinition(values: Schema, key: string) {
 }
 
 // Collect the `authorize` settings of the handlers that `level` defines:
-export function getOwnHandlerAuthorize(level: Schema) {
+export function getOwnHandlerAuthorize(level: PlainObject) {
   // `convertHandlerDefinitions()` parsed all levels of the values:
   const definitions = definitionsByLevel.get(level)!
   const entries = Object.keys(level).map(
@@ -110,4 +110,4 @@ export function getOwnHandlerAuthorize(level: Schema) {
   )
 }
 
-const definitionsByLevel = new WeakMap<object, Schema>()
+const definitionsByLevel = new WeakMap<object, PlainObject>()

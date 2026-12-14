@@ -24,7 +24,7 @@ import type { Actions } from './Controller.ts'
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 import type { UserModel } from '../models/UserModel.ts'
 import type { UserModelClass } from '../mixins/UserMixin.ts'
-import type { Context, Schema } from '../types.ts'
+import type { Context, PlainObject } from '../types.ts'
 
 // The context of a logged-in user, after the checks below. The handlers that
 // call `this.checkConfirmedAccess()` declare their `this`, as assertions only
@@ -186,7 +186,7 @@ export class UsersController extends ModelController {
         passkey: { type: 'object' }
       },
 
-      async handler(ctx: Context, { password, code, passkey }: Schema) {
+      async handler(ctx: Context, { password, code, passkey }: PlainObject) {
         checkAuthentication(this, ctx)
         const { user } = ctx.state
         if (this.passkeys && passkey) {
@@ -217,7 +217,11 @@ export class UsersController extends ModelController {
         password: { type: 'string', required: true }
       },
 
-      async handler(this: UsersController, ctx: Context, { password }: Schema) {
+      async handler(
+        this: UsersController,
+        ctx: Context,
+        { password }: PlainObject
+      ) {
         this.checkConfirmedAccess(ctx)
         const { user } = ctx.state
         const { passwordProperty } = this.modelClass.definition.options
@@ -271,7 +275,7 @@ export class UsersController extends ModelController {
         password: { type: 'string', required: true }
       },
 
-      async handler(ctx: Context, { token, password }: Schema) {
+      async handler(ctx: Context, { token, password }: PlainObject) {
         const user = await findPasswordResetUser(this, ctx, token)
         if (user) {
           const { passwordProperty } = this.modelClass.definition.options

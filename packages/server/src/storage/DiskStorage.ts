@@ -5,7 +5,7 @@ import { mapConcurrently } from '@ditojs/utils'
 import { removeIfEmpty } from '../utils/fs.ts'
 import { Storage, type StorageFile } from './Storage.ts'
 import { AssetError } from '../errors/AssetError.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 // NOTE: `setup()` checks `path`, so `_getPath()` always returns one here.
 export class DiskStorage extends Storage {
@@ -40,7 +40,7 @@ export class DiskStorage extends Storage {
   }
 
   // @override
-  _getFilePath(file: Schema) {
+  _getFilePath(file: PlainObject) {
     const filePath = this._getPath(this._getNestedFolder(file.key), file.key)!
     // Never address files outside of the storage folder or the folder itself,
     // whatever the key. `path.join()` also handles folders at the root.
@@ -52,12 +52,12 @@ export class DiskStorage extends Storage {
   }
 
   // @override
-  _getFileUrl(file: Schema) {
+  _getFileUrl(file: PlainObject) {
     return this._getUrl(this._getNestedFolder(file.key, true), file.key)
   }
 
   // @override
-  async _addFile(file: Schema, data: Buffer | string) {
+  async _addFile(file: PlainObject, data: Buffer | string) {
     const filePath = this._getFilePath(file)
     const dir = path.dirname(filePath)
     await fs.mkdir(dir, { recursive: true })
@@ -65,7 +65,7 @@ export class DiskStorage extends Storage {
   }
 
   // @override
-  async _removeFile(file: Schema) {
+  async _removeFile(file: PlainObject) {
     const filePath = this._getFilePath(file)
     await fs.unlink(filePath)
     if (this.nestedFolders) {
@@ -78,7 +78,7 @@ export class DiskStorage extends Storage {
   }
 
   // @override
-  async _readFile(file: Schema) {
+  async _readFile(file: PlainObject) {
     return fs.readFile(this._getFilePath(file))
   }
 

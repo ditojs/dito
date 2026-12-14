@@ -2,13 +2,13 @@ import { mixin } from '@ditojs/utils'
 import { TimestampedMixin } from './TimestampedMixin.ts'
 import { formatDatabaseFile } from '../utils/asset.ts'
 import type { ModelClass, ModelOptions } from '../models/Model.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject, SchemaObject } from '../types.ts'
 
 // Asset models are always to be time-stamped:
 export const AssetMixin = mixin<ModelClass>(
   Model =>
     class extends TimestampedMixin(Model) {
-      static properties: Schema = {
+      static properties: SchemaObject = {
         key: {
           type: 'string',
           required: true,
@@ -75,7 +75,7 @@ export const AssetMixin = mixin<ModelClass>(
       }
 
       // @override
-      $formatDatabaseJson(json: Schema) {
+      $formatDatabaseJson(json: PlainObject) {
         if (json.file) {
           json.file = formatDatabaseFile(json.file)
         }
@@ -83,7 +83,7 @@ export const AssetMixin = mixin<ModelClass>(
       }
 
       // @override
-      $parseJson(json: Schema, options: ModelOptions = {}) {
+      $parseJson(json: PlainObject, options: ModelOptions = {}) {
         const { trusted = false } = options
         const { file, storage } = json
         // Convert `AssetMixin#file` to an `AssetFile` instance:

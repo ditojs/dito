@@ -1,5 +1,5 @@
 import { isPlainObject, isPlainArray } from '@ditojs/utils'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 /**
  * Converts Models to their external representation by calling the `$toJson()`
@@ -19,8 +19,8 @@ export function convertModelsToJson(value: any): any {
         : value
 }
 
-function convertToJsonObject(value: Schema) {
-  const object: Schema = {}
+function convertToJsonObject(value: PlainObject) {
+  const object: PlainObject = {}
   for (const key of Object.keys(value)) {
     object[key] = convertModelsToJson(value[key])
   }

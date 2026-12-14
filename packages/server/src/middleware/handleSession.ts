@@ -4,11 +4,11 @@ import { isString } from '@ditojs/utils'
 import type { CreateSessionOptions } from 'koa-session'
 import type { Application } from '../app/Application.ts'
 import type { ModelClass } from '../models/Model.ts'
-import type { Context, Next, Schema } from '../types.ts'
+import type { Context, Next, PlainObject } from '../types.ts'
 
 // Other options are passed on to koa-session:
 type SessionOptions = CreateSessionOptions &
-  Schema & {
+  PlainObject & {
     modelClass?: string | ModelClass
   }
 
@@ -85,7 +85,7 @@ const createSessionStore = (modelClass: string | ModelClass) =>
       return session ? (session.value ?? {}) : null
     }
 
-    async set(id: string, value: Schema) {
+    async set(id: string, value: PlainObject) {
       // Sessions with `maxAge: 'session'` have no `_expire`:
       const { _expire } = value
       const data = { value, expiresAt: _expire ? new Date(_expire) : null }

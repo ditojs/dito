@@ -8,22 +8,22 @@ import type { Authorization } from './Controller.ts'
 import type { ModelController } from './ModelController.ts'
 import type { Model, Relation } from '../models/Model.ts'
 import type { QueryBuilder } from '../query/index.ts'
-import type { Context, Schema } from '../types.ts'
+import type { Context, PlainObject } from '../types.ts'
 
 // The values of relation objects that `inheritValues()` resolves:
 const inheritableKeys = ['relation', 'member', 'hooks']
 
 export class RelationController extends CollectionController {
   declare parent: ModelController
-  declare object: Schema
+  declare object: PlainObject
   declare relationInstance: Relation
-  declare relationDefinition: Schema
+  declare relationDefinition: PlainObject
 
   constructor(
     parent: ModelController,
-    object: Schema,
+    object: PlainObject,
     relationInstance: Relation,
-    relationDefinition: Schema
+    relationDefinition: PlainObject
   ) {
     super(parent.app, null)
     if (parent.modelClass !== relationInstance.ownerModelClass) {

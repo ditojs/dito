@@ -42,7 +42,12 @@ import type { Knex } from 'knex'
 import type { Application } from '../app/Application.ts'
 import type { EventCallbacks } from '../lib/EventEmitter.ts'
 import type { Storage } from '../storage/Storage.ts'
-import type { Schema, OrArrayOf, OrPromiseOf } from '../types.ts'
+import type {
+  PlainObject,
+  SchemaObject,
+  OrArrayOf,
+  OrPromiseOf
+} from '../types.ts'
 
 export type ModelClass = typeof Model
 
@@ -54,8 +59,8 @@ type DefinitionName = keyof typeof definitions
 type ValidatorArgs = {
   options: ModelOptions
   model: Model
-  json: Schema
-  ctx: Schema
+  json: PlainObject
+  ctx: PlainObject
 }
 
 type CacheEntry = { cache: CacheEntries; value: unknown }
@@ -94,17 +99,17 @@ interface ModelBase {
     relationName: string,
     trx?: objection.TransactionOrKnex
   ): QueryBuilder
-  $fetchGraph(expression: unknown, options?: Schema): QueryBuilder
-  $set(json: Schema): this
-  $setJson(json: Schema, options?: ModelOptions): this
-  $toJson(options?: objection.ToJsonOptions): Schema
+  $fetchGraph(expression: unknown, options?: PlainObject): QueryBuilder
+  $set(json: PlainObject): this
+  $setJson(json: PlainObject, options?: ModelOptions): this
+  $toJson(options?: objection.ToJsonOptions): PlainObject
   $clone(options?: objection.CloneOptions): this
   $omitFromJson(...keys: (string | string[] | Record<string, boolean>)[]): this
-  $formatDatabaseJson(json: Schema): Schema
-  $parseDatabaseJson(json: Schema, options?: Schema): Schema
-  $formatJson(json: Schema): Schema
-  $parseJson(json: Schema, options?: ModelOptions): Schema
-  $validate(json?: Schema | null, options?: ModelOptions): any
+  $formatDatabaseJson(json: PlainObject): PlainObject
+  $parseDatabaseJson(json: PlainObject, options?: PlainObject): PlainObject
+  $formatJson(json: PlainObject): PlainObject
+  $parseJson(json: PlainObject, options?: ModelOptions): PlainObject
+  $validate(json?: PlainObject | null, options?: ModelOptions): any
 }
 
 // The static side of objection's model that dito uses. Dito mixes the event
@@ -115,8 +120,8 @@ interface ModelBaseClass extends EventEmitter, KnexHelper {
   uidRefProp: string
   tableName: string
   idColumn: string | string[]
-  jsonSchema: Schema
-  relationMappings: Schema
+  jsonSchema: SchemaObject
+  relationMappings: PlainObject
   virtualAttributes: string[]
   jsonAttributes: string[]
   knex(knex?: Knex): Knex
@@ -126,12 +131,12 @@ interface ModelBaseClass extends EventEmitter, KnexHelper {
     relationName: string,
     trx?: objection.TransactionOrKnex
   ): QueryBuilder
-  fromJson(json: Schema, options?: ModelOptions): OrPromiseOf<Model>
-  fromDatabaseJson(json: Schema): Model
+  fromJson(json: PlainObject, options?: ModelOptions): OrPromiseOf<Model>
+  fromDatabaseJson(json: PlainObject): Model
   fetchGraph(
-    modelOrObject: OrArrayOf<Schema>,
+    modelOrObject: OrArrayOf<PlainObject>,
     expression: unknown,
-    options?: Schema
+    options?: PlainObject
   ): QueryBuilder
   dbRefProp: string
   graphUnrelateProp: string
@@ -139,11 +144,11 @@ interface ModelBaseClass extends EventEmitter, KnexHelper {
   getRelations(): Record<string, Relation>
   getRelation(name: string): Relation
   getRelationNames(): string[]
-  getRelationMappings(): Schema
-  getJsonSchema(): Schema
+  getRelationMappings(): PlainObject
+  getJsonSchema(): SchemaObject
   getValidator(): {
     beforeValidate(args: ValidatorArgs): void
-    validate(args: ValidatorArgs): OrPromiseOf<Schema>
+    validate(args: ValidatorArgs): OrPromiseOf<PlainObject>
     afterValidate(args: ValidatorArgs): void
   }
   getIdProperty(): OrArrayOf<string>
@@ -151,9 +156,9 @@ interface ModelBaseClass extends EventEmitter, KnexHelper {
   getIdRelationProperty(): objection.RelationProperty
   getGraphSettings(
     relationPath: string | string[],
-    options: Schema,
+    options: PlainObject,
     operation: string
-  ): Schema
+  ): PlainObject
   getConcurrency(knex?: Knex): number
   modifierNotFound(query: QueryBuilder, modifier: string): void
 }
@@ -171,7 +176,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
 
   declare ['constructor']: ModelClass
   // The definitions that model classes declare, see `definition`:
-  declare static properties?: Schema
+  declare static properties?: SchemaObject
   // The query methods that `QueryBuilder.mixin()` adds, as far as dito uses
   // them:
   declare static truncate: QueryBuilder['truncate']
@@ -188,7 +193,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
 
   // Define a default constructor to allow new Model(json) as a short-cut to
   // `Model.fromJson(json, { skipValidation: true })`
-  constructor(json?: Schema) {
+  constructor(json?: PlainObject) {
     super()
     if (json) {
       this.$setJson(json, { skipValidation: true })
@@ -292,7 +297,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     return true
   }
 
-  $update(properties: Schema, trx?: objection.TransactionOrKnex) {
+  $update(properties: PlainObject, trx?: objection.TransactionOrKnex) {
     return this.$query(trx)
       .update(properties)
       .runAfter((result, query) =>
@@ -302,7 +307,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
       )
   }
 
-  $patch(properties: Schema, trx?: objection.TransactionOrKnex) {
+  $patch(properties: PlainObject, trx?: objection.TransactionOrKnex) {
     return this.$query(trx)
       .patch(properties)
       .runAfter((result, query) =>
@@ -359,7 +364,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   }
 
   // @override
-  $validate(json?: Schema | null, options: ModelOptions = {}): any {
+  $validate(json?: PlainObject | null, options: ModelOptions = {}): any {
     if (options.skipValidation) {
       return json
     }
@@ -390,7 +395,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
 
     validator.beforeValidate(args)
     const result = validator.validate(args)
-    const handleResult = (result: Schema) => {
+    const handleResult = (result: PlainObject) => {
       validator.afterValidate(args)
       // If `json` was shallow-cloned, copy over the possible default values.
       return shallow ? Object.assign(inputJson, result) : result
@@ -414,30 +419,30 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   // @override
   static fromJson<M extends Model>(
     this: new () => M,
-    json: Schema,
+    json: PlainObject,
     options: ModelOptions & { async: true }
   ): Promise<M>
 
   static fromJson<M extends Model>(
     this: new () => M,
-    json: Schema,
+    json: PlainObject,
     options?: ModelOptions & { async?: false }
   ): M
 
   static fromJson<M extends Model>(
     this: new () => M,
-    json: Schema,
+    json: PlainObject,
     options?: ModelOptions
   ): OrPromiseOf<M>
 
   static fromJson(
-    json: Schema,
+    json: PlainObject,
     options: ModelOptions = {}
   ): OrPromiseOf<Model> {
     if (options.async && !options.skipValidation) {
       // Handle async validation, as supported by Dito:
       const model = new this()
-      return model.$validate(json, options).then((json: Schema) =>
+      return model.$validate(json, options).then((json: PlainObject) =>
         model.$setJson(json, {
           ...options,
           skipValidation: true
@@ -463,7 +468,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   static async count(...args: Parameters<QueryBuilder['count']>) {
     // The databases name the count column differently, e.g. `count` on
     // PostgreSQL and `count(*)` on SQLite, so read the row's only value:
-    const row: Schema | undefined = await this.query()
+    const row: PlainObject | undefined = await this.query()
       .count(...args)
       .first()
     return +Object.values(row ?? {})[0] || 0
@@ -549,7 +554,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
               type: 'object',
               // Support composite keys and add a property for each key:
               properties: this.getIdPropertyArray().reduce(
-                (idProperties: Schema, idProperty) => {
+                (idProperties: SchemaObject, idProperty) => {
                   idProperties[idProperty] = {
                     type: this.getProperty(idProperty)!.type
                   }
@@ -727,7 +732,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
       : new Date()
   }
 
-  static getProperty(name: string): Schema | null {
+  static getProperty(name: string): SchemaObject | null {
     let property = this.definition.properties[name]
     // Expand $refs so we can even find properties that uses definitions:
     if (property?.$ref) {
@@ -752,7 +757,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
       } else {
         const branches = property.oneOf || property.anyOf || property.allOf
         const types = new Set(
-          branches?.map((branch: Schema) => branch?.type).filter(Boolean)
+          branches?.map((branch: SchemaObject) => branch?.type).filter(Boolean)
         )
         if (types.size === 1) {
           property = { ...property, type: [...types][0] }
@@ -762,7 +767,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     return property ?? null
   }
 
-  static getAttributes(filter: (property: Schema) => boolean) {
+  static getAttributes(filter: (property: SchemaObject) => boolean) {
     return Object.keys(this.definition.properties).filter(name =>
       filter(this.getProperty(name)!)
     )
@@ -823,7 +828,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   }
 
   // @override
-  $setJson(json: Schema, options?: ModelOptions) {
+  $setJson(json: PlainObject, options?: ModelOptions) {
     options ||= {}
     const callInitialize = (
       // Only call initialize when:
@@ -862,7 +867,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   }
 
   // @override
-  $formatDatabaseJson(json: Schema) {
+  $formatDatabaseJson(json: PlainObject) {
     const { constructor } = this
     for (const key of constructor.datetimeAttributes) {
       const date = json[key]
@@ -900,7 +905,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   }
 
   // @override
-  $parseDatabaseJson(json: Schema, options?: Schema) {
+  $parseDatabaseJson(json: PlainObject, options?: PlainObject) {
     const { constructor } = this
     json = super.$parseDatabaseJson(json, options)
     if (constructor.isSQLite()) {
@@ -918,7 +923,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   }
 
   // @override
-  $parseJson(json: Schema, { trusted = false }: ModelOptions = {}) {
+  $parseJson(json: PlainObject, { trusted = false }: ModelOptions = {}) {
     const { constructor } = this
     for (const key of [
       ...constructor.dateAttributes,
@@ -943,7 +948,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   }
 
   // @override
-  $formatJson(json: Schema) {
+  $formatJson(json: PlainObject) {
     const { constructor } = this
     // Remove hidden attributes.
     for (const key of constructor.hiddenAttributes) {
@@ -964,25 +969,25 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
 
   // Graph handling
 
-  $filterGraph(modelGraph: unknown, expr: string | Schema) {
+  $filterGraph(modelGraph: unknown, expr: string | PlainObject) {
     return filterGraph(this.constructor, modelGraph, expr)
   }
 
   async $populateGraph(
     modelGraph: unknown,
-    expr: string | Schema,
+    expr: string | PlainObject,
     trx?: objection.TransactionOrKnex
   ) {
     return populateGraph(this.constructor, modelGraph, expr, trx)
   }
 
-  static filterGraph(modelGraph: unknown, expr: string | Schema) {
+  static filterGraph(modelGraph: unknown, expr: string | PlainObject) {
     return filterGraph(this, modelGraph, expr)
   }
 
   static async populateGraph(
     modelGraph: unknown,
-    expr: string | Schema,
+    expr: string | PlainObject,
     trx?: objection.TransactionOrKnex
   ) {
     return populateGraph(this, modelGraph, expr, trx)
@@ -999,7 +1004,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
       relation = null,
       wildcard = null
     }: {
-      property?: Schema | null
+      property?: SchemaObject | null
       relation?: Relation | null
       wildcard?: string | null
     } = {}) => {
@@ -1159,7 +1164,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     message?: string
     errors: Parameters<Application['createValidationError']>[0]['errors']
     options?: ModelOptions & { dataPath?: string }
-    json?: Schema
+    json?: PlainObject
   }) {
     switch (type) {
       case 'ModelValidation':
@@ -1344,10 +1349,10 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   // Assets handling
 
   static _getAssetFiles(
-    json: Schema,
+    json: PlainObject,
     dataPaths = Object.keys(this.definition.assets!)
   ) {
-    const files: { file: Schema; path: string; dataPath: string }[] = []
+    const files: { file: PlainObject; path: string; dataPath: string }[] = []
     // Overlapping data paths can reach the same location: it belongs to the
     // first data path that reaches it.
     const filePaths = new Set()
@@ -1370,8 +1375,8 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   }
 
   static _forEachAssetFile(
-    json: Schema,
-    callback: (file: Schema, storage: Storage) => void
+    json: PlainObject,
+    callback: (file: PlainObject, storage: Storage) => void
   ) {
     const { assets } = this.definition
     if (assets) {
@@ -1382,8 +1387,8 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   }
 
   static _mapAssetFiles(
-    json: Schema,
-    callback: (file: Schema, storage: Storage) => Schema
+    json: PlainObject,
+    callback: (file: PlainObject, storage: Storage) => PlainObject
   ) {
     const { assets } = this.definition
     if (assets) {
@@ -1409,7 +1414,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     }
   }
 
-  static _signAssetFiles(json: Schema) {
+  static _signAssetFiles(json: PlainObject) {
     this._mapAssetFiles(json, (file, storage) => {
       const signed = { ...file }
       storage.signAssetFile(signed)
@@ -1431,7 +1436,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     })
   }
 
-  static _configureAssetsHooks(assets: Schema) {
+  static _configureAssetsHooks(assets: PlainObject) {
     const assetDataPaths = Object.keys(assets)
     this.on(
       [
@@ -1453,7 +1458,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
                 // Only keep normal data paths that match present properties,
                 // in any of the items that inserts may write at once.
                 inputItems.some(
-                  (item: Schema) => parseDataPath(dataPath)[0] in item
+                  (item: PlainObject) => parseDataPath(dataPath)[0] in item
                 )
               )
             )
@@ -1497,8 +1502,8 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
           dataPaths
         )
 
-        const importedFiles: Schema[] = []
-        const modifiedFiles: Schema[] = []
+        const importedFiles: PlainObject[] = []
+        const modifiedFiles: PlainObject[] = []
         // Remove imported files again if the transaction is rolled back, also
         // when a later data path fails. Knex only rejects `executionPromise`
         // for rollbacks with an error, so rollbacks without one keep them.
@@ -1597,10 +1602,10 @@ const noop = () => {}
 
 function getFilesPerAssetDataPath(
   modelClass: ModelClass,
-  items: OrArrayOf<Schema>,
+  items: OrArrayOf<PlainObject>,
   dataPaths: string[]
 ) {
-  const filesPerDataPath: Record<string, Schema[]> = Object.fromEntries(
+  const filesPerDataPath: Record<string, PlainObject[]> = Object.fromEntries(
     dataPaths.map(dataPath => [dataPath, []])
   )
   for (const item of asArray(items)) {
@@ -1615,8 +1620,8 @@ function getFilesPerAssetDataPath(
 // Collect the files that occur more often in `filesByKey` than in
 // `otherFilesByKey`, one for each additional occurrence:
 function getExtraFiles(
-  filesByKey: Record<string, Schema[]>,
-  otherFilesByKey: Record<string, Schema[]>
+  filesByKey: Record<string, PlainObject[]>,
+  otherFilesByKey: Record<string, PlainObject[]>
 ) {
   return Object.entries(filesByKey).flatMap(
     ([key, files]) => files.slice(otherFilesByKey[key]?.length ?? 0)

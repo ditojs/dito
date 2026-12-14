@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { Application } from '../app/Application.ts'
 import { Service } from './Service.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 class BookCatalogService extends Service {
   books: { title: string }[] = []
@@ -18,7 +18,7 @@ class BookCatalogService extends Service {
 function createApp({
   services,
   config
-}: { services?: Record<string, typeof Service>; config?: Schema } = {}) {
+}: { services?: Record<string, typeof Service>; config?: PlainObject } = {}) {
   return new Application({
     config: { log: { silent: true }, ...config },
     services

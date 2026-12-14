@@ -1,11 +1,11 @@
 import { isArray } from '@ditojs/utils'
 import Registry from './Registry.ts'
 import type { QueryBuilder } from './QueryBuilder.ts'
-import type { Schema } from '../types.ts'
+import type { PlainObject, SchemaObject } from '../types.ts'
 
 type QueryFilter = {
-  parameters: Schema
-  handler(query: QueryBuilder, property: string, values: Schema): void
+  parameters: SchemaObject
+  handler(query: QueryBuilder, property: string, values: PlainObject): void
 }
 
 export const QueryFilters = new Registry<QueryFilter>()

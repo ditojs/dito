@@ -2,7 +2,7 @@ import { Application } from '../../app/Application.ts'
 import { ModelError, ValidationError } from '../../errors/index.ts'
 import { Model, type ModelClass } from '../Model.ts'
 import type { QueryBuilder } from '../../query/QueryBuilder.ts'
-import type { Schema } from '../../types.ts'
+import type { PlainObject, SchemaObject } from '../../types.ts'
 
 // Uses the PostgreSQL dialect without a connection, to compile queries to SQL.
 function createApp(models: Record<string, ModelClass>) {
@@ -28,7 +28,7 @@ describe('definition.scopes', () => {
       archived: { type: 'boolean' }
     }
 
-    static scopes: Schema = {
+    static scopes: PlainObject = {
       default: (query: QueryBuilder) => query.where('archived', false),
       recent: (query: QueryBuilder) => query.where('year', '>', 2000),
       // Object scopes are applied as find-filters:
@@ -135,7 +135,7 @@ describe('definition.filters', () => {
       publishedAt: { type: 'datetime' }
     }
 
-    static filters: Schema = {
+    static filters: PlainObject = {
       // Plain function filters receive the arguments unmodified.
       decade(query: QueryBuilder, decade: number) {
         query.whereBetween('year', [decade, decade + 9])
@@ -574,15 +574,15 @@ describe('definition inheritance', () => {
       }
     }
 
-    static properties: Schema = {
+    static properties: SchemaObject = {
       seriesKey: { type: 'string' }
     }
 
-    static modifiers: Schema = {
+    static modifiers: PlainObject = {
       latestFirst: (query: QueryBuilder) => query.orderBy('id', 'desc')
     }
 
-    static options: Schema = {
+    static options: PlainObject = {
       versioned: true,
       label: 'Version'
     }
@@ -676,8 +676,8 @@ describe('definition.hooks', () => {
       title: { type: 'string' }
     }
 
-    static hooks: Schema = {
-      'before:insert'({ inputItems }: { inputItems: Schema[] }) {
+    static hooks: PlainObject = {
+      'before:insert'({ inputItems }: { inputItems: PlainObject[] }) {
         calls.push(['Entry', this.name, inputItems.length])
       },
       // Multiple events can be handled by the same hook.
@@ -692,7 +692,7 @@ describe('definition.hooks', () => {
       'before:insert'() {
         calls.push(['Article'])
       },
-      async 'after:find'({ result }: { result: Schema[] }) {
+      async 'after:find'({ result }: { result: PlainObject[] }) {
         await Promise.resolve()
         return result.filter(item => item.title)
       }
@@ -700,8 +700,8 @@ describe('definition.hooks', () => {
   }
 
   class Note extends Model {
-    static hooks: Schema = {
-      'after:find'({ result }: { result: Schema[] }) {
+    static hooks: PlainObject = {
+      'after:find'({ result }: { result: PlainObject[] }) {
         return result.map(item => ({ ...item, seen: true }))
       },
       'after:insert'() {
@@ -757,7 +757,7 @@ describe('definition.hooks', () => {
   it('passes replaced results on to subsequent hooks', async () => {
     class Digest extends Note {
       static hooks = {
-        'after:find'({ result }: { result: Schema[] }) {
+        'after:find'({ result }: { result: PlainObject[] }) {
           return result.filter(item => item.seen && item.title)
         }
       }
