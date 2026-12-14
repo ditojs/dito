@@ -13,14 +13,15 @@ ones.
 
 ## Entry points
 
-| Entry point               | Description                                                                                                                                          |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@ditojs/ui`              | The components and helpers, built as an ES module. Vue and `@ditojs/utils` stay external.                                                            |
-| `@ditojs/ui/style.css`    | The built styles of all components.                                                                                                                  |
-| `@ditojs/ui/imports.scss` | The SCSS variables, functions, mixins and placeholders, for styling your own components to match. See [Styles](#styles).                             |
-| `@ditojs/ui/src`          | The source, for builds that compile Vue single-file components with Pug templates and SCSS themselves, as the admin does. Imports the styles itself. |
+| Entry point               | Description                                                                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ditojs/ui`              | The components and helpers, built as an ES module with its types. Vue and `@ditojs/utils` stay external.                                                                        |
+| `@ditojs/ui/style.css`    | The built styles of all components.                                                                                                                                             |
+| `@ditojs/ui/imports.scss` | The SCSS variables, functions, mixins and placeholders, for styling your own components to match. See [Styles](#styles).                                                        |
+| `@ditojs/ui/src`          | The TypeScript source, `src/index.ts`, for builds that compile Vue single-file components with Pug templates and SCSS themselves, as the admin does. Imports the styles itself. |
 
-There are no TypeScript types for this package.
+The types need `"moduleResolution": "bundler"` and `"skipLibCheck": true` in
+the app's `tsconfig.json`.
 
 Inside custom admin components, the admin's styles already include those of
 `@ditojs/ui`, so `style.css` isn't needed there.

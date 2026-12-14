@@ -3,6 +3,8 @@
   "compilerOptions": {
     "module": "nodenext",
     "moduleResolution": "nodenext",
+    // Resolve the packages by their published types, as apps do:
+    "customConditions": [],
     "skipLibCheck": false
   }
 }

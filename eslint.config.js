@@ -52,7 +52,6 @@ export default [
     settings: {
       'import/resolver': {
         typescript: {
-          project: '*/jsconfig.json',
           extensions: ['.js', '.vue'],
           // Resolve the workspace packages that build to `dist/` from their
           // sources:

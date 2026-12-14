@@ -1,4 +1,5 @@
 ### New
 
-- **ui:** `@ditojs/ui` publishes its types, generated from its sources. Like
-  admin's, they need `"moduleResolution": "bundler"`.
+- **ui:** `@ditojs/ui` publishes its types, generated from its sources. They
+  need `"moduleResolution": "bundler"`, like admin's, and
+  `"skipLibCheck": true`.
