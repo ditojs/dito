@@ -7,10 +7,10 @@
   "author": "Jürg Lehni <juerg@scratchdisk.com> (http://scratchdisk.com)",
   "license": "MIT",
   "main": "./dist/dito-admin.es.js",
-  "types": "./types/index.d.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./types/index.d.ts",
+      "types": "./dist/index.d.ts",
       "import": "./dist/dito-admin.es.js"
     },
     "./style.css": "./dist/dito-admin.css",
@@ -21,7 +21,6 @@
   "files": [
     "src/",
     "dist/",
-    "types/",
     "!src/**/*.test.ts",
     "!src/**/*.fixture.ts",
     "!src/**/__snapshots__/",
