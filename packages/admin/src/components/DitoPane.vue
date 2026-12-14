@@ -8,14 +8,23 @@ DitoPaneRows.dito-pane--layout(
 )
 </template>
 
+<script lang="ts">
+// vue-tsc only emits the docs of components from a normal `<script>`:
+/**
+ * Places the fields `names` of the `fields` of a layout section, see
+ * {@link SectionSchema.component}, in rows as the section's pane would render
+ * them, all of them without `names`.
+ */
+export default {}
+</script>
+
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 import { useComponentPath } from '../composables/useComponentPath.ts'
 import { layoutKey } from '../utils/keys.ts'
 
-// Places components of a layout section in rows, as its pane would render
-// them:
 const { names } = defineProps<{
+  /** The keys of the fields in the section's `fields`. */
   names?: string[] | null
 }>()
 

@@ -10,6 +10,13 @@ import {
 import { useServices } from './useSchemaContext.ts'
 import type { DataContext } from '../utils/DataContext.ts'
 import type { Schema } from '../utils/types.ts'
+import type {
+  OrArrayOf,
+  SchemaAffix,
+  SchemaContext,
+  SchemaLabel,
+  TextOrHtml
+} from '../schema/index.ts'
 
 // The display props that all widgets pass to their components. The data
 // keywords, e.g. `required` or `default`, are only the property's:
@@ -31,10 +38,76 @@ export const widgetProps = {
   autofocus: { type: Boolean, default: undefined }
 }
 
-export interface WidgetProps {
-  readonly name: string | null
-  readonly [key: string]: any
+/** The props that place widgets and sections in the layout, as for fields. */
+export type LayoutProps = {
+  /** The label, or `false` to show none. */
+  label?: SchemaLabel | false
+  /** The width as a fraction, e.g. `'1/2'`, a percentage or a CSS width. */
+  width?: string | number
+  /** The vertical position in its line, as for fields. */
+  align?: 'top' | 'center' | 'bottom'
+  /** Forces a line break before, after, or on both sides of the widget. */
+  break?: 'before' | 'after' | 'both'
+  /** CSS classes added to the widget's container. */
+  class?: string | Record<string, boolean>
+  info?: TextOrHtml
 }
+
+/**
+ * The props of widgets, which only display their property: Its data keywords,
+ * e.g. `required`, limits, `default` and `if`, are not props.
+ */
+export type WidgetProps<$Props = {}> = $Props &
+  LayoutProps & {
+    /**
+     * The key of the property in the `properties` of the form, or of the
+     * object of the section, object or list item that the widget is in.
+     * Widgets without `name` edit the items of lists of values, and elsewhere
+     * `DitoCustomField` displays its content without a value.
+     */
+    name?: string
+    placeholder?: string
+    prefix?: OrArrayOf<SchemaAffix>
+    suffix?: OrArrayOf<SchemaAffix>
+    clearable?: boolean
+    readonly?: boolean
+    disabled?: boolean
+    autofocus?: boolean
+  } & {
+    [K in Exclude<WidgetDataKeyword, keyof $Props>]?: never
+  }
+
+/** The events of widgets. */
+export type WidgetEmits = {
+  /** The user changed the value, with the context of the field. */
+  change: (context: SchemaContext) => void
+}
+
+type WidgetDataKeyword =
+  | 'type'
+  | 'required'
+  | 'nullable'
+  | 'default'
+  | 'if'
+  | 'exclude'
+  | 'computed'
+  | 'format'
+  | 'enum'
+  | 'minimum'
+  | 'maximum'
+  | 'range'
+  | 'decimals'
+  | 'minLength'
+  | 'maxLength'
+  | 'pattern'
+  | 'minItems'
+  | 'maxItems'
+  | 'trim'
+  | 'validate'
+  | 'relate'
+  | 'computeValue'
+  | 'serializeValue'
+  | 'deserializeValue'
 
 // Find the property of the widget's `name` in the scope that it's in, for the
 // widget to render it through `DitoContainer` like panes render fields, with a
@@ -156,7 +229,7 @@ export function useWidget(
     // Breaks before or after the widget end its line in the pane, as for the
     // `break` of fields:
     renderWithBreaks(container: VNode) {
-      const renderBreak = (sides: string[]) =>
+      const renderBreak = (sides: LayoutProps['break'][]) =>
         sides.includes(props.break)
           ? h('span', { class: 'dito-pane__break' })
           : null

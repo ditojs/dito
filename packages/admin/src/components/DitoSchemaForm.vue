@@ -28,13 +28,19 @@ DitoSchema(
     )
 </template>
 
+<script lang="ts">
+// vue-tsc only emits the docs of components from a normal `<script>`:
+/**
+ * Renders the form of {@link useDitoForm} of the component that it's in, with
+ * its buttons. Its default slot lays out the form's fields, placing them with
+ * {@link DitoSchemaField} and {@link DitoPane}.
+ */
+export default { inheritAttrs: false }
+</script>
+
 <script setup lang="ts">
 import { inject } from 'vue'
 import { schemaFormKey } from '../utils/keys.ts'
-
-// Render the form of `useDitoForm()` in the component that set it up, with its
-// fields, or with the layout of its default slot, and its buttons:
-defineOptions({ inheritAttrs: false })
 
 const form = inject(schemaFormKey, null)
 if (!form) {

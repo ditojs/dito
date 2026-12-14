@@ -19,13 +19,23 @@ DitoContainer(
     slot
 </template>
 
+<script lang="ts">
+// vue-tsc only emits the docs of components from a normal `<script>`:
+/**
+ * Places the field `name` of the `fields` of a layout section, see
+ * {@link SectionSchema.component}, as the section's pane would render it. The
+ * default slot is passed on to the custom component of `type: 'component'`.
+ */
+export default {}
+</script>
+
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 import { useComponentPath } from '../composables/useComponentPath.ts'
 import { layoutKey } from '../utils/keys.ts'
 
-// Places a component of a layout section, as its pane would render it:
 const { name } = defineProps<{
+  /** The key of the field in the section's `fields`. */
   name: string
 }>()
 
