@@ -5,6 +5,7 @@ import { clone } from '@ditojs/utils'
 import { mountAdmin } from '../test/mount.ts'
 import { useDitoForm, DitoSchemaForm } from '../index.ts'
 import type { Data, Schema } from '../utils/types.ts'
+import type { SchemaContext } from '../schema/index.ts'
 
 // The form and the properties of the items of lists and objects:
 const itemForm = { type: 'form', fields: { name: { type: 'text' } } }
@@ -242,7 +243,7 @@ const cases = [
 ]
 
 // The form of the page, set up by `createPage()`:
-let form: ReturnType<typeof useDitoForm> | null = null
+let form: SchemaContext | null = null
 
 // A page whose form loads the item of its route's id, or creates one without:
 const createPage = (schema: Schema) => ({

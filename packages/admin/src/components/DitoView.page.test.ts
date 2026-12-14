@@ -3,7 +3,7 @@ import { h } from 'vue'
 import { useRoute } from 'vue-router'
 import { mountAdmin, type Admin } from '../test/mount.ts'
 import { useDitoContext } from '../index.ts'
-import type { View } from '../schema/index.ts'
+import type { SchemaContext, View } from '../schema/index.ts'
 
 describe('page views', () => {
   // Renders the label of its schema and the route params:
@@ -12,7 +12,7 @@ describe('page views', () => {
       const route = useRoute()
       const { schema } = useDitoContext()
       return () =>
-        h('p', { class: 'product' }, `${schema.label} ${route.params.id}`)
+        h('p', { class: 'product' }, `${schema!.label} ${route.params.id}`)
     }
   }
 
@@ -81,7 +81,7 @@ describe('page views', () => {
   })
 
   it('provide the context of the page to their component', async () => {
-    let context: ReturnType<typeof useDitoContext> | null = null
+    let context: SchemaContext | null = null
     const admin = await mountAdmin({
       views: {
         tools: {
@@ -96,7 +96,7 @@ describe('page views', () => {
       }
     })
     await admin.navigate('/tools')
-    expect(context!.schema.type).toBe('page')
+    expect(context!.schema!.type).toBe('page')
     expect(context!.item).toEqual({})
   })
 

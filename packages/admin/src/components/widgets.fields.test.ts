@@ -94,7 +94,7 @@ const item = {
 }
 
 // The form of the page, and the changes of its select:
-let form: ReturnType<typeof useDitoForm> | null = null
+let form: SchemaContext | null = null
 const onFormatChange = vi.fn()
 
 // A page that edits each kind of value with its widget:
@@ -545,7 +545,7 @@ describe('DitoCustomField', () => {
 
   // A page that displays content without a value beside a list of values,
   // whose items the custom field edits without `name`:
-  let notesForm: ReturnType<typeof useDitoForm> | null = null
+  let notesForm: SchemaContext | null = null
   const NotesPage = {
     setup() {
       notesForm = useDitoForm({

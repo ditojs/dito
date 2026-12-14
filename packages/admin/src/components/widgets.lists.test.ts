@@ -72,7 +72,7 @@ const item = {
 const awardContexts: SchemaContext[] = []
 const priceContexts: SchemaContext[] = []
 
-let form: ReturnType<typeof useDitoForm> | null = null
+let form: SchemaContext | null = null
 
 // A page that lays out the items of its lists and objects in their slots:
 const DesignerPage = {

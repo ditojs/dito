@@ -35,7 +35,7 @@ const RankFields = {
 }
 
 // The form of the page, and whether its template shows the name and email:
-let form: ReturnType<typeof useDitoForm> | null = null
+let form: SchemaContext | null = null
 const showsName = ref(true)
 const showsEmail = ref(true)
 
