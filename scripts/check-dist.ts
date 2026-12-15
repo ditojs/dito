@@ -10,6 +10,11 @@ import { pathToFileURL } from 'node:url'
 import { Window } from 'happy-dom'
 import { getPackageName } from '@ditojs/build'
 
+interface PackageJson {
+  dependencies?: Record<string, string>
+  peerDependencies?: Record<string, string>
+}
+
 const packages = [
   {
     directory: 'packages/ui',
@@ -23,10 +28,10 @@ const packages = [
   }
 ]
 
-const errors = []
+const errors: string[] = []
 
-function getImportedSpecifiers(code) {
-  const specifiers = new Set()
+function getImportedSpecifiers(code: string) {
+  const specifiers = new Set<string>()
   const patterns = [
     // `import … from "x"`, `export … from "x"` and `import "x"`:
     /(?:^|[\s;}])(?:import|export)\s*(?:[^"'`;]*?\sfrom\s*)?["']([^"']+)["']/g,
@@ -41,7 +46,7 @@ function getImportedSpecifiers(code) {
   return [...specifiers]
 }
 
-function checkBundle(packageJson, file) {
+function checkBundle(packageJson: PackageJson, file: string) {
   const code = fs.readFileSync(file, 'utf8')
   const declaredNames = new Set([
     ...Object.keys(packageJson.dependencies ?? {}),
@@ -65,7 +70,9 @@ function checkBundle(packageJson, file) {
 }
 
 function registerBrowserGlobals() {
-  const window = new Window({ url: 'http://localhost/' })
+  const window: Window & Record<string, any> = new Window({
+    url: 'http://localhost/'
+  })
   for (const key of Object.getOwnPropertyNames(window)) {
     if (!(key in globalThis)) {
       Object.defineProperty(globalThis, key, {
@@ -107,7 +114,7 @@ for (const { directory, name, expectedExports } of packages) {
       errors.push(`${esFile}: named and default \`DitoAdmin\` differ`)
     }
   } catch (error) {
-    errors.push(`${esFile}: fails to load: ${error.stack}`)
+    errors.push(`${esFile}: fails to load: ${(error as Error).stack}`)
   }
 }
 

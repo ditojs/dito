@@ -185,7 +185,7 @@ seeds/              # Database seeds
 ## Development Notes
 
 - Uses pnpm with workspaces
-- Peer dependencies follow the rule in `scripts/sync-peers.js`: admin and UI
+- Peer dependencies follow the rule in `scripts/sync-peers.ts`: admin and UI
   declare every package their code imports at runtime as a peer, the server
   only `knex`, `objection` and optional ones like the AWS SDK; required peers
   are mirrored in `devDependencies`, types-only packages are `dependencies`

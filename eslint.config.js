@@ -158,7 +158,7 @@ export default [
     }
   },
   {
-    files: ['tests/**/*.ts'],
+    files: ['tests/**/*.ts', 'scripts/*.ts', '*.config.ts'],
 
     languageOptions: {
       parser: tsParser,
@@ -286,24 +286,21 @@ function getJsRules() {
     'no-restricted-syntax': [
       'error',
       {
-        selector:
-          "CallExpression[callee.name='parseInt']:not(CallExpression[arguments.length=2])",
+        selector: `CallExpression[callee.name='parseInt']:not(CallExpression[arguments.length=2])`,
         message: 'Avoid using parseInt() without a radix. Use Number() instead.'
       },
       {
-        selector: "CallExpression[callee.name='parseInt'] > Literal[value=10]",
+        selector: `CallExpression[callee.name='parseInt'] > Literal[value=10]`,
         message:
           'Avoid using parseInt() with a radix of 10. Use Number() instead.'
       },
       {
-        selector:
-          "MemberExpression[object.property.name='to'][object.object.callee.name='expect']",
+        selector: `MemberExpression[object.property.name='to'][object.object.callee.name='expect']`,
         message:
           'Avoid using Chai BDD-style `expect(...).to.<anything>`. Use Jest-style assertions like `toBe()`, `toEqual()`, `toThrow()`, etc.'
       },
       {
-        selector:
-          "MemberExpression[object.property.name='to'][object.object.object.callee.name='expect'][object.object.property.name='not']",
+        selector: `MemberExpression[object.property.name='to'][object.object.object.callee.name='expect'][object.object.property.name='not']`,
         message:
           'Avoid using Chai BDD-style `expect(...).not.to.<anything>`. Use Jest-style assertions like `not.toBe()`, `not.toEqual()`, `not.toThrow()`, etc.'
       },

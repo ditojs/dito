@@ -1,3 +1,5 @@
+import type { Config } from 'stylelint'
+
 export default {
   plugins: [
     // https://github.com/prettier/stylelint-prettier
@@ -131,4 +133,4 @@ export default {
     'function-calc-no-unspaced-operator': null,
     'color-function-notation': null
   }
-}
+} satisfies Config

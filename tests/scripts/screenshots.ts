@@ -52,7 +52,7 @@ async function waitForBrowserServer() {
 }
 
 function runTests() {
-  return new Promise(resolve => {
+  return new Promise<number>(resolve => {
     const child = spawn(
       'pnpm',
       ['exec', 'playwright', 'test', '--project=screenshots', ...args],
