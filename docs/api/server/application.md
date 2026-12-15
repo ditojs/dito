@@ -588,7 +588,8 @@ export default app.defineAdminViteConfig({ /* Vite config to merge */ })
 ```
 
 Returns the Vite configuration of the admin, built by the admin controller and
-deep-merged with `config`. Throws without `config.admin.root`. Returns
+merged with `config` through Vite's `mergeConfig()`, which adds lists like
+`plugins` to the default ones. Throws without `config.admin.root`. Returns
 `Promise<UserConfig | null>`: `null` without an admin controller.
 
 ### loadAdminViteConfig()

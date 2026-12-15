@@ -3,7 +3,7 @@ import path from 'path'
 import { createRequire } from 'module'
 import Koa from 'koa'
 import serve from 'koa-static'
-import { assignDeeply, isString } from '@ditojs/utils'
+import { isString } from '@ditojs/utils'
 import { Controller } from './Controller.ts'
 import { UsersController } from './UsersController.ts'
 import { handleConnectMiddleware } from '../middleware/index.ts'
@@ -158,9 +158,8 @@ export class AdminController extends Controller {
       (await this.defineViteConfig())
     )
 
-    const { createServer } = await importPeer(this, 'vite')
-    const config = assignDeeply(defaultConfig, viteConfig)
-    const server = await createServer(config)
+    const { createServer, mergeConfig } = await importPeer(this, 'vite')
+    const server = await createServer(mergeConfig(defaultConfig, viteConfig))
 
     this.isClosed = false
 
@@ -184,10 +183,8 @@ export class AdminController extends Controller {
 
   async defineViteConfig(config = {}) {
     // The build tools are only needed to build or develop the admin:
-    const { defineConfig, defaultClientConditions } = await importPeer(
-      this,
-      'vite'
-    )
+    const { defineConfig, defaultClientConditions, mergeConfig } =
+      await importPeer(this, 'vite')
     const { default: createVuePlugin } = await importPeer(
       this,
       '@vitejs/plugin-vue'
@@ -212,7 +209,7 @@ export class AdminController extends Controller {
     const linkedSources = isDevelopment ? getLinkedSources(root) : null
 
     return defineConfig(
-      assignDeeply(
+      mergeConfig(
         {
           root,
           base,

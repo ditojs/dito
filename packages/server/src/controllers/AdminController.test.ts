@@ -6,12 +6,14 @@ import type { IncomingMessage, ServerResponse } from 'http'
 import type { AddressInfo } from 'net'
 import {
   createServer,
+  type Plugin,
   type Rollup,
   type UserConfig,
   type WsOptions
 } from 'vite'
 import { Application } from '../app/Application.ts'
 import { AdminController } from './AdminController.ts'
+import type { PlainObject } from '../types.ts'
 
 vi.mock('vite', async importOriginal => ({
   ...(await importOriginal<typeof import('vite')>()),
@@ -120,7 +122,7 @@ describe('AdminController', () => {
     await app.setupControllers()
     await app.getAdminController()!.setupViteServer()
     const [[config]] = vi.mocked(createServer).mock.calls
-    expect(config).toEqual({
+    expect(config).toMatchObject({
       logLevel: 'silent',
       server: {
         middlewareMode: true,
@@ -128,6 +130,45 @@ describe('AdminController', () => {
         hmr: { overlay: false }
       }
     })
+    // The default config of the controller isn't used:
+    expect(config).not.toHaveProperty('plugins')
+  })
+
+  it(`adds the lists of the app's vite config to the default ones`, async () => {
+    const app = createApp({ admin: { mode: 'development', root } })
+    const defaults = (await app.defineAdminViteConfig())!
+    const config = (await app.defineAdminViteConfig({
+      plugins: [{ name: 'catalog' }],
+      optimizeDeps: { exclude: ['catalog-utils'] },
+      resolve: { alias: [{ find: '#views', replacement: '/views' }] }
+    }))!
+    const getNames = ({ plugins }: PlainObject) =>
+      plugins.map((plugin: Plugin | null) => plugin?.name)
+    expect(getNames(config)).toEqual([...getNames(defaults), 'catalog'])
+    expect(config.optimizeDeps.exclude).toEqual([
+      ...defaults.optimizeDeps.exclude,
+      'catalog-utils'
+    ])
+    // The aliases of the app come first, to take precedence:
+    expect(config.resolve.alias).toEqual([
+      { find: '#views', replacement: '/views' },
+      { find: '@', replacement: root }
+    ])
+  })
+
+  it(`watches the Dito.js packages next to the app's ignored files`, async () => {
+    mockViteServer()
+    const app = createApp({ admin: { mode: 'development', root } })
+    vi.spyOn(app, 'loadAdminViteConfig').mockResolvedValue({
+      server: { watch: { ignored: ['**/covers/**'] } }
+    })
+    await app.setupControllers()
+    await app.getAdminController()!.setupViteServer()
+    const [[config]] = vi.mocked(createServer).mock.calls
+    expect(config!.server!.watch!.ignored).toEqual([
+      '!**/node_modules/@ditojs/**',
+      '**/covers/**'
+    ])
   })
 
   it('stops while an HMR client is connected', async () => {
