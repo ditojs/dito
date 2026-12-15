@@ -5,7 +5,8 @@ import path from 'path'
 import { stripVTControlCharacters } from 'util'
 import * as objection from 'objection'
 import type { ReplOptions } from 'repl'
-import type { Application } from '../app/Application.ts'
+import { Application } from '../app/Application.ts'
+import { Model } from '../models/index.ts'
 
 // Fake REPL servers, with just what the console uses:
 const { servers } = vi.hoisted(() => ({ servers: [] as any[] }))
@@ -62,6 +63,7 @@ vi.mock('node:repl', async () => {
 
 let dir: string
 let output: string[]
+let app: Application
 
 beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-console-'))
@@ -77,19 +79,30 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  // Exiting the console stops the app, but most tests don't exit it:
+  if (app.isRunning) {
+    await app.stop()
+  }
   await fs.rm(dir, { recursive: true, force: true })
 })
 
-class Book {}
-class Author {}
+class Book extends Model {}
+class Author extends Model {}
 
-// A fake app with just what the console uses:
-function createApp(): any {
-  return {
-    models: { Book, Author },
-    start: vi.fn(async () => {}),
-    stop: vi.fn(async () => {})
-  }
+function createApp(
+  models: Record<string, typeof Model> = { Book, Author }
+) {
+  app = new Application({
+    config: {
+      log: { silent: true },
+      logger: { prettyPrint: false, level: 'silent' },
+      server: { host: '127.0.0.1', port: 0 }
+    },
+    models
+  })
+  vi.spyOn(app, 'start')
+  vi.spyOn(app, 'stop')
+  return app
 }
 
 async function startConsole(
@@ -151,7 +164,7 @@ describe('startConsole()', () => {
   })
 
   it('omits the models in the usage without models', async () => {
-    const app = { ...createApp(), models: {} }
+    const app = createApp({})
     await startConsole(app)
     expect(output.join('\n')).not.toContain('Dito.js models')
   })
@@ -218,7 +231,7 @@ describe('startConsole()', () => {
 
     it('logs errors when stopping the app and saving the history', async () => {
       const app = createApp()
-      app.stop.mockRejectedValue(new Error('Cannot stop'))
+      vi.mocked(app.stop).mockRejectedValue(new Error('Cannot stop'))
       const { server, promise } = await startConsole(app)
       // A folder in place of the history file makes writing it fail:
       await fs.mkdir(path.join(dir, '.console_history'))

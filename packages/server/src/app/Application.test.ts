@@ -1,7 +1,7 @@
-import { vi } from 'vitest'
+import { vi, type MockInstance } from 'vitest'
 import fs from 'fs/promises'
 import http from 'http'
-import type { AddressInfo } from 'net'
+import { Socket, type AddressInfo } from 'net'
 import os from 'os'
 import path from 'path'
 import type { ErrorObject } from 'ajv'
@@ -34,6 +34,19 @@ function createApp({ config, ...options }: ApplicationOptions = {}) {
       ...config
     }
   })
+}
+
+// Creates the context of a request, with its own logger:
+function createContext(app: Application) {
+  const request = new http.IncomingMessage(new Socket())
+  const response = new http.ServerResponse(request)
+  const context = app.createContext(request, response) as Context
+  context.logger = app.logger.child({})
+  return context
+}
+
+function getMessages(log: MockInstance) {
+  return log.mock.calls.map(([error]) => error.message)
 }
 
 async function withServer(
@@ -824,20 +837,15 @@ describe('Application', () => {
 
     it('logs errors at levels that depend on their status', () => {
       const app = createApp()
-      const logger = { info: vi.fn(), error: vi.fn() }
-      const ctx = { logger } as unknown as Context
+      const ctx = createContext(app)
+      const info = vi.spyOn(ctx.logger!, 'info')
+      const error = vi.spyOn(ctx.logger!, 'error')
       app.logError(new ResponseError('Not here', { status: 404 }), ctx)
       app.logError(Object.assign(new Error('Bad'), { status: 400 }), ctx)
       app.logError(new ResponseError('Broken', { status: 500 }), ctx)
       app.logError(new Error('Burnt'), ctx)
-      expect(logger.info.mock.calls.map(([error]) => error.message)).toEqual([
-        'Not here',
-        'Bad'
-      ])
-      expect(logger.error.mock.calls.map(([error]) => error.message)).toEqual([
-        'Broken',
-        'Burnt'
-      ])
+      expect(getMessages(info)).toEqual(['Not here', 'Bad'])
+      expect(getMessages(error)).toEqual(['Broken', 'Burnt'])
     })
 
     it('logs errors with the app logger without a context', () => {
@@ -851,8 +859,9 @@ describe('Application', () => {
 
     it('logs exposed errors at levels that depend on their status', () => {
       const app = createApp()
-      const logger = { info: vi.fn(), error: vi.fn() }
-      const ctx = { logger } as unknown as Context
+      const ctx = createContext(app)
+      const info = vi.spyOn(ctx.logger!, 'info')
+      const error = vi.spyOn(ctx.logger!, 'error')
       app.logError(
         Object.assign(new Error('Not here'), { status: 404, expose: true }),
         ctx
@@ -861,8 +870,8 @@ describe('Application', () => {
         new ResponseError({ message: 'Broken', status: 500, expose: true }),
         ctx
       )
-      expect(logger.info.mock.calls[0][0].message).toBe('Not here')
-      expect(logger.error.mock.calls[0][0].message).toBe('Broken')
+      expect(getMessages(info)).toEqual(['Not here'])
+      expect(getMessages(error)).toEqual(['Broken'])
     })
 
     it('reports errors that cannot be logged to the console', () => {
@@ -871,12 +880,11 @@ describe('Application', () => {
         .spyOn(console, 'error')
         .mockImplementation(() => {})
       try {
-        const logger = {
-          error() {
-            throw new Error('Logger broke')
-          }
-        }
-        app.logError(new Error('Burnt'), { logger } as unknown as Context)
+        const ctx = createContext(app)
+        vi.spyOn(ctx.logger!, 'error').mockImplementation(() => {
+          throw new Error('Logger broke')
+        })
+        app.logError(new Error('Burnt'), ctx)
         expect(consoleError).toHaveBeenCalledWith(
           'Could not log error',
           expect.objectContaining({ message: 'Logger broke' })

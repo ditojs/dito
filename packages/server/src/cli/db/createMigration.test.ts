@@ -395,35 +395,39 @@ describe('createMigration()', () => {
   })
 
   it('rejects invalid foreign key relations', async () => {
-    const reviewClass = {
-      name: 'Review',
-      tableName: 'Review',
-      definition: {
-        properties: {
-          bookId: { type: 'integer', foreign: true }
-        },
-        relations: {
-          book: {
-            relation: 'belongsTo',
-            from: 'Chapter.bookId',
-            to: 'Book.id'
-          }
+    class Novel extends Model {}
+    class Comment extends Model {}
+    // Shares the table of `Comment`, as relations from other tables already
+    // fail when the model is added to the app:
+    class Review extends Model {
+      static tableName = 'Comment'
+
+      static properties = {
+        novelId: { type: 'integer', foreign: true }
+      }
+
+      static relations = {
+        novel: {
+          relation: 'belongsTo',
+          from: 'Comment.novelId',
+          to: 'Novel.id'
         }
       }
     }
-    const fakeApp = {
+    const invalidApp = new Application({
       basePath,
-      models: { Review: reviewClass },
-      normalizeIdentifier: (identifier: string) => identifier
-    } as unknown as Application
+      config: { log: { silent: true }, knex: { client: 'pg' } },
+      models: { Novel, Comment, Review }
+    })
     const unhandledRejections: Reasons = []
     await captureUnhandledRejections(unhandledRejections, async () => {
       await expect(
-        createMigration(fakeApp, 'create_reviews', 'Review')
+        createMigration(invalidApp, 'create_reviews', 'Review')
       ).rejects.toThrow('Invalid relation declaration')
     })
     expect(unhandledRejections).toEqual([])
     expect(await fs.readdir(path.join(basePath, 'migrations'))).toEqual([])
+    await invalidApp.knex.destroy()
   })
 })
 

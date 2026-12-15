@@ -1,7 +1,8 @@
 import { vi, type MockInstance } from 'vitest'
 import { stripVTControlCharacters } from 'util'
 import type { Knex } from 'knex'
-import type { Application } from '../../app/index.ts'
+import { Application } from '../../app/index.ts'
+import { Model } from '../../models/index.ts'
 import { listAssetConfig, migrate, reset, rollback, unlock } from './index.ts'
 
 type MigrationResult = [number, string[]]
@@ -129,13 +130,33 @@ describe('unlock()', () => {
 })
 
 describe('listAssetConfig()', () => {
+  class Book extends Model {
+    static assets = {
+      cover: { storage: 'covers' }
+    }
+
+    static properties = {
+      cover: { type: 'asset' }
+    }
+  }
+
+  class Author extends Model {
+    static assets = {
+      portrait: { storage: 'portraits' }
+    }
+
+    static properties = {
+      portrait: { type: 'asset' }
+    }
+  }
+
   function createApp() {
-    return {
-      models: { Book: {}, Author: {} },
-      getAssetConfig: vi.fn(({ models }: { models: string[] }) =>
-        Object.fromEntries(models.map(name => [name, { cover: 'covers' }]))
-      )
-    } as unknown as Application
+    const app = new Application({
+      config: { log: { silent: true }, knex: { client: 'pg' } },
+      models: { Book, Author }
+    })
+    vi.spyOn(app, 'getAssetConfig')
+    return app
   }
 
   it('prints the asset config of all models', async () => {
@@ -146,8 +167,8 @@ describe('listAssetConfig()', () => {
       normalizeDbNames: true
     })
     expect(JSON.parse(getOutput())).toEqual({
-      Book: { cover: 'covers' },
-      Author: { cover: 'covers' }
+      Book: { cover: { cover: { storage: 'covers' } } },
+      Author: { portrait: { portrait: { storage: 'portraits' } } }
     })
   })
 
@@ -159,7 +180,17 @@ describe('listAssetConfig()', () => {
       normalizeDbNames: true
     })
     expect(getOutput()).toBe(
-      '{\n  "Author": {\n    "cover": "covers"\n  }\n}'
+      [
+        '{',
+        '  "Author": {',
+        '    "portrait": {',
+        '      "portrait": {',
+        '        "storage": "portraits"',
+        '      }',
+        '    }',
+        '  }',
+        '}'
+      ].join('\n')
     )
   })
 })

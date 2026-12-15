@@ -1,22 +1,31 @@
 import { vi } from 'vitest'
 import path from 'path'
 import { PassThrough, Readable } from 'stream'
+import { Application } from '../app/Application.ts'
 import { Storage } from './Storage.ts'
 import { AssetFile } from './AssetFile.ts'
 import type multer from '@koa/multer'
 import type { IncomingMessage } from 'http'
-import type { Application } from '../app/Application.ts'
 import type { PlainObject } from '../types.ts'
 import type { StorageFile } from './Storage.ts'
 
-function createStorage(keys = ['test-secret']) {
-  const app = { keys } as Application
-  return new Storage(app, 'test', {})
+function createApp(app: PlainObject = { keys: ['test-secret'] }) {
+  return new Application({
+    basePath: '/app',
+    config: {
+      app,
+      log: { silent: true },
+      logger: { prettyPrint: false, level: 'silent' }
+    }
+  })
+}
+
+function createStorage() {
+  return new Storage(createApp(), 'test', {})
 }
 
 function createImportStorage() {
-  const app = { keys: ['test-secret'] } as Application
-  return new Storage(app, 'test', {
+  return new Storage(createApp(), 'test', {
     allowedImports: ['https://example.com/**']
   })
 }
@@ -177,11 +186,8 @@ class MemoryStorage extends Storage {
 }
 
 function createMemoryStorage(config: PlainObject = {}) {
-  const app = {
-    keys: ['test-secret'],
-    basePath: '/app',
-    emit: vi.fn()
-  } as Partial<Application> as Application
+  const app = createApp()
+  vi.spyOn(app, 'emit')
   return new MemoryStorage(app, 'memory', config)
 }
 
@@ -282,14 +288,10 @@ describe('Storage: public files', () => {
   })
 
   it('keeps the urls of files from allowed sources, also signed ones', () => {
-    const storage = new Storage(
-      { keys: ['test-secret'] } as Application,
-      'test',
-      {
-        url: 'https://cdn.example.com/',
-        allowedImports: ['https://example.com/**']
-      }
-    )
+    const storage = new Storage(createApp(), 'test', {
+      url: 'https://cdn.example.com/',
+      allowedImports: ['https://example.com/**']
+    })
     const unsigned = { key: 'cover', url: 'https://example.com/a.png' }
     storage.convertAssetFile(unsigned, { trusted: false })
     expect(unsigned.url).toBe('https://example.com/a.png')
@@ -371,7 +373,7 @@ describe('Storage: file operations', () => {
   })
 
   it('provides no-op default implementations', async () => {
-    const storage = new Storage({ keys: ['secret'] } as Application, 'base', {})
+    const storage = new Storage(createApp(), 'base', {})
     await storage.setup()
     await storage.initialize()
     const file = { key: 'a.txt' }
@@ -539,7 +541,7 @@ describe('Storage: signatures', () => {
   it('rejects signatures created with other keys', () => {
     const storage = createMemoryStorage()
     const other = new Storage(
-      { keys: ['other-secret'] } as Application,
+      createApp({ keys: ['other-secret'] }),
       'other',
       {}
     )
@@ -565,8 +567,8 @@ describe('Storage: signatures', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       Storage._fallbackSecret = undefined
-      const storage1 = new Storage({} as Application, 'one', {})
-      const storage2 = new Storage({} as Application, 'two', {})
+      const storage1 = new Storage(createApp({}), 'one', {})
+      const storage2 = new Storage(createApp({}), 'two', {})
       const file = { key: 'a.png' }
       storage1.signAssetFile(file)
       expect(storage2.verifyAssetFile(file)).toBe(true)

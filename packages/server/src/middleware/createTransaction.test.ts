@@ -1,10 +1,13 @@
 import { vi, type MockInstance } from 'vitest'
+import { IncomingMessage, ServerResponse } from 'http'
+import { Socket } from 'net'
 import {
   createTestKnex,
   isSQLiteTest
 } from '../../../../tests/utils/test-knex.ts'
 import { createTransaction } from './createTransaction.ts'
 import { Application } from '../app/Application.ts'
+import { Controller } from '../controllers/index.ts'
 import { DatabaseError } from '../errors/index.ts'
 import type { Context } from '../types.ts'
 
@@ -19,11 +22,14 @@ describe('createTransaction()', { timeout: 30_000 }, () => {
   const { knex } = app
   const middleware = createTransaction()
 
-  // A fake context with just what `createTransaction()` reads:
-  const createContext = (): any => ({
-    route: { transacted: true, controller: {} },
-    app
-  })
+  // Creates the context of a request, with a transacted route:
+  const createContext = () => {
+    const request = new IncomingMessage(new Socket())
+    const response = new ServerResponse(request)
+    const context = app.createContext(request, response) as Context
+    context.route = { transacted: true, controller: new Controller(app) }
+    return context
+  }
 
   beforeAll(async () => {
     await knex.schema.createTable('parent', table => {
@@ -54,8 +60,7 @@ describe('createTransaction()', { timeout: 30_000 }, () => {
   it('commits the transaction', async () => {
     const ctx = createContext()
     await middleware(ctx, async () => {
-      const [{ id }] = await ctx
-        .transaction('parent')
+      const [{ id }] = await ctx.transaction!('parent')
         .insert({})
         .returning('id')
       await insertChild(ctx, id)
@@ -94,7 +99,7 @@ describe('createTransaction()', { timeout: 30_000 }, () => {
     await expect(
       middleware(ctx, async () => {
         await insertChild(ctx, 1234)
-        rollback = vi.spyOn(ctx.transaction, 'rollback')
+        rollback = vi.spyOn(ctx.transaction!, 'rollback')
       })
     ).rejects.toThrow(/foreign key constraint/i)
     expect(rollback).not.toHaveBeenCalled()
@@ -106,7 +111,7 @@ describe('createTransaction()', { timeout: 30_000 }, () => {
     await expect(
       middleware(ctx, async () => {
         await insertChild(ctx, null)
-        await ctx.transaction.rollback(error)
+        await ctx.transaction!.rollback(error)
       })
     ).rejects.toBe(error)
     expect(await knex('child').count('* as count')).toEqual([{ count: 0 }])
@@ -116,7 +121,7 @@ describe('createTransaction()', { timeout: 30_000 }, () => {
     const ctx = createContext()
     await middleware(ctx, async () => {
       await insertChild(ctx, null)
-      await ctx.transaction.rollback()
+      await ctx.transaction!.rollback()
     })
     expect(await knex('child').count('* as count')).toEqual([{ count: 0 }])
   })
@@ -126,8 +131,7 @@ describe('createTransaction()', { timeout: 30_000 }, () => {
     const error = new Error('Handler failed')
     await expect(
       middleware(ctx, async () => {
-        const [{ id }] = await ctx
-          .transaction('parent')
+        const [{ id }] = await ctx.transaction!('parent')
           .insert({})
           .returning('id')
         await insertChild(ctx, id)
@@ -143,7 +147,7 @@ describe('createTransaction()', { timeout: 30_000 }, () => {
     let executionPromise: Promise<unknown> | undefined
     await expect(
       middleware(ctx, async () => {
-        executionPromise = ctx.transaction.executionPromise
+        executionPromise = ctx.transaction!.executionPromise
         throw error
       })
     ).rejects.toBe(error)

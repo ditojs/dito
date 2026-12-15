@@ -6,7 +6,7 @@ import {
   ManyToManyRelation
 } from 'objection'
 import { Model } from '../models/index.ts'
-import type { Application } from '../app/Application.ts'
+import { Application } from '../app/Application.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import {
   getRelationClass,
@@ -152,10 +152,11 @@ describe('addRelationSchemas()', () => {
     }
   }
 
-  // Add a mock app to both, to expose models:
-  ModelOne.app = ModelTwo.app = {
+  // Add both to an app, so that they know each other:
+  new Application({
+    config: { log: { silent: true } },
     models: { ModelOne, ModelTwo }
-  } as unknown as Application
+  })
 
   it('adds correct property schema for a belongs-to relation', () => {
     expect(addRelationSchemas(ModelOne, {})).toEqual({
@@ -648,9 +649,10 @@ describe('addRelationSchemas(): one-to-one owner relations', () => {
     }
   }
 
-  Member.app = Profile.app = {
+  new Application({
+    config: { log: { silent: true } },
     models: { Member, Profile }
-  } as unknown as Application
+  })
 
   it('allows null and the model, but no references', () => {
     expect(addRelationSchemas(Member, {})).toEqual({
