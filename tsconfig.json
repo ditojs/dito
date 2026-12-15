@@ -10,7 +10,5 @@
     "allowImportingTsExtensions": true,
     "types": ["vitest/globals"]
   },
-  "include": [
-    "."
-  ]
+  "include": ["scripts/*.ts", "*.config.ts", "packages/*/vite.config.ts"]
 }

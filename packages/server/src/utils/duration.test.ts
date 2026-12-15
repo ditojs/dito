@@ -38,7 +38,7 @@ describe('addDuration()', () => {
   })
 
   it('keeps dates in the hour that repeats when clocks go back', () => {
-    // 02:15 CET, after 02:15 CEST, in the `TZ` of `vitest.config.js`:
+    // 02:15 CET, after 02:15 CEST, in the `TZ` of `vitest.config.ts`:
     const date = new Date('2026-10-25T01:15:00.000Z')
     addDuration(date, 0)
     expect(date.toISOString()).toBe('2026-10-25T01:15:00.000Z')

@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { registerHooks } from 'node:module'
 import { parseArgs } from 'node:util'
+import type { ScenarioOptions } from '../utils/fixture-app.ts'
 
 // Node strips the types of .ts files, but doesn't resolve their imports of .js
 // files to the .ts files, as TypeScript and Playwright do:
@@ -13,7 +14,10 @@ registerHooks({
     try {
       return nextResolve(specifier, context)
     } catch (err) {
-      if (err.code === 'ERR_MODULE_NOT_FOUND' && specifier.endsWith('.js')) {
+      if (
+        (err as NodeJS.ErrnoException).code === 'ERR_MODULE_NOT_FOUND' &&
+        specifier.endsWith('.js')
+      ) {
         return nextResolve(specifier.replace(/\.js$/, '.ts'), context)
       }
       throw err
@@ -31,7 +35,7 @@ const {
 
 // Scenarios are the e2e directories with fixtures from `defineScenario()`:
 const e2eDir = path.resolve(import.meta.dirname, '../e2e')
-const scenarios = {}
+const scenarios: Record<string, ScenarioOptions> = {}
 for (const entry of fs.readdirSync(e2eDir, { withFileTypes: true })) {
   const file = path.join(e2eDir, entry.name, 'fixtures.ts')
   if (fs.existsSync(file)) {

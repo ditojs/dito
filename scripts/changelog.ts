@@ -1,7 +1,7 @@
 // Collects the changelog entries of the unreleased changes, one file per change
 // in `changelog/unreleased/`, into a section of the new version at the top of
 // `CHANGELOG.md`, and deletes them. Run by the `version` script of `lerna
-// version`, after the version is bumped: `node scripts/changelog.js`
+// version`, after the version is bumped: `node scripts/changelog.ts`
 //
 // Each file holds the entries of one change under the headings of their kind,
 // in the format of `CHANGELOG.md`, so that pull requests don't conflict:
@@ -26,7 +26,7 @@ const files = fs
   .sort()
   .map(file => path.join(folder, file))
 
-const entries = new Map()
+const entries = new Map<string, string[]>()
 for (const file of files) {
   const [text, ...sections] = fs.readFileSync(file, 'utf8').split(/^### /m)
   if (text.trim()) {
@@ -60,10 +60,10 @@ if (entries.size === 0) {
   fail(`Unable to find changelog entries in '${folder}'.`)
 }
 
-const rank = (list, value) =>
+const rank = (list: string[], value = '') =>
   list.includes(value) ? list.indexOf(value) : list.length
 // Entries for several packages, like `**server, admin:**`, sort by the first:
-const getPackage = item => item.match(/^- \*\*([a-z]+)/)?.[1]
+const getPackage = (item: string) => item.match(/^- \*\*([a-z]+)/)?.[1]
 const sections = [...entries]
   .sort(([a], [b]) => rank(kinds, a) - rank(kinds, b))
   .map(([heading, items]) => {
@@ -86,7 +86,7 @@ for (const file of files) {
   fs.rmSync(file)
 }
 
-function fail(message) {
+function fail(message: string): never {
   console.error(message)
   process.exit(1)
 }

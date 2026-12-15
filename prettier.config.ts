@@ -1,9 +1,5 @@
-// @ts-check
-/// <reference types="@prettier/plugin-pug/src/prettier" />
+import type { Config } from 'prettier'
 
-/**
- * @type {import('prettier').Options}
- */
 export default {
   plugins: ['@prettier/plugin-pug', 'prettier-plugin-penere'],
   printWidth: 80,
@@ -27,4 +23,4 @@ export default {
       options: { embeddedLanguageFormatting: 'off' }
     }
   ]
-}
+} satisfies Config

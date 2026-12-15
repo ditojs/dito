@@ -10,25 +10,25 @@
     "clean": "pnpm -r run clean",
     "build": "pnpm -r run build",
     "watch": "pnpm -r --parallel run watch",
-    "version": "node scripts/changelog.js && pnpm install && git stage pnpm-lock.yaml CHANGELOG.md changelog",
+    "version": "node scripts/changelog.ts && pnpm install && git stage pnpm-lock.yaml CHANGELOG.md changelog",
     "postinstall": "husky",
     "release": "lerna version",
     "test": "pnpm -r --parallel --include-workspace-root run /^test:/",
     "test:unit": "vitest --run",
-    "types": "tsc -p tsconfig.types.json && tsc -p packages/utils && tsc -p packages/schema && tsc -p packages/router && tsc -p packages/build && tsc -p packages/server && vue-tsc -p packages/admin && vue-tsc -p packages/ui",
-    "dist:check": "pnpm -C packages/ui run build && pnpm -C packages/admin run build && node scripts/check-dist.js",
-    "eslint": "NODE_ENV=production eslint packages/*/src packages/*/types tests",
+    "types": "tsc && tsc -p tsconfig.types.json && tsc -p packages/utils && tsc -p packages/schema && tsc -p packages/router && tsc -p packages/build && tsc -p packages/server && vue-tsc -p packages/admin && vue-tsc -p packages/ui",
+    "dist:check": "pnpm -C packages/ui run build && pnpm -C packages/admin run build && node scripts/check-dist.ts",
+    "eslint": "NODE_ENV=production eslint packages/*/src packages/*/types tests scripts '*.config.{js,ts}'",
     "eslint:fix": "pnpm run eslint --fix",
     "stylelint": "stylelint 'packages/*/src/**/*.{vue,scss}'",
     "stylelint:fix": "pnpm run stylelint --fix",
-    "prettier": "prettier 'packages/*/src/**/*.{js,ts,vue}' 'packages/*/types/**/*.ts' 'tests/**/*.ts' '**/*.md' --check",
-    "prettier:fix": "prettier 'packages/*/src/**/*.{js,ts,vue}' 'packages/*/types/**/*.ts' 'tests/**/*.ts' '**/*.md' --write",
+    "prettier": "prettier 'packages/*/src/**/*.{js,ts,vue}' 'packages/*/types/**/*.ts' 'tests/**/*.ts' 'scripts/*.ts' '*.config.{js,ts}' '**/*.md' --check",
+    "prettier:fix": "prettier 'packages/*/src/**/*.{js,ts,vue}' 'packages/*/types/**/*.ts' 'tests/**/*.ts' 'scripts/*.ts' '*.config.{js,ts}' '**/*.md' --write",
     "lint": "concurrently pnpm:eslint pnpm:prettier pnpm:stylelint pnpm:peers:check",
     "lint:fix": "pnpm run eslint:fix && pnpm run prettier:fix && pnpm run stylelint:fix",
     "update": "pnpm update -r --depth 0 --interactive --latest && pnpm run peers:sync",
     "update:sync": "pnpm update -r --depth 0 && pnpm run peers:sync",
-    "peers:sync": "node scripts/sync-peers.js && pnpm install && (pnpm audit --fix update || true)",
-    "peers:check": "node scripts/sync-peers.js --check",
+    "peers:sync": "node scripts/sync-peers.ts && pnpm install && (pnpm audit --fix update || true)",
+    "peers:check": "node scripts/sync-peers.ts --check",
     "coverage": "vitest run --coverage",
     "check": "pnpm build && concurrently --group pnpm:lint pnpm:types 'pnpm -C tests test:types'"
   },
@@ -37,6 +37,12 @@
       "env NODE_ENV=production eslint --max-warnings 0"
     ],
     "tests/**/*.{js,ts}": [
+      "env NODE_ENV=production eslint --max-warnings 0"
+    ],
+    "scripts/*.ts": [
+      "env NODE_ENV=production eslint --max-warnings 0"
+    ],
+    "./*.config.{js,ts}": [
       "env NODE_ENV=production eslint --max-warnings 0"
     ],
     "packages/**/src/**/*.vue": [

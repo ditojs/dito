@@ -12,7 +12,7 @@ under the headings of their kind in the format of
 ```
 
 The kinds are `Behaviour changes`, `Deprecations`, `New`, `Fixes` and
-`Internal`. On release, `scripts/changelog.js` collects the files into the
+`Internal`. On release, `scripts/changelog.ts` collects the files into the
 section of the new version and deletes them, so that pull requests don't
 conflict in `CHANGELOG.md`.
 

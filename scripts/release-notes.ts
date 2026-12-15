@@ -1,5 +1,5 @@
 // Prints the section of a version in `CHANGELOG.md`, without its heading, as
-// the notes of its GitHub release: `node scripts/release-notes.js v4.8.0`.
+// the notes of its GitHub release: `node scripts/release-notes.ts v4.8.0`.
 // Release pages don't resolve the changelog's relative links, so they point to
 // the files on GitHub instead.
 

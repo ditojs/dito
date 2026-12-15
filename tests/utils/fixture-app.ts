@@ -223,7 +223,7 @@ export function defineScenario(options: ScenarioOptions) {
     ]
   })
 
-  // Expose the options to start the scenario by hand, see `scripts/serve.js`:
+  // Expose the options to start the scenario by hand, see `scripts/serve.ts`:
   return Object.assign(test, { options })
 }
 

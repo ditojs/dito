@@ -8,8 +8,8 @@
     "test": "pnpm run /^test:/",
     "test:types": "vitest --run --typecheck && tsc -p e2e && tsc -p types/server/from-model-js && tsc -p types/server/from-model-js/tsconfig.nodenext.json && vue-tsc -p admin",
     "test:e2e": "playwright test",
-    "screenshots": "node scripts/screenshots.js",
-    "serve": "node scripts/serve.js"
+    "screenshots": "node scripts/screenshots.ts",
+    "serve": "node scripts/serve.ts"
   },
   "dependencies": {
     "@ditojs/admin": "workspace:^",

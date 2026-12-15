@@ -22,6 +22,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+interface PackageJson {
+  peerDependencies?: Record<string, string>
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>
+  devDependencies?: Record<string, string>
+}
+
 const packages = ['packages/admin', 'packages/ui', 'packages/server']
 
 const check = process.argv.includes('--check')
@@ -29,7 +35,7 @@ let outOfSync = 0
 
 for (const dir of packages) {
   const file = path.join(dir, 'package.json')
-  const json = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const json: PackageJson = JSON.parse(fs.readFileSync(file, 'utf8'))
   const {
     peerDependencies = {},
     peerDependenciesMeta = {},
