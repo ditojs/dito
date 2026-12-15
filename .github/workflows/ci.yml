@@ -56,6 +56,9 @@ jobs:
           name: blob-report-${{ strategy.job-index }}
           path: .vitest/blob/
           include-hidden-files: true
+          # Replace the report of an earlier attempt when rerunning the job, as
+          # the `coverage` job may merge that one otherwise:
+          overwrite: true
           retention-days: 1
 
   coverage:
