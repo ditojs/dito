@@ -25,8 +25,10 @@ pnpm install
 pnpm run build
 
 # Watch mode for all packages, rebuilding their `dist/` (development builds).
-# The workspace runs the sources through the `@ditojs/source` condition, apps
-# that link a dito checkout load `dist/` unless they set that condition too.
+# The workspace runs the sources through the `@ditojs/source` condition. In
+# apps that link a dito checkout, the admin's dev server does so too, while
+# production builds load `dist/`, and so does Node unless it's given the
+# condition, see `nodeOptions` in `pnpm-workspace.yaml`.
 pnpm run watch
 
 # Build specific package
