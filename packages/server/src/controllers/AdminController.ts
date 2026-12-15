@@ -184,7 +184,10 @@ export class AdminController extends Controller {
 
   async defineViteConfig(config = {}) {
     // The build tools are only needed to build or develop the admin:
-    const { defineConfig } = await importPeer(this, 'vite')
+    const { defineConfig, defaultClientConditions } = await importPeer(
+      this,
+      'vite'
+    )
     const { default: createVuePlugin } = await importPeer(
       this,
       '@vitejs/plugin-vue'
@@ -206,7 +209,7 @@ export class AdminController extends Controller {
         .join(fs.realpathSync(root), 'views')
         .split(path.sep)
         .join('/'))
-    const linkedSources = isDevelopment ? getLinkedSources(root) : {}
+    const linkedSources = isDevelopment ? getLinkedSources(root) : null
 
     return defineConfig(
       assignDeeply(
@@ -233,11 +236,18 @@ export class AdminController extends Controller {
                 }
               }
             },
-            {
+            linkedSources && {
               // Private plugin to resolve linked Dito.js packages to their
               // sources, see `getLinkedSources()`:
               name: 'resolve-linked-sources',
               enforce: 'pre',
+              // The sources import other Dito.js packages, resolve these to
+              // their sources too. Vite adds this to the app's own conditions:
+              config: () => ({
+                resolve: {
+                  conditions: ['@ditojs/source', ...defaultClientConditions]
+                }
+              }),
               resolveId: (id: string) => linkedSources[id],
               load: (id: string) => (id === emptyModule ? '' : null)
             }
@@ -365,13 +375,13 @@ const coreDependencies = [
 // When the app links Dito.js from a checkout, resolve its admin and UI to their
 // sources, also for the app's own imports: their builds would be stale, and
 // second copies next to the sources. The source components bring their styles.
-function getLinkedSources(root: string): Record<string, string> {
+function getLinkedSources(root: string): Record<string, string> | null {
   const admin = createRequire(path.join(root, 'index.js')).resolve(
     '@ditojs/admin/src'
   )
   // Installed packages resolve inside `node_modules`, also in pnpm's store:
   return admin.split(path.sep).includes('node_modules')
-    ? {}
+    ? null
     : {
         '@ditojs/admin': admin,
         '@ditojs/ui': createRequire(admin).resolve('@ditojs/ui/src'),

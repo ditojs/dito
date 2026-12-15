@@ -4,7 +4,12 @@ import os from 'os'
 import path from 'path'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { AddressInfo } from 'net'
-import { createServer, type Rollup, type WsOptions } from 'vite'
+import {
+  createServer,
+  type Rollup,
+  type UserConfig,
+  type WsOptions
+} from 'vite'
 import { Application } from '../app/Application.ts'
 import { AdminController } from './AdminController.ts'
 
@@ -181,24 +186,34 @@ describe('AdminController', () => {
     })
 
     // Write a package with the exports of Dito.js' admin and UI packages:
-    async function createPackage(packagePath: string) {
+    async function createPackage(
+      packagePath: string,
+      exports: Record<string, unknown> = {
+        '.': { import: './dist/index.js' },
+        './style.css': './dist/style.css',
+        './src': './src/index.ts'
+      }
+    ) {
       await fs.mkdir(path.join(packagePath, 'src'), { recursive: true })
       await fs.mkdir(path.join(packagePath, 'dist'))
       await fs.writeFile(
         path.join(packagePath, 'package.json'),
-        JSON.stringify({
-          type: 'module',
-          exports: {
-            '.': { import: './dist/index.js' },
-            './style.css': './dist/style.css',
-            './src': './src/index.ts'
-          }
-        })
+        JSON.stringify({ type: 'module', exports })
       )
       for (const file of ['src/index.ts', 'dist/index.js', 'dist/style.css']) {
         await fs.writeFile(path.join(packagePath, file), '')
       }
       return packagePath
+    }
+
+    // Write a package with the exports of Dito.js' utils in a checkout:
+    function createUtilsPackage(packagePath: string) {
+      return createPackage(packagePath, {
+        '.': {
+          '@ditojs/source': './src/index.ts',
+          'import': './dist/index.js'
+        }
+      })
     }
 
     // Link `node_modules/@ditojs/${name}` inside `from` to the package `to`:
@@ -211,21 +226,29 @@ describe('AdminController', () => {
     async function createCheckout() {
       const admin = await createPackage(path.join(dir, 'dito/packages/admin'))
       const ui = await createPackage(path.join(dir, 'dito/packages/ui'))
+      const utils = await createUtilsPackage(
+        path.join(dir, 'dito/packages/utils')
+      )
       await linkPackage(admin, 'ui', ui)
       await linkPackage(path.join(dir, 'app'), 'admin', admin)
       await linkPackage(path.join(dir, 'app'), 'ui', ui)
+      await linkPackage(path.join(dir, 'app'), 'utils', utils)
     }
 
     // Resolve the imports of the app's admin through its vite config, to the
     // files relative to `dir`, or to 'empty' for empty modules:
-    async function resolveImports(mode: string, ids: string[]) {
+    async function resolveImports(
+      mode: string,
+      ids: string[],
+      config?: UserConfig
+    ) {
       const root = path.join(dir, 'app')
       const app = createApp({ admin: { mode, root, dist: root } })
       const { createServer: createViteServer } = await vi.importActual<
         typeof import('vite')
       >('vite')
       const server = await createViteServer({
-        ...(await app.defineAdminViteConfig()),
+        ...(await app.defineAdminViteConfig(config)),
         logLevel: 'silent',
         server: { middlewareMode: true, ws: false },
         // Resolve the packages themselves, not their optimized dependencies:
@@ -255,7 +278,8 @@ describe('AdminController', () => {
       '@ditojs/admin',
       '@ditojs/admin/style.css',
       '@ditojs/ui',
-      '@ditojs/ui/style.css'
+      '@ditojs/ui/style.css',
+      '@ditojs/utils'
     ]
 
     it('loads linked packages from their sources in development mode', async () => {
@@ -264,8 +288,18 @@ describe('AdminController', () => {
         '@ditojs/admin': 'dito/packages/admin/src/index.ts',
         '@ditojs/admin/style.css': 'empty',
         '@ditojs/ui': 'dito/packages/ui/src/index.ts',
-        '@ditojs/ui/style.css': 'empty'
+        '@ditojs/ui/style.css': 'empty',
+        '@ditojs/utils': 'dito/packages/utils/src/index.ts'
       })
+    })
+
+    it(`loads linked packages from their sources with the app's own conditions`, async () => {
+      await createCheckout()
+      expect(
+        await resolveImports('development', ['@ditojs/utils'], {
+          resolve: { conditions: ['custom'] }
+        })
+      ).toEqual({ '@ditojs/utils': 'dito/packages/utils/src/index.ts' })
     })
 
     it('loads linked packages from their builds in production mode', async () => {
@@ -274,7 +308,8 @@ describe('AdminController', () => {
         '@ditojs/admin': 'dito/packages/admin/dist/index.js',
         '@ditojs/admin/style.css': 'dito/packages/admin/dist/style.css',
         '@ditojs/ui': 'dito/packages/ui/dist/index.js',
-        '@ditojs/ui/style.css': 'dito/packages/ui/dist/style.css'
+        '@ditojs/ui/style.css': 'dito/packages/ui/dist/style.css',
+        '@ditojs/utils': 'dito/packages/utils/dist/index.js'
       })
     })
 
@@ -283,13 +318,16 @@ describe('AdminController', () => {
       const store = 'app/node_modules/.pnpm/node_modules/@ditojs'
       const admin = await createPackage(path.join(dir, store, 'admin'))
       const ui = await createPackage(path.join(dir, store, 'ui'))
+      const utils = await createUtilsPackage(path.join(dir, store, 'utils'))
       await linkPackage(path.join(dir, 'app'), 'admin', admin)
       await linkPackage(path.join(dir, 'app'), 'ui', ui)
+      await linkPackage(path.join(dir, 'app'), 'utils', utils)
       expect(await resolveImports('development', ids)).toEqual({
         '@ditojs/admin': `${store}/admin/dist/index.js`,
         '@ditojs/admin/style.css': `${store}/admin/dist/style.css`,
         '@ditojs/ui': `${store}/ui/dist/index.js`,
-        '@ditojs/ui/style.css': `${store}/ui/dist/style.css`
+        '@ditojs/ui/style.css': `${store}/ui/dist/style.css`,
+        '@ditojs/utils': `${store}/utils/dist/index.js`
       })
     })
   })
