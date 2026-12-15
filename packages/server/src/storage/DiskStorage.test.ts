@@ -2,11 +2,11 @@ import fs from 'fs/promises'
 import os from 'os'
 import path from 'path'
 import { Readable } from 'stream'
+import { Application } from '../app/Application.ts'
 import { DiskStorage } from './DiskStorage.ts'
 import { AssetFile } from './AssetFile.ts'
 import { Storage } from './index.ts'
 import type { IncomingMessage } from 'http'
-import type { Application } from '../app/Application.ts'
 import type { PlainObject } from '../types.ts'
 import type { StorageFile } from './Storage.ts'
 
@@ -20,9 +20,19 @@ afterEach(async () => {
   await fs.rm(basePath, { recursive: true, force: true })
 })
 
+function createApp() {
+  return new Application({
+    basePath,
+    config: {
+      app: { keys: ['secret'] },
+      log: { silent: true },
+      logger: { prettyPrint: false, level: 'silent' }
+    }
+  })
+}
+
 async function createDiskStorage(config: PlainObject = {}) {
-  const app = { keys: ['secret'], basePath } as Application
-  const storage = new DiskStorage(app, 'covers', {
+  const storage = new DiskStorage(createApp(), 'covers', {
     path: 'covers',
     url: 'https://library.example.com/covers/',
     ...config
@@ -64,7 +74,7 @@ describe('DiskStorage', () => {
   })
 
   it('throws on setup without a configured path', async () => {
-    const storage = new DiskStorage({ basePath } as Application, 'covers', {})
+    const storage = new DiskStorage(createApp(), 'covers', {})
     await expect(storage.setup()).rejects.toThrow(
       'Missing configuration (path) for storage covers'
     )
@@ -188,7 +198,7 @@ describe('DiskStorage', () => {
   })
 
   it('keeps the paths of files of storages at the filesystem root', async () => {
-    const storage = new DiskStorage({ basePath } as Application, 'root', {
+    const storage = new DiskStorage(createApp(), 'root', {
       path: '/'
     })
     await storage.setup()

@@ -1,75 +1,69 @@
-import Koa from 'koa'
 import type { AddressInfo } from 'net'
-import { handleSession } from './handleSession.ts'
-import type { Context, Next } from '../types.ts'
+import { Application } from '../app/Application.ts'
+import { Controller } from '../controllers/index.ts'
+import { SessionModel } from '../models/index.ts'
+import { createTestKnex } from '../../../../tests/utils/test-knex.ts'
+import { createTestDatabase } from '../../../../tests/utils/database.ts'
+import type { Context, PlainObject } from '../types.ts'
 
-// A minimal stand-in for a session model class, storing values in a map.
-function createSessionModel() {
-  const values = new Map<string, unknown>()
-  return class ReaderSession {
-    static values = values
+let insertCount = 0
 
-    static query() {
-      return {
-        findById: (id: string) => ({
-          then: (
-            resolve: (value: unknown) => unknown,
-            reject: (error: unknown) => unknown
-          ) =>
-            Promise.resolve(
-              values.has(id) ? { id, value: values.get(id) } : undefined
-            ).then(resolve, reject),
-          patch: async ({ value }: { value: unknown }) => {
-            if (values.has(id)) {
-              values.set(id, value)
-            }
-          }
-        }),
-        insert: async ({ id, value }: { id: string; value: unknown }) => {
-          values.set(id, value)
-        },
-        deleteById: async (id: string) => {
-          values.delete(id)
-        }
-      }
-    }
+class ReaderSession extends SessionModel {
+  declare value: PlainObject
 
-    static getReference(id: string) {
-      return { id }
+  static hooks = {
+    'before:insert'() {
+      insertCount++
     }
   }
 }
 
-async function withServer(
-  {
-    session,
-    models,
-    transacted = false
-  }: {
-    // Session options with stand-ins for model classes:
-    session: Record<string, any>
-    models: Record<string, unknown>
-    transacted?: boolean
-  },
-  handler: (ctx: Context) => void
-) {
-  // A Koa app as a stand-in for the application, with just its `models`:
-  const app: any = new Koa()
-  app.keys = ['library-secret']
-  app.models = models
+class Visits extends Controller {
+  actions = {
+    'get count'(ctx: Context) {
+      return countVisit(ctx)
+    },
+
+    'get fail'(ctx: Context) {
+      countVisit(ctx)
+      throw new Error('Shelf collapsed')
+    },
+
+    'get logout'(ctx: Context) {
+      ctx.session = null
+      return 'bye'
+    }
+  }
+}
+
+class TransactedVisits extends Visits {
+  transacted = true
+}
+
+function countVisit(ctx: Context) {
+  ctx.session.visits = (ctx.session.visits || 0) + 1
+  return String(ctx.session.visits)
+}
+
+async function withServer(session: PlainObject) {
+  const app = new Application({
+    config: {
+      app: { normalizePaths: true, keys: ['library-secret'], session },
+      log: { silent: true },
+      logger: { prettyPrint: false, level: 'silent' },
+      server: { host: '127.0.0.1', port: 0 },
+      knex: createTestKnex()
+    },
+    models: { ReaderSession },
+    controllers: { Visits, TransactedVisits }
+  })
   const errors: Error[] = []
   app.on('error', (error: Error) => errors.push(error))
-  app.use((ctx: Context, next: Next) => {
-    ctx.route = { transacted }
-    return next()
-  })
-  app.use(handleSession(app, session))
-  app.use(handler)
-  const server = app.listen(0, '127.0.0.1')
-  await new Promise(resolve => server.once('listening', resolve))
-  const { port } = server.address() as AddressInfo
+  await createTestDatabase(app)
+  await app.start()
+  const { port } = app.server!.address() as AddressInfo
   let cookie = ''
-  const request = async (path = '/') => {
+  const request = async (path = '/visits/count') => {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, {
       headers: { cookie }
     })
@@ -79,154 +73,120 @@ async function withServer(
     }
     return { status: response.status, text: await response.text() }
   }
-  return { request, errors, close: () => server.close() }
+  const close = async () => {
+    await app.stop()
+    await app.knex.destroy()
+  }
+  return { app, request, errors, close }
 }
 
-function countVisits(ctx: Context) {
-  if (ctx.path === '/fail') {
-    ctx.session.visits = (ctx.session.visits || 0) + 1
-    throw new Error('Shelf collapsed')
-  }
-  if (ctx.path === '/logout') {
-    ctx.session = null
-    ctx.body = 'bye'
-    return
-  }
-  ctx.session.visits = (ctx.session.visits || 0) + 1
-  ctx.body = String(ctx.session.visits)
+async function getStoredValues() {
+  const sessions = await ReaderSession.query()
+  return sessions.map(({ value }: ReaderSession) => value)
 }
 
-describe('handleSession()', () => {
+// Booting PGlite can exceed the default timeout under full-suite load.
+describe('handleSession()', { timeout: 30_000 }, () => {
+  beforeEach(() => {
+    insertCount = 0
+  })
+
   it('stores sessions through a model class found by its name', async () => {
-    const ReaderSession = createSessionModel()
-    const { request, close } = await withServer(
-      {
-        session: { modelClass: 'ReaderSession' },
-        models: { ReaderSession }
-      },
-      countVisits
-    )
+    const { request, close } = await withServer({
+      modelClass: 'ReaderSession'
+    })
     try {
       expect((await request()).text).toBe('1')
       expect((await request()).text).toBe('2')
-      expect([...ReaderSession.values.values()]).toMatchObject([
-        { visits: 2 }
-      ])
-      await request('/logout')
-      expect(ReaderSession.values.size).toBe(0)
+      expect(await getStoredValues()).toMatchObject([{ visits: 2 }])
+      await request('/visits/logout')
+      expect(await getStoredValues()).toHaveLength(0)
     } finally {
-      close()
+      await close()
     }
   })
 
   it('stores sessions through a given model class', async () => {
-    const ReaderSession = createSessionModel()
-    const { request, close } = await withServer(
-      { session: { modelClass: ReaderSession }, models: {} },
-      countVisits
-    )
+    const { request, close } = await withServer({ modelClass: ReaderSession })
     try {
       await request()
-      expect(ReaderSession.values.size).toBe(1)
+      expect(await getStoredValues()).toHaveLength(1)
     } finally {
-      close()
+      await close()
     }
   })
 
   it('starts empty sessions for stored sessions without value', async () => {
-    const ReaderSession = createSessionModel()
-    const { request, close } = await withServer(
-      { session: { modelClass: ReaderSession }, models: {} },
-      countVisits
-    )
+    const { app, request, close } = await withServer({
+      modelClass: ReaderSession
+    })
     try {
       await request()
-      const [id] = ReaderSession.values.keys()
-      ReaderSession.values.set(id, null)
+      await app.knex('ReaderSession').update({ value: null })
       expect((await request()).text).toBe('1')
     } finally {
-      close()
+      await close()
     }
   })
 
   it('fails requests when the model class cannot be found', async () => {
-    const { request, errors, close } = await withServer(
-      { session: { modelClass: 'MissingSession' }, models: {} },
-      countVisits
-    )
+    const { request, errors, close } = await withServer({
+      modelClass: 'MissingSession'
+    })
     try {
       expect((await request()).status).toBe(500)
       expect(errors[0].message).toBe(
         `Unable to find model class: 'MissingSession'.`
       )
     } finally {
-      close()
+      await close()
     }
   })
 
   it('stores sessions in cookies without a model class', async () => {
-    const { request, close } = await withServer(
-      { session: {}, models: {} },
-      countVisits
-    )
+    const { request, close } = await withServer({})
     try {
       expect((await request()).text).toBe('1')
       expect((await request()).text).toBe('2')
     } finally {
-      close()
+      await close()
     }
   })
 
   it('commits sessions of failed requests when not transacted', async () => {
-    const ReaderSession = createSessionModel()
-    const { request, close } = await withServer(
-      { session: { modelClass: ReaderSession }, models: {} },
-      countVisits
-    )
+    const { request, close } = await withServer({ modelClass: ReaderSession })
     try {
-      expect((await request('/fail')).status).toBe(500)
-      expect([...ReaderSession.values.values()]).toMatchObject([
-        { visits: 1 }
-      ])
+      expect((await request('/visits/fail')).status).toBe(500)
+      expect(await getStoredValues()).toMatchObject([{ visits: 1 }])
     } finally {
-      close()
+      await close()
     }
   })
 
   it('only commits sessions of successful transacted requests', async () => {
-    const ReaderSession = createSessionModel()
-    const { request, close } = await withServer(
-      {
-        session: { modelClass: ReaderSession },
-        models: {},
-        transacted: true
-      },
-      countVisits
-    )
+    const { request, close } = await withServer({ modelClass: ReaderSession })
     try {
-      expect((await request('/fail')).status).toBe(500)
-      expect(ReaderSession.values.size).toBe(0)
-      expect((await request()).text).toBe('1')
-      expect(ReaderSession.values.size).toBe(1)
+      expect((await request('/transacted-visits/fail')).status).toBe(500)
+      expect(await getStoredValues()).toHaveLength(0)
+      // The rollback alone would remove the session too:
+      expect(insertCount).toBe(0)
+      expect((await request('/transacted-visits/count')).text).toBe('1')
+      expect(await getStoredValues()).toHaveLength(1)
     } finally {
-      close()
+      await close()
     }
   })
 
   it(`doesn't commit sessions without \`autoCommit\``, async () => {
-    const ReaderSession = createSessionModel()
-    const { request, close } = await withServer(
-      {
-        session: { modelClass: ReaderSession, autoCommit: false },
-        models: {}
-      },
-      countVisits
-    )
+    const { request, close } = await withServer({
+      modelClass: ReaderSession,
+      autoCommit: false
+    })
     try {
       expect((await request()).text).toBe('1')
-      expect(ReaderSession.values.size).toBe(0)
+      expect(await getStoredValues()).toHaveLength(0)
     } finally {
-      close()
+      await close()
     }
   })
 })

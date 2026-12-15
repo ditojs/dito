@@ -88,18 +88,25 @@ const s3Config = {
   credentials: { accessKeyId: 'key', secretAccessKey: 'secret' }
 }
 
-async function createS3Storage(config: PlainObject = {}) {
-  const storage = new S3Storage(
-    { keys: ['secret'], basePath: '/app' } as Application,
-    'covers',
-    {
-      type: 's3',
-      s3: s3Config,
-      acl: 'public-read',
-      bucket: 'library-covers',
-      ...config
+function createApp() {
+  return new Application({
+    basePath: '/app',
+    config: {
+      app: { keys: ['secret'] },
+      log: { silent: true },
+      logger: { prettyPrint: false, level: 'silent' }
     }
-  )
+  })
+}
+
+async function createS3Storage(config: PlainObject = {}) {
+  const storage = new S3Storage(createApp(), 'covers', {
+    type: 's3',
+    s3: s3Config,
+    acl: 'public-read',
+    bucket: 'library-covers',
+    ...config
+  })
   await storage.setup()
   return storage
 }
@@ -159,7 +166,7 @@ describe('S3Storage', () => {
     })
 
     it('throws without bucket', async () => {
-      const storage = new S3Storage({} as Application, 'covers', {
+      const storage = new S3Storage(createApp(), 'covers', {
         s3: s3Config
       })
       await expect(storage.setup()).rejects.toThrow(
@@ -168,7 +175,7 @@ describe('S3Storage', () => {
     })
 
     it('throws without credentials', async () => {
-      const storage = new S3Storage({} as Application, 'covers', {
+      const storage = new S3Storage(createApp(), 'covers', {
         bucket: 'library-covers',
         s3: { region: 'eu-central-1' }
       })
@@ -178,7 +185,7 @@ describe('S3Storage', () => {
     })
 
     it('throws without region', async () => {
-      const storage = new S3Storage({} as Application, 'covers', {
+      const storage = new S3Storage(createApp(), 'covers', {
         bucket: 'library-covers',
         s3: { credentials: s3Config.credentials }
       })

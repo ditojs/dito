@@ -1004,9 +1004,8 @@ describe('Model error factories', () => {
   const app = createApp({ Book })
 
   it('creates not-found errors with and without ids', () => {
-    // Query contexts as far as the factory reads them:
-    const withId = { byId: 7 } as unknown as objection.QueryContext
-    const withoutId = {} as objection.QueryContext
+    const withId = Book.query().findById(7).context()
+    const withoutId = Book.query().context()
     const byId = Book.createNotFoundError(withId)
     expect(byId).toBeInstanceOf(NotFoundError)
     expect(byId.message).toBe(`'Book' model with id 7 not found`)

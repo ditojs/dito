@@ -20,7 +20,11 @@ function createApp({
   config
 }: { services?: Record<string, typeof Service>; config?: PlainObject } = {}) {
   return new Application({
-    config: { log: { silent: true }, ...config },
+    config: {
+      log: { silent: true },
+      logger: { prettyPrint: false, level: 'silent' },
+      ...config
+    },
     services
   })
 }
@@ -28,7 +32,7 @@ function createApp({
 describe('Service', () => {
   describe('constructor()', () => {
     it('derives a camel-cased name from the class name', () => {
-      const service = new BookCatalogService({} as Application)
+      const service = new BookCatalogService(createApp())
       expect(service.name).toBe('bookCatalog')
       expect(service.config).toBe(null)
       expect(service.isInitialized).toBe(false)
@@ -36,18 +40,15 @@ describe('Service', () => {
 
     it('keeps class names without a `Service` suffix', () => {
       class Mailer extends Service {}
-      expect(new Mailer({} as Application).name).toBe('mailer')
+      expect(new Mailer(createApp()).name).toBe('mailer')
     })
 
     it('prefers the passed name over the class name', () => {
-      expect(
-        new BookCatalogService({} as Application, 'LibraryIndexService').name
-      ).toBe(
+      const app = createApp()
+      expect(new BookCatalogService(app, 'LibraryIndexService').name).toBe(
         'libraryIndex'
       )
-      expect(
-        new BookCatalogService({} as Application, 'search-index').name
-      ).toBe(
+      expect(new BookCatalogService(app, 'search-index').name).toBe(
         'searchIndex'
       )
     })
@@ -56,7 +57,7 @@ describe('Service', () => {
       class LoanService extends Service {
         name = 'loans'
       }
-      expect(new LoanService({} as Application).name).toBe('loans')
+      expect(new LoanService(createApp()).name).toBe('loans')
     })
 
     it('stores a passed config, e.g. for tests', async () => {
@@ -78,7 +79,7 @@ describe('Service', () => {
   })
 
   it('provides default no-op lifecycle methods', async () => {
-    const service = new Service({} as Application)
+    const service = new Service(createApp())
     await expect(service.initialize()).resolves.toBeUndefined()
     await expect(service.start()).resolves.toBeUndefined()
     await expect(service.stop()).resolves.toBeUndefined()
@@ -86,21 +87,22 @@ describe('Service', () => {
 
   describe('logger', () => {
     it('creates a child logger named after the hyphenated service name', () => {
-      const child = {}
-      const app = { logger: { child: vi.fn(() => child) } }
-      const service = new BookCatalogService(app as unknown as Application)
-      expect(service.logger).toBe(child)
-      expect(app.logger.child).toHaveBeenCalledWith({ name: 'book-catalog' })
+      const app = createApp()
+      const child = vi.spyOn(app.logger, 'child')
+      const { logger } = new BookCatalogService(app)
+      expect(logger).toBe(child.mock.results[0].value)
+      expect(child).toHaveBeenCalledWith({ name: 'book-catalog' })
     })
 
     it('uses the name from the constructor, not later overrides', () => {
-      const app = { logger: { child: vi.fn(options => options) } }
+      const app = createApp()
+      const child = vi.spyOn(app.logger, 'child')
       class LoanService extends Service {
         name = 'loans'
       }
-      expect(new LoanService(app as unknown as Application).logger).toEqual({
-        name: 'loan'
-      })
+      const { logger } = new LoanService(app)
+      expect(logger.bindings()).toMatchObject({ name: 'loan' })
+      expect(child).toHaveBeenCalledWith({ name: 'loan' })
     })
 
     it('derives from the application logger', () => {

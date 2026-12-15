@@ -1,9 +1,10 @@
 import { vi } from 'vitest'
 import * as objection from 'objection'
 import type { ErrorObject } from 'ajv'
+import { Application } from './Application.ts'
 import { Validator } from './Validator.ts'
+import { Model } from '../models/index.ts'
 import { convertSchema } from '../schema/index.ts'
-import type { Application } from './Application.ts'
 import type { PlainObject, SchemaObject } from '../types.ts'
 
 describe('Validator.getKeyword()', () => {
@@ -454,79 +455,73 @@ describe('Validator.prefixInstancePaths()', () => {
 })
 
 describe('Validator model validation', () => {
-  function createValidator() {
-    const validator = new Validator()
-    validator.app = {} as Application
-    validator.addSchema({
-      $id: 'Book',
-      type: 'object',
-      properties: {
-        title: { type: 'string' },
-        details: {
-          type: 'object',
-          allOf: [
-            { type: 'object' },
-            { properties: { edition: { default: 1 } } }
-          ]
-        }
+  class Book extends Model {
+    static properties = {
+      title: { type: 'string' },
+      details: {
+        type: 'object',
+        allOf: [
+          { type: 'object' },
+          { properties: { edition: { default: 1 } } }
+        ]
       }
-    })
-    return validator
+    }
   }
 
-  function createModel(
-    jsonSchema: SchemaObject | null,
-    methods: PlainObject = {}
-  ) {
-    const modelClass = {
-      getJsonSchema: () => jsonSchema,
-      createValidationError: ({ errors }: PlainObject) =>
-        Object.assign(new Error('Invalid book'), { errors })
-    }
-    return Object.assign(Object.create({ constructor: modelClass }), methods)
-  }
+  const app = new Application({
+    config: { log: { silent: true } },
+    models: { Book }
+  })
+  const validator = Book.getValidator()
+  const jsonSchema = Book.getJsonSchema()
+  const invalidMessage = 'The provided data for the Book model is not valid'
 
   it('passes the json schema to `$beforeValidate()` and uses its result', () => {
-    const validator = createValidator()
-    const jsonSchema = validator.schemas[0]
-    const replaced = { ...jsonSchema, $id: 'Book' }
-    const model = createModel(jsonSchema, {
+    class Novel extends Book {
       $beforeValidate(
         schema: SchemaObject,
         json: PlainObject,
         options: PlainObject
       ) {
         // Receives a clone that it can modify.
-        expect(schema).toEqual(jsonSchema)
-        expect(schema).not.toBe(jsonSchema)
+        expect(schema).toEqual(Novel.getJsonSchema())
+        expect(schema).not.toBe(Novel.getJsonSchema())
         expect({ json, options }).toEqual({ json: { title: 'A' }, options: {} })
         return replaced
       }
-    })
+    }
+    app.addModel(Novel)
+    const replaced = { ...Novel.getJsonSchema(), $id: 'Book' }
     const ctx: PlainObject = {}
-    validator.beforeValidate({ json: { title: 'A' }, model, ctx, options: {} })
+    validator.beforeValidate({
+      json: { title: 'A' },
+      model: new Novel(),
+      ctx,
+      options: {}
+    })
     expect(ctx).toMatchObject({ validator, jsonSchema: replaced, options: {} })
   })
 
   it('keeps the json schema when `$beforeValidate()` returns nothing', () => {
-    const validator = createValidator()
-    const jsonSchema = validator.schemas[0]
-    const beforeValidate = vi.fn(() => {})
-    const model = createModel(jsonSchema, { $beforeValidate: beforeValidate })
+    const beforeValidate = vi.fn()
+    class Poem extends Book {
+      $beforeValidate() {
+        beforeValidate()
+      }
+    }
+    app.addModel(Poem)
     const ctx: PlainObject = {}
-    validator.beforeValidate({ json: {}, model, ctx, options: {} })
+    validator.beforeValidate({ json: {}, model: new Poem(), ctx, options: {} })
     expect(beforeValidate).toHaveBeenCalled()
     // Handlers without parameters receive no clone.
-    expect(ctx.jsonSchema).toBe(jsonSchema)
+    expect(ctx.jsonSchema).toBe(Poem.getJsonSchema())
   })
 
   it('validates without mutating json with nested defaults', () => {
-    const validator = createValidator()
-    const jsonSchema = validator.schemas[0]
     const json = { title: 'A', details: {} }
     const result = validator.validate({
       json,
-      model: createModel(jsonSchema),
+      model: new Book(),
       ctx: { jsonSchema },
       options: {}
     })
@@ -535,47 +530,37 @@ describe('Validator model validation', () => {
   })
 
   it('throws validation errors of the model', () => {
-    const validator = createValidator()
-    const jsonSchema = validator.schemas[0]
     expect(() =>
       validator.validate({
         json: { title: 1 },
-        model: createModel(jsonSchema),
+        model: new Book(),
         ctx: { jsonSchema },
         options: { mutable: true }
       })
-    ).toThrow('Invalid book')
+    ).toThrow(invalidMessage)
   })
 
   it('validates asynchronously with the `async` option', async () => {
-    const validator = createValidator()
-    const jsonSchema = validator.schemas[0]
-    const model = createModel(jsonSchema)
     const validate = (json: PlainObject) =>
       validator.validate({
         json,
-        model,
+        model: new Book(),
         ctx: { jsonSchema },
         options: { async: true }
       })
     await expect(validate({ title: 'A' })).resolves.toMatchObject({
       title: 'A'
     })
-    await expect(validate({ title: 1 })).rejects.toThrow('Invalid book')
+    await expect(validate({ title: 1 })).rejects.toThrow(invalidMessage)
   })
 
   it("doesn't call the default `$beforeValidate()` of objection", () => {
-    const validator = createValidator()
-    const jsonSchema = validator.schemas[0]
     const $beforeValidate = vi.spyOn(
       objection.Model.prototype,
       '$beforeValidate'
     )
-    const model = createModel(jsonSchema, {
-      $beforeValidate: objection.Model.prototype.$beforeValidate
-    })
     const ctx: PlainObject = {}
-    validator.beforeValidate({ json: {}, model, ctx, options: {} })
+    validator.beforeValidate({ json: {}, model: new Book(), ctx, options: {} })
     expect(ctx.jsonSchema).toBe(jsonSchema)
     expect($beforeValidate).not.toHaveBeenCalled()
     $beforeValidate.mockRestore()
@@ -584,12 +569,7 @@ describe('Validator model validation', () => {
   it('skips validation without a json schema', () => {
     const json = { title: 1 }
     expect(
-      createValidator().validate({
-        json,
-        model: createModel(null),
-        ctx: {},
-        options: {}
-      })
+      validator.validate({ json, model: new Book(), ctx: {}, options: {} })
     ).toBeUndefined()
   })
 })
