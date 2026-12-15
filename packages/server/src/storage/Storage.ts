@@ -368,6 +368,9 @@ export class Storage {
 
       const done = (size: Size, hasUploadEnded = false) => {
         file.stream.off('data', onData).off('end', onEnd)
+        if (!size) {
+          this.app.emit('error', new Error('Unable to determine image size'))
+        }
         const stream = new PassThrough()
         if (hasUploadEnded) {
           // Nothing is left to pipe. `data` is still `null` if the upload is
@@ -380,10 +383,7 @@ export class Storage {
         resolve({ size, stream })
       }
 
-      const onEnd = () => {
-        this.app.emit('error', 'Unable to determine image size')
-        done(null, true)
-      }
+      const onEnd = () => done(null, true)
 
       const onData = (chunk: Buffer) => {
         data = data ? Buffer.concat([data, chunk]) : chunk
@@ -400,7 +400,6 @@ export class Storage {
         } else if (data.length >= headLength) {
           // Give up on media without dimensions in their head, instead of
           // buffering and parsing the whole upload:
-          this.app.emit('error', 'Unable to determine image size')
           done(null)
         }
       }

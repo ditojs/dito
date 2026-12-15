@@ -666,7 +666,7 @@ describe('Storage: uploads', () => {
     expect(result.data.toString()).toBe('not an image')
     expect(storage.app.emit).toHaveBeenCalledWith(
       'error',
-      'Unable to determine image size'
+      new Error('Unable to determine image size')
     )
   })
 
@@ -688,7 +688,7 @@ describe('Storage: uploads', () => {
     await vi.waitFor(() => {
       expect(storage.app.emit).toHaveBeenCalledWith(
         'error',
-        'Unable to determine image size'
+        new Error('Unable to determine image size')
       )
     })
     stream.end(Buffer.from('rest'))
