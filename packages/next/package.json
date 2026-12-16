@@ -1,0 +1,60 @@
+{
+  "name": "@ditojs/next",
+  "version": "7.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Dito.js Next – The core of the next Dito.js Server, based on Hono",
+  "repository": "https://github.com/ditojs/dito/tree/main/packages/next",
+  "author": "Jürg Lehni <juerg@scratchdisk.com> (http://scratchdisk.com)",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@ditojs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./node": {
+      "@ditojs/source": "./src/node.ts",
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
+    "./internal": {
+      "@ditojs/source": "./src/internal.ts",
+      "types": "./dist/internal.d.ts",
+      "import": "./dist/internal.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "watch": "tsc -p tsconfig.build.json --watch --preserveWatchOutput"
+  },
+  "engines": {
+    "node": ">= 24.0.0"
+  },
+  "dependencies": {
+    "@ditojs/utils": "workspace:^"
+  },
+  "peerDependencies": {
+    "@hono/node-server": "^2.1.5",
+    "hono": "^4.13.14",
+    "zod": "^4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "@hono/node-server": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@hono/node-server": "^2.1.5",
+    "@types/node": "^26.6.11",
+    "hono": "^4.13.14",
+    "typescript": "^6.0.3",
+    "zod": "^4.6.7"
+  }
+}

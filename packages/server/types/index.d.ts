@@ -66,13 +66,18 @@ export type CompiledParametersValidator = {
 export interface ApplicationConfig {
   /** @defaultValue `production` */
   env?: LiteralUnion<'production' | 'development'>
-  /** The server configuration */
-  server?: {
-    /** The ip address or hostname used to serve requests */
-    host?: string
-    /** The port to listen on for connections */
-    port?: string | number
-  }
+  /**
+   * The server configuration, or `false` to start without a server, for apps
+   * that serve their requests otherwise.
+   */
+  server?:
+    | {
+        /** The ip address or hostname used to serve requests */
+        host?: string
+        /** The port to listen on for connections */
+        port?: string | number
+      }
+    | false
   /** Logging options, or `false` to turn off all logging. */
   log?:
     | false

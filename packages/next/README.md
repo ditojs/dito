@@ -1,11 +1,11 @@
-# Dito.js Server
+# Dito.js Next
 
 Dito.js is a declarative web framework with a focus on API driven development,
-built on web standards, MikroORM and Vue.js.
+built on web standards, Objection.js and Vue.js.
 
 Released in 2018 under the MIT license, with support by https://lineto.com/
 
-`@ditojs/server` is the core of Dito.js Server, built on
+`@ditojs/next` is the core of the next Dito.js Server, built on
 [Hono](https://hono.dev).
 
 - `createApi()` turns a list of controllers into a Hono app. The app routes it
@@ -14,7 +14,8 @@ Released in 2018 under the MIT license, with support by https://lineto.com/
   `{ query, body, params, user, em, action, c, next }`. `c` is Hono's context.
   `next()` runs the handler beneath, and returns its result.
 - Middleware is Hono middleware.
-- `@ditojs/mikro` connects MikroORM, with `adapter: createMikroAdapter(orm)`.
+- `@ditojs/objection` connects Objection.js, with
+  `adapter: createObjectionAdapter(app)`.
 
 ```js
 import {
@@ -22,8 +23,8 @@ import {
   createHono,
   defineAction,
   defineController
-} from '@ditojs/server'
-import { serve } from '@ditojs/server/node'
+} from '@ditojs/next'
+import { serve } from '@ditojs/next/node'
 import { z } from 'zod'
 
 const greetings = defineController({
@@ -43,13 +44,8 @@ app.route('/api', createApi({ controllers: [greetings] }))
 await serve(app, { port: 8080 })
 ```
 
-- `@ditojs/server`: `createApi()`, `defineController()`, `defineMixin()`,
+- `@ditojs/next`: `createApi()`, `defineController()`, `defineMixin()`,
   `defineAction()`, `sendFile()`, `createHono()`, `HttpError` and
   `createValidationError()`.
-- `@ditojs/server/node`: `serve()` and `getClientAddress()`. Needs
+- `@ditojs/next/node`: `serve()` and `getClientAddress()`. Needs
   `@hono/node-server`, an optional peer.
-
-See the
-[server guide](https://github.com/ditojs/dito/blob/main/docs/guide/server/index.md)
-and the
-[API reference](https://github.com/ditojs/dito/blob/main/docs/api/server/index.md).

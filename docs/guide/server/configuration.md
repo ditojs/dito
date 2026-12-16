@@ -83,7 +83,8 @@ export default {
 - `env`: the environment. Dito.js only reads it to choose the mode of the
   admin: in `'development'`, the admin is served from its sources with hot
   reloading.
-- `server`: passed to Node's `server.listen()`, e.g. `host` and `port`.
+- `server`: passed to Node's `server.listen()`, e.g. `host` and `port`, or
+  `false` to start without a server.
 - `log`: turns on development logging: requests, routes, SQL, and the JSON
   schemas and relation mappings that Dito.js builds from the model
   definitions. `log.errors` controls how errors are logged, see

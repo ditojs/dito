@@ -298,12 +298,13 @@ describe('createForwardedMiddleware()', () => {
   })
 
   it('ignores protocols other than HTTP, and hosts with more than a port', async () => {
-    for (const forwarded of [
+    const invalidHeaders: Record<string, string>[] = [
       { 'X-Forwarded-Proto': 'javascript' },
       { 'X-Forwarded-Host': 'evil.test/path?' },
       { 'X-Forwarded-Host': 'user@evil.test' },
       { 'X-Forwarded-Host': 'evil.test#' }
-    ]) {
+    ]
+    for (const forwarded of invalidHeaders) {
       const response = await echo(true).request('http://backend:4040/a?b=1', {
         headers: forwarded
       })

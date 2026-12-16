@@ -926,6 +926,31 @@ describe('Application', () => {
       ])
     })
 
+    it('starts and stops without a server with `server: false`', async () => {
+      const events: string[] = []
+      const app = createApp({
+        config: { server: false },
+        events: {
+          'before:start': () => events.push('before:start'),
+          'after:start': () => events.push('after:start'),
+          'before:stop': () => events.push('before:stop'),
+          'after:stop': () => events.push('after:stop')
+        }
+      })
+      await app.start()
+      expect(app.server).toBeNull()
+      expect(app.isRunning).toBe(true)
+      await app.stop()
+      expect(app.isRunning).toBe(false)
+      expect(events).toEqual([
+        'before:start',
+        'after:start',
+        'before:stop',
+        'after:stop'
+      ])
+      await expect(app.stop()).rejects.toThrow('Dito.js server is not running')
+    })
+
     it('logs the server address unless logging is silenced', async () => {
       const info = vi.spyOn(console, 'info').mockImplementation(() => {})
       try {

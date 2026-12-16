@@ -992,20 +992,23 @@ export class Application extends Koa {
     await this.setup()
     try {
       await this.emit('before:start')
-      this.server = await new Promise<Server>((resolve, reject) => {
-        const server = this.listen(this.config.server, () => {
-          // Servers that listen on a port have an address:
-          const { address, port } = server.address() as AddressInfo
-          if (Object.keys(this.config.log).length > 0) {
-            console.info(
-              `Dito.js server started at http://${address}:${port}`
-            )
-          }
-          resolve(server)
+      // Apps that serve their requests otherwise start without a server:
+      if (this.config.server !== false) {
+        this.server = await new Promise<Server>((resolve, reject) => {
+          const server = this.listen(this.config.server, () => {
+            // Servers that listen on a port have an address:
+            const { address, port } = server.address() as AddressInfo
+            if (Object.keys(this.config.log).length > 0) {
+              console.info(
+                `Dito.js server started at http://${address}:${port}`
+              )
+            }
+            resolve(server)
+          })
+          // Errors like `EADDRINUSE` come as events, not exceptions:
+          server.once('error', reject)
         })
-        // Errors like `EADDRINUSE` come as events, not exceptions:
-        server.once('error', reject)
-      })
+      }
     } catch (error) {
       // Stop the services that started, as `stop()` can't without a server:
       await this.emit('after:stop')
@@ -1024,7 +1027,7 @@ export class Application extends Koa {
   }
 
   async stop(timeout = 0) {
-    if (!this.server) {
+    if (!this.server && !this.isRunning) {
       throw new Error('Dito.js server is not running')
     }
     clearInterval(this.#deleteExpiredRecordsInterval)
@@ -1032,13 +1035,17 @@ export class Application extends Koa {
     const promise = (async () => {
       await this.emit('before:stop')
       this.isRunning = false
-      await new Promise<void>((resolve, reject) => {
-        this.server!.close(toPromiseCallback(resolve, reject))
-      })
-      // Hack to make sure that the server is closed, even if sockets are still
-      // open after `server.close()`, see: https://stackoverflow.com/a/36830072
-      this.server!.emit('close')
-      this.server = null
+      const { server } = this
+      if (server) {
+        await new Promise<void>((resolve, reject) => {
+          server.close(toPromiseCallback(resolve, reject))
+        })
+        // Hack to make sure that the server is closed, even if sockets are
+        // still open after `server.close()`, see:
+        // https://stackoverflow.com/a/36830072
+        server.emit('close')
+        this.server = null
+      }
       await this.emit('after:stop')
     })()
 

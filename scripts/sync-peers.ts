@@ -28,7 +28,12 @@ interface PackageJson {
   devDependencies?: Record<string, string>
 }
 
-const packages = ['packages/admin', 'packages/ui', 'packages/server']
+const packages = [
+  'packages/admin',
+  'packages/ui',
+  'packages/server',
+  'packages/next'
+]
 
 const check = process.argv.includes('--check')
 let outOfSync = 0

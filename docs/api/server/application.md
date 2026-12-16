@@ -66,7 +66,7 @@ augmentation of `ApplicationConfig` for project-specific settings.
 | Key                         | Type                                      | Default   | Description                                                                                                                                                                                                                                           |
 | --------------------------- | ----------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `env`                       | `'production' \| 'development' \| string` |           | The environment. The admin's `mode` defaults to `'development'` when this is `'development'`, else to `'production'`. In `'development'`, responses carry the messages of all errors, see [Plain errors](../../guide/server/errors.md#plain-errors).  |
-| `server`                    | `object`                                  |           | Options for Node's `server.listen()`, e.g. `{ host, port }`.                                                                                                                                                                                          |
+| `server`                    | `object \| false`                         |           | Options for Node's `server.listen()`, e.g. `{ host, port }`. `false` starts without a server.                                                                                                                                                         |
 | `log`                       | `object \| false`                         | `{}`      | Logging options, see [`config.log`](#configlog). `false`, `log.silent` or the env variable `DITO_SILENT` clear all of them, which also hides the start message. Errors emitted on the app are still logged then.                                      |
 | `logger`                    | `object`                                  | see below | [Pino](https://getpino.io/) options, plus `prettyPrint` with [pino-pretty](https://github.com/pinojs/pino-pretty) options. Default level `'info'`, pretty printing on.                                                                                |
 | `app`                       | `object`                                  |           | Koa and middleware options, see [`config.app`](#configapp).                                                                                                                                                                                           |
@@ -203,7 +203,7 @@ await app.start()
 ```
 
 Calls [`setup()`](#setup), emits `'before:start'` (which starts the services),
-listens on `config.server`, sets `isRunning`, starts the timer of
+listens on `config.server` unless it is `false`, sets `isRunning`, starts the timer of
 [`deleteExpiredRecords()`](#deleteexpiredrecords) and emits `'after:start'`.
 Returns `Promise<void>`.
 
