@@ -20,12 +20,12 @@ import type {
 
 // How forms load and save their item through their resource, as they do now.
 
-// Returns the requests other than the session request, as
+// Returns the requests other than those of the session, as
 // `[method, url, data]`.
 function getRequests(request: Admin['request']) {
   return request.mock.calls
     .map(([{ method = 'get', url, data }]) => [method, url, data])
-    .filter(([, url]) => url !== '/session')
+    .filter(([, url]) => url !== '/self' && url !== '/capabilities')
 }
 
 // Returns the error that `api.request()` throws for a response with `status`

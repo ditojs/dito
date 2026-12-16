@@ -100,7 +100,7 @@ describe('DitoAdmin', () => {
   it('requests the API with `fetch()` by default', async () => {
     const fetch = vi.fn<typeof window.fetch>(
       async () =>
-        new Response(JSON.stringify({ user: { id: 1, username: 'ada' } }), {
+        new Response(JSON.stringify({ id: 1, username: 'ada' }), {
           headers: { 'Content-Type': 'application/json' }
         })
     )
@@ -116,8 +116,8 @@ describe('DitoAdmin', () => {
     await vi.waitFor(() => {
       expect(element.querySelector('.dito-account')?.textContent).toBe('ada')
     })
-    const [url, options] = fetch.mock.calls[0]
-    expect(url).toBe('https://library.example/api/session')
+    const [url, options] = fetch.mock.calls[1]
+    expect(url).toBe('https://library.example/api/self')
     expect(options).toMatchObject({
       method: 'GET',
       headers: { 'Content-Type': 'application/json' }

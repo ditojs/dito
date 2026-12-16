@@ -23,37 +23,6 @@ export interface GlobalConfig {
     forceDragFallback?: boolean
     [key: string]: any
   }
-  /**
-   * The authentication features that the users controller at `api.users`
-   * routes.
-   */
-  authentication?: {
-    /**
-     * Set with the passkey actions, through `PasskeyService`. Adds a passkey
-     * login to the login dialog, and the user's passkeys to the Security
-     * dialog of the account menu.
-     */
-    hasPasskeys?: boolean
-    /**
-     * Set with the TOTP actions, through `TotpService`. Adds the setup of
-     * two-factor authentication with TOTP to the Security dialog of the
-     * account menu.
-     */
-    hasTotp?: boolean
-    /**
-     * Set with `'post password'`. Adds the password change to the Security
-     * dialog of the account menu.
-     */
-    hasPasswordChange?: boolean
-    /**
-     * Set with the password reset actions, through
-     * `config.app.authentication.passwordReset`. Adds a "Forgot?"
-     * button to the password field of the login dialog, which asks the server
-     * to email a link that opens the admin with `#password-reset=` and the
-     * token, to set a new password.
-     */
-    hasPasswordReset?: boolean
-  }
 }
 
 /**
@@ -289,12 +258,17 @@ export interface ApiConfig {
           method?: HttpMethod
         }
         /**
-         * Session endpoint for checking an existing authenticated
-         * session on page load.
+         * The endpoint of the authentication features that the users API
+         * offers: `hasPasskeys` adds a passkey login to the login dialog, and
+         * with `hasTotp` and `hasPasswordChange` the Security dialog to the
+         * account menu. `hasPasswordReset` adds a "Forgot?" button to the
+         * password field of the login dialog, which asks the server to email
+         * a link that opens the admin with `#password-reset=` and the token,
+         * to set a new password.
          */
-        session?: {
+        capabilities?: {
           /**
-           * @defaultValue `'session'`
+           * @defaultValue `'capabilities'`
            */
           path?: string
           /**

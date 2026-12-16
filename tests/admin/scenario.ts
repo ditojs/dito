@@ -74,8 +74,6 @@ export function startPasskeysApp() {
   return {
     app,
     getUrl: () => url,
-    getAuthentication: () =>
-      app.getAdminController()!.getGlobalConfig().authentication,
     post,
 
     logIn: () => post('login', { username: 'ada', password: 'secret' }),

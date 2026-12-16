@@ -19,7 +19,8 @@ const router = useRouter()
 const settingsRoute = computed(
   () => adminContext.routeTree?.getViewRoute('accountSettings') ?? null
 )
-const { hasPasswordChange, hasPasskeys, hasTotp } = adminContext.authentication
+const { hasPasswordChange, hasPasskeys, hasTotp } =
+  adminContext.session.capabilities
 const items = computed(() =>
   [
     settingsRoute.value && { value: 'settings', label: 'Settings' },

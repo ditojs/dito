@@ -20,7 +20,8 @@ import DitoForm from '../components/DitoForm.vue'
 import DitoContainer from '../components/DitoContainer.vue'
 import DitoSchema from '../components/DitoSchema.vue'
 import { appendDataPath } from '../utils/data.ts'
-import type { Authentication } from '../utils/AdminContext.ts'
+import { request as sendRequest } from '../utils/request.ts'
+import type { Capabilities } from '../utils/Session.ts'
 import type { Data, Schema } from '../utils/types.ts'
 import type { ApiConfig, Fields, RequestMethod } from '../schema/index.ts'
 
@@ -40,7 +41,7 @@ interface MountOptions {
   path?: string
   api?: ApiConfig
   settings?: Record<string, any>
-  authentication?: Authentication
+  capabilities?: Capabilities
   options?: Record<string, any>
 }
 
@@ -140,11 +141,12 @@ export async function mountForm({
 // Mounts `DitoAdmin` with `views` into a new element in the document, and
 // waits until the views are resolved and their routes are set up, or until it
 // asks to log in. `request(options)` handles the API requests other than the
-// session request, and returns the response as `{ data }` or throws. With the
-// URL of a `server`, e.g. of a scenario's app, the server answers all requests
-// instead. The admin starts at `path`. `api` is merged into the API settings,
-// e.g. `api.defaults` or `api.formats`, and `settings` and `authentication`
-// are the ones of the `dito` object.
+// requests of the session, and returns the response as `{ data }` or throws.
+// With the URL of a `server`, e.g. of a scenario's app, the server answers all
+// requests instead. The admin starts at `path`. `api` is merged into the API
+// settings, e.g. `api.defaults` or `api.formats`, `settings` are the ones of
+// the `dito` object, and `capabilities` those of the users API, which they
+// override with a `server`.
 export async function mountAdmin({
   views,
   request = null,
@@ -152,7 +154,7 @@ export async function mountAdmin({
   path = '/',
   api = {},
   settings = {},
-  authentication = {},
+  capabilities = {},
   options = {}
 }: { views: Views } & MountOptions) {
   if (server) {
@@ -168,8 +170,10 @@ export async function mountAdmin({
   document.body.appendChild(element)
   const requestStub = vi.fn(async (options: RequestOptions) => {
     const { method = 'get', url } = options
-    if (method === 'get' && url === '/session') {
-      return { data: { user: { id: 1, username: 'tester' } } }
+    if (method === 'get' && url === '/self') {
+      return { data: { id: 1, username: 'tester' } }
+    } else if (method === 'get' && url === '/capabilities') {
+      return { data: capabilities }
     }
     if (!request) {
       throw new Error(`Unexpected request: ${method} ${url}`)
@@ -177,15 +181,24 @@ export async function mountAdmin({
     return request(options)
   })
   // `AdminController` provides the `dito` object as `window.dito` too:
-  window.dito = { base: '/', settings, authentication }
-  const dito = new DitoAdmin(element, {
+  window.dito = { base: '/', settings }
+  const dito: DitoAdmin = new DitoAdmin(element, {
     dito: window.dito,
     api: server
       ? {
           url: '/',
           ...api,
           // Unlike browsers, happy-dom caches responses without cache headers:
-          headers: { 'Cache-Control': 'no-cache', ...api.headers }
+          headers: { 'Cache-Control': 'no-cache', ...api.headers },
+          async request<T>(options: RequestOptions) {
+            // The admin sends its first requests while it's constructed:
+            await null
+            const response = await sendRequest<T>(dito.api, options)
+            if (options.url?.endsWith('/capabilities')) {
+              Object.assign(response.data as object, capabilities)
+            }
+            return response
+          }
         }
       : // The admin only reads the `data` of the responses:
         { url: '/', ...api, request: requestStub as RequestMethod },

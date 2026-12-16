@@ -84,6 +84,7 @@ export class UsersController extends ModelController {
       'post login-code': true,
       'post logout': true,
       'get session': true,
+      'get capabilities': true,
       'post passkey-login-options': true,
       'post passkey-login': true,
       'post password-reset': true,
@@ -171,6 +172,11 @@ export class UsersController extends ModelController {
         authenticated,
         user: authenticated ? ctx.state.user : null
       }
+    },
+
+    // What the admin offers, also before the login:
+    'get capabilities'() {
+      return this.getAuthenticationFeatures()
     },
 
     // Confirm the access of the logged-in user with their password, and the

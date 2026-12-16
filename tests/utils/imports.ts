@@ -18,7 +18,8 @@ export function getResolvedUrls(code: string) {
   `
   const output = execFileSync(
     process.execPath,
-    ['--input-type=module', '-e', script],
+    // Resolve the workspace packages from their sources, without a build:
+    ['--conditions=@ditojs/source', '--input-type=module', '-e', script],
     { encoding: 'utf8' }
   )
   return JSON.parse(output) as string[]

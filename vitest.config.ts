@@ -2,8 +2,11 @@ import { defineConfig } from 'vitest/config'
 import { defaultClientConditions, defaultServerConditions } from 'vite'
 import createVuePlugin from '@vitejs/plugin-vue'
 
+// The admin's server and Vite config are tested on Node, with the server tests:
 const componentTests = [
-  'packages/{admin,ui}/src/**/*.test.*',
+  'packages/ui/src/**/*.test.*',
+  'packages/admin/src/*.test.*',
+  'packages/admin/src/!(server|vite)/**/*.test.*',
   // The admin's tests against servers:
   'tests/admin/**/*.test.*'
 ]

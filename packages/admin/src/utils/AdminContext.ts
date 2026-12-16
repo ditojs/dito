@@ -21,14 +21,6 @@ import type {
 export type DialogOptions = Parameters<SchemaContext['showDialog']>[0]
 export type NotifyOptions = Parameters<SchemaContext['notify']>[0]
 
-// The authentication features that the server enables:
-export interface Authentication {
-  hasPasskeys?: boolean
-  hasTotp?: boolean
-  hasPasswordChange?: boolean
-  hasPasswordReset?: boolean
-}
-
 type Settings = NonNullable<GlobalConfig['settings']>
 
 // Rendered by `DitoRoot`:
@@ -55,8 +47,6 @@ export class AdminContext implements Pick<
   readonly router: Router
   /** The settings of the `dito` object, e.g. `rootClass`. */
   readonly settings: Settings
-  /** @internal */
-  readonly authentication: Authentication
   /** Logs users in and out through the `api.users` resources. */
   readonly session: Session
   readonly #user = shallowRef<AdminUser | null>(null)
@@ -79,20 +69,17 @@ export class AdminContext implements Pick<
     router,
     viewRegistry,
     settings,
-    authentication,
     login
   }: {
     api: Api
     router: Router
     viewRegistry: ViewRegistry
     settings: Settings
-    authentication: Authentication
     login?: LoginOptions
   }) {
     this.api = api
     this.router = router
     this.settings = settings
-    this.authentication = authentication
     this.session = new Session({
       adminContext: this,
       viewRegistry,

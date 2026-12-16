@@ -25,7 +25,7 @@ vi.mock('@simplewebauthn/browser', async () =>
   (await import('./webauthn.ts')).createWebAuthnMock()
 )
 
-const { getUrl, getAuthentication, post, logIn, setUpTotp } = startPasskeysApp()
+const { getUrl, post, logIn, setUpTotp } = startPasskeysApp()
 
 const views: Record<string, View> = {
   books: { type: 'view', label: 'Books', fields: {} }
@@ -45,7 +45,7 @@ const mount = ({
     views,
     server: getUrl(),
     api: { users: 'users' },
-    authentication: { ...getAuthentication(), ...features },
+    capabilities: features,
     ...options
   })
 
@@ -352,14 +352,14 @@ describe('Session', () => {
       expect(admin.context.routeTree).toBe(null)
     })
 
-    it(`keeps the user when the server doesn't confirm`, async () => {
+    it('clears the user when the session ended on the server', async () => {
       await logIn()
       const admin = await mount()
       // The session ended on the server, e.g. as it expired:
       await Session.query().delete()
-      expect(await admin.context.session.logout()).toBe(false)
-      expect(admin.context.user).toMatchObject({ username: 'ada' })
-      expect(admin.context.routeTree).not.toBe(null)
+      expect(await admin.context.session.logout()).toBe(true)
+      expect(admin.context.user).toBe(null)
+      expect(admin.context.routeTree).toBe(null)
     })
 
     it('logs a failing logout request and keeps the user', async () => {

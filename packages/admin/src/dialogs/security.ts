@@ -18,7 +18,8 @@ import type { SchemaContext } from '../schema/index.ts'
 // The Security dialog of the account menu, which changes the password and
 // manages the passkeys and the TOTP of the logged-in user:
 export function showSecurityDialog(adminContext: AdminContext) {
-  const { api, authentication } = adminContext
+  const { api, session } = adminContext
+  const { capabilities } = session
   const { users } = api
   const formatDate = ({ value, format }: SchemaContext) =>
     value ? format(value, { date: true }) : 'Never'
@@ -52,7 +53,7 @@ export function showSecurityDialog(adminContext: AdminContext) {
 
   return adminContext.showDialog({
     fields: {
-      ...(authentication.hasPasswordChange && {
+      ...(capabilities.hasPasswordChange && {
         // The password itself is never shown, only that there is one:
         password: {
           type: 'password',
@@ -107,7 +108,7 @@ export function showSecurityDialog(adminContext: AdminContext) {
         }
       }),
 
-      ...(authentication.hasPasskeys && {
+      ...(capabilities.hasPasskeys && {
         passkeys: {
           type: 'list',
           label: 'Passkeys',
@@ -151,7 +152,7 @@ export function showSecurityDialog(adminContext: AdminContext) {
         }
       }),
 
-      ...(authentication.hasTotp && {
+      ...(capabilities.hasTotp && {
         totp: {
           type: 'object',
           label: 'Two-Factor Authentication',

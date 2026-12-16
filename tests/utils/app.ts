@@ -114,11 +114,11 @@ export function createTestApp(
 export function stubSession(app: TestApp) {
   const user = { id: 1, username: 'test', name: 'Test' }
   app.use(async (ctx, next) => {
-    if (ctx.path === '/api/session') {
-      ctx.body = { authenticated: true, user }
+    if (ctx.path === '/api/capabilities') {
+      ctx.body = {}
       return
     }
-    // The user of the account settings:
+    // The user of the session and of the account settings:
     if (ctx.path === '/api/self' && ctx.method === 'GET') {
       ctx.body = user
       return
