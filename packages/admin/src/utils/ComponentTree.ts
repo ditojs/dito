@@ -529,8 +529,7 @@ export class ComponentNode {
   getItemRoutePath(index: string | number | null): string | null {
     const source = this.#getSource()
     if (source && index !== null) {
-      const value = this.data?.[this.name!]
-      const items = isArray(value) ? value : (value?.results ?? [])
+      const items = this.data?.[this.name!] ?? []
       return `${source.routePath}/${
         getItemKey(source.schema, items[+index], index, source.isTransient)
       }`

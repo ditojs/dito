@@ -1,4 +1,4 @@
-import { computed, watch, type WritableComputedRef } from 'vue'
+import { computed, type WritableComputedRef } from 'vue'
 import { isArray, isNumber, isObject } from '@ditojs/utils'
 import { updateOrder } from '../utils/schema/data.ts'
 import { isListSource } from '../utils/schema/structure.ts'
@@ -38,11 +38,11 @@ export function useSourceData(
   // The items in the data, primitives in lists that wrap them:
   const items = computed<any[]>(() => {
     const data = value.value
-    return !isList()
-      ? data != null
+    return isList()
+      ? data || []
+      : data != null
         ? [data]
         : []
-      : (isListResults(data) ? data.results : data) || []
   })
 
   // Wrap the primitives by index, in items that read and write them in the
@@ -100,22 +100,19 @@ export function useSourceData(
     getModel().setLoaded({ schema, data, name: schema.name, dataPath }, value)
   }
 
-  // Number the loaded items from the offset of the page, so that buttons can
-  // store their order even if it never changes:
-  const setLoadedListItems = (items: Data[]) =>
-    setLoadedValue(updateOrder(props.schema, items, getPageOffset()))
-
-  const unwrapListData = (data: any) => {
-    if (isListResults(data)) {
+  // Unwrap `{ results, total }`, and number the loaded items from the offset of
+  // the page, so that buttons can store their order even if it never changes:
+  const getLoadedItems = (data: any): Data[] => {
+    const isResults = isListResults(data)
+    if (isResults) {
       total.value = data.total
-      setLoadedListItems(data.results)
-      return true
     }
-    return false
+    return updateOrder(
+      props.schema,
+      isResults ? data.results : data,
+      getPageOffset()
+    )
   }
-
-  // Unwrap `{ results, total }` also when inherited from the parent:
-  watch(value, data => unwrapListData(data), { immediate: true })
 
   return {
     isListSource: computed(isList),
@@ -139,16 +136,18 @@ export function useSourceData(
     // Views load their whole data through the resource of their list:
     setData(data: any) {
       const { routeContext } = services
-      if (isList() && isArray(data)) {
-        setLoadedListItems(data)
+      if (isList() && isArray(data) || isListResults(data)) {
+        setLoadedValue(getLoadedItems(data))
       } else if (!data || !isList() && isObject(data)) {
         setLoadedValue(data)
-      } else if (
-        !unwrapListData(data) &&
-        isObject(data) &&
-        routeContext?.isForm === false
-      ) {
-        routeContext.dataContext.resetItem(data)
+      } else if (isObject(data) && routeContext?.isForm === false) {
+        const { name } = props.schema
+        // Unwrap the list first, as the reset computes the view's values:
+        routeContext.dataContext.resetItem(
+          isListResults(data[name])
+            ? { ...data, [name]: getLoadedItems(data[name]) }
+            : data
+        )
       }
     }
   }
