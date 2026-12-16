@@ -86,7 +86,7 @@ export class HttpError extends Error {
 export interface ValidationIssue {
   readonly message: string
   readonly path?: readonly PropertyKey[]
-  readonly code?: unknown
+  readonly code?: string
 }
 
 export interface CreateValidationErrorOptions {
@@ -170,7 +170,7 @@ function getFieldErrors(issues: readonly ValidationIssue[]) {
     const key = path.map(String).join('/')
     ;(errors[key] ??= []).push({
       message,
-      ...(isString(code) && { keyword: code })
+      ...(code && { keyword: code })
     })
   }
   return errors

@@ -1,6 +1,6 @@
-import { isNumber } from '../base/index.js'
+import { isNumber } from '../base/index.ts'
 
-const millisecondsByUnit = {
+const millisecondsByUnit: Record<string, number> = {
   ms: 1,
   s: 1000,
   m: 60 * 1000,
@@ -10,7 +10,7 @@ const millisecondsByUnit = {
 }
 
 // The long forms of the units, also taken in the plural:
-const unitsByName = {
+const unitsByName: Record<string, string> = {
   millisecond: 'ms',
   second: 's',
   minute: 'm',
@@ -19,9 +19,12 @@ const unitsByName = {
   week: 'w'
 }
 
-// Numbers and strings without a unit are milliseconds. Units combine, as in
-// `'1h30m'`, and can be written out, as in `'2 days'`.
-export function parseDuration(input) {
+/**
+ * Parses a duration into milliseconds, e.g. `'24h'`, `'1h30m'` or `'2 days'`,
+ * with the units `ms`, `s`, `m`, `h`, `d` and `w` or their long forms. Numbers
+ * and strings without a unit are milliseconds. Throws for invalid durations.
+ */
+export function parseDuration(input: number | string): number {
   if (isNumber(input)) return input
   const string = String(input).trim()
   const parts = /^(\d*\.?\d+\s*[a-z]*\s*)+$/i.test(string)
@@ -41,7 +44,7 @@ export function parseDuration(input) {
 
 // Only a single amount goes without a unit, so `'1h30'` stays invalid. Unknown
 // units make the duration `NaN`.
-function getMilliseconds(unit, isSingle) {
+function getMilliseconds(unit: string, isSingle: boolean) {
   const name = unit.toLowerCase()
   const key = unitsByName[name.replace(/s$/, '')] ?? name
   return name

@@ -69,7 +69,7 @@ describe('createHonoMiddleware()', () => {
     expect(() =>
       createHonoMiddleware({ bodyLimit: { maxSize: 'large' } })
     ).toThrow(
-      `Invalid file size: 'large'.`
+      `Can't interpret file size: large`
     )
   })
 

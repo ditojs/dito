@@ -1,4 +1,4 @@
-import { parseDuration } from './duration.js'
+import { parseDuration } from './duration.ts'
 
 describe('parseDuration()', () => {
   it.each([

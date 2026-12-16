@@ -19,11 +19,11 @@ import {
   type DitoContext,
   type HandlerContext,
   type Middleware,
-  type Transaction,
+  type Transact,
   type User
 } from './index.ts'
 import { createErrorHandler, notFound } from './errors.ts'
-import { createClient } from '../../../tests/utils/client.ts'
+import { createClient } from './test/client.ts'
 
 declare module './index.ts' {
   interface DitoVariables {
@@ -82,7 +82,7 @@ function setup(
 // `c.var.em` to 'trx' during `fn`.
 function createTransaction() {
   const log: string[] = []
-  const transact: Transaction = async (c, fn) => {
+  const transact: Transact = async (c, fn) => {
     log.push('begin')
     const { em } = c.var
     c.set('em', 'trx')
@@ -1445,7 +1445,7 @@ describe('transactions', () => {
   })
 
   it('answers the errors of the transaction itself', async () => {
-    const transact: Transaction = async (_c, fn) => {
+    const transact: Transact = async (_c, fn) => {
       await fn()
       throw new RangeError('Commit failed')
     }
@@ -1460,7 +1460,7 @@ describe('transactions', () => {
 
   it('sets `em` from `connect`, which the transaction swaps', async () => {
     const log: string[] = []
-    const transact: Transaction = async (c, fn) => {
+    const transact: Transact = async (c, fn) => {
       const { em } = c.var
       c.set('em', `trx of ${em}`)
       try {
@@ -1488,7 +1488,7 @@ describe('transactions', () => {
   })
 
   it('keeps `em` in a transaction that does not set it', async () => {
-    const transact: Transaction = (_c, fn) => fn()
+    const transact: Transact = (_c, fn) => fn()
     const api = setup(
       [{ path: 'fonts', authorize: true, actions: { post: ({ em }) => em } }],
       { transact, connect: () => 'db' }
@@ -1545,7 +1545,7 @@ describe('afterCommit()', () => {
 
   it('drops the callbacks when the transaction rolls back', async () => {
     const { transact, log } = createTransaction()
-    const failedCommit: Transaction = async (_c, fn) => {
+    const failedCommit: Transact = async (_c, fn) => {
       await fn()
       throw new RangeError('Commit failed')
     }
