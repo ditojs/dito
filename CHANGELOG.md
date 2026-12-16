@@ -3,6 +3,77 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 7.2.0 (2026-12-16)
+
+### Behaviour changes
+
+- **server:** The package is written in TypeScript and ships JavaScript built
+  into `dist/`, with its types still in `types/`. Imports of files in its `src/`
+  folder no longer resolve; import from the package instead.
+- **admin:** The types of `DitoAdmin` and its context come from the sources:
+  - `DitoAdmin` is no longer generic, and its `el`, `api`, `options`,
+    `context` and `app` are readonly.
+  - `admin.api` and `context.api` have their defaults filled in, e.g.
+    `locale` and `request` are no longer optional.
+  - `AdminContext` and its `session` are classes, which can't be built as
+    plain objects, e.g. as mocks.
+- **admin:** The types of `@ditojs/admin` need `"moduleResolution": "bundler"`;
+  with `nodenext`, type checks without `skipLibCheck` report errors in its
+  declarations.
+- **admin:** The types of the components, e.g. `DitoSection` and the widgets,
+  come from the sources. Widgets declare a typed `change` event, so the return
+  type of their `onChange` handlers is `any`.
+- **admin, ui:** Refs to the components only expose their documented methods,
+  e.g. `focus()` and `blur()` of `DitoInput`; their other internals are no
+  longer reachable.
+- **admin, ui:** `@ditojs/admin/src` and `@ditojs/ui/src` point at the
+  TypeScript sources, `src/index.ts` instead of `src/index.js`.
+- **utils:** The types `OrArrayOf`, `CustomPromisifyLegacy` and `CustomToAsync`
+  are no longer exported.
+- **utils, schema, router, build:** The packages are written in TypeScript and
+  ship JavaScript built into `dist/`, with types generated from the sources.
+  Imports of files in their `src/` or `types/` folders no longer resolve; import
+  from the packages instead.
+
+### New
+
+- **server:** In development, the admin of apps that link a Dito.js checkout
+  loads all its packages from their sources, without `resolve.conditions` in the
+  app's Vite config.
+- **admin:** `DitoPane`'s `names` accepts `null`, and the slots of
+  `DitoSchemaField` and `DitoSchemaForm` are typed.
+- **ui:** `@ditojs/ui` publishes its types, generated from its sources. They
+  need `"moduleResolution": "bundler"`, like admin's, and
+  `"skipLibCheck": true`.
+- **router, build:** The packages come with TypeScript types.
+- **build:** `defineViteConfig()` builds the entry `src/index` with any
+  extension that Vite resolves, so packages can write it in TypeScript.
+
+### Fixes
+
+- **server:** Lists in the admin's Vite config, e.g. `plugins` or
+  `optimizeDeps.exclude`, are added to the default ones, instead of replacing
+  their first entries.
+- **server:** In development, Vite pre-bundles installed Dito.js packages, so
+  that the admin loads with fewer requests. Only packages linked from a checkout
+  are still excluded, through `optimizeDeps.exclude`.
+- **server:** `dito db:find_orphaned_files` sets up the storages before it lists their files, so it works with S3 storages instead of failing with `Cannot read properties of null (reading 'ListObjectsV2')`.
+- **server:** Uploaded images and videos whose size can't be read are logged as
+  such, instead of with a misleading `TypeError`.
+- **admin:** Scrolling a field into view no longer moves the whole admin sideways.
+- **admin:** The types of `api.users` accept a path, as in `users: 'users'`.
+- **admin:** The types of the handlers in `api.resources` receive resource objects only, as the admin passes no paths to them.
+- **admin:** The types of the `label` of filters accept what the `label` of fields accepts: `html`, `{ text, prefix, suffix }`, `false` and callbacks.
+- **schema:** The types of `keywords` tell that their messages are functions of the setting, except the string of `_enum`, so `keywords.minItems.message(2)` needs no cast.
+- **utils:** The types of `parseDataPath()` accept `null` and `undefined`, for which it returns `undefined`.
+- **utils:** The types of `deindent()` accept the strings of tagged templates,
+  so ``deindent`…` `` type-checks.
+- **utils:** The types of `mapConcurrently()` accept thenables as input, not only promises.
+- **utils:** The types of `mapSequentially()` accept any iterable as input, e.g. a `Set`, and thenables.
+- **utils:** The types of `debounceAsync()` accept functions that aren't async, and the debounced function returns a promise.
+- **utils:** The types of the key shorthand of `groupBy()`, `pickBy()` and `mapValues()` only accept string keys, as other keys don't work.
+- **utils:** The types of `asArray()` return readonly arrays unchanged, instead of wrapping them in another array.
+
 ## 7.1.1 (2026-12-03)
 
 ### Behaviour changes
