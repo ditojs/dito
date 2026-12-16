@@ -26,6 +26,10 @@ export const authors = {
 }
 ```
 
+Editors complete and check the options of views and forms that are passed to
+`defineView()` and `defineForm()`, see
+[Defining schemas](../../api/admin/types.md#defining-schemas).
+
 The view's name, its key in `views`, sets its path: `authors` is served at
 `/admin/authors`. `path` sets another one.
 

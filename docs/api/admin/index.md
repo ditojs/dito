@@ -1,7 +1,8 @@
 # Admin API
 
 `@ditojs/admin` renders a Vue.js admin interface from view schemas. Its public
-API is the `DitoAdmin` class, `defineType()`, `DitoSchemaField`, `DitoPane`,
+API is the `DitoAdmin` class, `defineView()`, `defineForm()`, `defineField()`,
+`defineType()`, `DitoSchemaField`, `DitoPane`,
 `useDitoContext()`, `useDitoForm()`, `DitoSchemaForm`, the widgets, the schema options and
 the contexts that schema callbacks and event handlers receive. Everything not documented here, including the
 admin's other Vue components, is internal and may change in any release.
@@ -29,6 +30,7 @@ For an introduction, see the [admin guide](../../guide/admin/index.md).
 | Export                                                                | Description                                                                                                                                                                                                           |
 | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `default`, `DitoAdmin`                                                | The [DitoAdmin](./admin.md) class                                                                                                                                                                                     |
+| `defineView()`, `defineForm()`, `defineField()`                       | Return their schema as it is, for editors to check and complete it, see [Defining schemas](./types.md#defining-schemas)                                                                                               |
 | `defineType()`                                                        | Defines a custom field type, see [`defineType()`](./types.md#definetype)                                                                                                                                              |
 | `DitoSchemaField`                                                     | Places a field of a section or form with `component`, see [Laying out fields](../../guide/admin/custom-types.md#laying-out-fields).                                                                                   |
 | `DitoPane`                                                            | Places fields of a section or form with `component` in rows, see [Laying out fields](../../guide/admin/custom-types.md#laying-out-fields)                                                                             |
