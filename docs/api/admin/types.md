@@ -27,6 +27,40 @@ export const bookForm: FormSchema<Book> = {
 }
 ```
 
+## Defining schemas
+
+`defineView()`, `defineForm()` and `defineField()` return the schema that they
+receive as it is. They are optional, and let editors complete and check its
+options. In JavaScript, mistakes are only reported with `checkJs`:
+
+```ts
+import { defineField, defineForm, defineView } from '@ditojs/admin'
+
+// Shared by several forms:
+const color = defineField({ type: 'color', label: 'Color' })
+
+const bookForm = defineForm<Book>({
+  type: 'form',
+  label: ({ item }) => item.title,
+  fields: { title: { type: 'text' }, color }
+})
+
+export const books = defineView<Book>({
+  type: 'view',
+  field: { type: 'list', resource: 'books', form: bookForm }
+})
+```
+
+| Function               | Parameter           | Description                                                                            |
+| ---------------------- | ------------------- | -------------------------------------------------------------------------------------- |
+| `defineView<$Item>()`  | `View<$Item>`       | Defines a view, page or menu. `$Item` is the item of the list in views with a `field`. |
+| `defineForm<$Item>()`  | `FormSchema<$Item>` | Defines a form.                                                                        |
+| `defineField<$Item>()` | `Field<$Item>`      | Defines a field, e.g. to share it between forms.                                       |
+
+Without `$Item`, the `item` of callbacks isn't typed. JavaScript has no type
+arguments, so it types the `item` with a `@type` comment instead, e.g.
+`/** @type {import('@ditojs/admin').FormSchema<Book>} */`.
+
 ## Admin and configuration
 
 | Type                       | Description                                                                                       |

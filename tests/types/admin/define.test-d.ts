@@ -1,0 +1,109 @@
+import { describe, expectTypeOf, it } from 'vitest'
+import { defineField, defineForm, defineView } from '@ditojs/admin'
+import type { Field, FormSchema, View } from '@ditojs/admin'
+import type { Entry, Parent } from './fixtures.ts'
+
+describe('defineView()', () => {
+  it('types the items of single-field views', () => {
+    const form = defineForm<Entry>({
+      type: 'form',
+      fields: { title: { type: 'text' } }
+    })
+    const view = defineView<Entry>({
+      type: 'view',
+      field: {
+        type: 'list',
+        itemLabel({ item }) {
+          expectTypeOf(item.title).toBeString()
+          return item.title
+        },
+        form
+      }
+    })
+    expectTypeOf(view).toEqualTypeOf<View<Entry>>()
+  })
+
+  it('accepts imported forms', () => {
+    const importForm = async () => ({
+      entryForm: defineForm<Entry>({ type: 'form', fields: {} })
+    })
+    defineView<Entry>({
+      type: 'view',
+      field: { type: 'list', form: importForm }
+    })
+    defineView({ type: 'view', field: { type: 'list', form: importForm } })
+  })
+
+  it('rejects forms of other items', () => {
+    const form = defineForm<Parent>({ type: 'form', fields: {} })
+    // @ts-expect-error FormSchema<Parent> isn't a form of entries.
+    defineView<Entry>({ type: 'view', field: { type: 'list', form } })
+  })
+
+  it('accepts menus', () => {
+    const entries = defineView<Entry>({ type: 'view', fields: {} })
+    defineView({ type: 'menu', label: 'Content', items: { entries } })
+  })
+})
+
+describe('defineForm()', () => {
+  it('types the item of callbacks', () => {
+    const form = defineForm<Entry>({
+      type: 'form',
+      label({ item }) {
+        expectTypeOf(item.title).toBeString()
+        return item.title
+      },
+      fields: { title: { type: 'text' } }
+    })
+    expectTypeOf(form).toEqualTypeOf<FormSchema<Entry>>()
+  })
+
+  it('leaves the item untyped without `$Item`', () => {
+    const form = defineForm({
+      type: 'form',
+      label({ item }) {
+        expectTypeOf(item.name).toBeAny()
+        return item.name
+      },
+      fields: { title: { type: 'text' } }
+    })
+    expectTypeOf(form).toEqualTypeOf<FormSchema>()
+  })
+
+  it('rejects unknown options', () => {
+    defineForm({
+      type: 'form',
+      fields: {
+        // @ts-expect-error It's `required`.
+        title: { type: 'text', requird: true }
+      }
+    })
+  })
+})
+
+describe('defineField()', () => {
+  it('defines fields that forms share and extend', () => {
+    const color = defineField({ type: 'color', label: 'Color' })
+    expectTypeOf(color).toEqualTypeOf<Field>()
+    defineForm({
+      type: 'form',
+      fields: { color, background: { ...color, label: 'Background' } }
+    })
+  })
+
+  it('types the item of callbacks', () => {
+    defineField<Entry>({
+      type: 'text',
+      visible({ item }) {
+        expectTypeOf(item.title).toBeString()
+        return item.title !== ''
+      }
+    })
+  })
+
+  it('rejects unknown options', () => {
+    // @ts-expect-error It's `label`.
+    defineField({ type: 'color', lable: 'Color' })
+  })
+})

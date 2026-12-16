@@ -44,6 +44,7 @@ export {
   DitoCustomField
 } from './components/widgets.ts'
 export { default as DitoSection } from './components/DitoSection.vue'
+export { defineView, defineForm, defineField } from './schema/define.ts'
 export type * from './schema/index.ts'
 export default DitoAdmin
 

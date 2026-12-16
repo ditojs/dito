@@ -53,6 +53,15 @@ describe('@ditojs/admin exports', () => {
     expect(button.text()).toBe('2')
   })
 
+  it('returns the schemas of the define functions as they are', () => {
+    const field = { type: 'text' } as const
+    const form = { type: 'form', fields: { title: field } } as const
+    const view = { type: 'view', field: { type: 'list', form } } as const
+    expect(exports.defineField(field)).toBe(field)
+    expect(exports.defineForm(form)).toBe(form)
+    expect(exports.defineView(view)).toBe(view)
+  })
+
   it('keeps the traits of the types internal', () => {
     expect(exports).not.toHaveProperty('optionsTraits')
     expect(exports).not.toHaveProperty('numberTraits')
