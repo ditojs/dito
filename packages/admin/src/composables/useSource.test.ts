@@ -872,17 +872,50 @@ describe('useSource()', () => {
       ])
     })
 
-    it('unwraps list results in the data of the parent', async () => {
-      const { getComponent, data } = await mountSchema({
-        schema: {
-          fields: { books: { type: 'list', columns: { title: {} } } }
+    it('unwraps list results before views compute their values', async () => {
+      const computed: unknown[] = []
+      const admin = await mountAdmin({
+        views: {
+          library: {
+            type: 'view',
+            fields: {
+              books: {
+                type: 'list',
+                resource: { path: 'books' },
+                paginate: 2,
+                columns: { title: {} }
+              },
+              titles: {
+                type: 'text',
+                computeValue: ({ item }: SchemaContext) => {
+                  computed.push(item.books)
+                  return item.books?.map(({ title }: Data) => title).join(', ')
+                }
+              },
+              amount: { type: 'number' }
+            }
+          }
         },
-        data: {
-          books: { results: [{ id: 1, title: 'Emma' }], total: 7 }
-        }
+        // The server can send the whole data of the view:
+        request: () => ({
+          data: {
+            books: { results: [{ id: 1, title: 'Emma' }], total: 7 },
+            amount: 7
+          }
+        })
       })
-      expect(data.books).toEqual([{ id: 1, title: 'Emma' }])
-      expect(getComponent('books')!.total).toBe(7)
+      await admin.navigate('/library')
+      const view = admin.getRouteComponent(isView)!
+      await settle(view)
+      expect(view.dataContext.data).toMatchObject({
+        books: [{ id: 1, title: 'Emma' }],
+        titles: 'Emma',
+        amount: 7
+      })
+      expect(admin.getComponent(view, 'books')!.total).toBe(7)
+      expect(computed).not.toContainEqual(
+        expect.objectContaining({ total: 7 })
+      )
     })
   })
 
