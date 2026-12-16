@@ -276,6 +276,19 @@ describe('AdminController', () => {
       await linkPackage(path.join(dir, 'app'), 'utils', utils)
     }
 
+    // Install the packages like pnpm does, linked to its store inside
+    // `node_modules`, and return the store's path relative to `dir`:
+    async function createInstallation() {
+      const store = 'app/node_modules/.pnpm/node_modules/@ditojs'
+      const admin = await createPackage(path.join(dir, store, 'admin'))
+      const ui = await createPackage(path.join(dir, store, 'ui'))
+      const utils = await createUtilsPackage(path.join(dir, store, 'utils'))
+      await linkPackage(path.join(dir, 'app'), 'admin', admin)
+      await linkPackage(path.join(dir, 'app'), 'ui', ui)
+      await linkPackage(path.join(dir, 'app'), 'utils', utils)
+      return store
+    }
+
     // Resolve the imports of the app's admin through its vite config, to the
     // files relative to `dir`, or to 'empty' for empty modules:
     async function resolveImports(
@@ -355,14 +368,7 @@ describe('AdminController', () => {
     })
 
     it('loads installed packages from their builds in development mode', async () => {
-      // Installed like pnpm does, linked to its store inside `node_modules`:
-      const store = 'app/node_modules/.pnpm/node_modules/@ditojs'
-      const admin = await createPackage(path.join(dir, store, 'admin'))
-      const ui = await createPackage(path.join(dir, store, 'ui'))
-      const utils = await createUtilsPackage(path.join(dir, store, 'utils'))
-      await linkPackage(path.join(dir, 'app'), 'admin', admin)
-      await linkPackage(path.join(dir, 'app'), 'ui', ui)
-      await linkPackage(path.join(dir, 'app'), 'utils', utils)
+      const store = await createInstallation()
       expect(await resolveImports('development', ids)).toEqual({
         '@ditojs/admin': `${store}/admin/dist/index.js`,
         '@ditojs/admin/style.css': `${store}/admin/dist/style.css`,
@@ -370,6 +376,26 @@ describe('AdminController', () => {
         '@ditojs/ui/style.css': `${store}/ui/dist/style.css`,
         '@ditojs/utils': `${store}/utils/dist/index.js`
       })
+    })
+
+    async function getExcludedPackages() {
+      const root = path.join(dir, 'app')
+      const app = createApp({ admin: { mode: 'development', root } })
+      return (await app.defineAdminViteConfig())!.optimizeDeps.exclude
+    }
+
+    it('excludes linked packages from pre-bundling', async () => {
+      await createCheckout()
+      expect(await getExcludedPackages()).toEqual([
+        '@ditojs/admin',
+        '@ditojs/ui',
+        '@ditojs/utils'
+      ])
+    })
+
+    it('pre-bundles installed packages', async () => {
+      await createInstallation()
+      expect(await getExcludedPackages()).toEqual([])
     })
   })
 })
