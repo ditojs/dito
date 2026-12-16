@@ -292,7 +292,8 @@ export class AdminController extends Controller {
             }
           },
           optimizeDeps: {
-            exclude: isDevelopment ? ditoPackages : [],
+            // Only linked packages change while the dev server runs:
+            exclude: linkedSources ? ditoPackages : [],
             include: [
               ...(
                 isDevelopment
