@@ -32,7 +32,9 @@ const packages = [
   'packages/admin',
   'packages/ui',
   'packages/server',
-  'packages/next'
+  'packages/next',
+  'packages/auth',
+  'packages/objection'
 ]
 
 const check = process.argv.includes('--check')

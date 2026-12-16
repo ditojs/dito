@@ -361,6 +361,20 @@ describe('createForwardedMiddleware()', () => {
 })
 
 describe('serve()', () => {
+  it('stops the other services when a stop fails', async () => {
+    const error = new Error('failing')
+    const stop = vi.fn()
+    const { close } = await serve(new Hono(), {
+      host: '127.0.0.1',
+      services: [{ stop }, { stop: () => Promise.reject(error) }, { stop }]
+    })
+    await expect(close()).rejects.toMatchObject({
+      message: 'Unable to stop all services.',
+      errors: [error]
+    })
+    expect(stop).toHaveBeenCalledTimes(2)
+  })
+
   it('stops the started services in reverse when a start fails', async () => {
     const log: string[] = []
     const service = (name: string) => ({

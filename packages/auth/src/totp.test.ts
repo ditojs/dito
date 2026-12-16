@@ -1,18 +1,16 @@
-import type { Kysely } from 'kysely'
 import { TOTP } from 'otpauth'
-import { createCredentials } from './credentials.ts'
 import { createTotp } from './totp.ts'
 import {
   createSource,
+  createStore,
   createUser,
   setup,
-  type TestUser,
-  useTestDatabase
+  type TestStore,
+  type TestUser
 } from './test/helpers.ts'
-import { createClient } from '../../../tests/utils/client.ts'
+import { createClient } from '../../next/src/test/client.ts'
 
-const getDb = useTestDatabase()
-let db: Kysely<any>
+let store: TestStore
 let ada: TestUser
 let client: ReturnType<typeof createClient>
 let secret: string
@@ -23,28 +21,16 @@ const generate = (offset = 0) =>
 const login = () =>
   client.post('/admins/login', { username: 'ada', password: 'secret' })
 
-const readTotp = async () => {
-  const row = await db
-    .selectFrom('credential')
-    .selectAll()
-    .where('type', '=', 'totp')
-    .executeTakeFirstOrThrow()
-  return row as Record<string, any>
-}
+const getTotpData = () => store.credentials[0].data
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
-  db = getDb()
+  store = createStore()
   ada = await createUser(1, 'ada', 'secret')
   const source = createSource('Admin', [ada])
-  const credentials = createCredentials({
-    adapter: { getKysely: () => db, getPoolKysely: () => db },
-    source
-  })
   const { api } = setup({
-    db,
+    store,
     source,
-    credentials,
     name: 'Dito',
     totp: { secret: 'a long secret' }
   })
@@ -88,8 +74,8 @@ describe('totp()', () => {
       enabled: true,
       backupCodes: 10
     })
-    const { data: stored, user_model, user_id, key } = await readTotp()
-    expect([user_model, user_id, key]).toEqual(['Admin', '1', 'totp-Admin-1'])
+    const [{ data: stored, userId, key }] = store.credentials
+    expect([userId, key]).toEqual(['1', 'totp-Admin-1'])
     // The secret and the backup codes aren't stored as they are:
     expect(stored.secret).not.toContain(secret)
     expect(stored.backupCodes).not.toContain(response.data.backupCodes[0])
@@ -177,27 +163,6 @@ describe('totp()', () => {
     ).toBe(401)
   })
 
-  it('counts failures also when the request rolls back', async () => {
-    await setUpTotp()
-    const credentials = createCredentials({
-      adapter: { getKysely: () => db, getPoolKysely: () => db },
-      source: createSource('Admin', [ada])
-    })
-    const totp = createTotp({
-      name: 'Dito',
-      secret: 'a long secret',
-      credentials
-    })
-    const rollback = new Error('Rolled back')
-    await expect(
-      db.transaction().execute(async () => {
-        await expect(totp.verifyCode(ada, '000000')).rejects.toThrow()
-        throw rollback
-      })
-    ).rejects.toBe(rollback)
-    expect((await readTotp()).data.failures).toBe(1)
-  })
-
   it('locks the codes after 10 failures', async () => {
     await setUpTotp()
     await client.post('/admins/logout')
@@ -208,7 +173,7 @@ describe('totp()', () => {
       ).toBe(401)
     }
     // The failures are stored, outside of any request transaction:
-    expect((await readTotp()).data.failures).toBe(9)
+    expect(getTotpData().failures).toBe(9)
     expect(
       await client.post('/admins/login-code', { code: '000000' })
     ).toMatchObject({ status: 400, data: { message: 'Too many attempts' } })
@@ -223,7 +188,7 @@ describe('totp()', () => {
       (await client.post('/admins/login-code', { code: generate() })).data.user
         .id
     ).toBe(1)
-    expect((await readTotp()).data).toMatchObject({
+    expect(getTotpData()).toMatchObject({
       failures: 0,
       lockedUntil: null
     })
@@ -257,7 +222,7 @@ describe('totp()', () => {
 
   it('rejects users with TOTP when the app no longer uses it', async () => {
     await setUpTotp()
-    const { api } = setup({ db, source: createSource('Admin', [ada]) })
+    const { api } = setup({ store, source: createSource('Admin', [ada]) })
     const other = createClient(api.fetch)
     expect(
       await other.post('/admins/login', { username: 'ada', password: 'secret' })

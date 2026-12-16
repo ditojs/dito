@@ -1,19 +1,30 @@
-import type { User } from '@ditojs/server'
-import type { createEntityUserSource } from './createEntityUserSource.ts'
+import type { User } from '@ditojs/next'
 
-// The values of the user entities that auth reads, beside `id` and `roles`.
+// What auth reads of users, beside `id` and `roles`. Their JSON goes out to the
+// admin, so it leaves out the hash.
 export interface AuthUser extends User {
-  // The bcrypt hash, or null for users without a password. Sources load it,
-  // as sessions end when it changes.
+  // The bcrypt hash, or null for users without a password. Sessions end when it
+  // changes.
   hash?: string | null
-  // A login changes it, which ends password reset links. Entities without this
-  // property don't record logins.
+  // A login changes it, which ends password reset links.
   lastLogin?: Date | string | null
 }
 
-export type UserSource<U extends AuthUser = AuthUser> = ReturnType<
-  typeof createEntityUserSource<U>
->
+// The users of one kind. The package of an ORM implements it.
+export interface UserSource<U extends AuthUser = AuthUser> {
+  // The users' prefix in sessions and credentials, as in `'<name>-<id>'`.
+  name: string
+  // Resolves to null for ids that can't be of a user, as of tampered tokens.
+  findById(id: string): Promise<U | null>
+  findByUsername(username: string): Promise<U | null>
+  getUsername(user: U): string
+  // Compares passwords also for users without one, so that the response time
+  // doesn't tell them apart.
+  verifyPassword(user: U, password: unknown): Promise<boolean>
+  // Both store the value at once, and set it on `user`.
+  setPassword(user: U, password: string): Promise<void>
+  setLastLogin(user: U, lastLogin: Date): Promise<void>
+}
 
 // Sessions and credentials name users by their source and id, as `Admin-1`,
 // so several sources can share them.

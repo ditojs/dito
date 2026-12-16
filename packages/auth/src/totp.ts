@@ -5,13 +5,16 @@ import {
   hkdfSync,
   randomBytes
 } from 'node:crypto'
-import type { Kysely } from 'kysely'
 import { Secret, TOTP } from 'otpauth'
 import type { Context } from 'hono'
 import { createAuthError, authenticationTimeout } from './authentication.ts'
 import type { Credentials } from './credentials.ts'
 import { getSession } from './sessions.ts'
-import { getUserIdentifier, type AuthUser } from './users.ts'
+import {
+  getUserIdentifier,
+  type AuthUser,
+  type UserSource
+} from './users.ts'
 
 // TOTP as a credential of type `totp`, with its secret encrypted.
 
@@ -31,12 +34,14 @@ const tagLength = 16
 interface CreateTotpOptions extends TotpOptions {
   // The name that authenticator apps show.
   name?: string
+  source: UserSource<any>
   credentials: Credentials
 }
 
 export function createTotp({
   name: issuer,
   secret: key,
+  source,
   credentials
 }: CreateTotpOptions) {
   if (!issuer) throw new Error('Unable to use TOTP without a `name`.')
@@ -57,7 +62,7 @@ export function createTotp({
         secret,
         expires: Date.now() + authenticationTimeout
       }
-      const label = credentials.source.getUsername(user)
+      const label = source.getUsername(user)
       const uri = new TOTP({ issuer, label, secret }).toString()
       return { uri, secret }
     },
@@ -68,7 +73,7 @@ export function createTotp({
       if (!(pendingTotp?.expires > Date.now())) {
         throw createAuthError('Missing or expired TOTP confirmation', 400)
       }
-      const identifier = getUserIdentifier(credentials.source, user)
+      const identifier = getUserIdentifier(source, user)
       const createConflictError = () =>
         createAuthError('TOTP is already set up', 409)
       if (await credentials.findFirst(user, 'totp')) {
@@ -105,30 +110,27 @@ export function createTotp({
       return backupCodes
     },
 
-    // Lock the credential in a transaction of its own, against concurrent
-    // requests that use the same code or miss a failure, and so that failures
-    // stay counted when the request fails.
     async verifyCode(user: AuthUser, code: unknown) {
-      const identifier = getUserIdentifier(credentials.source, user)
-      const verify = async (trx: Kysely<any>) => {
-        const totp = await credentials.findFirst(user, 'totp', { trx })
-        if (!totp) return { isValid: false, isLocked: false }
-        const { data } = totp
-        if (data.lockedUntil > Date.now()) {
-          return { isValid: false, isLocked: true }
-        }
-        const secret = decrypt(key, data.secret, identifier)
-        const step = getCodeStep(secret, code)
-        const hash = hashBackupCode(key, code)
-        // Each code is accepted once, and backup codes are removed.
-        const isTotpCode = step !== null && step > data.step
-        const isBackupCode = !isTotpCode && data.backupCodes.includes(hash)
-        const isValid = isTotpCode || isBackupCode
-        const failures = isValid ? 0 : (data.failures ?? 0) + 1
-        const isLocked = failures >= maxCodeFailures
-        await credentials.update(
-          totp.id,
-          {
+      const identifier = getUserIdentifier(source, user)
+      const { isValid, isLocked } = await credentials.lockFirst(
+        user,
+        'totp',
+        async (totp, update) => {
+          if (!totp) return { isValid: false, isLocked: false }
+          const { data } = totp
+          if (data.lockedUntil > Date.now()) {
+            return { isValid: false, isLocked: true }
+          }
+          const secret = decrypt(key, data.secret, identifier)
+          const step = getCodeStep(secret, code)
+          const hash = hashBackupCode(key, code)
+          // Each code is accepted once, and backup codes are removed.
+          const isTotpCode = step !== null && step > data.step
+          const isBackupCode = !isTotpCode && data.backupCodes.includes(hash)
+          const isValid = isTotpCode || isBackupCode
+          const failures = isValid ? 0 : (data.failures ?? 0) + 1
+          const isLocked = failures >= maxCodeFailures
+          await update({
             data: {
               ...data,
               step: isTotpCode ? step : data.step,
@@ -140,15 +142,10 @@ export function createTotp({
               lockedUntil: isLocked ? Date.now() + codeLockDuration : null
             },
             ...(isTotpCode && { lastUsedAt: new Date() })
-          },
-          { trx }
-        )
-        return { isValid, isLocked }
-      }
-      const { isValid, isLocked } = await credentials
-        .getPoolKysely()
-        .transaction()
-        .execute(verify)
+          })
+          return { isValid, isLocked }
+        }
+      )
       // Report the lock already on the attempt that uses up the limit, so
       // clients don't ask for another code:
       if (isLocked) throw createAuthError('Too many attempts', 400)

@@ -1,48 +1,51 @@
-import type { EntityClass } from '@mikro-orm/core'
+import type { Credentials } from './credentials.ts'
+import { login, setPassword, verifyLogin } from './passwords.ts'
 import {
-  createEntityUserSource,
-  type CreateEntityUserSourceOptions
-} from './createEntityUserSource.ts'
-import { createCredentials } from './credentials.ts'
-import {
-  defineUserWrites,
-  login,
-  setPassword,
-  verifyLogin
-} from './passwords.ts'
-import { createSessions, type CreateSessionsOptions } from './sessions.ts'
+  createSessions,
+  type CreateSessionsOptions,
+  type SessionStore
+} from './sessions.ts'
 import {
   defineUserActions,
   type DefineUserActionsOptions
 } from './userActions.ts'
-import type { AuthUser } from './users.ts'
+import type { AuthUser, UserSource } from './users.ts'
 
-export interface CreateUsersOptions<U extends object>
-  extends CreateEntityUserSourceOptions<U>,
-    Pick<CreateSessionsOptions, 'secrets'> {
+type UserClass<U> = new (...args: any[]) => U
+
+// The part of an ORM's adapter that stores users, such as
+// `createObjectionAdapter(app)`, with the model classes of the ORM.
+export interface UsersAdapter {
+  createSessionStore(): SessionStore
+  createUserSource(model: any): UserSource<any>
+  createCredentials(model: any): Credentials
+}
+
+export interface CreateUsersOptions
+  extends Pick<CreateSessionsOptions, 'secrets'> {
+  adapter: UsersAdapter
   session: Pick<CreateSessionsOptions, 'cookieName' | 'expiresAfter'>
 }
 
 export type Users<U extends AuthUser = any> = ReturnType<typeof createUsers<U>>
 
-// One kind of users of an app: an entity with its sessions and credentials.
-// Sessions and credentials run outside of the requests' transactions, so that
-// sessions save after a failed request and TOTP failures stay counted.
+// One kind of users of an app: a model with its sessions and credentials.
 export function createUsers<U extends AuthUser>(
-  entity: EntityClass<U>,
-  { adapter, secrets, session, ...options }: CreateUsersOptions<U>
+  model: UserClass<U>,
+  { adapter, secrets, session }: CreateUsersOptions
 ) {
-  const source = createEntityUserSource<U>(entity, { ...options, adapter })
-  const sessions = createSessions({ ...session, adapter, secrets, source })
-  const credentials = createCredentials({ adapter, source })
-  // All model controllers of the entity hash passwords and protect their users.
-  adapter.wrapEntity(entity, defineUserWrites<U>({ source, credentials }))
+  const source: UserSource<U> = adapter.createUserSource(model)
+  const credentials = adapter.createCredentials(model)
+  const sessions = createSessions({
+    ...session,
+    store: adapter.createSessionStore(),
+    secrets,
+    source
+  })
 
   return {
-    password: source.password,
     findById: source.findById,
     findByUsername: source.findByUsername,
-    serialize: source.serialize,
     verifyLogin: (username: unknown, password: unknown) =>
       verifyLogin(source, username, password),
     login: (user: U) => login(source, user),

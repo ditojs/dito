@@ -1,0 +1,106 @@
+import {
+  HttpError,
+  defineMixin,
+  type Actions,
+  type Authorize,
+  type Handler
+} from '@ditojs/next'
+import type {
+  Application,
+  AssetFile,
+  ModelAsset,
+  StorageFile
+} from '@ditojs/server'
+import { mapKeys, mapValues, parseDataPath } from '@ditojs/utils'
+import type { Context } from 'hono'
+import multer, { MulterError } from 'multer'
+
+export interface UploadDefinition extends ModelAsset {
+  // By default, the setting of the controller.
+  authorize?: Authorize
+  limits?: multer.Options['limits']
+}
+
+// The actions that store the files of upload components, for a controller's
+// `mixins`. `uploads` are keyed by data path, as the `assets` of models, and
+// support the wildcards `*` and `**`.
+export function defineUploads(
+  app: Application,
+  uploads: Record<string, UploadDefinition>
+) {
+  return defineMixin({
+    // Don't hold a connection of the database while files are uploading:
+    transacted: false,
+    actions: mapKeys(
+      mapValues(uploads, (definition, dataPath) => ({
+        authorize: definition.authorize,
+        handler: createUploadHandler(app, dataPath, definition)
+      })),
+      dataPath => `post upload/${getRoutePath(app, dataPath)}`
+    ) as Actions
+  })
+}
+
+function createUploadHandler(
+  app: Application,
+  dataPath: string,
+  { authorize, storage: name, ...settings }: UploadDefinition
+): Handler {
+  const storage = app.getStorage(name)
+  if (!storage) throw new Error(`Unknown storage: '${name}'.`)
+  const fieldName = getFieldNamePattern(dataPath)
+
+  return async ({ c }) => {
+    if (!c.req.header('Content-Type')?.startsWith('multipart/form-data')) {
+      throw new HttpError(415)
+    }
+    // Storages set up their engines along with the application:
+    const receive = multer({
+      ...settings,
+      storage: storage.getUploadStorage(settings)!,
+      fileFilter: (request, file, callback) =>
+        callback(null, fieldName.test(file.fieldname))
+    }).any()
+    // Node's request and response, from `@hono/node-server`:
+    const { incoming, outgoing } = (c as Context).env
+    await new Promise<void>((resolve, reject) =>
+      receive(incoming, outgoing, error => (error ? reject(error) : resolve()))
+    ).catch(error => {
+      throw error instanceof MulterError
+        ? new HttpError(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400, {
+            message: error.message,
+            cause: error
+          })
+        : error
+    })
+    // The signatures let the models accept the files in the data of forms:
+    const files = storage.convertStorageFiles(incoming.files as StorageFile[])
+    if (files.length > 0) {
+      await app.createAssets(storage, files as AssetFile[])
+    }
+    return files
+  }
+}
+
+function getRoutePath(app: Application, dataPath: string) {
+  return parseDataPath(dataPath)
+    .map((token, index) =>
+      token === '*'
+        ? `:token${index}`
+        : token === '**'
+          ? `:token${index}{.+}`
+          : app.normalizePath(token)
+    )
+    .join('/')
+}
+
+// Forms name the files by their data path, with indices or `create` in place of
+// wildcards:
+function getFieldNamePattern(dataPath: string) {
+  const pattern = parseDataPath(dataPath)
+    .map(token =>
+      token === '*' ? '[^/]+' : token === '**' ? '.+?' : RegExp.escape(token)
+    )
+    .join('/')
+  return new RegExp(`^${pattern}$`)
+}

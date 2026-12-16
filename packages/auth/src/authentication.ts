@@ -1,4 +1,4 @@
-import { HttpError } from '@ditojs/server'
+import { HttpError } from '@ditojs/next'
 
 // The time to complete passkey challenges, to confirm new TOTP secrets and to
 // complete the logins of users with TOTP.

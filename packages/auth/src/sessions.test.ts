@@ -1,35 +1,30 @@
 import bcrypt from 'bcryptjs'
 import { Hono } from 'hono'
 import { contextStorage } from 'hono/context-storage'
-import { z } from 'zod'
-import type { Kysely } from 'kysely'
-import { HttpError, createApi, defineController } from '@ditojs/server'
-import * as passwords from './passwords.ts'
-import { createCredentials } from './credentials.ts'
+import { HttpError, createApi, defineController } from '@ditojs/next'
 import {
-  deleteExpiredSessions,
   getPasswordFingerprint,
   getSession
 } from './sessions.ts'
 import {
   createSource,
+  createStore,
   createUser,
   secrets,
   setup,
   signCookie,
-  type TestUser,
-  useTestDatabase
+  type TestStore,
+  type TestUser
 } from './test/helpers.ts'
-import { createClient } from '../../../tests/utils/client.ts'
+import { createClient } from '../../next/src/test/client.ts'
 
-const getDb = useTestDatabase()
-let db: Kysely<any>
+let store: TestStore
 let ada: TestUser
 let bob: TestUser
 let admins: ReturnType<typeof createSource>
 
 beforeEach(async () => {
-  db = getDb()
+  store = createStore()
   ada = await createUser(1, 'ada', 'secret')
   bob = await createUser(2, 'bob', null)
   admins = createSource('Admin', [ada, bob])
@@ -40,11 +35,12 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const expiresIn = (offset: number) =>
-  new Date(Date.now() + offset).toISOString()
+const expiresIn = (offset: number) => new Date(Date.now() + offset)
 
-const sessionIds = async () =>
-  (await db.selectFrom('session').select('id').execute()).map(row => row.id)
+const getSessionIds = () => [...store.sessions.keys()]
+
+const getSessionValues = () =>
+  [...store.sessions.values()].map(({ value }) => value)
 
 describe('sessions', () => {
   it('stays ended for a request that loaded it before the logout', async () => {
@@ -52,7 +48,7 @@ describe('sessions', () => {
     const released = new Promise<void>(resolve => (release = resolve))
     let started!: () => void
     const isStarted = new Promise<void>(resolve => (started = resolve))
-    const { api, sessions } = setup({ db, source: admins })
+    const { api, sessions } = setup({ store, source: admins })
     const app = new Hono()
       .use(sessions.middleware)
       .post('/slow', async c => {
@@ -72,30 +68,26 @@ describe('sessions', () => {
     const pending = slow.post('/slow')
     await isStarted
     await client.post('/admins/logout')
-    expect(await sessionIds()).toEqual([])
+    expect(getSessionIds()).toEqual([])
     release()
     const { cookies } = await pending
-    expect(await sessionIds()).toEqual([])
+    expect(getSessionIds()).toEqual([])
     expect(cookies).toEqual([])
   })
 
   it('reads a stored session', async () => {
-    const { api } = setup({ db, source: admins })
+    const { api } = setup({ store, source: admins })
     const id = '0b7d4d4e-3f71-4c3e-9c2a-1a2b3c4d5e6f'
-    await db
-      .insertInto('session')
-      .values({
-        id,
-        value: JSON.stringify({
-          passport: {
-            user: 'Admin-1',
-            passwordFingerprint: getPasswordFingerprint(ada.hash)
-          },
-          confirmedAccess: { user: 'Admin-1', expires: Date.now() - 1000 }
-        }),
-        expires_at: expiresIn(60_000)
-      })
-      .execute()
+    store.sessions.set(id, {
+      value: {
+        passport: {
+          user: 'Admin-1',
+          passwordFingerprint: getPasswordFingerprint(ada.hash)
+        },
+        confirmedAccess: { user: 'Admin-1', expires: Date.now() - 1000 }
+      },
+      expiresAt: expiresIn(60_000)
+    })
     const client = createClient(api.fetch)
     client.jar.set(
       'admin.sess',
@@ -112,56 +104,44 @@ describe('sessions', () => {
     expect(cookies).toEqual([])
   })
 
-  it('ignores expired, unknown and wrongly signed sessions', async () => {
-    const { api } = setup({ db, source: admins })
+  it('ignores unknown and wrongly signed sessions', async () => {
+    const { api } = setup({ store, source: admins })
     const passport = {
       user: 'Admin-1',
       passwordFingerprint: getPasswordFingerprint(ada.hash)
     }
-    await db
-      .insertInto('session')
-      .values(
-        [
-          { id: 'expired', expires_at: expiresIn(-1) },
-          { id: 'endless', expires_at: null },
-          { id: 'valid', expires_at: expiresIn(60_000) }
-        ].map(row => ({ ...row, value: JSON.stringify({ passport }) }))
-      )
-      .execute()
+    store.sessions.set('valid', {
+      value: { passport },
+      expiresAt: expiresIn(60_000)
+    })
     const isAuthenticated = async (id: string, secret = secrets[0]!) => {
       const client = createClient(api.fetch)
       client.jar.set('admin.sess', await signCookie('admin.sess', id, secret))
       return (await client.get('/admins/self')).data !== undefined
     }
     expect(await isAuthenticated('valid')).toBe(true)
-    expect(await isAuthenticated('expired')).toBe(false)
-    expect(await isAuthenticated('endless')).toBe(false)
     expect(await isAuthenticated('unknown')).toBe(false)
     expect(await isAuthenticated('valid', 'other secret')).toBe(false)
     // A session from before password fingerprints:
-    await db
-      .updateTable('session')
-      .set({ value: JSON.stringify({ passport: { user: 'Admin-1' } }) })
-      .execute()
+    store.sessions.set('valid', {
+      value: { passport: { user: 'Admin-1' } as any },
+      expiresAt: expiresIn(60_000)
+    })
     expect(await isAuthenticated('valid')).toBe(false)
   })
 
   it('logs in with a password and regenerates the session id', async () => {
-    const { api } = setup({ db, source: admins })
+    const { api } = setup({ store, source: admins })
     const client = createClient(api.fetch)
     // A session from before the login, as an attacker might plant it:
     client.jar.set(
       'admin.sess',
       await signCookie('admin.sess', 'planted', secrets[0]!)
     )
-    await db
-      .insertInto('session')
-      .values({
-        id: 'planted',
-        value: '{"cart":1}',
-        expires_at: expiresIn(60_000)
-      })
-      .execute()
+    store.sessions.set('planted', {
+      value: { cart: 1 },
+      expiresAt: expiresIn(60_000)
+    })
     const response = await client.post('/admins/login', {
       username: 'ada',
       password: 'secret'
@@ -175,7 +155,7 @@ describe('sessions', () => {
         lastLogin: expect.any(String)
       }
     })
-    const [id] = await sessionIds()
+    const [id] = getSessionIds()
     expect(id).toMatch(/^[\da-f-]{36}$/)
     expect(client.jar.get('admin.sess')).toMatch(new RegExp(`^${id}\\.`))
     expect(response.cookies).toEqual([
@@ -183,11 +163,8 @@ describe('sessions', () => {
         /; Path=\/; Expires=.+; HttpOnly; Secure; SameSite=Lax$/
       )
     ])
-    const row = await db
-      .selectFrom('session')
-      .selectAll()
-      .executeTakeFirstOrThrow()
-    expect(row.value).toEqual({
+    const { value, expiresAt } = store.sessions.get(id)!
+    expect(value).toEqual({
       cart: 1,
       passport: {
         user: 'Admin-1',
@@ -195,7 +172,7 @@ describe('sessions', () => {
       },
       confirmedAccess: { user: 'Admin-1', expires: expect.any(Number) }
     })
-    expect(Date.parse(row.expires_at)).toBeGreaterThan(
+    expect(expiresAt!.getTime()).toBeGreaterThan(
       Date.now() + 86_400_000 - 10_000
     )
     expect(ada.lastLogin).toBeInstanceOf(Date)
@@ -203,7 +180,7 @@ describe('sessions', () => {
   })
 
   it('answers wrong logins', async () => {
-    const { api } = setup({ db, source: admins })
+    const { api } = setup({ store, source: admins })
     const client = createClient(api.fetch)
     expect(
       await client.post('/admins/login', { username: 'ada', password: 'x' })
@@ -229,11 +206,11 @@ describe('sessions', () => {
       (await client.post('/admins/login', { username: ['ada'], password: 'x' }))
         .status
     ).toBe(401)
-    expect(await sessionIds()).toEqual([])
+    expect(getSessionIds()).toEqual([])
   })
 
   it('compares unknown users against a dummy hash', async () => {
-    const { api } = setup({ db, source: admins })
+    const { api } = setup({ store, source: admins })
     const compare = vi.spyOn(bcrypt, 'compare')
     const client = createClient(api.fetch)
     const response = await client.post('/admins/login', {
@@ -242,18 +219,16 @@ describe('sessions', () => {
     })
     expect(response.status).toBe(401)
     expect(response.data.message).toBe('Password or username is incorrect')
-    await client.post('/admins/login', { username: 'bob', password: 'secret' })
-    expect(compare).toHaveBeenCalledTimes(2)
+    expect(compare).toHaveBeenCalledTimes(1)
     for (const [password, hash] of compare.mock.calls) {
       expect(password).toBe('secret')
       expect(hash).toMatch(/^\$2b\$10\$/)
     }
-    expect(await passwords.verifyPassword(1234, ada.hash)).toBe(false)
   })
 
   it('leaves no user in the session when the login fails later', async () => {
     const { api } = setup({
-      db,
+      store,
       source: admins,
       afterLogin: () => {
         throw new HttpError(503)
@@ -266,22 +241,22 @@ describe('sessions', () => {
     })
     expect(response.status).toBe(503)
     expect((await client.get('/admins/self')).data).toBe(undefined)
-    expect(await sessionIds()).toEqual([])
+    expect(getSessionIds()).toEqual([])
   })
 
   it('logs out and clears the session', async () => {
-    const { api } = setup({ db, source: admins })
+    const { api } = setup({ store, source: admins })
     const client = createClient(api.fetch)
     await client.post('/admins/login', { username: 'ada', password: 'secret' })
     expect((await client.post('/admins/logout')).status).toBe(204)
     expect(client.jar.size).toBe(0)
-    expect(await sessionIds()).toEqual([])
+    expect(getSessionIds()).toEqual([])
     expect((await client.post('/admins/logout')).status).toBe(204)
     expect((await client.get('/admins/self')).data).toBe(undefined)
   })
 
   it('ends other sessions when the password changes', async () => {
-    const { api } = setup({ db, source: admins })
+    const { api } = setup({ store, source: admins })
     const first = createClient(api.fetch)
     const second = createClient(api.fetch)
     for (const client of [first, second]) {
@@ -307,13 +282,13 @@ describe('sessions', () => {
 
   it('saved sessions sign with the first secret', async () => {
     const { api } = setup({
-      db,
+      store,
       source: admins,
       secrets: [...secrets, 'older secret']
     })
     const client = createClient(api.fetch)
     await client.post('/admins/login', { username: 'ada', password: 'secret' })
-    const [id] = await sessionIds()
+    const [id] = getSessionIds()
     expect(client.jar.get('admin.sess')).toBe(
       await signCookie('admin.sess', id, secrets[0]!)
     )
@@ -322,39 +297,40 @@ describe('sessions', () => {
   it('takes durations as `expiresAfter` and `reconfirmAfter`', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const { api } = setup({
-      db,
+      store,
       source: admins,
       expiresAfter: '1h',
       reconfirmAfter: '1m'
     })
     const client = createClient(api.fetch)
     await client.post('/admins/login', { username: 'ada', password: 'secret' })
-    const row = await db
-      .selectFrom('session')
-      .select(['value', 'expires_at'])
-      .executeTakeFirstOrThrow()
-    expect(Date.parse(row.expires_at)).toBe(Date.now() + 60 * 60 * 1000)
-    expect(row.value.confirmedAccess.expires).toBe(Date.now() + 60 * 1000)
+    const [{ value, expiresAt }] = [...store.sessions.values()]
+    expect(expiresAt!.getTime()).toBe(Date.now() + 60 * 60 * 1000)
+    expect(value.confirmedAccess!.expires).toBe(Date.now() + 60 * 1000)
   })
 
   it('throws for invalid durations', () => {
-    expect(() => setup({ db, source: admins, expiresAfter: 'long' })).toThrow(
+    expect(() =>
+      setup({ store, source: admins, expiresAfter: 'long' })
+    ).toThrow(
       `Invalid duration: 'long'`
     )
-    expect(() => setup({ db, source: admins, reconfirmAfter: 'soon' })).toThrow(
+    expect(() =>
+      setup({ store, source: admins, reconfirmAfter: 'soon' })
+    ).toThrow(
       `Invalid duration: 'soon'`
     )
   })
 
   it('needs secrets', () => {
-    expect(() => setup({ db, source: admins, secrets: [] })).toThrow(
+    expect(() => setup({ store, source: admins, secrets: [] })).toThrow(
       'Unable to sign cookies without secrets.'
     )
   })
 
   it('confirms the access, and asks for it after it expired', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    const { api } = setup({ db, source: admins, reconfirmAfter: 60_000 })
+    const { api } = setup({ store, source: admins, reconfirmAfter: 60_000 })
     const client = createClient(api.fetch)
     const body = { password: 'new secret' }
     expect(await client.post('/admins/password', body)).toMatchObject({
@@ -381,49 +357,26 @@ describe('sessions', () => {
     expect((await client.post('/admins/password', body)).status).toBe(204)
   })
 
-  it('checks new passwords', async () => {
-    const { api } = setup({ db, source: admins })
+  it('needs new passwords', async () => {
+    const { api } = setup({ store, source: admins })
     const client = createClient(api.fetch)
     await client.post('/admins/login', { username: 'ada', password: 'secret' })
     const getErrors = async (password: unknown) =>
       (await client.post('/admins/password', { password })).data.errors
     expect(await getErrors('')).toEqual({
       password: [
-        {
-          message: 'The password needs at least 8 characters.',
-          keyword: 'too_small'
-        }
+        { message: 'The password is required.', keyword: 'too_small' }
       ]
-    })
-    expect(await getErrors('1234567')).toMatchObject({
-      password: [{ keyword: 'too_small' }]
     })
     expect(await getErrors(undefined)).toEqual({
       password: [
         { message: 'The password is required.', keyword: 'invalid_type' }
       ]
     })
-    expect(
-      (await client.post('/admins/password', { password: '12345678' })).status
-    ).toBe(204)
-    // The schema of the user source:
-    const source = { ...admins, password: z.string().min(12) }
-    const custom = createClient(setup({ db, source }).api.fetch)
-    await custom.post('/admins/login', {
-      username: 'ada',
-      password: '12345678'
-    })
-    expect(
-      (await custom.post('/admins/password', { password: '12345678' })).status
-    ).toBe(400)
-    expect(
-      (await custom.post('/admins/password', { password: '123456789012' }))
-        .status
-    ).toBe(204)
   })
 
   it('serves self', async () => {
-    const { api } = setup({ db, source: admins })
+    const { api } = setup({ store, source: admins })
     const client = createClient(api.fetch)
     expect((await client.get('/admins/self')).status).toBe(204)
     await client.post('/admins/login', { username: 'ada', password: 'secret' })
@@ -445,14 +398,9 @@ describe('sessions', () => {
     'serves the capabilities without a login, with passkeys: $passkeys, ' +
     'TOTP: $totp, password reset: $passwordReset',
     async ({ passkeys, totp, passwordReset }) => {
-      const credentials = createCredentials({
-        adapter: { getKysely: () => db, getPoolKysely: () => db },
-        source: admins
-      })
       const { api } = setup({
-        db,
+        store,
         source: admins,
-        credentials,
         name: 'Dito',
         passkeys,
         totp: totp ? { secret: 'a long secret' } : undefined,
@@ -476,11 +424,11 @@ describe('sessions', () => {
   it('keeps the users of other sources out', async () => {
     const carl = await createUser(1, 'carl', 'secret', [])
     const customers = createSource('Customer', [carl])
-    const admin = setup({ db, source: admins })
+    const admin = setup({ store, source: admins })
     const client = createClient(admin.api.fetch)
     await client.post('/admins/login', { username: 'ada', password: 'secret' })
     // The same cookie and store, routed for customers:
-    const customer = setup({ db, source: customers })
+    const customer = setup({ store, source: customers })
     const other = createClient(customer.api.fetch)
     for (const [key, value] of client.jar) other.jar.set(key, value)
     expect((await other.get('/admins/self')).data).toBe(undefined)
@@ -494,12 +442,12 @@ describe('sessions', () => {
   })
 
   it('saves the session and sets its cookie on errors', async () => {
-    const { sessions } = setup({ db, source: admins })
+    const { sessions } = setup({ store, source: admins })
     const app = new Hono()
       .use(sessions.middleware)
       .get('/visit', c => {
         getSession(c).value.visits = 1
-        return c.json(c.var.session.value)
+        return c.json(getSession(c).value)
       })
       .route(
         '/',
@@ -529,9 +477,7 @@ describe('sessions', () => {
     const failed = await other.post('/fail')
     expect(failed.status).toBe(400)
     expect(failed.cookies).toHaveLength(1)
-    const values = (await db.selectFrom('session').select('value').execute())
-      .map(row => row.value)
-    expect(values).toMatchObject([
+    expect(getSessionValues()).toMatchObject([
       { visits: 1, failures: 1 },
       { failures: 1 }
     ])
@@ -539,13 +485,13 @@ describe('sessions', () => {
 
   it('restores the session after the middleware of other users', async () => {
     const { sessions: memberSessions } = setup({
-      db,
+      store,
       source: createSource('Member', [bob]),
       cookieName: 'member.sess'
     })
     let restored: unknown
     const { api } = setup({
-      db,
+      store,
       source: admins,
       controllers: [
         defineController({
@@ -575,9 +521,7 @@ describe('sessions', () => {
     await client.post('/members/impersonate')
     expect(restored).toBe(true)
     expect(client.jar.has('member.sess')).toBe(true)
-    const values = (await db.selectFrom('session').select('value').execute())
-      .map(row => row.value)
-    expect(values).toEqual(
+    expect(getSessionValues()).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           passport: expect.objectContaining({ user: 'Admin-1' }),
@@ -591,7 +535,11 @@ describe('sessions', () => {
   })
 
   it('reads signed cookies of all secrets', async () => {
-    const { sessions } = setup({ db, source: admins, secrets: ['new', 'old'] })
+    const { sessions } = setup({
+      store,
+      source: admins,
+      secrets: ['new', 'old']
+    })
     const app = new Hono()
       .use(contextStorage())
       .get('/', async c => c.json(await sessions.readSignedCookie('flag')))
@@ -611,7 +559,11 @@ describe('sessions', () => {
   })
 
   it('sets signed cookies that `readSignedCookie()` reads', async () => {
-    const { sessions } = setup({ db, source: admins, secrets: ['new', 'old'] })
+    const { sessions } = setup({
+      store,
+      source: admins,
+      secrets: ['new', 'old']
+    })
     const app = new Hono()
       .use(contextStorage())
       .post('/', async c => {
@@ -636,7 +588,7 @@ describe('sessions', () => {
 
   it('ends signed cookies with the lifetime of the session', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 0, 1) })
-    const { sessions } = setup({ db, source: admins, expiresAfter: '1h' })
+    const { sessions } = setup({ store, source: admins, expiresAfter: '1h' })
     const app = new Hono().use(contextStorage()).post('/', async c => {
       await sessions.setSignedCookie('flag', 'true')
       return c.text('set')
@@ -646,18 +598,5 @@ describe('sessions', () => {
       'Expires=Thu, 01 Jan 2026 01:00:00 GMT'
     )
     vi.useRealTimers()
-  })
-
-  it('deletes expired sessions', async () => {
-    await db
-      .insertInto('session')
-      .values([
-        { id: 'old', value: '{}', expires_at: expiresIn(-1) },
-        { id: 'new', value: '{}', expires_at: expiresIn(60_000) },
-        { id: 'endless', value: '{}', expires_at: null }
-      ])
-      .execute()
-    await deleteExpiredSessions({ getPoolKysely: () => db })
-    expect((await sessionIds()).sort()).toEqual(['endless', 'new'])
   })
 })

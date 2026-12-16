@@ -1,31 +1,144 @@
-import type { Kysely } from 'kysely'
+import bcrypt from 'bcryptjs'
 import { Hono } from 'hono'
 import { generateSignedCookie } from 'hono/cookie'
-import { createApi, type ControllerDefinition } from '@ditojs/server'
-import { defaultPasswordSchema } from '../createEntityUserSource.ts'
-import { createCredentials, type Credentials } from '../credentials.ts'
-import { hashPassword } from '../passwords.ts'
-import { createSessions } from '../sessions.ts'
+import { createApi, type ControllerDefinition } from '@ditojs/next'
+import type { Credential, Credentials } from '../credentials.ts'
+import {
+  createSessions,
+  type SessionStore,
+  type SessionValue
+} from '../sessions.ts'
 import {
   defineUserActions,
   type DefineUserActionsOptions
 } from '../userActions.ts'
 import type { UserSource } from '../users.ts'
-import { createTestDatabase } from '../../../../tests/utils/database.ts'
-import { Credential, Session } from '../../../../tests/utils/entities.ts'
 
 export const secrets = ['secret sauce']
 
-// A database with the `session` and `credential` tables, created once per test
-// file and emptied before each test. Returns a function that gives its Kysely.
-export function useTestDatabase() {
-  let database: Awaited<ReturnType<typeof createTestDatabase>>
-  beforeAll(async () => {
-    database = await createTestDatabase([Session, Credential])
-  })
-  afterAll(() => database?.drop())
-  beforeEach(() => database.orm.schema.clear())
-  return () => database.db
+interface StoredSession {
+  value: SessionValue
+  expiresAt: Date | null
+}
+
+type StoredCredential = Credential & { source: string; type: string }
+
+// The users, sessions and credentials live in memory, as an ORM would store
+// them. The package of the ORM tests them in a database.
+export interface TestStore extends SessionStore {
+  sessions: Map<string, StoredSession>
+  credentials: StoredCredential[]
+}
+
+export function createStore(): TestStore {
+  const sessions = new Map<string, StoredSession>()
+  return {
+    sessions,
+    credentials: [],
+
+    async find(id) {
+      const { value, expiresAt } = sessions.get(id) ?? {}
+      return value && expiresAt && expiresAt > new Date()
+        ? structuredClone(value)
+        : null
+    },
+
+    async insert(id, value, expiresAt) {
+      sessions.set(id, { value: structuredClone(value), expiresAt })
+    },
+
+    async update(id, value, expiresAt) {
+      const exists = sessions.has(id)
+      if (exists) {
+        sessions.set(id, { value: structuredClone(value), expiresAt })
+      }
+      return exists
+    },
+
+    async delete(id) {
+      sessions.delete(id)
+    }
+  }
+}
+
+export function createCredentials(
+  store: TestStore,
+  { name: source }: UserSource<TestUser>
+): Credentials {
+  const list: Credentials['list'] = async ({ id }, type) =>
+    store.credentials.filter(
+      credential => (
+        credential.source === source &&
+        credential.type === type &&
+        credential.userId === `${id}`
+      )
+    )
+  const findFirst: Credentials['findFirst'] = async (user, type) => (
+    (await list(user, type))[0] ?? null
+  )
+
+  return {
+    list,
+    findFirst,
+
+    findByKey: async (type, key) => (
+      store.credentials.find(
+        credential => (
+          credential.source === source &&
+          credential.type === type &&
+          credential.key === key
+        )
+      ) ?? null
+    ),
+
+    async insert(user, type, { key = null, name = null, data }) {
+      const isTaken = store.credentials.some(
+        credential => (
+          key !== null &&
+          credential.source === source &&
+          credential.key === key
+        )
+      )
+      if (isTaken) throw new Error('The key is taken.')
+      const credential = {
+        id: (store.credentials.at(-1)?.id ?? 0) + 1,
+        source,
+        type,
+        userId: `${user.id}`,
+        key,
+        name,
+        data,
+        createdAt: new Date(),
+        lastUsedAt: null
+      }
+      store.credentials.push(credential)
+      return credential
+    },
+
+    async update(id, values) {
+      Object.assign(
+        store.credentials.find(entry => entry.id === id)!,
+        values
+      )
+    },
+
+    async lockFirst(user, type, callback) {
+      const credential = await findFirst(user, type)
+      return callback(credential, async values => {
+        Object.assign(credential!, values)
+      })
+    },
+
+    async delete(user, type, id) {
+      const credentials = (await list(user, type)).filter(
+        credential => id === undefined || credential.id === id
+      )
+      store.credentials = store.credentials.filter(
+        credential => !credentials.includes(credential)
+      )
+      return credentials.length
+    }
+  }
 }
 
 export interface TestUser {
@@ -34,27 +147,29 @@ export interface TestUser {
   hash: string | null
   roles: string[]
   lastLogin: Date | null
+  toJSON: () => object
 }
 
-// The users live in memory, as the app's ORM would load them.
 export function createSource(
   name: string,
   users: TestUser[]
 ): UserSource<TestUser> {
   return {
     name,
-    usernameProperty: 'username',
-    password: defaultPasswordSchema,
     findById: async id => users.find(user => String(user.id) === id) ?? null,
     findByUsername: async username => (
       users.find(user => user.username === username) ?? null
     ),
     getUsername: user => user.username,
-    hasProperty: name => name === 'lastLogin',
-    patch: async (user, values) => {
-      Object.assign(user, values)
+    verifyPassword: async ({ hash }, password) => (
+      hash !== null && bcrypt.compare(String(password), hash)
+    ),
+    async setPassword(user, password) {
+      user.hash = await hashPassword(password)
     },
-    serialize: ({ hash, ...user }) => user
+    async setLastLogin(user, lastLogin) {
+      user.lastLogin = lastLogin
+    }
   }
 }
 
@@ -69,38 +184,41 @@ export async function createUser(
     username,
     hash: password ? await hashPassword(password) : null,
     roles,
-    lastLogin: null
+    lastLogin: null,
+    toJSON(this: TestUser) {
+      const { hash, toJSON, ...user } = this
+      return user
+    }
   }
 }
 
+const hashPassword = (password: string) => bcrypt.hash(password, 4)
+
 export function setup({
-  db,
+  store,
   source,
   cookieName = 'admin.sess',
   secrets: cookieSecrets = secrets,
   expiresAfter = 24 * 60 * 60 * 1000,
   controllers = [],
-  credentials,
   ...options
 }: {
-  db: Kysely<any>
+  store: TestStore
   source: UserSource<TestUser>
   cookieName?: string
   secrets?: string[]
   expiresAfter?: number | string
   // More controllers of the API, next to the users routes.
   controllers?: ControllerDefinition[]
-  credentials?: Credentials
 } & DefineUserActionsOptions<TestUser>) {
-  const adapter = { getKysely: () => db, getPoolKysely: () => db }
   const sessions = createSessions({
-    adapter,
+    store,
     secrets: cookieSecrets,
     cookieName,
     expiresAfter,
     source
   })
-  credentials ??= createCredentials({ adapter, source })
+  const credentials = createCredentials(store, source)
   const users = {
     path: 'admins',
     mixins: [

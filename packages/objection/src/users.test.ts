@@ -1,0 +1,457 @@
+import { createUsers } from '@ditojs/auth'
+import {
+  createApi,
+  createHono,
+  defineController,
+  HttpError,
+  type ControllerDefinition
+} from '@ditojs/next'
+import {
+  CredentialModel,
+  Model,
+  SessionModel,
+  UserModel,
+  type ModelProperties,
+  type ModelRelations
+} from '@ditojs/server'
+import { TOTP } from 'otpauth'
+import { createClient } from '../../next/src/test/client.ts'
+import {
+  createTestApp,
+  createTestDatabase,
+  destroyTestApp
+} from '../../../tests/server/setup.ts'
+import { createObjectionAdapter, defineModelController } from './index.ts'
+
+class Session extends SessionModel {}
+
+class Credential extends CredentialModel {
+  declare id: number
+}
+
+class Member extends UserModel {
+  declare id: number
+  declare roles: string[]
+
+  static override properties: ModelProperties = {
+    teamId: { type: 'integer', nullable: true },
+    roles: { type: 'array', items: { type: 'string' }, nullable: true }
+  }
+}
+
+class Guest extends UserModel {
+  declare id: number
+}
+
+class Team extends Model {
+  declare id: number
+
+  static override properties: ModelProperties = {
+    name: { type: 'string' }
+  }
+
+  static override relations: ModelRelations = {
+    members: {
+      relation: 'hasMany',
+      from: 'Team.id',
+      to: 'Member.teamId',
+      owner: true
+    }
+  }
+}
+
+describe('users of Objection models', () => {
+  const models = { Session, Credential, Member, Guest, Team }
+  const app = createTestApp({
+    models,
+    config: {
+      app: {
+        session: { modelClass: 'Session' },
+        authentication: { credentials: { modelClass: 'Credential' } }
+      }
+    }
+  })
+  let ada: Member
+  let bob: Member
+
+  beforeAll(async () => {
+    await createTestDatabase(app)
+    // The test database has columns also for computed properties:
+    for (const { tableName } of [Member, Guest]) {
+      await app.knex.schema.alterTable(tableName, table => {
+        table.dropColumn('password')
+      })
+    }
+    await app.setup()
+  })
+
+  beforeEach(async () => {
+    for (const name of Object.keys(models)) await app.knex(name).delete()
+    ada = await insertMember('ada')
+    bob = await insertMember('bob')
+  })
+
+  afterAll(async () => {
+    await destroyTestApp(app)
+  })
+
+  const insertMember = (username: string) =>
+    Member.query().insertAndFetch({
+      username,
+      password: 'secret',
+      roles: ['editor']
+    })
+
+  function createTestClient({
+    reconfirmAfter,
+    controllers = []
+  }: {
+    reconfirmAfter?: number
+    controllers?: ControllerDefinition[]
+  } = {}) {
+    const adapter = createObjectionAdapter(app)
+    const members = createUsers(Member, {
+      adapter,
+      secrets: ['cookie secret'],
+      session: { expiresAfter: '1h' }
+    })
+    const actions = {
+      'get :id': true,
+      'post': true,
+      'patch :id': true
+    } as const
+    const hono = createHono()
+    hono.route(
+      '/',
+      createApi({
+        adapter,
+        users: members,
+        onError: ({ error }) => {
+          throw error
+        },
+        controllers: [
+          defineController({
+            path: 'account',
+            mixins: [
+              members.defineActions({
+                name: 'Dito',
+                reconfirmAfter,
+                totp: { secret: 'totp secret' }
+              })
+            ]
+          }),
+          defineModelController({
+            path: 'members',
+            model: Member,
+            authorize: true,
+            actions: { ...actions, 'delete :id': true }
+          }),
+          defineModelController({
+            path: 'guests',
+            model: Guest,
+            authorize: true,
+            actions
+          }),
+          defineModelController({
+            path: 'teams',
+            model: Team,
+            authorize: true,
+            graph: true,
+            actions
+          }),
+          ...controllers
+        ]
+      })
+    )
+    return createClient(hono.fetch)
+  }
+
+  type Client = ReturnType<typeof createTestClient>
+
+  const login = (client: Client, username = 'ada', password = 'secret') =>
+    client.post('/account/login', { username, password })
+
+  const isLoggedIn = async (client: Client) => (
+    (await client.get('/account/self')).status === 200
+  )
+
+  const confirmationRequired = {
+    status: 403,
+    data: { confirmationRequired: true }
+  }
+
+  describe('sessions', () => {
+    it('logs in with a password and out again', async () => {
+      const client = createTestClient()
+      expect((await login(client, 'ada', 'wrong')).status).toBe(401)
+      expect((await login(client, 'nobody')).status).toBe(401)
+      const { status, data } = await login(client)
+      expect(status).toBe(200)
+      expect(data.user).toMatchObject({ id: ada.id, username: 'ada' })
+      expect(data.user).not.toHaveProperty('hash')
+      expect((await ada.$query()).lastLogin).toBeInstanceOf(Date)
+      expect((await client.get('/account/self')).data.id).toBe(ada.id)
+      expect(await Session.query().resultSize()).toBe(1)
+      await client.post('/account/logout')
+      expect(await isLoggedIn(client)).toBe(false)
+      expect(await Session.query().resultSize()).toBe(0)
+    })
+
+    it('ignores expired sessions', async () => {
+      const client = createTestClient()
+      await login(client)
+      await Session.query().patch({ expiresAt: new Date(Date.now() - 1) })
+      expect(await isLoggedIn(client)).toBe(false)
+    })
+
+    it('reads the roles of the users', async () => {
+      const client = createTestClient({
+        controllers: [
+          defineController({
+            path: 'texts',
+            actions: {
+              'get': { authorize: 'editor', handler: ({ user }) => user },
+              'get admin': { authorize: 'admin', handler: () => 'ok' }
+            }
+          })
+        ]
+      })
+      expect((await client.get('/texts')).status).toBe(401)
+      await login(client)
+      expect((await client.get('/texts')).data.id).toBe(ada.id)
+      expect((await client.get('/texts/admin')).status).toBe(403)
+    })
+  })
+
+  describe('passwords', () => {
+    it('keeps the session, and ends the other ones', async () => {
+      const client = createTestClient()
+      const other = createTestClient()
+      await login(client)
+      await login(other)
+      expect(
+        (await client.post('/account/password', { password: 'new' })).status
+      ).toBe(204)
+      expect(await isLoggedIn(client)).toBe(true)
+      expect(await isLoggedIn(other)).toBe(false)
+      expect((await login(other, 'ada', 'new')).status).toBe(200)
+    })
+
+    it('keeps the session also in model controllers', async () => {
+      const client = createTestClient()
+      const other = createTestClient()
+      await login(client)
+      await login(other)
+      const { status, data } = await client.request(
+        'PATCH',
+        `/members/${ada.id}`,
+        { password: 'new' }
+      )
+      expect(status).toBe(200)
+      expect(data).not.toHaveProperty('hash')
+      expect(await isLoggedIn(client)).toBe(true)
+      expect(await isLoggedIn(other)).toBe(false)
+    })
+
+    it('keeps the session when the change fails', async () => {
+      const client = createTestClient({
+        controllers: [
+          defineModelController({
+            path: 'failing',
+            model: Member,
+            authorize: true,
+            actions: {
+              async 'patch :id'({ next }) {
+                await next()
+                throw new HttpError(409)
+              }
+            }
+          })
+        ]
+      })
+      await login(client)
+      expect(
+        await client.request('PATCH', `/failing/${ada.id}`, { password: 'new' })
+      ).toMatchObject({ status: 409 })
+      expect(await isLoggedIn(client)).toBe(true)
+    })
+
+    it('rejects hashes in the body', async () => {
+      const client = createTestClient()
+      await login(client)
+      expect(
+        (await client.request('PATCH', `/members/${bob.id}`, { hash: 'x' }))
+          .status
+      ).toBe(400)
+      expect((await bob.$query()).hash).toBe(bob.hash)
+    })
+  })
+
+  describe('confirmed access', () => {
+    it('is needed for passwords and changed usernames', async () => {
+      const client = createTestClient({ reconfirmAfter: 0 })
+      await login(client)
+      const patch = (body: object, { id } = bob) =>
+        client.request('PATCH', `/members/${id}`, body)
+      expect(await patch({ password: 'new' })).toMatchObject(
+        confirmationRequired
+      )
+      expect(await patch({ username: 'bo' })).toMatchObject(
+        confirmationRequired
+      )
+      expect(await patch({ password: 'new' }, ada)).toMatchObject(
+        confirmationRequired
+      )
+      expect((await patch({ username: 'bob', roles: [] })).status).toBe(200)
+      expect(await bob.$query()).toMatchObject({
+        username: 'bob',
+        hash: bob.hash
+      })
+    })
+
+    it('lasts after a login', async () => {
+      const client = createTestClient()
+      await login(client)
+      expect(
+        (
+          await client.request('PATCH', `/members/${bob.id}`, {
+            username: 'bo'
+          })
+        ).status
+      ).toBe(200)
+    })
+
+    it('is needed without a login too', async () => {
+      const client = createTestClient()
+      expect(
+        (await client.request('PATCH', `/members/${bob.id}`, { password: 'x' }))
+          .status
+      ).toBe(401)
+    })
+
+    it('is needed for existing users in graphs', async () => {
+      const client = createTestClient({ reconfirmAfter: 0 })
+      const team = await Team.query().insertGraph({
+        name: 'One',
+        members: [{ username: 'cleo', password: 'secret' }]
+      } as object)
+      const [cleo] = await Member.query().where('username', 'cleo')
+      await login(client)
+      const patch = (member: object) =>
+        client.request('PATCH', `/teams/${team.id}`, { members: [member] })
+      expect(await patch({ id: cleo.id, password: 'new' })).toMatchObject(
+        confirmationRequired
+      )
+      expect((await cleo.$query()).hash).toBe(cleo.hash)
+      expect((await patch({ id: cleo.id, username: 'cleo' })).status).toBe(200)
+      // New users don't need it:
+      expect(
+        (await patch({ username: 'dora', password: 'secret' })).status
+      ).toBe(200)
+      expect(
+        (await client.post('/members', { username: 'emi', password: 'secret' }))
+          .status
+      ).toBe(201)
+    })
+
+    it(`isn't needed for the users of other models`, async () => {
+      const client = createTestClient({ reconfirmAfter: 0 })
+      const guest = await Guest.query().insertAndFetch({
+        username: 'gil',
+        password: 'secret'
+      })
+      await login(client)
+      expect(
+        (
+          await client.request('PATCH', `/guests/${guest.id}`, {
+            password: 'new'
+          })
+        ).status
+      ).toBe(200)
+    })
+  })
+
+  describe('credentials', () => {
+    const generate = (secret: string) => new TOTP({ secret }).generate()
+
+    async function setUpTotp(client: Client) {
+      await login(client)
+      const { secret } = (await client.post('/account/totp')).data
+      const { data } = await client.post('/account/totp-confirm', {
+        code: generate(secret)
+      })
+      return data.backupCodes as string[]
+    }
+
+    const loginWithCode = async (code: string) => {
+      const client = createTestClient()
+      await login(client)
+      return (await client.post('/account/login-code', { code })).status
+    }
+
+    it('logs in with codes, each accepted once', async () => {
+      const client = createTestClient()
+      const [code, ...codes] = await setUpTotp(client)
+      const other = createTestClient()
+      expect((await login(other)).data).toEqual({ codeRequired: true })
+      expect(await isLoggedIn(other)).toBe(false)
+      expect(await loginWithCode(code)).toBe(200)
+      expect(await loginWithCode(code)).toBe(401)
+      expect((await client.get('/account/totp')).data).toEqual({
+        enabled: true,
+        backupCodes: codes.length
+      })
+      expect(await Credential.query().first()).toMatchObject({
+        userModel: 'Member',
+        userId: `${ada.id}`,
+        data: { failures: 1 }
+      })
+    })
+
+    it('accepts a code once, also in parallel requests', async () => {
+      const [code] = await setUpTotp(createTestClient())
+      const statuses = await Promise.all([
+        loginWithCode(code),
+        loginWithCode(code),
+        loginWithCode(code)
+      ])
+      expect(statuses.sort()).toEqual([200, 401, 401])
+    })
+
+    it('deletes them along with their users', async () => {
+      const client = createTestClient()
+      await setUpTotp(client)
+      await client.delete(`/members/${bob.id}`)
+      expect(await Credential.query().resultSize()).toBe(1)
+      await client.delete(`/members/${ada.id}`)
+      expect(await Credential.query().resultSize()).toBe(0)
+      expect(await isLoggedIn(client)).toBe(false)
+    })
+
+    it('turns TOTP off', async () => {
+      const client = createTestClient()
+      await setUpTotp(client)
+      expect((await client.delete('/account/totp')).status).toBe(204)
+      expect(await Credential.query().resultSize()).toBe(0)
+    })
+  })
+
+  it('finds users by id, also for ids of no user', async () => {
+    const source = createObjectionAdapter(app).createUserSource(Member)
+    expect(await source.findById(`${ada.id}`)).toMatchObject({ id: ada.id })
+    expect(await source.findById('0')).toBe(null)
+    expect(await source.findById('none')).toBe(null)
+  })
+})
+
+describe('createUsers() without models to store in', () => {
+  it('names the missing setting', async () => {
+    const app = createTestApp({ models: { Guest: class extends UserModel {} } })
+    const adapter = createObjectionAdapter(app)
+    expect(() => adapter.createSessionStore()).toThrow(`'app.session'`)
+    expect(() => adapter.createCredentials(UserModel)).toThrow(
+      `'app.authentication.credentials'`
+    )
+    await destroyTestApp(app)
+  })
+})

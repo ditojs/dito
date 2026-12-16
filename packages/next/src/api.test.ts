@@ -411,6 +411,54 @@ describe('routing', () => {
     ).not.toThrow()
   })
 
+  it('routes the controllers of a controller below its path', async () => {
+    const api = setup([
+      {
+        path: 'fonts',
+        authorize: true,
+        middleware: async (c, next) => {
+          c.header('Outer', 'true')
+          await next()
+        },
+        actions: { 'get :id': () => 'font' },
+        controllers: [
+          {
+            path: ':fontId/cuts',
+            authorize: true,
+            actions: { 'get :id': ({ params }) => params },
+            controllers: [
+              {
+                path: 'popular',
+                authorize: true,
+                actions: { get: () => 'popular' }
+              }
+            ]
+          }
+        ]
+      }
+    ])
+    expect(await json(api, 'GET', '/api/fonts/1')).toBe('font')
+    const { data, headers } = await request(api, 'GET', '/api/fonts/1/cuts/2')
+    expect(data).toEqual({ fontId: '1', id: '2' })
+    // They share nothing but the path:
+    expect(headers.get('Outer')).toBeNull()
+    expect(await json(api, 'GET', '/api/fonts/1/cuts/popular')).toBe('popular')
+  })
+
+  it('names the whole path of controllers without `authorize`', () => {
+    expect(() =>
+      setup([
+        {
+          path: 'fonts',
+          authorize: true,
+          controllers: [{ path: ':fontId/cuts', actions: { get: () => 1 } }]
+        }
+      ])
+    ).toThrow(
+      `Invalid actions without \`authorize\`: 'get' in 'fonts/:fontId/cuts'.`
+    )
+  })
+
   it('throws for invalid keys', () => {
     expect(() =>
       setup([
@@ -784,9 +832,9 @@ describe('authorize', () => {
     const api = setup(
       [
         controller({
-          authorize: ({ c, user }) => (
+          authorize: ({ params, user }) => (
             !!user?.roles?.includes('admin') ||
-            c.req.param('id') === String(user?.id)
+            params.id === String(user?.id)
           ),
           actions: { 'get :id': () => 'row' }
         })

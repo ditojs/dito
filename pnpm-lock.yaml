@@ -480,6 +480,37 @@ importers:
         specifier: ^3.2.2
         version: 3.2.2(vue@3.5.46(typescript@6.0.3))
 
+  packages/auth:
+    dependencies:
+      '@ditojs/utils':
+        specifier: workspace:^
+        version: link:../utils
+      '@simplewebauthn/server':
+        specifier: ^14.1.0
+        version: 14.1.0
+      aaguids:
+        specifier: ^0.0.74
+        version: 0.0.74
+      bcryptjs:
+        specifier: ^3.0.3
+        version: 3.0.3
+      otpauth:
+        specifier: ^9.6.0
+        version: 9.6.0
+    devDependencies:
+      '@ditojs/next':
+        specifier: workspace:^
+        version: link:../next
+      hono:
+        specifier: ^4.13.14
+        version: 4.13.27
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/build:
     dependencies:
       '@ditojs/utils':
@@ -553,6 +584,43 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/objection:
+    dependencies:
+      '@ditojs/utils':
+        specifier: workspace:^
+        version: link:../utils
+      multer:
+        specifier: ^2.5.0
+        version: 2.5.0
+    devDependencies:
+      '@ditojs/auth':
+        specifier: workspace:^
+        version: link:../auth
+      '@ditojs/next':
+        specifier: workspace:^
+        version: link:../next
+      '@ditojs/server':
+        specifier: workspace:^
+        version: link:../server
+      '@types/multer':
+        specifier: ^2.3.0
+        version: 2.3.0
+      hono:
+        specifier: ^4.13.14
+        version: 4.13.27
+      knex:
+        specifier: ^3.3.0
+        version: 3.3.0(better-sqlite3@13.2.0)(pg@8.23.1)(supports-color@10.2.2)
+      objection:
+        specifier: ^4.4.5
+        version: 4.4.5(knex@3.3.0(better-sqlite3@13.2.0)(pg@8.23.1)(supports-color@10.2.2))(typescript@6.0.3)
+      otpauth:
+        specifier: ^9.6.0
+        version: 9.6.0
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
 
   packages/router:
     dependencies:

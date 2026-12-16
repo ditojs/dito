@@ -1,12 +1,12 @@
 import type { Context } from 'hono'
 import { z } from 'zod'
-import { isString, parseDuration } from '@ditojs/utils'
+import { parseDuration } from '@ditojs/utils'
 import {
   defineAction,
   defineMixin,
   HttpError,
   type Actions
-} from '@ditojs/server'
+} from '@ditojs/next'
 import { createAuthError, authenticationTimeout } from './authentication.ts'
 import type { Credential, Credentials } from './credentials.ts'
 import { createPasskeys, type PasskeysOptions } from './passkeys.ts'
@@ -14,7 +14,7 @@ import {
   createPasswordReset,
   type PasswordResetOptions
 } from './passwordReset.ts'
-import { login, setPassword, verifyLogin, verifyPassword } from './passwords.ts'
+import { login, setPassword, verifyLogin } from './passwords.ts'
 import { getSession } from './sessions.ts'
 import { createTotp, type TotpOptions } from './totp.ts'
 import {
@@ -42,22 +42,19 @@ export interface DefineUserActionsOptions<U extends AuthUser> {
 
 interface UserActionsOptions<U extends AuthUser>
   extends DefineUserActionsOptions<U> {
-  // Its `password` checks the new passwords.
   source: UserSource<U>
   credentials: Credentials
   secrets: string[]
 }
 
 const anyBody = z.record(z.string(), z.unknown())
-// The ids of the `credential` table.
+// The ids of credentials.
 const credentialId = z.coerce
   .number()
   .int()
   .min(1)
   .max(2 ** 31 - 1)
 
-// The app puts the mixin in a controller of its own: a model controller would
-// flush and serialize the answers of the actions.
 export function defineUserActions<U extends AuthUser>({
   source,
   credentials,
@@ -72,12 +69,11 @@ export function defineUserActions<U extends AuthUser>({
     ? createPasskeys({ ...passkeyOptions, name, credentials })
     : null
   const totp = options.totp
-    ? createTotp({ ...options.totp, name, credentials })
+    ? createTotp({ ...options.totp, name, source, credentials })
     : null
   const passwordReset = options.passwordReset
     ? createPasswordReset({ ...options.passwordReset, secrets, source })
     : null
-  const { password } = source
   const checkAuthentication = async (c: Context) => {
     const user = await getSession(c).getUser<U>()
     if (!user) throw createAuthError('Unauthorized Access')
@@ -98,7 +94,7 @@ export function defineUserActions<U extends AuthUser>({
     try {
       session.confirmAccess(user, reconfirmAfter)
       await afterLogin?.({ c, user })
-      return { user: await source.serialize(user) }
+      return { user }
     } catch (error) {
       // A failed login leaves no user in the session.
       session.logout()
@@ -109,20 +105,15 @@ export function defineUserActions<U extends AuthUser>({
   // Resolve to the user of the passkey that signed the session's challenge.
   const verifyPasskey = async (c: Context, response: any) => {
     const key = response?.id
-    const credential = isString(key)
-      ? await credentials.findByKey('passkey', key)
-      : null
+    const credential =
+      typeof key === 'string'
+        ? await credentials.findByKey('passkey', key)
+        : null
     const user = credential
       ? await source.findById(credential.userId)
       : null
     await passkeys!.verifyAuthentication(c, user ? credential : null, response)
     return user!
-  }
-
-  // The controller of these actions doesn't flush, so write the hash at once:
-  const changePassword = async (user: U, password: string) => {
-    await setPassword(source, user, password)
-    await source.patch(user, { hash: user.hash })
   }
 
   const actions: Actions = {
@@ -154,10 +145,9 @@ export function defineUserActions<U extends AuthUser>({
     },
 
     // The logged-in user. Without a login, the answer is empty.
-    'get self': async ({ c }) => {
-      const user = await getSession(c).getUser<U>()
-      return user ? source.serialize(user) : undefined
-    },
+    'get self': async ({ c }) => (
+      (await getSession(c).getUser<U>()) ?? undefined
+    ),
 
     // What the admin offers, also before the login:
     'get capabilities': () => ({
@@ -182,7 +172,7 @@ export function defineUserActions<U extends AuthUser>({
           ) {
             throw createAuthError('Passkey is incorrect')
           }
-        } else if (!(await verifyPassword(password, user.hash))) {
+        } else if (!(await source.verifyPassword(user, password))) {
           throw createAuthError('Password is incorrect')
         } else if (await hasTotp(user)) {
           if (!totp) throw createAuthError('Password is incorrect')
@@ -194,10 +184,10 @@ export function defineUserActions<U extends AuthUser>({
     }),
 
     'post password': defineAction({
-      body: z.object({ password }),
+      body: z.object({ password: createRequiredString('password') }),
       handler: async ({ body, c }) => {
         const user = await checkConfirmedAccess(c)
-        await changePassword(user, body.password)
+        await setPassword(source, user, body.password)
       }
     }),
 
@@ -214,11 +204,14 @@ export function defineUserActions<U extends AuthUser>({
 
       // The new hash ends the link and the user's other sessions.
       'post password-reset-confirm': defineAction({
-        body: z.object({ token: createRequiredString('token'), password }),
+        body: z.object({
+          token: createRequiredString('token'),
+          password: createRequiredString('password')
+        }),
         handler: async ({ body }) => {
           const user = await passwordReset.findUser(body.token)
           if (!user) throw createAuthError('Invalid or expired token', 400)
-          await changePassword(user, body.password)
+          await setPassword(source, user, body.password)
         }
       })
     }),

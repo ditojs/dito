@@ -1,0 +1,554 @@
+import { defineMixin } from '@ditojs/next'
+import {
+  Model,
+  TimestampedModel,
+  type ModelProperties
+} from '@ditojs/server'
+import {
+  createTestApp,
+  createTestDatabase,
+  destroyTestApp
+} from '../../../tests/server/setup.ts'
+import {
+  defineModelController,
+  type ModelControllerDefinition,
+  type RelationDefinition
+} from './index.ts'
+import { createRequest } from './test/createRequest.ts'
+
+const versionHeader = 'Dito-Record-Version'
+
+class Line extends TimestampedModel {
+  declare id: number
+  declare title: string
+  declare orderId: number | null
+
+  static override properties: ModelProperties = {
+    title: { type: 'string', required: true },
+    orderId: { type: 'integer', foreign: true, nullable: true },
+    updatedAt: { type: 'timestamp', default: 'now()', version: true }
+  }
+
+  static override relations: any = {
+    parts: {
+      relation: 'hasMany',
+      from: 'Line.id',
+      to: 'Part.lineId',
+      owner: true
+    }
+  }
+
+  static override scopes = {
+    // Scopes can name the table of their model:
+    titles: (query: any) => query.select('Line.id', 'Line.title'),
+    parts: (query: any) => query.withGraph('parts(byName)')
+  }
+}
+
+class Part extends Model {
+  declare id: number
+  declare name: string
+
+  static override properties: ModelProperties = {
+    name: { type: 'string', required: true },
+    lineId: { type: 'integer', foreign: true, nullable: true }
+  }
+
+  static override modifiers = {
+    byName: (query: any) => query.orderBy('name')
+  }
+}
+
+class Note extends Model {
+  declare id: number
+  declare text: string
+  declare orderId: number | null
+
+  static override properties: ModelProperties = {
+    text: { type: 'string', required: true },
+    orderId: { type: 'integer', foreign: true, nullable: true }
+  }
+}
+
+class Tag extends Model {
+  declare id: number
+  declare name: string
+
+  static override properties: ModelProperties = {
+    name: { type: 'string', required: true }
+  }
+}
+
+class OrderTag extends Model {
+  declare id: number
+  declare rank: number | null
+
+  static override properties: ModelProperties = {
+    orderId: { type: 'integer', foreign: true },
+    tagId: { type: 'integer', foreign: true },
+    rank: { type: 'integer', nullable: true }
+  }
+}
+
+class Order extends Model {
+  declare id: number
+  declare name: string
+
+  static override properties: ModelProperties = {
+    name: { type: 'string', required: true }
+  }
+
+  static override relations: any = {
+    lines: {
+      relation: 'hasMany',
+      from: 'Order.id',
+      to: 'Line.orderId',
+      owner: true
+    },
+
+    orderNotes: {
+      relation: 'hasMany',
+      from: 'Order.id',
+      to: 'Note.orderId'
+    },
+
+    tags: {
+      relation: 'manyToMany',
+      from: 'Order.id',
+      to: 'Tag.id',
+      through: {
+        from: 'OrderTag.orderId',
+        to: 'OrderTag.tagId',
+        extra: ['rank']
+      }
+    },
+
+    note: {
+      relation: 'hasOne',
+      from: 'Order.id',
+      to: 'Note.orderId'
+    }
+  }
+
+  static override scopes = {
+    open: (query: any) => query.where('name', 'like', 'Open%'),
+    titles: (query: any) => query.select('id', 'name')
+  }
+}
+
+const actions = {
+  'get': true,
+  'post': true,
+  'get :id': true,
+  'patch :id': true,
+  'delete :id': true
+} as const
+
+describe('relations of model controllers', () => {
+  let app: ReturnType<typeof createTestApp>
+  let first: Order
+  let second: Order
+  let line: Line
+  let otherLine: Line
+
+  beforeAll(async () => {
+    app = createTestApp({
+      config: { app: { normalizePaths: true } },
+      models: { Order, Line, Part, Note, Tag, OrderTag }
+    })
+    await app.setup()
+    await createTestDatabase(app)
+  })
+
+  beforeEach(async () => {
+    first = await Order.query().insertAndFetch({ name: 'Open 1' })
+    second = await Order.query().insertAndFetch({ name: 'Open 2' })
+    line = await Line.query().insertAndFetch({
+      title: 'One',
+      orderId: first.id
+    })
+    otherLine = await Line.query().insertAndFetch({
+      title: 'Two',
+      orderId: second.id
+    })
+  })
+
+  afterEach(async () => {
+    await OrderTag.query().delete()
+    await Part.query().delete()
+    await Line.query().delete()
+    await Note.query().delete()
+    await Tag.query().delete()
+    await Order.query().delete()
+  })
+
+  afterAll(() => destroyTestApp(app))
+
+  const createOrdersRequest = (
+    relations: Record<string, RelationDefinition>,
+    definition: Partial<ModelControllerDefinition> = {},
+    roles?: string[]
+  ) =>
+    createRequest(
+      app,
+      [
+        defineModelController({
+          model: Order,
+          path: 'orders',
+          authorize: true,
+          actions: { 'get :id': true },
+          relations,
+          ...definition
+        })
+      ],
+      { users: { getUser: () => (roles ? { id: 1, roles } : null) } }
+    )
+
+  describe('that own their records', () => {
+    it('reads, changes and deletes the records of the parent', async () => {
+      const request = createOrdersRequest({ lines: { actions } })
+      const url = `orders/${first.id}/lines`
+      const { data } = await request('GET', url)
+      expect(data.map(({ title }: Line) => title)).toEqual(['One'])
+      expect((await request('GET', `${url}/${line.id}`)).data.title).toBe('One')
+      const patched = await request('PATCH', `${url}/${line.id}`, {
+        title: 'Changed'
+      })
+      expect(patched.data.title).toBe('Changed')
+      const deleted = await request('DELETE', `${url}/${line.id}`)
+      expect(deleted.data).toEqual({ count: 1 })
+      expect(await Line.query().findById(line.id)).toBeUndefined()
+    })
+
+    it('creates records in the parent', async () => {
+      const request = createOrdersRequest({ lines: { actions } })
+      const url = `orders/${first.id}/lines`
+      const { status, headers, data } = await request('POST', url, {
+        title: 'New'
+      })
+      expect(status).toBe(201)
+      expect(headers.get('Location')).toBe(`/api/${url}/${data.id}`)
+      expect((await Line.query().findById(data.id))!.orderId).toBe(first.id)
+    })
+
+    it.each(['GET', 'PATCH', 'DELETE'])(
+      'answers %s of records of other parents with 404',
+      async method => {
+        const request = createOrdersRequest({ lines: { actions } })
+        const { status } = await request(
+          method,
+          `orders/${first.id}/lines/${otherLine.id}`,
+          method === 'PATCH' ? { title: 'Changed' } : undefined
+        )
+        expect(status).toBe(404)
+        expect((await Line.query().findById(otherLine.id))!.title).toBe('Two')
+      }
+    )
+
+    it('answers missing and invalid parents with 404 and 400', async () => {
+      const request = createOrdersRequest({ lines: { actions } })
+      expect((await request('GET', 'orders/0/lines')).status).toBe(404)
+      const { status } = await request('POST', 'orders/0/lines', {
+        title: 'New'
+      })
+      expect(status).toBe(404)
+      expect((await request('GET', 'orders/x/lines')).status).toBe(400)
+    })
+  })
+
+  it('saves graphs of records of the parent', async () => {
+    const request = createOrdersRequest(
+      { lines: { actions, scope: 'parts' } },
+      { graph: true }
+    )
+    const url = `orders/${first.id}/lines`
+    const { data } = await request('POST', url, {
+      title: 'New',
+      parts: [{ name: 'A' }]
+    })
+    expect(data).toMatchObject({ orderId: first.id, parts: [{ name: 'A' }] })
+    const patch = {
+      title: 'Changed',
+      parts: [{ id: data.parts[0].id, name: 'B' }, { name: 'C' }]
+    }
+    const patched = await request('PATCH', `${url}/${data.id}`, patch)
+    expect(patched.status).toBe(200)
+    expect(patched.data).toMatchObject({
+      title: 'Changed',
+      orderId: first.id,
+      parts: [{ name: 'B' }, { name: 'C' }]
+    })
+    const { status } = await request('PATCH', `${url}/${otherLine.id}`, patch)
+    expect(status).toBe(404)
+    expect((await Line.query().findById(otherLine.id))!.title).toBe('Two')
+  })
+
+  describe('that link their records', () => {
+    it('links and unlinks existing records', async () => {
+      const request = createOrdersRequest({ orderNotes: { actions } })
+      const { id } = await Note.query().insertAndFetch({ text: 'Note' })
+      const getOrderId = async () => (await Note.query().findById(id))!.orderId
+      const url = `orders/${first.id}/order-notes`
+      const { status, headers, data } = await request('POST', url, {
+        id,
+        text: 'Ignored'
+      })
+      expect(status).toBe(201)
+      expect(headers.get('Location')).toBe(`/api/${url}/${id}`)
+      expect(data).toEqual({ id, text: 'Note', orderId: first.id })
+      expect(await getOrderId()).toBe(first.id)
+      const deleted = await request('DELETE', `${url}/${id}`)
+      expect(deleted.data).toEqual({ count: 1 })
+      expect(await getOrderId()).toBeNull()
+    })
+
+    it('stores the extra columns of join tables', async () => {
+      const request = createOrdersRequest({ tags: { actions } })
+      const { id } = await Tag.query().insertAndFetch({ name: 'Tag' })
+      const url = `orders/${first.id}/tags`
+      const { data } = await request('POST', url, { id, rank: 3 })
+      expect(data).toEqual({ id, name: 'Tag', rank: 3 })
+      expect((await request('GET', `orders/${second.id}/tags`)).data).toEqual(
+        []
+      )
+    })
+
+    it('refuses to link without an existing record', async () => {
+      const request = createOrdersRequest({ orderNotes: { actions } })
+      const url = `orders/${first.id}/order-notes`
+      expect((await request('POST', url, { id: 999 })).status).toBe(404)
+      expect((await request('POST', url, { text: 'New' })).status).toBe(400)
+      expect(await Note.query()).toEqual([])
+    })
+  })
+
+  describe('with `authorize`', () => {
+    const getStatuses = async (
+      roles: string[] | undefined,
+      relation: Partial<RelationDefinition> = {}
+    ) => {
+      const request = createOrdersRequest(
+        { lines: { actions, ...relation } },
+        {
+          authorize: 'nobody',
+          actions: {
+            'get :id': { authorize: ['sales', 'admin'] },
+            'patch :id': { authorize: 'admin' }
+          }
+        },
+        roles
+      )
+      const url = `orders/${first.id}/lines`
+      return [
+        (await request('GET', url)).status,
+        (await request('POST', url, { title: 'New' })).status
+      ]
+    }
+
+    it('needs the authorization of the parent', async () => {
+      expect(await getStatuses(undefined)).toEqual([401, 401])
+      expect(await getStatuses(['other'])).toEqual([403, 403])
+      expect(await getStatuses(['sales'])).toEqual([200, 403])
+      expect(await getStatuses(['admin'])).toEqual([200, 201])
+    })
+
+    it('replaces that of `patch :id` with its own', async () => {
+      const relation = {
+        actions: { get: true, post: { authorize: 'sales' } }
+      } as const
+      expect(await getStatuses(['sales'], relation)).toEqual([200, 201])
+      expect(await getStatuses(['admin'], relation)).toEqual([200, 403])
+      // It still needs the one of `get :id`:
+      expect(await getStatuses(['other'], { authorize: 'other' })).toEqual([
+        403,
+        403
+      ])
+    })
+
+    it('authorizes actions that the parent does not route', async () => {
+      const request = createOrdersRequest(
+        { lines: { actions } },
+        { authorize: 'admin', actions: { get: true } },
+        ['sales']
+      )
+      expect((await request('GET', `orders/${first.id}/lines`)).status).toBe(
+        403
+      )
+    })
+
+    it('passes the ids of their own records to functions', async () => {
+      const ids: Record<string, unknown>[] = []
+      const request = createOrdersRequest(
+        {
+          lines: {
+            actions: {
+              'get :id': {
+                authorize({ params }) {
+                  ids.push({ line: params.id })
+                  return true
+                }
+              }
+            }
+          }
+        },
+        {
+          authorize({ params }) {
+            ids.push({ order: params.id })
+            return params.id === `${first.id}`
+          }
+        }
+      )
+      const getStatus = async (order: Order, { id }: Line) =>
+        (await request('GET', `orders/${order.id}/lines/${id}`)).status
+      expect(await getStatus(second, otherLine)).toBe(401)
+      ids.length = 0
+      expect(await getStatus(first, line)).toBe(200)
+      expect(ids).toEqual([{ order: `${first.id}` }, { line: `${line.id}` }])
+    })
+
+    it('needs a setting for each action', () => {
+      expect(() =>
+        createOrdersRequest(
+          { lines: { actions: { get: true, post: true } } },
+          {
+            authorize: undefined,
+            actions: { 'get :id': { authorize: true } }
+          }
+        )
+      ).toThrow(
+        `Invalid actions without \`authorize\`: 'post' in 'orders/:parentId/lines'.`
+      )
+    })
+  })
+
+  it('only finds parents in the scope of the parent', async () => {
+    const request = createOrdersRequest(
+      { lines: { actions } },
+      { scope: 'open' }
+    )
+    const url = `orders/${first.id}/lines`
+    expect((await request('GET', url)).status).toBe(200)
+    await first.$query().patch({ name: 'Closed' })
+    expect((await request('GET', url)).status).toBe(404)
+  })
+
+  it('uses the graph scopes of the parent, or its own scope', async () => {
+    const getKeys = async (
+      scope: string,
+      relation: Partial<RelationDefinition> = {}
+    ) => {
+      const request = createOrdersRequest(
+        { lines: { actions, ...relation } },
+        { scope }
+      )
+      const { data } = await request('GET', `orders/${first.id}/lines`)
+      return Object.keys(data[0]).sort()
+    }
+    const all = ['createdAt', 'id', 'orderId', 'title', 'updatedAt']
+    expect(await getKeys('^titles')).toEqual(['id', 'title'])
+    expect(await getKeys('titles')).toEqual(all)
+    expect(await getKeys('titles', { scope: 'titles' })).toEqual([
+      'id',
+      'title'
+    ])
+  })
+
+  it('gives custom actions the ids and the record', async () => {
+    const request = createOrdersRequest({
+      lines: {
+        mixins: [
+          defineMixin({
+            actions: {
+              'get :id/ids': async ({ id, parentId, getRecord }) => ({
+                id,
+                parentId,
+                title: (await getRecord()).title
+              })
+            }
+          })
+        ],
+        actions: { 'get parent': ({ parentId }) => ({ parentId }) }
+      }
+    })
+    const url = `orders/${first.id}/lines`
+    expect((await request('GET', `${url}/parent`)).data).toEqual({
+      parentId: first.id
+    })
+    expect((await request('GET', `${url}/${line.id}/ids`)).data).toEqual({
+      id: line.id,
+      parentId: first.id,
+      title: 'One'
+    })
+    const { status } = await request('GET', `${url}/${otherLine.id}/ids`)
+    expect(status).toBe(404)
+  })
+
+  it('checks the versions of the records', async () => {
+    const request = createOrdersRequest({ lines: { actions } }, { delta: true })
+    const url = `orders/${first.id}/lines`
+    const { headers } = await request('GET', `${url}/${line.id}`)
+    const version = { [versionHeader]: headers.get(versionHeader)! }
+    expect(headers.get('Dito-Record-Graph')).toBe('{}')
+    const body = { '#delta': true, 'title': 'Changed' }
+    const send = async () =>
+      (await request('PATCH', `${url}/${line.id}`, body, version)).status
+    expect(await send()).toBe(200)
+    expect(await send()).toBe(412)
+    for (const [id, status] of [
+      [line.id, 204],
+      [otherLine.id, 404]
+    ]) {
+      const path = `${url}/${id}/record-version`
+      expect((await request('GET', path)).status).toBe(status)
+    }
+  })
+
+  it("needs the authorization of the parent's `get :id`", () => {
+    expect(() =>
+      createOrdersRequest(
+        { lines: { authorize: true, actions } },
+        { authorize: undefined, actions: { get: { authorize: true } } }
+      )
+    ).toThrow(
+      `Unable to authorize the relation 'lines' in 'orders' without ` +
+      "`authorize` of its 'get :id'."
+    )
+  })
+
+  it('uses the settings of the mixins of the parent', async () => {
+    const request = createOrdersRequest(
+      { lines: { actions } },
+      {
+        authorize: undefined,
+        mixins: [{ authorize: 'admin' }],
+        actions: { get: true }
+      },
+      ['sales']
+    )
+    expect((await request('GET', `orders/${first.id}/lines`)).status).toBe(403)
+  })
+
+  it('refuses relations before the setup of the app', () => {
+    class Draft extends Model {}
+    expect(() =>
+      defineModelController({
+        model: Draft,
+        path: 'drafts',
+        authorize: true,
+        relations: { lines: { actions } }
+      })
+    ).toThrow(
+      `Unable to define the relations of 'drafts' before the setup of the app.`
+    )
+  })
+
+  it.each([
+    ['unknown', `Unknown relation: 'unknown' in 'orders'.`],
+    [
+      'note',
+      `Unsupported relation: 'note' in 'orders' holds a single record.`
+    ]
+  ])('refuses the relation `%s`', (name, message) => {
+    expect(() => createOrdersRequest({ [name]: { actions } })).toThrow(message)
+  })
+})
