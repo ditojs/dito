@@ -327,6 +327,8 @@ member = {
   [Filters](guide/server/controllers.md#filters):
   `filters: { title: defineTextFilter() }`. The `filters` of models stay for
   `applyFilter()` in the code of the server.
+- The `text` filter type matches `%` and `_` in the text literally, where
+  they were wildcards.
 - `'get'` lists at most 1000 rows, and answers 400 for longer lists without
   a `range` or `limit`. Lists that have more rows paginate, or set `maxRows`
   on their controller: a higher number, or `Infinity`.
@@ -421,6 +423,8 @@ hono.route(
 | The default `authorize: ['$self']` of member routes | Removed: set `authorize` on the record actions                                                         |
 | `User.authenticate(ctx)`                            | `users.verifyLogin(username, password)`                                                                |
 | `user.$isLoggedIn(ctx)`                             | `user.$is(context.user)`                                                                               |
+| `user.$hasRole('admin')`                            | `user.roles?.includes('admin')`, or a method of the app's user model                                   |
+| `user.$hasOwner(owner)`                             | `user.$is(owner)`                                                                                      |
 | The events `before:login`, `after:login` of users   | `afterLogin` of `defineActions()`                                                                      |
 | The events `before:logout`, `after:logout`          | Removed                                                                                                |
 
@@ -531,6 +535,10 @@ mixin, at the same paths, see [Uploads](guide/server/storages.md#uploads):
 | `assets.allow`, `transacted` of uploads     | Removed: uploads run without a transaction                       |
 | `storage.getUploadHandler()`                | Removed                                                          |
 
+- `readDimensions` and `readColorProfile` also read the attributes of files
+  that writes import from `allowedImports`, copy from other storages, create in
+  code or replace with new `data`, where only uploads had them. Files that
+  claim attributes get the ones of their data instead.
 - Uploads need the Node server of `@hono/node-server`, as `serve()` starts it.
 - Uploads that aren't `multipart/form-data` answer 415.
 - `readFile()`, `listKeys()` and `listFiles()` of a storage that doesn't

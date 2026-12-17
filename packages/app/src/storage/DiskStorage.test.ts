@@ -112,7 +112,7 @@ describe('DiskStorage', () => {
         `https://library.example.com/covers/${a}/${b}/${file.key}`
       )
       expect(file.size).toBe(5)
-      expect((await storage.readFile(file))!.toString()).toBe('Front')
+      expect((await storage.readFile(file)).toString()).toBe('Front')
     })
 
     it('lists the keys of nested files, ignoring hidden files', async () => {

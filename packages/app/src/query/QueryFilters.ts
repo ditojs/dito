@@ -75,14 +75,16 @@ QueryFilters.register({
         'ends-with': text => `%${text}`
       }
       if (text) {
-        const operand = templates[operator]?.(text)
+        // Match the wildcards of `LIKE` in the text literally:
+        const operand = templates[operator]?.(text.replace(/[\\%_]/g, '\\$&'))
         if (operand) {
           if (query.isPostgreSQL()) {
             query.where(property, 'ILIKE', operand)
           } else {
+            // Only PostgreSQL escapes with backslashes by default:
             query.whereRaw(
-              `LOWER(??) LIKE ?`,
-              [property, operand.toLowerCase()]
+              `LOWER(??) LIKE ? ESCAPE ?`,
+              [property, operand.toLowerCase(), '\\']
             )
           }
         }

@@ -55,7 +55,7 @@ export const UserMixin = mixin<ModelClass>(
           [passwordProperty]: {
             type: 'string',
             computed: true,
-            minLength: 1
+            minLength: 8
           },
 
           hash: {
@@ -94,15 +94,6 @@ export const UserMixin = mixin<ModelClass>(
 
       async $verifyPassword(password: unknown) {
         return verifyPassword(password, this.hash)
-      }
-
-      $hasRole(...roles: string[]) {
-        // Support an optional `roles` array on the model that can contain roles
-        return this.roles?.find((role: string) => roles.includes(role)) || false
-      }
-
-      $hasOwner(owner: Model) {
-        return this.$is(owner)
       }
 
       // @override
@@ -152,6 +143,12 @@ export const UserMixin = mixin<ModelClass>(
       static setup() {
         super.setup()
         const { passwordProperty } = this.definition.options
+        // Models that define `hash` again replace the property:
+        if (!this.definition.properties.hash.hidden) {
+          throw new Error(
+            `Unable to use 'hash' of '${this.name}' without \`hidden\`.`
+          )
+        }
         Object.defineProperty(this.prototype, passwordProperty, {
           get() {
             // Nice try ;)
@@ -205,14 +202,6 @@ export const UserMixin = mixin<ModelClass>(
     lastLogin?: Date
 
     $verifyPassword(password: string): Promise<boolean>
-
-    /**
-     * Returns the first of the given roles that the user has, or `false`.
-     * @overridable
-     */
-    $hasRole(...roles: string[]): string | false
-
-    $hasOwner(owner: InstanceType<typeof UserModel>): boolean
   }> & {
     options?: {
       usernameProperty?: string

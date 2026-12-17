@@ -1541,14 +1541,15 @@ const Implementation = class Model extends ObjectionModel {
               removedFiles,
               changedFiles,
               transaction,
-              { maxSize: assets[dataPath].maxSize }
+              assets[dataPath]
             ))
           )
           modifiedFiles.push(
             ...(await this.app.handleModifiedAssets(
               storage,
               filesWithChangedData,
-              transaction
+              transaction,
+              assets[dataPath]
             ))
           )
         }

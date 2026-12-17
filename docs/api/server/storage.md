@@ -160,19 +160,21 @@ overrides need no `super` call. _Hook._ Returns `Promise<void>`.
 ### addFile()
 
 ```js
-const file = await storage.addFile(file, data)
+const file = await storage.addFile(file, data, config?)
 ```
 
 Writes `data` to the storage under `file.key`, sets `file.size` and
 `file.url`, and turns `file` into an [`AssetFile`](#assetfile) of this
-storage, in place.
+storage, in place. For images and videos, it also sets the attributes that
+`config` asks for, as [`readFileAttributes()`](#readfileattributes) does.
 
 #### Parameters
 
-| Name   | Type                                         | Description        |
-| ------ | -------------------------------------------- | ------------------ |
-| `file` | [`AssetFile`](#assetfile) `\| { key, type }` | The file to store. |
-| `data` | `Buffer`                                     | The contents.      |
+| Name     | Type                                         | Description                                                                   |
+| -------- | -------------------------------------------- | ----------------------------------------------------------------------------- |
+| `file`   | [`AssetFile`](#assetfile) `\| { key, type }` | The file to store.                                                            |
+| `data`   | `Buffer`                                     | The contents.                                                                 |
+| `config` | `{ readDimensions?, readColorProfile? }`     | What to read, e.g. the entry of a model's [`assets`](model.md#static-assets). |
 
 Returns `Promise<AssetFile>`: the file.
 
@@ -214,9 +216,9 @@ const file = await storage.readFileAttributes(file, config)
 
 Reads the attributes of a stored image or video that `config` asks for, and
 sets them on `file`, in place: `width` and `height` with `readDimensions`,
-`profile` with `readColorProfile`. Uploads read them on their own, so this is
-for files that were stored without them, e.g. before their asset set the
-option. It reads the whole file from the storage.
+`profile` with `readColorProfile`. Uploads and model writes read them on their
+own, so this is for files that were stored without them, e.g. before their
+asset set the option. It reads the whole file from the storage.
 
 #### Parameters
 
@@ -226,7 +228,7 @@ option. It reads the whole file from the storage.
 | `config` | `{ readDimensions?, readColorProfile? }` | What to read, e.g. the entry of a model's [`assets`](model.md#static-assets). |
 
 Returns `Promise<AssetFile>`: the file. Attributes that can't be read are left
-as they are.
+as they are, but images without a profile lose an old `profile`.
 
 #### Example
 

@@ -180,7 +180,7 @@ class MemoryStorage extends Storage {
   }
 
   async _readFile(file: PlainObject) {
-    return this.dataByKey.get(file.key)
+    return this.dataByKey.get(file.key)!
   }
 
   async _listKeys() {
@@ -381,10 +381,20 @@ describe('Storage: file operations', () => {
     const file = { key: 'a.txt' }
     expect(storage.getFilePath(file)).toBeUndefined()
     expect(storage.getFileUrl(file)).toBeUndefined()
-    expect(await storage.readFile(file)).toBeUndefined()
-    expect(await storage.listKeys()).toBeUndefined()
-    expect(await storage.listFiles()).toBeUndefined()
     await expect(storage.removeFile(file)).resolves.toBeUndefined()
+  })
+
+  it('throws for reading and listing by default', async () => {
+    const storage = createStorage()
+    await expect(storage.readFile({ key: 'a.txt' })).rejects.toThrow(
+      `Unable to read the files of storage 'test'.`
+    )
+    await expect(storage.listKeys()).rejects.toThrow(
+      `Unable to list the keys of storage 'test'.`
+    )
+    await expect(storage.listFiles()).rejects.toThrow(
+      `Unable to list the files of storage 'test'.`
+    )
   })
 })
 
@@ -530,9 +540,9 @@ describe('Storage: signatures', () => {
     const fileWithProfile: PlainObject = { ...file, profile: 'gray' }
     storage.signAssetFile(fileWithProfile)
     expect(storage.verifyAssetFile(fileWithProfile)).toBe(true)
-    expect(storage.verifyAssetFile({ ...fileWithProfile, profile: null })).toBe(
-      false
-    )
+    // As clients may send it:
+    const fileWithNull: PlainObject = { ...fileWithProfile, profile: null }
+    expect(storage.verifyAssetFile(fileWithNull)).toBe(false)
     const { profile, ...fileWithoutProfile } = fileWithProfile
     expect(storage.verifyAssetFile(fileWithoutProfile)).toBe(false)
   })

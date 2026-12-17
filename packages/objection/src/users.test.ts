@@ -99,7 +99,7 @@ describe('users of Objection models', () => {
   const insertMember = (username: string) =>
     Member.query().insertAndFetch({
       username,
-      password: 'secret',
+      password: 'open sesame',
       roles: ['editor']
     })
 
@@ -169,7 +169,7 @@ describe('users of Objection models', () => {
 
   type Client = ReturnType<typeof createTestClient>
 
-  const login = (client: Client, username = 'ada', password = 'secret') =>
+  const login = (client: Client, username = 'ada', password = 'open sesame') =>
     client.post('/account/login', { username, password })
 
   const isLoggedIn = async (client: Client) => (
@@ -231,11 +231,23 @@ describe('users of Objection models', () => {
       await login(client)
       await login(other)
       expect(
-        (await client.post('/account/password', { password: 'new' })).status
+        (await client.post('/account/password', { password: 'new sesame' }))
+          .status
       ).toBe(204)
       expect(await isLoggedIn(client)).toBe(true)
       expect(await isLoggedIn(other)).toBe(false)
-      expect((await login(other, 'ada', 'new')).status).toBe(200)
+      expect((await login(other, 'ada', 'new sesame')).status).toBe(200)
+    })
+
+    it('need 8 characters by default', async () => {
+      const client = createTestClient()
+      await login(client)
+      const { status, data } = await client.post('/account/password', {
+        password: 'seven77'
+      })
+      expect(status).toBe(400)
+      expect(Object.keys(data.errors)).toEqual(['password'])
+      expect((await login(createTestClient())).status).toBe(200)
     })
 
     it('keeps the session also in model controllers', async () => {
@@ -246,7 +258,7 @@ describe('users of Objection models', () => {
       const { status, data } = await client.request(
         'PATCH',
         `/members/${ada.id}`,
-        { password: 'new' }
+        { password: 'new sesame' }
       )
       expect(status).toBe(200)
       expect(data).not.toHaveProperty('hash')
@@ -272,7 +284,9 @@ describe('users of Objection models', () => {
       })
       await login(client)
       expect(
-        await client.request('PATCH', `/failing/${ada.id}`, { password: 'new' })
+        await client.request('PATCH', `/failing/${ada.id}`, {
+          password: 'new sesame'
+        })
       ).toMatchObject({ status: 409 })
       expect(await isLoggedIn(client)).toBe(true)
     })
@@ -294,13 +308,13 @@ describe('users of Objection models', () => {
       await login(client)
       const patch = (body: object, { id } = bob) =>
         client.request('PATCH', `/members/${id}`, body)
-      expect(await patch({ password: 'new' })).toMatchObject(
+      expect(await patch({ password: 'new sesame' })).toMatchObject(
         confirmationRequired
       )
       expect(await patch({ username: 'bo' })).toMatchObject(
         confirmationRequired
       )
-      expect(await patch({ password: 'new' }, ada)).toMatchObject(
+      expect(await patch({ password: 'new sesame' }, ada)).toMatchObject(
         confirmationRequired
       )
       expect((await patch({ username: 'bob', roles: [] })).status).toBe(200)
@@ -325,8 +339,11 @@ describe('users of Objection models', () => {
     it('is needed without a login too', async () => {
       const client = createTestClient()
       expect(
-        (await client.request('PATCH', `/members/${bob.id}`, { password: 'x' }))
-          .status
+        (
+          await client.request('PATCH', `/members/${bob.id}`, {
+            password: 'another one'
+          })
+        ).status
       ).toBe(401)
     })
 
@@ -354,24 +371,30 @@ describe('users of Objection models', () => {
       const client = createTestClient({ reconfirmAfter: 0 })
       const team = await Team.query().insertGraph({
         name: 'One',
-        members: [{ username: 'cleo', password: 'secret' }]
+        members: [{ username: 'cleo', password: 'open sesame' }]
       } as object)
       const [cleo] = await Member.query().where('username', 'cleo')
       await login(client)
       const patch = (member: object) =>
         client.request('PATCH', `/teams/${team.id}`, { members: [member] })
-      expect(await patch({ id: cleo.id, password: 'new' })).toMatchObject(
+      expect(
+        await patch({ id: cleo.id, password: 'new sesame' })
+      ).toMatchObject(
         confirmationRequired
       )
       expect((await cleo.$query()).hash).toBe(cleo.hash)
       expect((await patch({ id: cleo.id, username: 'cleo' })).status).toBe(200)
       // New users don't need it:
       expect(
-        (await patch({ username: 'dora', password: 'secret' })).status
+        (await patch({ username: 'dora', password: 'open sesame' })).status
       ).toBe(200)
       expect(
-        (await client.post('/members', { username: 'emi', password: 'secret' }))
-          .status
+        (
+          await client.post('/members', {
+            username: 'emi',
+            password: 'open sesame'
+          })
+        ).status
       ).toBe(201)
     })
 
@@ -379,13 +402,13 @@ describe('users of Objection models', () => {
       const client = createTestClient({ reconfirmAfter: 0 })
       const guest = await Guest.query().insertAndFetch({
         username: 'gil',
-        password: 'secret'
+        password: 'open sesame'
       })
       await login(client)
       expect(
         (
           await client.request('PATCH', `/guests/${guest.id}`, {
-            password: 'new'
+            password: 'new sesame'
           })
         ).status
       ).toBe(200)

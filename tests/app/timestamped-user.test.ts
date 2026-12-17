@@ -88,6 +88,11 @@ class Patron extends UserMixin(Account) {
   static override options = {
     passwordProperty: 'pin'
   }
+
+  // The model of the app says how long its passwords have to be:
+  static override properties: ModelProperties = {
+    pin: { type: 'string', computed: true, minLength: 4 }
+  }
 }
 
 const app = createTestApp({ models: { Shelf, Librarian, Patron } })
@@ -113,7 +118,7 @@ beforeAll(async () => {
   } as any)
   bob = await Librarian.query().insertAndFetch({
     email: 'bob@example.com',
-    password: 'retired',
+    password: 'long retired',
     isActive: false
   } as any)
 })
@@ -156,6 +161,16 @@ describe('TimestampedMixin', () => {
     )
   })
 
+  it('ignores a passed `createdAt` on patch', async () => {
+    const shelf = await Shelf.query().insertAndFetch({ label: 'Poetry' })
+    const patched = await Shelf.query().patchAndFetchById(shelf.id, {
+      label: 'Prose',
+      createdAt: new Date('2000-01-01T00:00:00.000Z')
+    } as any)
+    expect(patched.label).toBe('Prose')
+    expect(patched.createdAt).toEqual(shelf.createdAt)
+  })
+
   it('provides a `timestamped` scope selecting the time stamps', async () => {
     await Shelf.query().insert({ label: 'Poetry' })
     const [shelf] = await Shelf.query().withScope('timestamped')
@@ -189,23 +204,26 @@ describe('UserMixin', () => {
       expect(patron.hash).toMatch(/^\$2[aby]\$10\$/)
       expect((patron as any).pin).toBeUndefined()
       expect(await patron.$verifyPassword('1234')).toBe(true)
+      expect(() =>
+        Patron.fromJson({ username: 'dave', pin: '123' } as any)
+      ).toThrow(ValidationError)
     })
 
-    it('rejects empty passwords', async () => {
+    it('rejects passwords of less than 8 characters', async () => {
       expect(() =>
         Librarian.fromJson({ email: 'c@example.com', password: '' } as any)
       ).toThrow(ValidationError)
       await expect(
-        alice.$query().patch({ password: '' } as any)
+        alice.$query().patch({ password: 'seven77' } as any)
       ).rejects.toThrow(ValidationError)
       expect(await alice.$verifyPassword('open sesame')).toBe(true)
     })
 
     it('rejects hashes in the input of users', async () => {
-      // A real hash, of the password 'changed':
+      // A real hash, of the password 'changed it':
       const { hash } = createLibrarian({
         email: 'c@example.com',
-        password: 'changed'
+        password: 'changed it'
       })
       const message = `Unable to change 'hash', change 'password' instead.`
       expect(() => createLibrarian({ email: 'c@example.com', hash })).toThrow(
@@ -248,26 +266,20 @@ describe('UserMixin', () => {
     })
   })
 
+  it('refuses models that send the hash to clients', async () => {
+    class Guest extends UserMixin(Model) {
+      static override properties: ModelProperties = {
+        hash: { type: 'string', maxLength: 60 }
+      }
+    }
+    const app = createTestApp({ models: { Guest } })
+    await expect(app.setup()).rejects.toThrow(
+      "Unable to use 'hash' of 'Guest' without `hidden`."
+    )
+    await destroyTestApp(app)
+  })
+
   it('calls `setup()` of the base class', () => {
     expect(Account.setupClasses).toEqual(['Patron'])
-  })
-
-  describe('$hasRole()', () => {
-    it('returns the first matching role', () => {
-      expect(alice.$hasRole('lender')).toBe('lender')
-      expect(alice.$hasRole('admin', 'curator')).toBe('curator')
-    })
-
-    it('returns false without matching roles', () => {
-      expect(alice.$hasRole('admin')).toBe(false)
-      expect(bob.$hasRole('curator')).toBe(false)
-      expect(createLibrarian({ email: 'x' }).$hasRole('admin')).toBe(false)
-    })
-  })
-
-  it('$hasOwner() compares users by id', () => {
-    const owner = createLibrarian({ id: alice.id, email: alice.email })
-    expect(alice.$hasOwner(owner)).toBe(true)
-    expect(alice.$hasOwner(bob)).toBe(false)
   })
 })
