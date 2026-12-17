@@ -23,7 +23,7 @@ test.describe('permissions', () => {
   test('notifies about missing permissions of views', async ({ page, url }) => {
     await page.goto(`${url}/admin/secrets`)
     await expect(page.locator('.dito-notification')).toContainText(
-      'Unauthorized Access'
+      'Unauthorized'
     )
   })
 
@@ -33,7 +33,7 @@ test.describe('permissions', () => {
   }) => {
     await page.goto(`${url}/admin/secrets/1`)
     await expect(page.locator('.dito-notification')).toContainText(
-      'Unauthorized Access'
+      'Unauthorized'
     )
   })
 })

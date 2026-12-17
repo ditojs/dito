@@ -1,11 +1,7 @@
 import { DBError, wrapError } from 'objection'
 import type { UsersAdapter } from '@ditojs/auth'
 import { HttpError, type Adapter } from '@ditojs/next'
-import {
-  ResponseError,
-  type Application,
-  type KoaSession
-} from '@ditojs/server'
+import { ResponseError, type Application } from '@ditojs/server'
 import {
   createCredentials,
   createSessionStore,
@@ -31,7 +27,7 @@ export function createObjectionAdapter(app: Application) {
               logger: app.logger,
               // User models keep the session of users who change their own
               // password, and only read its value:
-              session: (c.var.session?.value ?? null) as KoaSession | null
+              session: c.var.session?.value ?? null
             },
             fn
           )

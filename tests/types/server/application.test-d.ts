@@ -1,13 +1,9 @@
 import { assertType, expectTypeOf, describe, it } from 'vitest'
 import {
-  PasskeyService,
-  TotpService,
   type Application,
   type ApplicationConfig,
   type AssetReference,
   type CredentialModel,
-  type KoaContext,
-  type KoaSession,
   type Model,
   type ModelAsset,
   type Services,
@@ -81,95 +77,10 @@ describe('Application', () => {
     >().toEqualTypeOf<AssetReference[]>()
   })
 
-  it('accepts the services of passkeys and TOTP', () => {
-    assertType<ApplicationConfig>({
-      app: {
-        name: 'Example',
-        session: { modelClass: 'Session' },
-        authentication: { credentials: { modelClass: 'Credential' } }
-      },
-      services: {
-        passkeys: { domain: 'example.com', origins: ['https://example.com'] },
-        totp: { secret: 'totp-secret' }
-      }
-    })
-    assertType<Services>({ passkeys: PasskeyService, totp: TotpService })
-    expectTypeOf<PasskeyService['config']>().toEqualTypeOf<{
-      domain?: string
-      origins?: string[]
-    } | null>()
-    expectTypeOf<TotpService['config']>().toEqualTypeOf<{
-      secret: string
-    } | null>()
-  })
-
-  it('rejects the removed `app.passport`', () => {
-    assertType<ApplicationConfig>({
-      app: {
-        name: 'Example',
-        // @ts-expect-error: `app.passport` is removed.
-        passport: true
-      }
-    })
-  })
-
-  it('declares the methods of the passkey and TOTP services', () => {
-    type User = InstanceType<typeof UserModel>
-    type Credential = InstanceType<typeof CredentialModel>
-    const passkeys = {} as PasskeyService
-    const totp = {} as TotpService
-    const ctx = {} as KoaContext
-    const user = {} as User
-    expectTypeOf(passkeys.createAuthenticationOptions(ctx)).toEqualTypeOf<
-      Promise<Record<string, unknown>>
-    >()
-    expectTypeOf(
-      passkeys.verifyAuthentication(ctx, {} as Credential, {})
-    ).toEqualTypeOf<Promise<void>>()
-    expectTypeOf(
-      passkeys.createRegistrationOptions(ctx, user, [])
-    ).toEqualTypeOf<Promise<Record<string, unknown>>>()
-    expectTypeOf(passkeys.verifyRegistration(ctx, user, {})).toEqualTypeOf<
-      Promise<Credential>
-    >()
-    expectTypeOf(totp.createSecret(ctx, user)).toEqualTypeOf<{
-      uri: string
-      secret: string
-    }>()
-    expectTypeOf(totp.confirmSecret(ctx, user, '123456')).toEqualTypeOf<
-      Promise<string[]>
-    >()
-    expectTypeOf(totp.verifyCode(ctx, user, '123456')).toEqualTypeOf<
-      Promise<void>
-    >()
-  })
-
-  it('accepts a password reset in app.authentication', () => {
-    assertType<ApplicationConfig>({
-      app: {
-        keys: ['test-secret'],
-        authentication: {
-          passwordReset: {
-            confirmUrl: 'https://example.com/admin/#password-reset={token}',
-            expiresAfter: '30m'
-          }
-        }
-      }
-    })
-  })
-
   it('carries the session in the request locals', () => {
     const application = {} as Application
     expectTypeOf(application.requestLocals.session).toEqualTypeOf<
-      KoaSession | null | undefined
+      Record<string, any> | null | undefined
     >()
-  })
-
-  it('accepts the confirmed access in app.authentication', () => {
-    assertType<ApplicationConfig>({
-      app: {
-        authentication: { reconfirmAccessAfter: '5m' }
-      }
-    })
   })
 })

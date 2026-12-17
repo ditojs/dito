@@ -1,23 +1,11 @@
 import path from 'path'
 import util from 'util'
-import zlib from 'zlib'
 import fs from 'fs/promises'
-import Koa from 'koa'
 import Knex from 'knex'
 import pico from 'picocolors'
 import pino from 'pino'
-import bodyParser from 'koa-bodyparser'
-import cors from '@koa/cors'
-import etag from '@koa/etag'
-import compose from 'koa-compose'
-import compress from 'koa-compress'
-import conditional from 'koa-conditional-get'
-import mount from 'koa-mount'
-import helmet from 'koa-helmet'
-import responseTime from 'koa-response-time'
 import { Model, knexSnakeCaseMappers, ref } from 'objection'
 import type { DBError } from 'objection'
-import Router from '@ditojs/router'
 import {
   isArray,
   isObject,
@@ -31,55 +19,32 @@ import {
   normalizeDataPath,
   groupBy,
   mapConcurrently,
-  toPromiseCallback,
   parseFileSize,
   formatFileSize
 } from '@ditojs/utils'
 import { Validator } from './Validator.ts'
 import { EventEmitter } from '../lib/index.ts'
-import { Controller, AdminController } from '../controllers/index.ts'
 import { Service } from '../services/index.ts'
 import { Storage } from '../storage/index.ts'
 import { generatedKeyRegExp } from '../storage/Storage.ts'
 import { drivers } from '../drivers/index.ts'
 import { convertSchema } from '../schema/index.ts'
-import { isHttpMethod } from '../utils/http.ts'
 import {
   checkDuration,
   getDuration,
   subtractDuration
 } from '../utils/duration.ts'
 import { resolveFileUrl } from '../utils/asset.ts'
-import { versionHeader } from '../controllers/version.ts'
-import { recordGraphHeader } from '../graph/records.ts'
 import { ValidationError, DatabaseError, AssetError } from '../errors/index.ts'
-import {
-  attachLogger,
-  createTransaction,
-  findRoute,
-  extendContext,
-  handleError,
-  handleRoute,
-  handleSession,
-  handleUser,
-  logRequests,
-  setupRequestStorage
-} from '../middleware/index.ts'
 import { AsyncLocalStorage } from 'async_hooks'
-import type { Server, IncomingMessage } from 'http'
-import type { AddressInfo } from 'net'
+import type { IncomingMessage } from 'http'
 import type { Logger } from 'pino'
 import type { EventCallbacks } from '../lib/EventEmitter.ts'
 import type { Model as DitoModel, ModelClass } from '../models/Model.ts'
-import type { Middleware } from '../controllers/Controller.ts'
 import type { QueryBuilder } from '../query/index.ts'
-import type { Context, PlainObject, SchemaObject, OrArrayOf } from '../types.ts'
+import type { PlainObject, SchemaObject } from '../types.ts'
 
 type Models = Record<string, ModelClass> | ModelClass[]
-
-interface Controllers {
-  [key: string]: Controller | typeof Controller | Controllers
-}
 
 type ValidatorOptions = Parameters<Validator['compile']>[1]
 
@@ -96,17 +61,7 @@ type AssetReference = {
   config: PlainObject
 }
 
-// The emitter method that `EventEmitter.mixin()` adds to Koa's own:
-export interface Application
-  extends Pick<EventEmitter, '_configureEmitter'> {}
-
-export class Application extends Koa {
-  static {
-    // Override Koa's events with our own EventEmitter that adds support for
-    // asynchronous events.
-    EventEmitter.mixin(this.prototype)
-  }
-
+export class Application extends EventEmitter {
   #logger!: Logger
   #deleteExpiredRecordsEvery: number | false
   #deleteExpiredRecordsInterval?: NodeJS.Timeout
@@ -114,13 +69,12 @@ export class Application extends Koa {
   declare basePath: string
   // The configuration, which apps extend with their own keys:
   declare config: PlainObject
+  // The secrets that sign the uploads of the storages:
+  declare keys: string[] | undefined
   declare validator: Validator
-  declare router: Router<PlainObject>
   declare storages: Record<string, Storage>
   declare services: Record<string, Service>
   declare models: Record<string, ModelClass>
-  declare controllers: Record<string, Controller>
-  declare server: Server | null
   declare isRunning: boolean
   declare requestStorage: AsyncLocalStorage<PlainObject>
   declare knex: Knex.Knex
@@ -129,22 +83,16 @@ export class Application extends Koa {
     basePath = process.cwd(),
     config = {},
     validator,
-    router,
     events,
-    middleware,
     services,
-    models,
-    controllers
+    models
   }: {
     basePath?: string
     config?: PlainObject
     validator?: Validator
-    router?: Router<PlainObject>
     events?: EventCallbacks
-    middleware?: Koa.Middleware
     services?: Record<string, Service | typeof Service>
     models?: Models
-    controllers?: Controllers
   } = {}) {
     super()
     this.basePath = basePath
@@ -198,30 +146,22 @@ export class Application extends Koa {
       }
     )
     // Always listen to errors, as emitting them without listeners rejects:
-    this.on('error', (error, ctx) => {
+    this.on('error', error => {
       if (this.config.log.errors !== false) {
-        this.logError(error, ctx)
+        this.logError(error)
       }
     })
     this.keys = keys
-    this.proxy = !!app.proxy
-    // Clients can forge the `X-Forwarded-For` entries before the one that the
-    // closest proxy adds, so only trust that one for `ctx.ip`:
-    this.maxIpsCount = 1
     this.validator = validator || new Validator()
-    this.router = router || new Router()
     this.validator.app = this
     this.storages = Object.create(null)
     this.services = Object.create(null)
     this.models = Object.create(null)
-    this.controllers = Object.create(null)
-    this.server = null
     this.isRunning = false
     this.requestStorage = new AsyncLocalStorage()
 
     this.setupLogger()
     this.setupKnex()
-    this.setupMiddleware(middleware)
 
     if (config.storages) {
       this.addStorages(config.storages)
@@ -232,9 +172,6 @@ export class Application extends Koa {
     if (models) {
       this.addModels(models)
     }
-    if (controllers) {
-      this.addControllers(controllers)
-    }
     hasMultipleApps = !!appInstance
     appInstance = this
   }
@@ -243,38 +180,6 @@ export class Application extends Koa {
     await this.setupStorages()
     await this.setupServices()
     await this.setupModels()
-    await this.setupControllers()
-  }
-
-  addRoute(
-    method: string,
-    path: string,
-    transacted: boolean,
-    middlewares: OrArrayOf<Middleware>,
-    controller: Controller | null = null,
-    action: unknown = null
-  ) {
-    middlewares = asArray(middlewares)
-    const middleware =
-      middlewares.length > 1
-        ? compose(middlewares)
-        : middlewares[0]
-    // Instead of directly passing `handler`, pass a `route` object that also
-    // will be exposed through `ctx.route`, see `routerHandler()`:
-    const route = {
-      method,
-      path,
-      transacted,
-      middleware,
-      controller,
-      action
-    }
-    if (!isHttpMethod(method)) {
-      throw new Error(
-        `Unsupported HTTP method '${method}' in route '${path}'`
-      )
-    }
-    this.router.add(method.toUpperCase(), path, route)
   }
 
   fixModuleClassNames(modules: object) {
@@ -282,7 +187,7 @@ export class Application extends Koa {
     // prefixed with `_`, sometimes suffixed with numbers, but only when
     // imported through `vite.config.js`.
     // NOTE: This only happens when `Application` is imported into
-    // `admin.vite.config.js` in order to call `app.defineAdminViteConfig()`
+    // `admin.vite.config.js`.
     // Also in module namespaces, e.g. of `import * as models`:
     if (isPlainObject(modules) || isModule(modules)) {
       for (const [key, module] of Object.entries(modules)) {
@@ -505,91 +410,6 @@ export class Application extends Koa {
     }
   }
 
-  getController(url: string) {
-    return this.controllers[url] || null
-  }
-
-  findController(callback: (controller: Controller) => unknown) {
-    return Object.values(this.controllers).find(callback) || null
-  }
-
-  addController(
-    controller: Controller | typeof Controller,
-    namespace?: string
-  ) {
-    // Auto-instantiate controller classes:
-    if (Controller.isPrototypeOf(controller)) {
-      // `isPrototypeOf()` doesn't narrow the type:
-      controller = new (controller as typeof Controller)(this, namespace)
-    }
-    if (!(controller instanceof Controller)) {
-      throw new Error(`Invalid controller: ${controller}`)
-    }
-    // Inheritance of action methods cannot happen in the constructor itself,
-    // so call separate `configure()` method after in order to take care of it.
-    controller.configure()
-    this.controllers[controller.url] = controller
-  }
-
-  addControllers(controllers: Controllers, namespace?: string) {
-    this.fixModuleClassNames(controllers)
-    for (const [key, value] of Object.entries(controllers)) {
-      // `isModule()` and `isPlainObject()` don't narrow to controller types:
-      if (isModule(value) || isPlainObject(value)) {
-        this.addControllers(
-          value as Controllers,
-          namespace ? `${namespace}/${key}` : key
-        )
-      } else {
-        this.addController(value as Controller | typeof Controller, namespace)
-      }
-    }
-  }
-
-  async setupControllers() {
-    await Promise.all(
-      Object.values(this.controllers)
-        .filter(controller => !controller.isInitialized)
-        .map(async controller => {
-          controller.setup()
-          await controller.initialize()
-          // Each controller can also compose their own middleware (or app),
-          // e.g.  as used in `AdminController`:
-          const composed = controller.compose()
-          if (composed) {
-            this.use(mount(controller.url, composed))
-          }
-          controller.isInitialized = true
-        })
-    )
-  }
-
-  getAdminController() {
-    return this.findController(
-      controller => controller instanceof AdminController
-    )
-  }
-
-  async defineAdminViteConfig(config?: PlainObject) {
-    return (await this.getAdminController()?.defineViteConfig(config)) || null
-  }
-
-  async loadAdminViteConfig() {
-    for (const extension of ['js', 'mjs', 'cjs', 'ts']) {
-      const file = path.join(this.basePath, `admin.vite.config.${extension}`)
-      try {
-        await fs.access(file)
-        return (await import(file)).default
-      } catch (error: any) {
-        // Errors of the file system carry their `code`:
-        if (error.code !== 'ENOENT') {
-          throw error
-        }
-      }
-    }
-    return null
-  }
-
   getAssetConfig({
     models = Object.keys(this.models),
     normalizeDbNames = this.config.knex.normalizeDbNames
@@ -764,96 +584,6 @@ export class Application extends Koa {
     })
   }
 
-  setupMiddleware(middleware?: Koa.Middleware) {
-    const { app, log } = this.config
-
-    // Setup global middleware
-
-    this.use(attachLogger(this.#logger))
-    if (app.responseTime !== false) {
-      this.use(responseTime(getOptions(app.responseTime)))
-    }
-    if (log.requests) {
-      this.use(
-        logRequests({
-          ignoreUrlPattern: /(\.js$|\.scss$|\.vue$|\/@vite\/|\/@fs\/|\/@id\/)/
-        })
-      )
-    }
-    // This needs to be positioned after the request logger to log the correct
-    // response status.
-    this.use(
-      handleError({ exposeMessages: this.config.env === 'development' })
-    )
-    this.use(extendContext())
-    if (app.helmet !== false) {
-      this.use(helmet(getOptions(app.helmet)))
-    }
-    if (app.cors !== false) {
-      const options = getOptions(app.cors)
-      // Admins on other origins read the versions and graphs of records, and
-      // send the versions back. Without a list of allowed headers, all
-      // requested headers are allowed:
-      this.use(
-        cors({
-          ...options,
-          exposeHeaders: [
-            versionHeader,
-            recordGraphHeader,
-            ...asArray(options.exposeHeaders ?? [])
-          ],
-          ...(options.allowHeaders && {
-            allowHeaders: [versionHeader, ...asArray(options.allowHeaders)]
-          })
-        })
-      )
-    }
-    if (app.compress !== false) {
-      this.use(
-        compress(
-          assignDeeply(
-            {
-              // Use a reasonable default for Brotli compression.
-              // See https://github.com/koajs/compress/issues/126
-              br: {
-                params: {
-                  [zlib.constants.BROTLI_PARAM_QUALITY]: 4
-                }
-              }
-            },
-            getOptions(app.compress)
-          )
-        )
-      )
-    }
-    if (app.etag !== false) {
-      this.use(conditional())
-      this.use(etag())
-    }
-    this.use(setupRequestStorage(this.requestStorage))
-
-    // Controller-specific middleware
-
-    // 1. Find route from routes installed by controllers.
-    this.use(findRoute(this.router))
-    // 2. Additional, user-space application-level middleware.
-    if (middleware) {
-      this.use(middleware)
-    }
-    // 3. body parser
-    this.use(bodyParser(getOptions(app.bodyParser)))
-    // 4. respect transacted settings, create and handle transactions.
-    this.use(createTransaction())
-    // 5. session
-    if (app.session) {
-      this.use(handleSession(this, getOptions(app.session)))
-    }
-    // 6. users
-    this.use(handleUser())
-    // 7. finally handle the found route, or set status / allow accordingly.
-    this.use(handleRoute())
-  }
-
   setupLogger() {
     const { prettyPrint, ...options } = this.config.logger
     const transport = prettyPrint
@@ -973,44 +703,25 @@ export class Application extends Koa {
       : copy
   }
 
-  logError(error: Error & { status?: number }, ctx?: Context) {
-    if (!this.silent) {
-      try {
-        const logger = ctx?.logger || this.logger
-        const level = error.status! < 500 ? 'info' : 'error'
-        logger[level](this.formatError(error))
-      } catch (e) {
-        console.error('Could not log error', e)
-      }
+  logError(error: Error & { status?: number }) {
+    try {
+      const level = error.status! < 500 ? 'info' : 'error'
+      this.logger[level](this.formatError(error))
+    } catch (e) {
+      console.error('Could not log error', e)
     }
   }
 
   async start() {
     // It's ok to call this multiple times, because only the entries in the
-    // registers (storages, services, models, controllers) that weren't
+    // registers (storages, services, models) that weren't
     // initialized yet will be initialized.
     await this.setup()
     try {
       await this.emit('before:start')
-      // Apps that serve their requests otherwise start without a server:
-      if (this.config.server !== false) {
-        this.server = await new Promise<Server>((resolve, reject) => {
-          const server = this.listen(this.config.server, () => {
-            // Servers that listen on a port have an address:
-            const { address, port } = server.address() as AddressInfo
-            if (Object.keys(this.config.log).length > 0) {
-              console.info(
-                `Dito.js server started at http://${address}:${port}`
-              )
-            }
-            resolve(server)
-          })
-          // Errors like `EADDRINUSE` come as events, not exceptions:
-          server.once('error', reject)
-        })
-      }
     } catch (error) {
-      // Stop the services that started, as `stop()` can't without a server:
+      // Stop the services that started, as `stop()` can't before the
+      // application runs:
       await this.emit('after:stop')
       throw error
     }
@@ -1027,25 +738,14 @@ export class Application extends Koa {
   }
 
   async stop(timeout = 0) {
-    if (!this.server && !this.isRunning) {
-      throw new Error('Dito.js server is not running')
+    if (!this.isRunning) {
+      throw new Error('Dito.js application is not running')
     }
     clearInterval(this.#deleteExpiredRecordsInterval)
 
     const promise = (async () => {
       await this.emit('before:stop')
       this.isRunning = false
-      const { server } = this
-      if (server) {
-        await new Promise<void>((resolve, reject) => {
-          server.close(toPromiseCallback(resolve, reject))
-        })
-        // Hack to make sure that the server is closed, even if sockets are
-        // still open after `server.close()`, see:
-        // https://stackoverflow.com/a/36830072
-        server.emit('close')
-        this.server = null
-      }
       await this.emit('after:stop')
     })()
 
@@ -1057,7 +757,9 @@ export class Application extends Koa {
             reject,
             timeout,
             new Error(
-              `Timeout reached while stopping Dito.js server (${timeout}ms)`
+              `Timeout reached while stopping Dito.js application (${
+                timeout
+              }ms)`
             )
           )
         )
@@ -1071,7 +773,7 @@ export class Application extends Koa {
     try {
       await this.start()
     } catch (err) {
-      // Starting the server fails with errors:
+      // Starting the application fails with errors:
       this.logError(err as Error)
       process.exit(-1)
     }

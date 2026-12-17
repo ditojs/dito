@@ -4,7 +4,6 @@ import type {
   NotFoundError,
   ValidationError,
   DatabaseError,
-  ControllerError,
   AuthorizationError,
   AuthenticationError,
   ModelError,
@@ -35,10 +34,6 @@ describe('Errors', () => {
 
   it('DatabaseError extends ResponseError', () => {
     expectTypeOf<DatabaseError>().toMatchTypeOf<ResponseError>()
-  })
-
-  it('ControllerError extends ResponseError', () => {
-    expectTypeOf<ControllerError>().toMatchTypeOf<ResponseError>()
   })
 
   it('AuthorizationError extends ResponseError', () => {

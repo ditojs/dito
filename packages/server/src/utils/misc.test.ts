@@ -1,6 +1,5 @@
 import path from 'path'
 import { resolveFileUrl } from './asset.ts'
-import { isHttpMethod } from './http.ts'
 import { formatJson } from './json.ts'
 import { getScope } from './scope.ts'
 
@@ -25,21 +24,6 @@ describe('resolveFileUrl()', () => {
     expect(resolveFileUrl(null)).toBe(null)
     // @ts-expect-error Nullish on purpose.
     expect(resolveFileUrl(undefined)).toBe(undefined)
-  })
-})
-
-describe('isHttpMethod()', () => {
-  it('recognizes lower-case http methods', () => {
-    for (const method of ['get', 'post', 'put', 'patch', 'delete', 'head']) {
-      expect(isHttpMethod(method)).toBe(true)
-    }
-  })
-
-  it('rejects upper-case and unknown method names', () => {
-    expect(isHttpMethod('GET')).toBe(false)
-    expect(isHttpMethod('list')).toBe(false)
-    // @ts-expect-error Nullish on purpose.
-    expect(isHttpMethod(undefined)).toBe(false)
   })
 })
 

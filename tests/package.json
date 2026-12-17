@@ -13,12 +13,18 @@
   },
   "dependencies": {
     "@ditojs/admin": "workspace:^",
+    "@ditojs/auth": "workspace:^",
+    "@ditojs/next": "workspace:^",
+    "@ditojs/objection": "workspace:^",
     "@ditojs/schema": "workspace:^",
     "@ditojs/server": "workspace:^",
     "@ditojs/utils": "workspace:^",
     "@electric-sql/pglite": "^0.6.1",
+    "@hono/node-server": "^2.1.5",
+    "hono": "^4.13.14",
     "typescript": "^6.0.3",
-    "vue": "^3.5.46"
+    "vue": "^3.5.46",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

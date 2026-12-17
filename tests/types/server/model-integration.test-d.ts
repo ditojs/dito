@@ -15,7 +15,6 @@ import type {
   ModelFilters,
   QueryFilterTypes,
   Storage,
-  KoaContext,
   Keyword,
   Format,
   Validator,
@@ -52,9 +51,6 @@ declare module '@ditojs/server' {
   }
   interface ApplicationStorages {
     s3: Storage
-  }
-  interface KoaContextState {
-    tenant: string
   }
 }
 
@@ -1198,39 +1194,6 @@ describe('ApplicationStorages — typed storage registry', () => {
     const s3 = app.getStorage('s3')
     expectTypeOf(s3).not.toBeAny()
     expectTypeOf(s3).toEqualTypeOf<Storage>()
-  })
-})
-
-describe('KoaContextState — typed ctx.state', () => {
-  it('ctx.state.user has UserModel properties', () => {
-    const ctx = {} as KoaContext
-    expectTypeOf(ctx.state).not.toBeAny()
-    expectTypeOf(ctx.state.user).not.toBeAny()
-    expectTypeOf(ctx.state.user.username).toBeString()
-    expectTypeOf(ctx.state.user.$hasRole('admin')).toEqualTypeOf<
-      string | false
-    >()
-  })
-
-  it('UserModel.authenticate() resolves to the user', () => {
-    expectTypeOf(UserModel.authenticate)
-      .parameter(0)
-      .toEqualTypeOf<KoaContext>()
-    expectTypeOf(UserModel.authenticate({} as KoaContext)).toEqualTypeOf<
-      Promise<InstanceType<typeof UserModel>>
-    >()
-    // @ts-expect-error `login()` is renamed to `authenticate()`:
-    UserModel.login
-  })
-
-  it('ctx.state includes augmented properties', () => {
-    const ctx = {} as KoaContext
-    expectTypeOf(ctx.state.tenant).toBeString()
-  })
-
-  it('non-augmented keys are unknown', () => {
-    const ctx = {} as KoaContext
-    expectTypeOf(ctx.state.anything).toBeUnknown()
   })
 })
 

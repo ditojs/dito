@@ -2,15 +2,13 @@ import fs from 'fs/promises'
 import os from 'os'
 import path from 'path'
 import { expect } from '@playwright/test'
+import { serveStatic } from '@hono/node-server/serve-static'
 import { test as base } from '../../utils/browser-errors.js'
-import { AdminController, ModelController, AssetModel } from '@ditojs/server'
-import serve from 'koa-static'
-import mount from 'koa-mount'
+import { defineUploads } from '@ditojs/objection'
+import { AssetModel } from '@ditojs/server'
 import {
-  startTestApp,
-  bootTestDb,
-  startAndWaitForAdmin,
-  teardownTestApp
+  defineScenarioController,
+  startScenario
 } from '../../utils/fixture-app.js'
 import { AssetWidget } from './models/AssetWidget.js'
 import { NestedAssetWidget } from './models/NestedAssetWidget.js'
@@ -26,8 +24,8 @@ export { getInput, getContainer } from '../../utils/admin.js'
 export const fixturesDir = path.resolve(import.meta.dirname, 'fixtures')
 
 // Worker-scoped fixture: one app per worker, shared across all spec files
-// in that worker. Uses the shared lifecycle primitives plus this scenario's
-// custom storage config + middleware mounts.
+// in that worker, without the reset of `defineScenario()`, and with this
+// scenario's storage config and file routes.
 export const test = base.extend<{ url: string }, { workerUrl: string }>({
   workerUrl: [
     async ({}, use) => {
@@ -36,36 +34,32 @@ export const test = base.extend<{ url: string }, { workerUrl: string }>({
       )
       // Kept as reference to add the HTTP import URL once the port is known.
       const allowedImports = [`file://${fixturesDir}/**`]
+      const serveFiles = (mount: string, root: string) =>
+        serveStatic({
+          root,
+          rewriteRequestPath: pathname => pathname.slice(mount.length)
+        })
       try {
-        const app = startTestApp({
+        const { app, url, stop } = await startScenario({
           dirname: import.meta.dirname,
           models: { AssetWidget, NestedAssetWidget, Asset },
-          controllers: {
-            admin: AdminController,
-            api: {
-              AssetWidgets: class extends ModelController {
-                override modelClass = AssetWidget
-                collection = { allow: ['get', 'post'] as const }
-                member = {
-                  allow: ['get', 'patch', 'delete'] as const
-                }
-
-                assets = {
-                  files: { storage: 'test' },
-                  file: { storage: 'test' },
-                  filesSmall: { storage: 'test' }
-                }
-              },
-              NestedAssetWidgets: class extends ModelController {
-                override modelClass = NestedAssetWidget
-                collection = { allow: ['get', 'post'] as const }
-                member = {
-                  allow: ['get', 'patch', 'delete'] as const
-                }
-
-                assets = true
-              }
-            }
+          controllers: ({ app }) => [
+            defineScenarioController({
+              model: AssetWidget,
+              path: 'asset-widgets',
+              mixins: [defineUploads(app, AssetWidget.assets)]
+            }),
+            defineScenarioController({
+              model: NestedAssetWidget,
+              path: 'nested-asset-widgets',
+              mixins: [defineUploads(app, NestedAssetWidget.assets)]
+            })
+          ],
+          // Serve uploaded files at /uploads, fixture files at /fixtures
+          // (for HTTP import tests).
+          routes(hono) {
+            hono.use('/uploads/*', serveFiles('/uploads', tmpDir))
+            hono.use('/fixtures/*', serveFiles('/fixtures', fixturesDir))
           },
           config: {
             storages: {
@@ -83,14 +77,6 @@ export const test = base.extend<{ url: string }, { workerUrl: string }>({
           }
         })
 
-        // Serve uploaded files at /uploads, fixture files at /fixtures
-        // (for HTTP import tests). Mounts must run before app.start.
-        app.use(mount('/uploads', serve(tmpDir)))
-        app.use(mount('/fixtures', serve(fixturesDir)))
-
-        await bootTestDb(app)
-        const url = await startAndWaitForAdmin(app)
-
         // Update storage config with the actual port. Storage._getUrl()
         // requires an absolute base URL, with a trailing slash to keep its
         // path, and allowedImports uses the actual port for HTTP import tests
@@ -101,7 +87,7 @@ export const test = base.extend<{ url: string }, { workerUrl: string }>({
         try {
           await use(url)
         } finally {
-          await teardownTestApp(app)
+          await stop()
         }
       } finally {
         await fs.rm(tmpDir, { recursive: true, force: true })

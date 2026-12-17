@@ -1,6 +1,5 @@
 import type { ModelProperties } from '@ditojs/server'
 import {
-  AuthenticationError,
   Model,
   TimestampedModel,
   UserMixin,
@@ -95,13 +94,6 @@ const app = createTestApp({ models: { Shelf, Librarian, Patron } })
 
 function createLibrarian(json: Record<string, any>) {
   return Librarian.fromJson(json)
-}
-
-function createLoginContext(body: Record<string, any>): any {
-  return {
-    request: { body },
-    login: vi.fn(async () => {})
-  }
 }
 
 let alice: Librarian
@@ -277,76 +269,5 @@ describe('UserMixin', () => {
     const owner = createLibrarian({ id: alice.id, email: alice.email })
     expect(alice.$hasOwner(owner)).toBe(true)
     expect(alice.$hasOwner(bob)).toBe(false)
-  })
-
-  it('$isLoggedIn() compares with the user of the request', () => {
-    const user = createLibrarian({ id: alice.id, email: alice.email })
-    const ctx: any = { state: { user } }
-    expect(alice.$isLoggedIn(ctx)).toBe(true)
-    expect(bob.$isLoggedIn(ctx)).toBe(false)
-  })
-
-  describe('authenticate()', () => {
-    it('checks users with the configured username property', async () => {
-      const ctx = createLoginContext({
-        email: 'alice@example.com',
-        password: 'open sesame'
-      })
-      const user = (await Librarian.authenticate(ctx)) as Librarian
-      expect(user).toBeInstanceOf(Librarian)
-      expect(user.id).toBe(alice.id)
-      // The caller logs the user in:
-      expect(ctx.login).not.toHaveBeenCalled()
-    })
-
-    it('rejects wrong passwords with an AuthenticationError', async () => {
-      const ctx = createLoginContext({
-        email: 'alice@example.com',
-        password: 'wrong'
-      })
-      const error = await Librarian.authenticate(ctx).catch(error => error)
-      expect(error).toBeInstanceOf(AuthenticationError)
-      expect(error.message).toBe('Password or username is incorrect')
-      expect(error.status).toBe(401)
-      expect(ctx.login).not.toHaveBeenCalled()
-    })
-
-    it('rejects unknown users', async () => {
-      const ctx = createLoginContext({
-        email: 'nobody@example.com',
-        password: 'open sesame'
-      })
-      await expect(Librarian.authenticate(ctx)).rejects.toBeInstanceOf(
-        AuthenticationError
-      )
-    })
-
-    it('rejects users excluded by the session scope', async () => {
-      const ctx = createLoginContext({
-        email: 'bob@example.com',
-        password: 'retired'
-      })
-      await expect(Librarian.authenticate(ctx)).rejects.toBeInstanceOf(
-        AuthenticationError
-      )
-    })
-
-    it('rejects when the user query fails', async () => {
-      const ctx = createLoginContext({
-        email: 'alice@example.com',
-        password: 'open sesame'
-      })
-      // A failing database can't be reached otherwise:
-      const query = vi.spyOn(Librarian, 'query').mockImplementation(() => {
-        throw new Error('Database is down')
-      })
-      try {
-        await expect(Librarian.authenticate(ctx)).rejects.toThrow(
-          'Database is down'
-        )
-      } finally {
-        query.mockRestore()
-      }
-    })
   })
 })

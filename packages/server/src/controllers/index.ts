@@ -1,6 +1,0 @@
-export * from './Controller.ts'
-export { CollectionController } from './CollectionController.ts'
-export * from './ModelController.ts'
-export * from './RelationController.ts'
-export * from './AdminController.ts'
-export * from './UsersController.ts'

@@ -4,9 +4,8 @@ import { Application } from '../app/Application.ts'
 import { S3Storage } from './S3Storage.ts'
 import { AssetFile } from './AssetFile.ts'
 import { Storage } from './index.ts'
-import type { IncomingMessage } from 'http'
 import type { PlainObject } from '../types.ts'
-import type { StorageFile } from './Storage.ts'
+import type { StorageFile, UploadRequest } from './Storage.ts'
 
 const { testing } = awsLite
 const MB = 1024 * 1024
@@ -128,7 +127,7 @@ function uploadFile(
     stream: Readable.from(chunks)
   } as StorageFile
   return new Promise<StorageFile>((resolve, reject) => {
-    uploadStorage!._handleFile({} as IncomingMessage, file, (err, info) =>
+    uploadStorage!._handleFile({} as UploadRequest, file, (err, info) =>
       err ? reject(err) : resolve({ ...file, ...info })
     )
   })
@@ -342,7 +341,7 @@ describe('S3Storage', () => {
         chunks: [Buffer.from('a')]
       })
       await new Promise<void>((resolve, reject) => {
-        storage.storage!._removeFile({} as IncomingMessage, file, err =>
+        storage.storage!._removeFile({} as UploadRequest, file, err =>
           err ? reject(err) : resolve()
         )
       })
@@ -383,7 +382,7 @@ describe('S3Storage', () => {
       const stream = new PassThrough()
       const promise = new Promise<StorageFile>((resolve, reject) => {
         storage.storage!._handleFile(
-          {} as IncomingMessage,
+          {} as UploadRequest,
           { originalname: 'cover', stream: stream as Readable } as StorageFile,
           (err, info) => (err ? reject(err) : resolve(info as StorageFile))
         )
