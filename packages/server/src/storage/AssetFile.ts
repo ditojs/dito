@@ -17,6 +17,7 @@ export class AssetFile {
   declare type?: string | false
   declare width?: number
   declare height?: number
+  declare profile?: string
   declare size: number
   declare url?: string
   declare signature?: string;
@@ -28,13 +29,15 @@ export class AssetFile {
     data,
     type,
     width,
-    height
+    height,
+    profile
   }: {
     name: string
     data: AssetFileData
     type?: string
     width?: number
     height?: number
+    profile?: string
   }) {
     this.key = AssetFile.getUniqueKey(name)
     this.name = name
@@ -42,6 +45,7 @@ export class AssetFile {
     this.type = type
     this.width = width
     this.height = height
+    this.profile = profile
     this.data = data
   }
 

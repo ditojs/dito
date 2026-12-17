@@ -1363,6 +1363,11 @@ export interface ModelAsset {
    */
   readDimensions?: boolean
   /**
+   * Whether to read the color space of the ICC profile that
+   * JPEG and PNG images embed on upload.
+   */
+  readColorProfile?: boolean
+  /**
    * The maximum size of files that writes import from `allowedImports` URLs
    * or copy from other storages, in bytes or as a string like `'10MB'`.
    */
@@ -4461,6 +4466,17 @@ export class Storage {
   removeFile(file: AssetFile): Promise<void>
   /** Reads a file's contents from storage. */
   readFile(file: AssetFile): Promise<Buffer>
+
+  /**
+   * Reads the attributes of a stored image or video that `config` asks for,
+   * and sets them on the file: `width` and `height` with `readDimensions`,
+   * `profile` with `readColorProfile`.
+   */
+  readFileAttributes(
+    file: AssetFile,
+    config: Pick<ModelAsset, 'readDimensions' | 'readColorProfile'>
+  ): Promise<AssetFile>
+
   /** Lists all keys in the storage. */
   listKeys(): Promise<string[]>
   /**
@@ -4544,6 +4560,7 @@ export class AssetFile {
     type?: string
     width?: number
     height?: number
+    profile?: string
   })
 
   /** Unique storage key (UUID + extension). */
@@ -4558,6 +4575,11 @@ export class AssetFile {
   width?: number
   /** Image height, if dimensions were read. */
   height?: number
+  /**
+   * The color space of the image's embedded ICC profile, like
+   * `'gray'`, `'rgb'` or `'cmyk'`, if it was read.
+   */
+  profile?: string
   /** The public URL for this file, set after storage upload. */
   url?: string
   /** The file data buffer. */
@@ -4587,6 +4609,7 @@ export class AssetFile {
     type?: string
     width?: number
     height?: number
+    profile?: string
   }): AssetFile
 
   /**
@@ -4600,6 +4623,7 @@ export interface StorageFile extends multer.File {
   key: string
   width?: number
   height?: number
+  profile?: string
 }
 
 export type AssetFileObject = {
@@ -4617,6 +4641,9 @@ export type AssetFileObject = {
   width?: number
   // The height of the image, if its asset sets `readDimensions`
   height?: number
+  // The color space of the image's embedded ICC profile, if its asset sets
+  // `readColorProfile`
+  profile?: string
   // HMAC signature of the key, present in upload responses, stripped before
   // persistence.
   signature?: string

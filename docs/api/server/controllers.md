@@ -440,12 +440,13 @@ models when the application has one (see
 actions objects. Uploads run no hooks. See
 [Uploads](../../guide/server/storages.md#uploads).
 
-| Option           | Type      | Description                                                                                               |
-| ---------------- | --------- | --------------------------------------------------------------------------------------------------------- |
-| `storage`        | `string`  | The storage name. Required.                                                                               |
-| `readDimensions` | `boolean` | Reads `width` and `height` of images and videos.                                                          |
-| `transacted`     | `boolean` | Runs the upload in a transaction.                                                                         |
-| _other_          |           | Passed on to multer, e.g. `limits`. Exceeding `limits.fileSize` responds with 413, other limits with 400. |
+| Option             | Type      | Description                                                                                               |
+| ------------------ | --------- | --------------------------------------------------------------------------------------------------------- |
+| `storage`          | `string`  | The storage name. Required.                                                                               |
+| `readDimensions`   | `boolean` | Reads `width` and `height` of images and videos.                                                          |
+| `readColorProfile` | `boolean` | Reads `profile`, the color space of the ICC profile that JPEG and PNG images embed.                       |
+| `transacted`       | `boolean` | Runs the upload in a transaction.                                                                         |
+| _other_            |           | Passed on to multer, e.g. `limits`. Exceeding `limits.fileSize` responds with 413, other limits with 400. |
 
 In model controllers, `assets: true` uses the model's
 [`assets`](./model.md#static-assets) definitions, and an object is merged over

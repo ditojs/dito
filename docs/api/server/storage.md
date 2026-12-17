@@ -206,6 +206,39 @@ const buffer = await storage.readFile(file)
 
 Reads the file's contents. Returns `Promise<Buffer>`.
 
+### readFileAttributes()
+
+```js
+const file = await storage.readFileAttributes(file, config)
+```
+
+Reads the attributes of a stored image or video that `config` asks for, and
+sets them on `file`, in place: `width` and `height` with `readDimensions`,
+`profile` with `readColorProfile`. Uploads read them on their own, so this is
+for files that were stored without them, e.g. before their asset set the
+option. It reads the whole file from the storage.
+
+#### Parameters
+
+| Name     | Type                                     | Description                                                                   |
+| -------- | ---------------------------------------- | ----------------------------------------------------------------------------- |
+| `file`   | [`AssetFile`](#assetfile)                | The stored file.                                                              |
+| `config` | `{ readDimensions?, readColorProfile? }` | What to read, e.g. the entry of a model's [`assets`](model.md#static-assets). |
+
+Returns `Promise<AssetFile>`: the file. Attributes that can't be read are left
+as they are.
+
+#### Example
+
+```js
+const cover = await app
+  .getStorage('covers')
+  .readFileAttributes(book.cover, Book.assets.cover)
+```
+
+The changed file object then needs to be saved, in the model and in the `file`
+of its [asset record](model.md#assetmixin), which holds a copy.
+
 ### listKeys()
 
 ```js
@@ -263,8 +296,9 @@ storage.signAssetFile(file)
 ```
 
 Sets `file.signature` to an HMAC of its `key`, `name`, `type`, `size`, `url`,
-`width` and `height`, made with the first of `config.app.keys`. Without keys, a
-random secret is used, and signatures don't survive restarts.
+`width`, `height` and, if set, `profile`, made with the first of
+`config.app.keys`. Without keys, a random secret is used, and signatures don't
+survive restarts.
 
 ### verifyAssetFile()
 
@@ -315,8 +349,9 @@ const middleware = storage.getUploadHandler(config)
 ```
 
 Returns Koa middleware that receives multipart uploads into the storage, with
-the multer options in `config` (plus `readDimensions`). Used by controller asset
-routes. `getUploadStorage(config)` returns the multer storage engine it uses.
+the multer options in `config` (plus `readDimensions` and `readColorProfile`).
+Used by controller asset routes. `getUploadStorage(config)` returns the multer
+storage engine it uses.
 Returns `Koa.Middleware | null`: `null` before `setup()`.
 
 ## Custom storages
@@ -388,7 +423,7 @@ const file = AssetFile.create({ name: 'notes.txt', data: 'Chapter one' })
 ### `static` create()
 
 ```js
-AssetFile.create({ name, data, type?, width?, height? })
+AssetFile.create({ name, data, type?, width?, height?, profile? })
 ```
 
 Creates a file with a new unique `key`. `data` is a `Buffer`, a string or a data
@@ -406,6 +441,7 @@ buffers. Same as `new AssetFile(options)`. Returns `AssetFile`.
 | `size`            | `number`              | Size in bytes.                                    |
 | `url`             | `string`              | Public URL, once stored.                          |
 | `width`, `height` | `number`              | Media dimensions, if read.                        |
+| `profile`         | `string`              | Color space of the embedded ICC profile, if read. |
 | `data`            | `Buffer \| null`      | The data of a created file (not enumerable).      |
 | `storage`         | `Storage \| null`     | The storage of a converted file (not enumerable). |
 | `path`            | `string \| undefined` | `storage.getFilePath(file)`.                      |
@@ -438,7 +474,8 @@ Returns `string`: a UUID v4 with the name's lowercase extension.
 ## AssetFileObject
 
 The JSON form of asset files, as returned by uploads and read from asset
-properties: `{ key, name, type, size, url?, width?, height?, signature? }`.
+properties:
+`{ key, name, type, size, url?, width?, height?, profile?, signature? }`.
 `url` is only there for files of public storages, and is added on each read
 rather than stored.
 `signature` is set in upload responses and in the JSON of models

@@ -26,6 +26,9 @@ export const asset = {
     },
     height: {
       type: 'integer'
+    },
+    profile: {
+      type: 'string'
     }
   }
 }

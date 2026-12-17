@@ -95,14 +95,23 @@ Files are described by plain objects, stored as JSON in the models:
   "size": 48213,
   "url": "https://bookshop.example.com/covers/3/f/3f2a9c1e-….jpg",
   "width": 800,
-  "height": 1200
+  "height": 1200,
+  "profile": "rgb"
 }
 ```
 
 `key` is the file's unique name in the storage, `name` its original name.
 `url` is only there in public storages, and is added on each read rather than
 stored. `width` and `height` are only there for images and videos uploaded with
-`readDimensions`.
+`readDimensions`. `profile` is only there for JPEG and PNG images that embed an
+ICC profile and were uploaded with `readColorProfile`: it is the color space of
+that profile, e.g. `'gray'`, `'rgb'` or `'cmyk'`, which tells apps how image
+services will treat the file. An image without a profile has none, whatever
+its colors are.
+
+Uploads read these attributes. For files that are already stored,
+[`storage.readFileAttributes()`](../../api/server/storage.md#readfileattributes)
+reads them.
 
 ## Asset properties
 

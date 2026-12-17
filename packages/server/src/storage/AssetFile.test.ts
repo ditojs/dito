@@ -103,15 +103,17 @@ describe('AssetFile', () => {
       expect(file.type).toBe('text/plain')
     })
 
-    it('stores the passed dimensions', () => {
+    it('stores the passed dimensions and profile', () => {
       const file = AssetFile.create({
         name: 'cover.png',
         data: Buffer.from([]),
         width: 320,
-        height: 200
+        height: 200,
+        profile: 'gray'
       })
       expect(file.width).toBe(320)
       expect(file.height).toBe(200)
+      expect(file.profile).toBe('gray')
     })
   })
 

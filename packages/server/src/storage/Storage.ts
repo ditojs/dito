@@ -7,6 +7,7 @@ import { PassThrough } from 'stream'
 import { readMediaAttributes } from 'leather'
 import { hyphenate, isString, toPromiseCallback } from '@ditojs/utils'
 import { AssetFile } from './AssetFile.ts'
+import { readColorProfile } from './colorProfile.ts'
 import { AssetError } from '../errors/AssetError.ts'
 import { resolveFileUrl } from '../utils/asset.ts'
 import type { IncomingMessage } from 'http'
@@ -21,12 +22,16 @@ export type StorageFile = multer.File & {
   stream: Readable
   width?: number
   height?: number
+  profile?: string
 }
+
+type MediaAttributes = Pick<StorageFile, 'width' | 'height' | 'profile'>
 
 const storageClasses: Record<string, typeof Storage> = {}
 
 // NOTE: Videos with their index at the end, which isn't optimized for the web,
 // need more than the head, and are stored without dimensions when larger.
+// Profiles of images come before their image data, well within the head.
 const headLength = 8 * 1024 * 1024
 
 export class Storage {
@@ -185,7 +190,9 @@ export class Storage {
       url: this.getFileUrl(storageFile),
       // In case `config.readDimensions` is set:
       width: storageFile.width,
-      height: storageFile.height
+      height: storageFile.height,
+      // In case `config.readColorProfile` is set:
+      profile: storageFile.profile
     }
     this.signAssetFile(file)
     return file
@@ -210,6 +217,12 @@ export class Storage {
 
   async readFile(file: PlainObject) {
     return this._readFile(file)
+  }
+
+  async readFileAttributes(file: PlainObject, config: PlainObject) {
+    // The storage classes implement `_readFile()`:
+    const data = (await this.readFile(file))!
+    return Object.assign(file, readAttributes(data, config).attributes)
   }
 
   async listKeys() {
@@ -255,11 +268,17 @@ export class Storage {
       (this.app.keys as string[] | undefined)?.[0] ??
       (Storage._fallbackSecret ??= this._createFallbackSecret())
     )
-    const { key, name, type, size, url, width, height } = file
+    const { key, name, type, size, url, width, height, profile } = file
+    const values = [key, name, type, size, url, width, height]
+    // Only sign profiles that are set, to keep the signatures of files
+    // without one as they were before profiles were read:
+    if (profile != null) {
+      values.push(profile)
+    }
     // `JSON.stringify()` turns missing values into `null`:
     return crypto
       .createHmac('sha256', secret)
-      .update(JSON.stringify([key, name, type, size, url, width, height]))
+      .update(JSON.stringify(values))
       .digest('hex')
   }
 
@@ -325,10 +344,10 @@ export class Storage {
     config: PlainObject
   ) {
     if (
-      config.readDimensions &&
+      (config.readDimensions || config.readColorProfile) &&
       /^(image|video)\//.test(file.mimetype)
     ) {
-      return this._handleMediaFile(req, file)
+      return this._handleMediaFile(req, file, config)
     } else {
       return this._handleFile(req, file)
     }
@@ -358,17 +377,21 @@ export class Storage {
     })
   }
 
-  async _handleMediaFile(req: IncomingMessage, file: StorageFile) {
-    type Size = { width: number; height: number } | null
-    const { size, stream } = await new Promise<{
-      size: Size
+  async _handleMediaFile(
+    req: IncomingMessage,
+    file: StorageFile,
+    config: PlainObject
+  ) {
+    const { attributes, stream } = await new Promise<{
+      attributes: MediaAttributes
       stream: PassThrough
     }>(resolve => {
       let data: Buffer | null = null
+      let attributes: MediaAttributes = {}
 
-      const done = (size: Size, hasUploadEnded = false) => {
+      const done = (hasUploadEnded = false) => {
         file.stream.off('data', onData).off('end', onEnd)
-        if (!size) {
+        if (config.readDimensions && !('width' in attributes)) {
           this.app.emit('error', new Error('Unable to determine image size'))
         }
         const stream = new PassThrough()
@@ -380,27 +403,19 @@ export class Storage {
           stream.write(data)
           file.stream.pipe(stream)
         }
-        resolve({ size, stream })
+        resolve({ attributes, stream })
       }
 
-      const onEnd = () => done(null, true)
+      const onEnd = () => done(true)
 
       const onData = (chunk: Buffer) => {
         data = data ? Buffer.concat([data, chunk]) : chunk
-        let size = null
-        try {
-          size = readMediaAttributes(data)
-        } catch {
-          // Ignore errors in `readMediaAttributes()` on partial data.
-        }
-        // On partial data, sometimes we get results back from leather without
-        // actual dimensions, so check for that.
-        if (size?.mime && (size.width > 0 || size.height > 0)) {
-          done(size)
-        } else if (data.length >= headLength) {
-          // Give up on media without dimensions in their head, instead of
-          // buffering and parsing the whole upload:
-          done(null)
+        const result = readAttributes(data, config)
+        attributes = result.attributes
+        // Give up on media without the attributes in their head, instead of
+        // buffering and parsing the whole upload:
+        if (result.isComplete || data.length >= headLength) {
+          done()
         }
       }
 
@@ -409,10 +424,7 @@ export class Storage {
         .on('end', onEnd)
     })
 
-    if (size) {
-      file.width = size.width
-      file.height = size.height
-    }
+    Object.assign(file, attributes)
     return this._handleFile(req, file, stream)
   }
 }
@@ -420,3 +432,38 @@ export class Storage {
 // The keys of `AssetFile.getUniqueKey()`: a name, and an extension without
 // path or URL delimiters, `%`, whitespace or control characters.
 export const generatedKeyRegExp = /^[\w-]{2,}(\.[^\s\p{Cc}./\\:%?#]*)?$/u
+
+// Reads the attributes that `config` asks for from the head of a media file.
+// The result is only complete once the data reaches far enough for all of them.
+function readAttributes(data: Buffer, config: PlainObject) {
+  const attributes: MediaAttributes = {}
+  let isComplete = true
+  if (config.readDimensions) {
+    let size = null
+    try {
+      size = readMediaAttributes(data)
+    } catch {
+      // Ignore errors in `readMediaAttributes()` on partial data.
+    }
+    // On partial data, sometimes we get results back from leather without
+    // actual dimensions, so check for that.
+    if (size?.mime && (size.width > 0 || size.height > 0)) {
+      attributes.width = size.width
+      attributes.height = size.height
+    } else {
+      isComplete = false
+    }
+  }
+  if (config.readColorProfile) {
+    try {
+      const profile = readColorProfile(data)
+      if (profile) {
+        attributes.profile = profile
+      }
+    } catch {
+      // Ignore errors in `readColorProfile()` on partial data.
+      isComplete = false
+    }
+  }
+  return { attributes, isComplete }
+}
