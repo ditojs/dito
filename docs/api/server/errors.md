@@ -4,15 +4,16 @@
 import { ResponseError, NotFoundError } from '@ditojs/app'
 ```
 
-All errors that Dito.js sends as responses extend `ResponseError`. The error
-middleware responds with the error's `status` and, when the client accepts
-JSON, with `error.toJSON()` as body. A model validation error, e.g. for an
-empty `title`:
+The errors of `@ditojs/app` extend `ResponseError`. In an API with the adapter
+of `createObjectionAdapter(app)`, they respond with their `status`, and with
+their message and data as JSON. A model validation error, e.g. for an empty
+`title`:
 
 ```json
 {
-  "message": "The provided data for the Book model is not valid",
   "type": "ModelValidation",
+  "message": "The provided data for the Book model is not valid",
+  "status": 400,
   "errors": {
     "title": [
       {
@@ -25,29 +26,27 @@ empty `title`:
 }
 ```
 
-Controller actions wrap other errors they throw in a `ResponseError`, which
-keeps their `message`, `status` (default 500) and `code`. Errors from elsewhere
-respond with their `status` or 500 and `{ message }`. Either way, the message of
-a plain `Error` reaches the client: throw a `ResponseError` for messages meant
-for clients, and keep internals out of plain errors. All errors are emitted as
-`'error'` events on the application. See [Errors](../../guide/server/errors.md)
-for how to throw and handle them.
+Other errors respond with their `status` or 500, and with the message of that
+status: throw a `ResponseError` for messages meant for clients. See
+[Errors](../../guide/server/errors.md) for how to throw and handle them.
+[`HttpError`](controllers.md#httperror) and
+[`createValidationError()`](controllers.md#createvalidationerror) of
+`@ditojs/server` are described in [Controllers](controllers.md).
 
-| Class                                         | Status        | Default message                |
-| --------------------------------------------- | ------------- | ------------------------------ |
-| [`ResponseError`](#responseerror)             | 500           | `'Response error'`             |
-| [`AssetError`](#asseterror)                   | 400           | `'Asset error'`                |
-| [`AuthenticationError`](#authenticationerror) | 401           | `'Authentication error'`       |
-| [`AuthorizationError`](#authorizationerror)   | 401           | `'Unauthorized Access'`        |
-| [`ControllerError`](#controllererror)         | 400           | `'Controller <name>: <error>'` |
-| [`DatabaseError`](#databaseerror)             | 400, 409, 500 | The wrapped error's message    |
-| [`GraphError`](#grapherror)                   | 400           | `'Graph error'`                |
-| [`ModelError`](#modelerror)                   | 400           | `"Model '<name>': <error>"`    |
-| [`NotFoundError`](#notfounderror)             | 404           | `'Not-found error'`            |
-| [`NotImplementedError`](#notimplementederror) | 501           | `'Method not implemented'`     |
-| [`QueryBuilderError`](#querybuildererror)     | 400           | `'Query-builder error'`        |
-| [`RelationError`](#relationerror)             | 400           | `'Relation error'`             |
-| [`ValidationError`](#validationerror)         | 400           | `'Validation error'`           |
+| Class                                         | Status        | Default message             |
+| --------------------------------------------- | ------------- | --------------------------- |
+| [`ResponseError`](#responseerror)             | 500           | `'Response error'`          |
+| [`AssetError`](#asseterror)                   | 400           | `'Asset error'`             |
+| [`AuthenticationError`](#authenticationerror) | 401           | `'Authentication error'`    |
+| [`AuthorizationError`](#authorizationerror)   | 401           | `'Unauthorized Access'`     |
+| [`DatabaseError`](#databaseerror)             | 400, 409, 500 | The wrapped error's message |
+| [`GraphError`](#grapherror)                   | 400           | `'Graph error'`             |
+| [`ModelError`](#modelerror)                   | 400           | `"Model '<name>': <error>"` |
+| [`NotFoundError`](#notfounderror)             | 404           | `'Not-found error'`         |
+| [`NotImplementedError`](#notimplementederror) | 501           | `'Method not implemented'`  |
+| [`QueryBuilderError`](#querybuildererror)     | 400           | `'Query-builder error'`     |
+| [`RelationError`](#relationerror)             | 400           | `'Relation error'`          |
+| [`ValidationError`](#validationerror)         | 400           | `'Validation error'`        |
 
 ## ResponseError
 
@@ -89,7 +88,7 @@ The base class of all errors sent as responses.
 const body = error.toJSON()
 ```
 
-Returns `object`: `{ message, ...data }`, the response body.
+Returns `object`: `{ message, ...data }`.
 
 #### Example
 
@@ -102,7 +101,7 @@ throw new ResponseError({
   code: 'checked_out',
   bookId: book.id
 })
-// Responds 409 with { message, code: 'checked_out', bookId }
+// Responds 409 with { bookId, message, status: 409, code: 'checked_out' }
 ```
 
 Application errors can extend it with their own defaults:
@@ -141,30 +140,7 @@ new AuthenticationError(error?)
 new AuthorizationError(error?)
 ```
 
-401. A denied [`authorize`](controllers.md#authorize) setting.
-
-## ControllerError
-
-```js
-new ControllerError(controller, error)
-```
-
-400. Errors in the configuration of a controller. The message is prefixed
-     with the class name.
-
-#### Parameters
-
-| Name         | Type                              | Description                  |
-| ------------ | --------------------------------- | ---------------------------- |
-| `controller` | `Controller \| Class<Controller>` | The controller or its class. |
-| `error`      | `string`                          | The message.                 |
-
-#### Example
-
-```js
-new ControllerError(BooksController, 'Missing handler')
-// 'Controller BooksController: Missing handler'
-```
+401. Denied access.
 
 ## DatabaseError
 
@@ -232,7 +208,7 @@ new ModelError(Book, 'Invalid shelf') // "Model 'Book': Invalid shelf"
 new NotFoundError(error?)
 ```
 
-404. Missing models or routes, e.g. from `throwIfNotFound()`.
+404. Missing models, e.g. from `throwIfNotFound()`.
 
 ## NotImplementedError
 
@@ -266,16 +242,16 @@ new RelationError(error?)
 new ValidationError(error?)
 ```
 
-400. Failed validation of models, parameters, filters, responses or request
-     bodies. Mostly created by
+400. Failed validation of models and of the parameters of filters. Mostly
+     created by
      [`app.createValidationError()`](application.md#createvalidationerror), with
      `data`:
 
-| Property | Description                                                                                                     |
-| -------- | --------------------------------------------------------------------------------------------------------------- |
-| `type`   | `'ModelValidation'`, `'ParameterValidation'`, `'FilterValidation'`, `'ResultValidation'` or `'BodyValidation'`. |
-| `errors` | Errors by data path (not for `'BodyValidation'`), see [`parseErrors()`](validator.md#parseerrors).              |
-| `json`   | The validated data, when `config.log.errors.json` is set.                                                       |
+| Property | Description                                                                                        |
+| -------- | -------------------------------------------------------------------------------------------------- |
+| `type`   | `'ModelValidation'`, `'FilterValidation'` or `'BodyValidation'`.                                   |
+| `errors` | Errors by data path (not for `'BodyValidation'`), see [`parseErrors()`](validator.md#parseerrors). |
+| `json`   | The validated data, when `config.log.errors.json` is set.                                          |
 
 #### Example
 

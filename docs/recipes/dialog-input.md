@@ -7,32 +7,38 @@ book.
 
 ## Solution
 
-On the server, a collection action validates its parameters and creates the
+On the server, an action of the controller validates its body and creates the
 book:
 
 ```js
-export class Books extends ModelController {
-  modelClass = Book
+import { z } from 'zod'
+import { defineAction } from '@ditojs/server'
+import { defineModelController } from '@ditojs/objection'
 
-  collection = {
-    allow: ['get', 'post'],
-    'post import': {
-      authorize: ['editor', 'admin'],
-      parameters: {
-        isbn: { type: 'string', required: true, pattern: '^97[89]\\d{10}$' },
-        stock: { type: 'integer', minimum: 0, default: 1 }
-      },
-      async handler(ctx, { isbn, stock }) {
+export const books = defineModelController({
+  model: Book,
+  path: 'books',
+  authorize: ['editor', 'admin'],
+  actions: {
+    'get': true,
+    'post': true,
+    'post import': defineAction({
+      body: z.object({
+        isbn: z.string().regex(/^97[89]\d{10}$/),
+        stock: z.int().min(0).default(1)
+      }),
+      async handler({ em, body: { isbn, stock } }) {
         // `lookUpBook()` stands for your catalog's API:
         const { title, summary } = await lookUpBook(isbn)
-        return this.query().insertAndFetch({ isbn, title, summary, stock })
+        return Book.query(em).insertAndFetch({ isbn, title, summary, stock })
       }
-    }
+    }),
+    // Opening the new book needs the record actions:
+    'get :id': true,
+    'patch :id': true,
+    'delete :id': true
   }
-
-  // Opening the new book needs the member actions:
-  member = { allow: ['get', 'patch', 'delete'] }
-}
+})
 ```
 
 In the admin, a button of the list shows the dialog:
@@ -84,14 +90,14 @@ export const books = {
 `showDialog()` resolves to the dialog's data when its `submit` button is
 clicked, and to `undefined` when it's cancelled. `request()` resolves
 `resource` relative to the list's resource, here `POST books/import`, whose
-`parameters` validate and coerce the body before the handler receives them:
-invalid input responds with a 400 `ValidationError`, which rejects the request
-and shows as an error notification. The dialog itself doesn't validate on
-submit, so the server's `parameters` are where the input is checked.
+`body` schema validates the body before the handler receives it: invalid input
+responds with status 400 and its errors, which rejects the request and shows
+as an error notification. The dialog itself doesn't validate on submit, so the
+server's `body` schema is where the input is checked.
 
 On `isRunning`, see
 [Buttons that wait for a dialog](../guide/admin/buttons.md#buttons-that-wait-for-a-dialog).
 
 See also: [Dialogs](../guide/admin/dialogs.md),
 [`showDialog()`](../api/admin/context.md#showdialog),
-[Parameters](../api/server/controllers.md#parameters).
+[Parameters](../guide/server/controllers.md#parameters).

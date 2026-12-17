@@ -15,7 +15,7 @@ type RequestApi = Pick<
 
 type RequestOptions = Parameters<RequestMethod>[0]
 
-// `AdminController` passes the URL of the API in the settings of the admin:
+// `createAdmin()` passes the URL of the API in the settings of the admin:
 type ApiUrl = { url: string }
 
 export class RequestError extends Error {

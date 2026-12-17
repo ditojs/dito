@@ -10,7 +10,8 @@ On the server, the relations say which models the book owns, scopes load
 them, and the controller saves graphs:
 
 ```js
-import { Model, ModelController } from '@ditojs/app'
+import { Model } from '@ditojs/app'
+import { defineModelController } from '@ditojs/objection'
 
 export class Book extends Model {
   static properties = {
@@ -39,13 +40,20 @@ export class Book extends Model {
   }
 }
 
-export class Books extends ModelController {
-  modelClass = Book
-  graph = true
-  scope = ['withAuthor', 'withChapters']
-  collection = { allow: ['get', 'post'] }
-  member = { allow: ['get', 'patch', 'delete'] }
-}
+export const books = defineModelController({
+  model: Book,
+  path: 'books',
+  authorize: ['editor', 'admin'],
+  graph: true,
+  scope: ['withAuthor', 'withChapters'],
+  actions: {
+    'get': true,
+    'post': true,
+    'get :id': true,
+    'patch :id': true,
+    'delete :id': true
+  }
+})
 ```
 
 In the admin, the form edits the chapters in an inlined list and selects the
@@ -87,7 +95,7 @@ export const bookForm = {
 
 The controller's scopes apply to all of its queries, so loading a book and
 the response of saving it include the author and the chapters. With
-`graph = true`, `POST` and `PATCH` save through the graph methods:
+`graph: true`, `POST` and `PATCH` save through the graph methods:
 related models with an id, here the author, are only related, while the
 models of `owner: true` relations, here the chapters, are inserted, updated or
 deleted to match the data. The inlined list has no `resource`, so its chapters

@@ -216,8 +216,9 @@ cover: {
 }
 ```
 
-On the server, the model's `assets` and the controller's `assets` name the
-storage of the field, see [Storages](../server/storages.md). Saving waits for
+On the server, the model's `assets` name the storage of the field, and
+`defineUploads()` routes its uploads, see
+[Storages](../server/storages.md). Saving waits for
 running uploads.
 
 ## Derived values

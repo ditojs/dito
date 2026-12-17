@@ -4,10 +4,19 @@ Dito.js Server builds a REST API out of declarations. You describe your data as
 model classes, and controllers turn them into routes. The models check the data
 that comes in and save it to the database.
 
-It builds on three libraries:
+The server consists of four packages:
 
-- [Koa](https://koajs.com/) handles HTTP. The application is a Koa
-  application, so any Koa middleware works with it.
+| Package             | What it is for                                                                                                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ditojs/app`       | The application with its configuration, the models, queries, validation, storages and services, and the `dito` command.                        |
+| `@ditojs/server`    | Controllers and actions, the API that routes them, and the HTTP server.                                                                        |
+| `@ditojs/objection` | Connects the two: controllers of models, uploads to the storages, and the adapter that runs the actions of an API on the application's models. |
+| `@ditojs/auth`      | Users who log in, and their sessions.                                                                                                          |
+
+They build on these libraries:
+
+- [Hono](https://hono.dev/) handles HTTP. `createHono()` returns a Hono app,
+  so any Hono middleware works with it.
 - [Objection.js](https://vincit.github.io/objection.js/) is the ORM, and
   [Knex.js](https://knexjs.org/) builds its SQL queries. Dito.js models are
   Objection.js models, with declarative definitions on top.
@@ -17,7 +26,13 @@ It builds on three libraries:
 A small bookshop server looks like this:
 
 ```js
-import { Application, Model, ModelController } from '@ditojs/app'
+import { Application, Model } from '@ditojs/app'
+import { createApi, createHono } from '@ditojs/server'
+import { serve } from '@ditojs/server/node'
+import {
+  createObjectionAdapter,
+  defineModelController
+} from '@ditojs/objection'
 
 class Book extends Model {
   static properties = {
@@ -26,23 +41,33 @@ class Book extends Model {
   }
 }
 
-class Books extends ModelController {
-  modelClass = Book
-  collection = { allow: ['get', 'post'] }
-  member = { allow: ['get', 'patch', 'delete'] }
-}
-
 const app = new Application({
   config: {
-    server: { port: 8080 },
-    app: { normalizePaths: true },
     knex: { client: 'postgresql', connection: { database: 'bookshop' } }
   },
-  models: { Book },
-  controllers: { api: { Books } }
+  models: { Book }
 })
 
-await app.execute()
+const books = defineModelController({
+  model: Book,
+  path: 'books',
+  authorize: true,
+  actions: {
+    'get': true,
+    'post': true,
+    'get :id': true,
+    'patch :id': true,
+    'delete :id': true
+  }
+})
+
+const hono = createHono()
+hono.route(
+  '/api',
+  createApi({ controllers: [books], adapter: createObjectionAdapter(app) })
+)
+
+await serve(hono, { port: 8080, services: [app] })
 ```
 
 This serves `GET` and `POST /api/books` and `GET`, `PATCH` and
@@ -52,11 +77,14 @@ database.
 ## Guide
 
 - [Configuration](configuration.md): the configuration object.
-- [Application](application.md): creating, starting and extending the app.
+- [Application](application.md): creating, starting and extending the
+  application.
 - [Models](models.md): properties, mixins, methods and hooks.
 - [Relations](relations.md): how models relate to each other.
 - [Queries](queries.md): reading and writing data, scopes and filters.
-- [Controllers](controllers.md): routes, actions, authorization and users.
+- [Controllers](controllers.md): routes, actions, authorization and
+  middleware.
+- [Users](users.md): users, sessions and logging in.
 - [Validation](validation.md): validating data, custom keywords and formats.
 - [Errors](errors.md): errors and how they are sent to clients.
 - [Storages and assets](storages.md): file uploads and storage.
@@ -69,7 +97,8 @@ option. To build an admin interface for the API, see the
 [Upgrading to Dito.js 4.x](../../upgrading-to-4.x.md), from 4.x in
 [Upgrading to Dito.js 5.x](../../upgrading-to-5.x.md), from 5.x in
 [Upgrading to Dito.js 6.x](../../upgrading-to-6.x.md), from 6.x in
-[Upgrading to Dito.js 7.x](../../upgrading-to-7.x.md).
+[Upgrading to Dito.js 7.x](../../upgrading-to-7.x.md), from 7.x in
+[Upgrading to Dito.js 8.x](../../upgrading-to-8.x.md).
 
 ## Installation
 
@@ -77,11 +106,13 @@ Dito.js Server needs Node.js 24 or newer. It is published as an ES module
 only, so your project needs `"type": "module"` in its `package.json`, or `.mjs`
 files.
 
-Install the server with its peer dependencies, Knex.js and Objection.js, and
-the database driver that Knex uses for your database:
+Install the four packages with their peer dependencies, Hono with its server
+for Node.js, Zod, Knex.js and Objection.js, and the database driver that Knex
+uses for your database:
 
 ```sh
-pnpm add @ditojs/app knex objection pg
+pnpm add @ditojs/app @ditojs/server @ditojs/objection @ditojs/auth \
+  hono @hono/node-server zod knex objection pg
 ```
 
 Knex supports PostgreSQL (`pg`), MySQL (`mysql2`), SQLite (`sqlite3` or
@@ -93,22 +124,17 @@ developed against PostgreSQL; a few features are PostgreSQL only, e.g.
 Storing files in S3 needs
 [optional peer dependencies](../../api/server/storage.md).
 
-`@ditojs/build`, `vite` and `@vitejs/plugin-vue` are optional peer
-dependencies too, needed only to build the admin or serve it in development.
-Install them as dev dependencies, so production installs leave them out:
+The admin interface is a package of its own, `@ditojs/admin`. Installing and
+serving it is described in the [admin guide](../admin/index.md#server-setup).
 
-```sh
-pnpm add -D @ditojs/build vite @vitejs/plugin-vue
-```
-
-The admin interface comes with the server, as `@ditojs/admin` is one of its
-dependencies. Setting it up is described in the
-[admin guide](../admin/index.md).
-
-`@ditojs/app` has a single entry point. Import everything from it:
+`@ditojs/app`, `@ditojs/objection` and `@ditojs/auth` have a single entry
+point each. `@ditojs/server` has a second one, `@ditojs/server/node`, with the
+parts that need Node.js:
 
 ```js
-import { Application, Model, ModelController } from '@ditojs/app'
+import { Application, Model } from '@ditojs/app'
+import { createApi, createHono } from '@ditojs/server'
+import { serve } from '@ditojs/server/node'
 ```
 
 ## Project layout
@@ -124,7 +150,7 @@ config/
 src/
   server/
     app.js          creates and exports the application
-    index.js        starts it
+    index.js        serves the API
     models/
       index.js      exports all models
     controllers/
@@ -136,8 +162,8 @@ migrations/         database migrations
 seeds/              database seeds
 ```
 
-The `index.js` files re-export the classes of their folder, so the application
-can receive all of them at once:
+The `index.js` files re-export what their folder defines, so the application
+and the API can receive all of it at once:
 
 ```js
 // src/server/models/index.js
@@ -157,10 +183,6 @@ const { env } = process
 
 export default {
   env: env.NODE_ENV || 'development',
-  server: {
-    host: env.HOST || '0.0.0.0',
-    port: env.PORT || 8080
-  },
   app: {
     normalizePaths: true,
     keys: [env.APP_KEY]
@@ -173,32 +195,72 @@ export default {
 }
 ```
 
-The application receives the configuration and the models and controllers:
+The application receives the configuration and the models:
 
 ```js
 // src/server/app.js
 import { Application } from '@ditojs/app'
 import config from '../../config/index.js'
 import * as models from './models/index.js'
-import * as controllers from './controllers/index.js'
 
-const app = new Application({ config, models, controllers })
+const app = new Application({ config, models })
 
 export default app
 ```
 
-A separate file starts it, so that the command line tool can import the
-application without starting a server:
+Controllers are plain objects. `defineModelController()` defines the
+controller of a model, with the actions that it lists:
+
+```js
+// src/server/controllers/books.js
+import { defineModelController } from '@ditojs/objection'
+import { Book } from '../models/index.js'
+
+export const books = defineModelController({
+  model: Book,
+  path: 'books',
+  authorize: true,
+  actions: {
+    'get': true,
+    'post': true,
+    'get :id': true,
+    'patch :id': true,
+    'delete :id': true
+  }
+})
+```
+
+A separate file serves them, so that the command line tool can import the
+application without starting a server. `createApi()` turns the controllers
+into a Hono app, which `createHono()` routes at `/api`, and
+`createObjectionAdapter(app)` gives the actions the database of the
+application. `serve()` starts the application as one of its `services` before
+the server listens, and stops it once the server has closed:
 
 ```js
 // src/server/index.js
+import { createApi, createHono } from '@ditojs/server'
+import { serve } from '@ditojs/server/node'
+import { createObjectionAdapter } from '@ditojs/objection'
 import app from './app.js'
+import * as controllers from './controllers/index.js'
 
-await app.execute()
+const hono = createHono()
+hono.route(
+  '/api',
+  createApi({ controllers, adapter: createObjectionAdapter(app) })
+)
+
+await serve(hono, {
+  host: process.env.HOST || '0.0.0.0',
+  port: process.env.PORT || 8080,
+  services: [app]
+})
 ```
 
 Start it with `node src/server/index.js`. [Application](application.md)
-describes the lifecycle.
+describes the lifecycle, and [Controllers](controllers.md) the controllers,
+the API and the server.
 
 ## Command line tool
 
@@ -237,39 +299,6 @@ dito > Book.where('price', '<', 10).withGraph('author')
 
 ## Logging in
 
-The admin, and any route that checks [authorization](controllers.md#authorization),
-needs users who log in. In the bookshop, only staff log in: a `User` model
-with `UserMixin`, a `Session` model with `SessionMixin`, a users controller
-and the session settings in the configuration.
-[Controllers: users and sessions](controllers.md#users-and-sessions) shows
-them.
-
-Create the tables of both models with a migration, and run it:
-
-```sh
-pnpm db:create_migration create_users User Session
-pnpm db:migrate
-```
-
-Then create the first user. Set `password`: `UserMixin` stores only its hash.
-Either in the console:
-
-```text
-dito > User.insert({ username: 'admin', password: 'secret', roles: ['admin'] })
-```
-
-Or with a seed, which `pnpm db:seed` runs (see [Seeds](database.md#seeds)).
-Seeds that are functions don't empty the table, so run this one once:
-
-```js
-// seeds/users.js
-export default async function ({ User }) {
-  return User.insert([
-    {
-      username: 'admin',
-      password: process.env.ADMIN_PASSWORD,
-      roles: ['admin']
-    }
-  ])
-}
-```
+The admin, and any action that checks
+[authorization](controllers.md#authorization), needs users who log in.
+[Users](users.md) shows how to set them up.

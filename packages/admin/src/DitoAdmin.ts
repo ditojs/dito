@@ -39,7 +39,7 @@ export default class DitoAdmin {
   constructor(
     element: Element | string,
     {
-      // The `dito` object passed from `AdminController`, a global `const` that
+      // The `dito` object passed from `createAdmin()`, a global `const` that
       // `globalThis` doesn't list:
       dito: ditoObject = (globalThis as { dito?: GlobalConfig }).dito ?? {},
       api: apiConfig,

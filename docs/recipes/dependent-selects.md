@@ -7,22 +7,26 @@ genre, loaded from the API, and be cleared when the genre changes.
 
 ## Solution
 
-On the server, the `Genres` controller exposes the subgenres of each genre
+On the server, the controller of the genres routes the subgenres of each genre
 through the `children` relation of `Genre`:
 
 ```js
-import { ModelController } from '@ditojs/app'
+import { defineModelController } from '@ditojs/objection'
 import { Genre } from '../models/index.js'
 
-export class Genres extends ModelController {
-  modelClass = Genre
-  collection = { allow: ['get'] }
-  member = { allow: ['get'] }
-  relations = {
-    children: { relation: { allow: ['get'] } }
+export const genres = defineModelController({
+  model: Genre,
+  path: 'genres',
+  authorize: ['editor', 'admin'],
+  actions: { 'get': true, 'get :id': true },
+  relations: {
+    children: { actions: { 'get': true } }
   }
-}
+})
 ```
+
+Controllers with `relations` read the relations of their model, so define
+them once the application is set up.
 
 The `Book` model filters by a genre, or by one of its subgenres, through its
 `genres` relation:
@@ -117,4 +121,4 @@ See also:
 [The options object](../api/admin/schemas.md#the-options-object),
 [Filters](../api/admin/schemas.md#filters),
 [`static filters`](../api/server/model.md#static-filters),
-[RelationController](../api/server/controllers.md#relationcontroller).
+[Relations](../guide/server/controllers.md#relations).

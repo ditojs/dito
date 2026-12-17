@@ -44,7 +44,7 @@ export class ResponseError extends Error {
     }
     super(message, cause ? { cause } : {})
     this.status = status
-    // Koa's flag for errors whose message is meant for the client, or not:
+    // Whether the message is meant for the client, as in `http-errors`:
     if (expose != null) {
       this.expose = expose
     }
@@ -66,7 +66,7 @@ export class ResponseError extends Error {
   }
 }
 
-// Errors of other libraries carry these properties, e.g. Koa's and Node's:
+// Errors of other libraries carry these properties, e.g. Node's:
 function getErrorObject(error: Error & PlainObject) {
   const object: PlainObject = {
     // For generic errors, explicitly copy message.

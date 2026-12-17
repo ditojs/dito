@@ -81,9 +81,14 @@ export const genres = {
 ```
 
 On the server, the `default` scope of `Genre` loads the genres in their order,
-and a collection action stores it:
+and an action of the controller stores it:
 
 ```js
+import { z } from 'zod'
+import { Model } from '@ditojs/app'
+import { defineAction } from '@ditojs/server'
+import { defineModelController } from '@ditojs/objection'
+
 export class Genre extends Model {
   static properties = {
     name: { type: 'string', required: true },
@@ -95,34 +100,22 @@ export class Genre extends Model {
   }
 }
 
-export class Genres extends ModelController {
-  modelClass = Genre
-
-  collection = {
-    allow: ['get', 'post'],
-    'post order': {
-      parameters: {
-        genres: {
-          from: 'root',
-          type: 'array',
-          required: true,
-          items: {
-            type: 'object',
-            properties: {
-              id: { type: 'integer', required: true },
-              position: { type: 'integer', required: true }
-            }
-          }
-        }
-      },
-      handler(ctx, { genres }) {
-        return this.query().patchGraph(genres)
-      }
-    }
+export const genres = defineModelController({
+  model: Genre,
+  path: 'genres',
+  authorize: ['editor', 'admin'],
+  actions: {
+    'get': true,
+    'post': true,
+    'post order': defineAction({
+      body: z.array(z.object({ id: z.int(), position: z.int() })),
+      handler: ({ em, body }) => Genre.query(em).patchGraph(body)
+    }),
+    'get :id': true,
+    'patch :id': true,
+    'delete :id': true
   }
-
-  member = { allow: ['get', 'patch', 'delete'] }
-}
+})
 ```
 
 ## Why
@@ -136,4 +129,4 @@ single list, the list's buttons receive the list's data as their `item`.
 
 See also: [Source options](../api/admin/schemas.md#source-options),
 [`button`](../api/admin/schemas.md#button-submit),
-[Actions](../api/server/controllers.md#actions).
+[Parameters](../guide/server/controllers.md#parameters).

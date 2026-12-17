@@ -7,8 +7,10 @@ interface.
 
 It has two main parts:
 
-- **Dito.js Server** (`@ditojs/app`): models, controllers, validation,
-  storages and services on top of Koa.js, Objection.js and Knex.js.
+- **Dito.js Server**: models, validation, storages and services in
+  `@ditojs/app`, controllers and the HTTP server in `@ditojs/server`, model
+  controllers and uploads in `@ditojs/objection`, and users and sessions in
+  `@ditojs/auth`, built on Hono, Objection.js and Knex.js.
 - **Dito.js Admin** (`@ditojs/admin`): a Vue.js admin interface built from
   schemas that describe views, lists and forms.
 
@@ -27,6 +29,7 @@ Start here to learn how the pieces fit together.
 - [Models](guide/server/models.md), [relations](guide/server/relations.md)
   and [queries](guide/server/queries.md)
 - [Controllers](guide/server/controllers.md)
+- [Users](guide/server/users.md)
 - [Validation](guide/server/validation.md)
 - [Errors](guide/server/errors.md)
 - [Storages and assets](guide/server/storages.md)
@@ -64,4 +67,5 @@ Every public class, function and schema option:
 Coming from 3.x? See [Upgrading to 4.x](upgrading-to-4.x.md). Coming from 4.x?
 See [Upgrading to 5.x](upgrading-to-5.x.md). Coming from 5.x? See
 [Upgrading to 6.x](upgrading-to-6.x.md). Coming from 6.x? See
-[Upgrading to 7.x](upgrading-to-7.x.md).
+[Upgrading to 7.x](upgrading-to-7.x.md). Coming from 7.x? See
+[Upgrading to 8.x](upgrading-to-8.x.md).

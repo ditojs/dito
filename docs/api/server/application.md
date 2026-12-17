@@ -4,10 +4,11 @@
 import { Application } from '@ditojs/app'
 ```
 
-`Application` extends [Koa](https://koajs.com/) and is the root of a Dito.js
-server: it holds the configuration, the Knex instance, and the registries of
-storages, services, models and controllers, sets up the middleware, and starts
-and stops the HTTP server.
+`Application` is the root of a Dito.js server: it holds the configuration and
+the Knex instance, keeps the registries of storages, services and models, and
+starts and stops the services. It serves no requests: the APIs of
+[`@ditojs/server`](controllers.md) do, and reach its models through
+`createObjectionAdapter(app)`.
 
 Its event methods are Dito.js' asynchronous event emitter, see
 [Event methods](#event-methods).
@@ -19,39 +20,33 @@ const app = new Application({
   basePath,
   config,
   validator,
-  router,
   events,
-  middleware,
   services,
-  models,
-  controllers
+  models
 })
 ```
 
-Creates the application, sets up the logger, Knex and the middleware, and adds
-the storages from `config.storages` and the passed services, models and
-controllers. Nothing is initialized until [`setup()`](#setup) or
-[`start()`](#start) is called. All options are optional.
+Creates the application, sets up the logger and Knex, and adds the storages
+from `config.storages` and the passed services and models. Nothing is
+initialized until [`setup()`](#setup) or [`start()`](#start) is called. All
+options are optional.
 
 #### Parameters
 
-| Name          | Type                                        | Description                                                                                                                                                                                                                                                                                             |
-| ------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `basePath`    | `string`                                    | The project directory: disk storage paths are resolved against it, [`db:seed`](#dbseed) and [`db:create_migration`](#dbcreate_migration) use its `seeds` and `migrations` folders, and [`loadAdminViteConfig()`](#loadadminviteconfig) looks for `admin.vite.config.*` in it. Default: `process.cwd()`. |
-| `config`      | [`ApplicationConfig`](#applicationconfig)   | The configuration.                                                                                                                                                                                                                                                                                      |
-| `validator`   | [`Validator`](validator.md)                 | A custom validator. Default: `new Validator()`.                                                                                                                                                                                                                                                         |
-| `router`      | `object`                                    | A custom router. The app calls its `add(method, path, route)` with the upper-case method and a route object, and `find(method, path)`, which returns `{ status, handler, params, allowed }` with the route object as `handler`. Default: a `@ditojs/router` instance.                                   |
-| `events`      | `Record<string, Function \| Function[]>`    | Event listeners, keyed by event name. Several comma-separated names may share one key. See [Events](#events).                                                                                                                                                                                           |
-| `middleware`  | `Koa.Middleware`                            | Application-level middleware, installed after the route lookup and before the body parser, transactions, session and user handling. Combine several with [koa-compose](https://github.com/koajs/compose).                                                                                               |
-| `services`    | `Record<string, Service \| Class<Service>>` | Services to add, see [`addServices()`](#addservices).                                                                                                                                                                                                                                                   |
-| `models`      | `Record<string, Class<Model>>`              | Models to add, see [`addModels()`](#addmodels).                                                                                                                                                                                                                                                         |
-| `controllers` | `ApplicationControllers`                    | Controllers to add, see [`addControllers()`](#addcontrollers).                                                                                                                                                                                                                                          |
+| Name        | Type                                             | Description                                                                                                                                                                                                      |
+| ----------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `basePath`  | `string`                                         | The project directory: disk storage paths are resolved against it, and [`db:seed`](#dbseed) and [`db:create_migration`](#dbcreate_migration) use its `seeds` and `migrations` folders. Default: `process.cwd()`. |
+| `config`    | [`ApplicationConfig`](#applicationconfig)        | The configuration.                                                                                                                                                                                               |
+| `validator` | [`Validator`](validator.md)                      | A custom validator. Default: `new Validator()`.                                                                                                                                                                  |
+| `events`    | `Record<string, Function \| Function[]>`         | Event listeners, keyed by event name. Several comma-separated names may share one key. See [Events](#events).                                                                                                    |
+| `services`  | `Record<string, Service \| Class<Service>>`      | Services to add, see [`addServices()`](#addservices).                                                                                                                                                            |
+| `models`    | `Record<string, Class<Model>> \| Class<Model>[]` | Models to add, see [`addModels()`](#addmodels).                                                                                                                                                                  |
 
 #### Example
 
 ```js
 // src/server/app.js
-const app = new Application({ config, models, controllers, services })
+const app = new Application({ config, models, services })
 export default app
 ```
 
@@ -65,12 +60,10 @@ augmentation of `ApplicationConfig` for project-specific settings.
 
 | Key                         | Type                                      | Default   | Description                                                                                                                                                                                                                                           |
 | --------------------------- | ----------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `env`                       | `'production' \| 'development' \| string` |           | The environment. The admin's `mode` defaults to `'development'` when this is `'development'`, else to `'production'`. In `'development'`, responses carry the messages of all errors, see [Plain errors](../../guide/server/errors.md#plain-errors).  |
-| `server`                    | `object \| false`                         |           | Options for Node's `server.listen()`, e.g. `{ host, port }`. `false` starts without a server.                                                                                                                                                         |
-| `log`                       | `object \| false`                         | `{}`      | Logging options, see [`config.log`](#configlog). `false`, `log.silent` or the env variable `DITO_SILENT` clear all of them, which also hides the start message. Errors emitted on the app are still logged then.                                      |
+| `env`                       | `'production' \| 'development' \| string` |           | The environment. Dito.js doesn't read it: it is there for the app's own code.                                                                                                                                                                         |
+| `log`                       | `object \| false`                         | `{}`      | Logging options, see [`config.log`](#configlog). `false`, `log.silent` or the env variable `DITO_SILENT` clear all of them. Errors emitted on the app are still logged then.                                                                          |
 | `logger`                    | `object`                                  | see below | [Pino](https://getpino.io/) options, plus `prettyPrint` with [pino-pretty](https://github.com/pinojs/pino-pretty) options. Default level `'info'`, pretty printing on.                                                                                |
-| `app`                       | `object`                                  |           | Koa and middleware options, see [`config.app`](#configapp).                                                                                                                                                                                           |
-| `admin`                     | `AdminConfig`                             |           | The settings of `AdminController`, see [`config.admin`](#configadmin).                                                                                                                                                                                |
+| `app`                       | `object`                                  |           | Paths, sessions, credentials and keys, see [`config.app`](#configapp).                                                                                                                                                                                |
 | `knex`                      | `object`                                  |           | The [Knex configuration](https://knexjs.org/guide/#configuration-options), plus `normalizeDbNames` and `typeParsers`. Knex is only set up when `knex.client` is set.                                                                                  |
 | `knex.normalizeDbNames`     | `boolean \| object`                       | `false`   | Maps camelCase property names to snake_case columns through Objection's `knexSnakeCaseMappers()`; an object passes options to it.                                                                                                                     |
 | `knex.typeParsers`          | `Record<number, (value) => any>`          |           | PostgreSQL type parsers by type OID, applied when `knex.client` is `'postgresql'`. Parsers for `numeric` (1700) and `int8` (20) also install the matching array parsers.                                                                              |
@@ -83,8 +76,6 @@ augmentation of `ApplicationConfig` for project-specific settings.
 
 | Key         | Type                                 | Default | Description                                                                                                                                                                               |
 | ----------- | ------------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `requests`  | `boolean \| 'console' \| 'file'`     | `false` | Logs responses at level `info` (`warn` on errors), and requests at level `trace`. `'console'` and `'file'` act like `true`.                                                               |
-| `routes`    | `boolean`                            | `false` | Logs the routes of the controllers when they are set up.                                                                                                                                  |
 | `schema`    | `boolean \| string \| string[]`      | `false` | Logs the JSON schemas of all models (`true`), or of the named models.                                                                                                                     |
 | `relations` | `boolean \| string \| string[]`      | `false` | Logs the relation mappings of all models (`true`), or of the named models.                                                                                                                |
 | `sql`       | `boolean`                            | `false` | Logs SQL queries with bindings and durations.                                                                                                                                             |
@@ -93,21 +84,13 @@ augmentation of `ApplicationConfig` for project-specific settings.
 
 ### config.app
 
-| Key                         | Type                        | Default | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| --------------------------- | --------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                      | `string`                    |         | The name of the app, shown by passkey managers and authenticator apps. Required by [`PasskeyService`](service.md#passkeyservice) and [`TotpService`](service.md#totpservice).                                                                                                                                                                                                                                                                                                                           |
-| `normalizePaths`            | `boolean`                   | `false` | Hyphenates camelCase route paths (`relatedBooks` → `related-books`). Passed on to the admin.                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `proxy`                     | `boolean`                   | `false` | Trusts proxy header fields (Koa's `app.proxy`), with `ctx.ip` from the last `X-Forwarded-For` entry, which the closest proxy adds.                                                                                                                                                                                                                                                                                                                                                                      |
-| `keys`                      | `string[]`                  |         | Signed cookie keys (Koa's `app.keys`), which also sign the links of `authentication.passwordReset`: the first key signs, all keys verify, so keys can rotate. Removed from `app.config`.                                                                                                                                                                                                                                                                                                                |
-| `responseTime`              | `boolean \| object`         | `true`  | Adds the `X-Response-Time` header, options of koa-response-time.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `helmet`                    | `boolean \| object`         | `true`  | Security headers, options of [helmet](https://helmetjs.github.io/).                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `cors`                      | `boolean \| object`         | `true`  | CORS, options of [@koa/cors](https://github.com/koajs/cors#corsoptions).                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `compress`                  | `boolean \| object`         | `true`  | Response compression, options of [koa-compress](https://github.com/koajs/compress#options). Brotli quality defaults to 4.                                                                                                                                                                                                                                                                                                                                                                               |
-| `etag`                      | `boolean`                   | `true`  | Conditional GET and ETag headers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `bodyParser`                | `object`                    |         | Options of [koa-bodyparser](https://github.com/koajs/bodyparser#options). `{ enableTypes: ['json'] }` refuses form posts, which other sites can send, next to the `sameSite` of the session's cookie.                                                                                                                                                                                                                                                                                                   |
-| `deleteExpiredRecordsEvery` | `string \| number \| false` | `'1h'`  | How often [`deleteExpiredRecords()`](#deleteexpiredrecords) runs, only in apps that call [`start()`](#start), first one interval after it, at most 24 days (Node's timers can't wait longer). `false` never runs it. Apps that don't start the server, e.g. with their own HTTP server through `app.callback()` or in short-lived processes, call `deleteExpiredRecords()` themselves or run [`db:delete_expired_records`](#commands) on a schedule.                                                    |
-| `session`                   | `boolean \| object`         | `false` | Sessions through [koa-session](https://github.com/koajs/session), with `sameSite: 'lax'` as the default for the cookie: admins on another site than the server need `'none'`, which requires `secure`, and behind a TLS proxy also `app.proxy: true`. `modelClass` (a name or a model class) stores them in a model, e.g. one using [`SessionMixin`](model.md#sessionmixin). `autoCommit` (default `true`) commits the session after each request, on transacted routes only when the request succeeds. |
-| `authentication`            | `object`                    |         | Authentication beyond passwords, see [`config.app.authentication`](#configappauthentication).                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Key                         | Type                        | Default | Description                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------------- | --------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `normalizePaths`            | `boolean`                   | `false` | Hyphenates the camelCase names in paths (`relatedBooks` → `related-books`), see [`normalizePath()`](#normalizepath).                                                                                                                                                                                                                                                                            |
+| `keys`                      | `string[]`                  |         | The secrets that sign uploaded files, of which the first is used, see [Signatures](../../guide/server/storages.md#signatures). Removed from `app.config`, and kept as `app.keys`.                                                                                                                                                                                                               |
+| `deleteExpiredRecordsEvery` | `string \| number \| false` | `'1h'`  | How often [`deleteExpiredRecords()`](#deleteexpiredrecords) runs, only in apps that call [`start()`](#start), first one interval after it, at most 24 days (Node's timers can't wait longer). `false` never runs it. Apps that don't start the application, e.g. short-lived processes, call `deleteExpiredRecords()` themselves or run [`db:delete_expired_records`](#commands) on a schedule. |
+| `session.modelClass`        | `string \| Class<Model>`    |         | The model that stores the sessions of users, e.g. one using [`SessionMixin`](model.md#sessionmixin), or its name.                                                                                                                                                                                                                                                                               |
+| `authentication`            | `object`                    |         | See [`config.app.authentication`](#configappauthentication).                                                                                                                                                                                                                                                                                                                                    |
 
 ### config.app.authentication
 
@@ -115,54 +98,34 @@ augmentation of `ApplicationConfig` for project-specific settings.
 app: {
   session: { modelClass: 'Session' },
   authentication: {
-    credentials: { modelClass: 'Credential' },
-    passwordReset: {
-      confirmUrl: 'https://example.com/admin/#password-reset={token}'
-    }
+    credentials: { modelClass: 'Credential' }
   }
 }
 ```
 
-| Key                          | Type                     | Description                                                                                                                                                                                                                                                                                                    |
-| ---------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `credentials.modelClass`     | `string \| Class<Model>` | The model that stores the credentials of all user models, using [`CredentialMixin`](model.md#credentialmixin). Needed by [`PasskeyService`](service.md#passkeyservice) and [`TotpService`](service.md#totpservice).                                                                                            |
-| `passwordReset`              | `object`                 | Enables password resets by email in [`UsersController`](controllers.md#userscontroller), which sends the emails through [`sendPasswordReset()`](controllers.md#sendpasswordreset). Needs `keys`, else the setup fails.                                                                                         |
-| `passwordReset.confirmUrl`   | `string`                 | The URL of the page that the emails link to, with a `{token}` placeholder for the token, best in the fragment, e.g. `'https://example.com/admin/#password-reset={token}'` for the admin's [password reset](../admin/admin.md#globalconfig). One URL for the whole app: all users controllers send links to it. |
-| `passwordReset.expiresAfter` | `number \| string`       | How long the links are valid, in milliseconds or as a duration string, e.g. `'30m'`. Default `'1h'`.                                                                                                                                                                                                           |
-| `reconfirmAccessAfter`       | `number \| string`       | How long logins and `'post confirm-access'` confirm the access for the security changes of [`UsersController`](controllers.md#userscontroller), in milliseconds or as a duration string. Default `'10m'`.                                                                                                      |
+| Key                      | Type                     | Description                                                                                                                                      |
+| ------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `credentials.modelClass` | `string \| Class<Model>` | The model that stores the credentials of all user models, e.g. their passkeys, using [`CredentialMixin`](model.md#credentialmixin), or its name. |
 
-### config.admin
-
-| Key        | Type                            | Default                                          | Description                                                                                                                                                                                                |
-| ---------- | ------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `root`     | `string`                        |                                                  | Path to the admin's source directory, relative to the working directory. Required in development mode and by `defineAdminViteConfig()`.                                                                    |
-| `dist`     | `string`                        |                                                  | Path to the built admin, relative to the working directory. Required in production mode.                                                                                                                   |
-| `mode`     | `'production' \| 'development'` | `'development'` if `env` is, else `'production'` | Development serves the sources through Vite with hot reloading. In it, apps that link Dito.js from a checkout load its admin and UI from their sources, also for their own imports.                        |
-| `api`      | `ApiConfig`                     |                                                  | The admin's API settings (`url`, `locale`, `formats`, `notifications`, `timeout`, `cors`, `normalizePaths`, `users`, `headers`), passed to the browser. `normalizePaths` defaults to `app.normalizePaths`. |
-| `settings` | `object`                        |                                                  | The admin's global settings, sent to the browser with `window.dito` and read there as `admin.context.settings`, e.g. `rootClass` and `forceDragFallback`.                                                  |
-
-The admin settings are read by
-[`AdminController`](controllers.md#admincontroller). A complete example is in
-[Configuration](../../guide/server/configuration.md#example).
+`createObjectionAdapter(app)` reads both models for the users of
+`@ditojs/auth`, see [Users](../../guide/server/users.md).
 
 ## Properties
 
-| Name             | Type                                  | Description                                                                                                              |
-| ---------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `basePath`       | `string`                              | The project directory, see the [constructor](#constructor).                                                              |
-| `config`         | `ApplicationConfig`                   | The configuration, with the defaults of `logger` and `assets` merged in and `app.keys` removed.                          |
-| `knex`           | `Knex`                                | The Knex instance.                                                                                                       |
-| `server`         | `http.Server \| null`                 | The HTTP server while running.                                                                                           |
-| `isRunning`      | `boolean`                             | Whether the server is running.                                                                                           |
-| `validator`      | [`Validator`](validator.md)           | The shared validator of all models and actions.                                                                          |
-| `router`         | `object`                              | The router that holds the routes of the controllers.                                                                     |
-| `storages`       | `Record<string, Storage>`             | Storages by name. Augment `ApplicationStorages` for typed access.                                                        |
-| `services`       | `Record<string, Service>`             | Services by name. Augment `ApplicationServices` for typed access.                                                        |
-| `models`         | `Record<string, Class<Model>>`        | Model classes by class name.                                                                                             |
-| `controllers`    | `Record<string, Controller>`          | Controllers by URL.                                                                                                      |
-| `logger`         | `pino.Logger`                         | The logger of the current request (with its request id) inside a request, else the app's logger.                         |
-| `requestStorage` | `AsyncLocalStorage`                   | The async local storage that carries the request locals through each request.                                            |
-| `requestLocals`  | `{ transaction?, logger?, session? }` | The locals of the current request: its transaction (on transacted routes), logger and session. `{}` outside of requests. |
+| Name             | Type                           | Description                                                                                                                                  |
+| ---------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `basePath`       | `string`                       | The project directory, see the [constructor](#constructor).                                                                                  |
+| `config`         | `ApplicationConfig`            | The configuration, with the defaults of `logger` and `assets` merged in and `app.keys` removed.                                              |
+| `keys`           | `string[] \| undefined`        | The `app.keys` of the configuration.                                                                                                         |
+| `knex`           | `Knex`                         | The Knex instance.                                                                                                                           |
+| `isRunning`      | `boolean`                      | Whether the application is started.                                                                                                          |
+| `validator`      | [`Validator`](validator.md)    | The shared validator of all models.                                                                                                          |
+| `storages`       | `Record<string, Storage>`      | Storages by name. Augment `ApplicationStorages` for typed access.                                                                            |
+| `services`       | `Record<string, Service>`      | Services by name. Augment `ApplicationServices` for typed access.                                                                            |
+| `models`         | `Record<string, Class<Model>>` | Model classes by class name.                                                                                                                 |
+| `logger`         | `pino.Logger`                  | The application's logger.                                                                                                                    |
+| `requestStorage` | `AsyncLocalStorage`            | The async local storage that carries the request locals through transacted actions.                                                          |
+| `requestLocals`  | `{ transaction? }`             | The locals of the current request: the `transaction` of a transacted action that runs through `createObjectionAdapter(app)`. `{}` elsewhere. |
 
 #### Example
 
@@ -193,8 +156,8 @@ await app.setup()
 ```
 
 Initializes everything added and not yet initialized, in this order: storages,
-services, models, controllers. Can be called repeatedly; only new entries are
-initialized. Called by [`start()`](#start). Returns `Promise<void>`.
+services, models. Can be called repeatedly; only new entries are initialized.
+Called by [`start()`](#start). Returns `Promise<void>`.
 
 ### start()
 
@@ -203,9 +166,13 @@ await app.start()
 ```
 
 Calls [`setup()`](#setup), emits `'before:start'` (which starts the services),
-listens on `config.server` unless it is `false`, sets `isRunning`, starts the timer of
+sets `isRunning`, starts the timer of
 [`deleteExpiredRecords()`](#deleteexpiredrecords) and emits `'after:start'`.
-Returns `Promise<void>`.
+When a service fails to start, it emits `'after:stop'`, which stops the
+services, and throws the error. Returns `Promise<void>`.
+
+[`serve()`](controllers.md#serve) of `@ditojs/server/node` calls `start()` and
+[`stop()`](#stop) for the applications in its `services`.
 
 ### stop()
 
@@ -214,9 +181,8 @@ await app.stop(timeout)
 ```
 
 Stops the timer of [`deleteExpiredRecords()`](#deleteexpiredrecords), emits
-`'before:stop'`, clears `isRunning`, closes the server, and emits
-`'after:stop'` (which stops the services). Rejects if the server isn't
-running.
+`'before:stop'`, clears `isRunning`, and emits `'after:stop'` (which stops the
+services). Rejects if the application isn't running.
 
 #### Parameters
 
@@ -244,7 +210,7 @@ await app.deleteExpiredRecords()
 Calls [`deleteExpiredRecords()`](model.md#static-deleteexpiredrecords) on every
 model, each on its own, so that one failing doesn't stop the others, and then
 throws their errors together in an `AggregateError`. Runs every
-`config.app.deleteExpiredRecordsEvery` while the server is started, which
+`config.app.deleteExpiredRecordsEvery` while the application is started, which
 emits the errors as `'error'` events, and can be called directly, e.g. from a
 script. Returns `Promise<void>`. _Hook._
 
@@ -253,20 +219,23 @@ script. Returns `Promise<void>`. _Hook._
 Listen through the `events` constructor option, or `app.on()`. Listeners may
 be async; `emit()` awaits them.
 
-| Event            | Arguments     | Emitted                                                                                                                                                                                                                                        |
-| ---------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `'before:start'` |               | In `start()`, after `setup()`, before the server listens.                                                                                                                                                                                      |
-| `'after:start'`  |               | In `start()`, once the server listens.                                                                                                                                                                                                         |
-| `'before:stop'`  |               | In `stop()`, before the server closes.                                                                                                                                                                                                         |
-| `'after:stop'`   |               | In `stop()`, once the server is closed.                                                                                                                                                                                                        |
-| `'error'`        | `error, ctx?` | On errors: failed requests (with their `ctx`; errors thrown in controller actions arrive wrapped in a `ResponseError`), failed logins, failed asset removals, and uploaded images whose size can't be read (with a message string as `error`). |
+| Event            | Arguments | Emitted                                                                                                                                              |
+| ---------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `'before:start'` |           | In `start()`, after `setup()`.                                                                                                                       |
+| `'after:start'`  |           | At the end of `start()`.                                                                                                                             |
+| `'before:stop'`  |           | At the start of `stop()`.                                                                                                                            |
+| `'after:stop'`   |           | At the end of `stop()`, and when `start()` fails.                                                                                                    |
+| `'error'`        | `error`   | On errors of work that nobody awaits: the timer of `deleteExpiredRecords()`, failed removals of files, and uploaded images whose size can't be read. |
+
+The errors of requests aren't emitted: they go to `onError` of
+[`createApi()`](controllers.md#createapi).
 
 ```js
 const app = new Application({
   config,
   events: {
     'after:start'() {
-      this.logger.info('Bookshop server is up')
+      this.logger.info('The bookshop is open')
     },
     'before:stop, after:stop'() {
       // One listener for several events.
@@ -279,7 +248,7 @@ const app = new Application({
 
 The same asynchronous emitter, based on
 [EventEmitter2](https://github.com/EventEmitter2/EventEmitter2) with `:` as
-delimiter, is mixed into applications, controllers and model classes. Besides
+delimiter, is mixed into applications and model classes. Besides
 the methods below, EventEmitter2's other methods are available, e.g.
 `listenerCount()` and `waitFor()`.
 
@@ -500,133 +469,7 @@ const modelClass = app.findModel(modelClass => Book.isPrototypeOf(modelClass))
 Returns the first model class the callback returns truthy for. Returns
 `Class<Model> | null`.
 
-## Controllers
-
-### addController()
-
-```js
-app.addController(controller, namespace?)
-```
-
-Adds a controller. A class is instantiated as
-`new ControllerClass(app, namespace)`; then its `configure()` is called and it
-is registered under its `url`. See [Controllers](controllers.md).
-
-#### Parameters
-
-| Name         | Type                              | Description                       |
-| ------------ | --------------------------------- | --------------------------------- |
-| `controller` | `Controller \| Class<Controller>` | The controller class or instance. |
-| `namespace`  | `string`                          | Path namespace, e.g. `'admin'`.   |
-
-### addControllers()
-
-```js
-app.addControllers(controllers, namespace?)
-```
-
-Adds controllers. Nested objects and modules add their controllers with their
-key appended to the namespace. The keys of the controllers themselves aren't
-used: each controller takes its URL from its `path`, or from its class name
-(`BooksController` → `Books`, or `books` with `app.normalizePaths`).
-
-```js
-// With `app.normalizePaths: true`:
-app.addControllers(
-  {
-    books: BooksController, // /api/books
-    admin: { users: UsersController } // /api/admin/users
-  },
-  'api'
-)
-```
-
-### setupControllers()
-
-```js
-await app.setupControllers()
-```
-
-For each controller not yet initialized, calls `setup()`, awaits
-`initialize()`, mounts what `compose()` returns at its URL, and sets
-`isInitialized`.
-
-### getController()
-
-```js
-const controller = app.getController('/api/books')
-```
-
-Returns the controller registered under the URL. Returns
-[`Controller`](controllers.md) `| null`.
-
-### findController()
-
-```js
-const controller = app.findController(it => it.modelClass === Book)
-```
-
-Returns the first controller the callback returns truthy for. Returns
-[`Controller`](controllers.md) `| null`.
-
-### getAdminController()
-
-```js
-const admin = app.getAdminController()
-```
-
-Returns the first registered
-[`AdminController`](controllers.md#admincontroller). Returns `AdminController |
-null`.
-
-### defineAdminViteConfig()
-
-```js
-// admin.vite.config.js
-import app from './src/server/app.js'
-export default app.defineAdminViteConfig({ /* Vite config to merge */ })
-```
-
-Returns the Vite configuration of the admin, built by the admin controller and
-merged with `config` through Vite's `mergeConfig()`, which adds lists like
-`plugins` to the default ones. Throws without `config.admin.root`. Returns
-`Promise<UserConfig | null>`: `null` without an admin controller.
-
-### loadAdminViteConfig()
-
-```js
-const viteConfig = await app.loadAdminViteConfig()
-```
-
-Imports the default export of the first of `admin.vite.config.js`, `.mjs`,
-`.cjs` and `.ts` found in `basePath`. The admin controller uses it in
-development mode, falling back to `defineAdminViteConfig()`. Returns
-`Promise<UserConfig | null>`: `null` when there is no such file.
-
-## Routes
-
-### addRoute()
-
-```js
-app.addRoute(method, path, transacted, middlewares, controller?, action?)
-```
-
-Adds a route to the router. Controllers call this for their actions. Throws
-for unsupported HTTP methods.
-
-#### Parameters
-
-| Name          | Type                         | Description                                                |
-| ------------- | ---------------------------- | ---------------------------------------------------------- |
-| `method`      | `HttpMethod`                 | `'get'`, `'post'`, `'put'`, `'patch'`, `'delete'`, …       |
-| `path`        | `string`                     | The route path.                                            |
-| `transacted`  | `boolean`                    | Whether requests run in a transaction (`ctx.transaction`). |
-| `middlewares` | `Middleware \| Middleware[]` | The handlers, composed when several.                       |
-| `controller`  | `Controller \| null`         | The owning controller, exposed as `ctx.controller`.        |
-| `action`      | `object \| null`             | The action, exposed as `ctx.action`.                       |
-
-Matched requests get `ctx.route`, the route object `{ method, path,
-transacted, middleware, controller, action }`, and `ctx.params`.
+## Paths
 
 ### normalizePath()
 
@@ -635,7 +478,8 @@ app.normalizePath('relatedBooks') // 'related-books' with `app.normalizePaths`
 ```
 
 Hyphenates a camelCase path when `config.app.normalizePaths` is set, else
-returns it unchanged. Returns `string`.
+returns it unchanged. Model controllers name the paths of their relations and
+uploads with it. Returns `string`.
 
 ## Database
 
@@ -685,9 +529,10 @@ const { list, schema, asObject, dataName, validate } =
   app.compileParametersValidator(parameters, options?)
 ```
 
-Compiles action parameters, given as an object of schemas by name (the action
-receives one object) or an array of schemas with `name` (the action receives
-separate arguments). Types are coerced, arrays included. Returns
+Compiles the parameters of functions, e.g. of model filters, given as an
+object of schemas by name (the function receives one object) or an array of
+schemas with `name` (the function receives separate arguments). Types are
+coerced, arrays included. Returns
 `CompiledParametersValidator`: `{ list, schema, asObject, dataName, validate,
 hasModelRefs }`.
 
@@ -715,12 +560,11 @@ query out of the message (kept with `log.errors.sql`). _Hook._ Returns
 ### logError()
 
 ```js
-app.logError(error, ctx?)
+app.logError(error)
 ```
 
-Logs an error, unless Koa's `app.silent` is set: errors with a status below
-500 at level `info`, others at `error`, through the request's logger if `ctx`
-is given. The app calls it for its `'error'` events, unless `log.errors` is
+Logs an error: errors with a status below 500 at level `info`, others at
+`error`. The app calls it for its `'error'` events, unless `log.errors` is
 `false`. _Hook._
 
 ### formatError()
@@ -729,7 +573,7 @@ is given. The app calls it for its `'error'` events, unless `log.errors` is
 const formatted = app.formatError(error)
 ```
 
-Prepares an error for logging: drops CORS headers, and the stack and cause with
+Prepares an error for logging: drops its `headers`, and the stack and cause with
 `log.errors.stack === false`; formats it with `util.inspect()` when pretty
 printing. _Hook._ Returns `unknown`: the error copy, or a string when pretty
 printing.
@@ -739,7 +583,7 @@ printing.
 These methods do nothing and return `[]` unless a model named `Asset` or
 `AssetModel` is registered, see [`AssetMixin`](model.md#assetmixin). Models
 with [`static assets`](model.md#static-assets) call them from their hooks, and
-controllers call `createAssets()` for uploads.
+`defineUploads()` of `@ditojs/objection` calls `createAssets()` for uploads.
 
 ### releaseUnusedAssets()
 
@@ -951,19 +795,6 @@ app.setupKnex()
 
 Creates the Knex instance from `config.knex` when `knex.client` is set, with the
 snake case mappers and type parsers, and SQL logging with `log.sql`. _Hook._
-
-### setupMiddleware()
-
-```js
-app.setupMiddleware(middleware?)
-```
-
-Installs the middleware: logger, response time, request logging, error handling,
-context extensions, helmet, CORS, compression, ETag, request storage, route
-lookup, the passed `middleware`, body parser, transactions, session, the user
-handling, and the route handler. Middleware added later through
-Koa's `app.use()` sees the requests that the route handler passes on, e.g. those
-without a route. _Hook._
 
 ## Internal members
 

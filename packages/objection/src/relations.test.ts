@@ -245,6 +245,22 @@ describe('relations of model controllers', () => {
       }
     )
 
+    it('keeps the records of other parents out of graphs', async () => {
+      const request = createOrdersRequest(
+        {},
+        { graph: true, actions: { 'post': true, 'patch :id': true } }
+      )
+      const lines = [{ id: otherLine.id, title: 'Taken' }]
+      const patched = await request('PATCH', `orders/${first.id}`, { lines })
+      expect(patched.status).toBe(404)
+      const posted = await request('POST', 'orders', { name: 'New', lines })
+      expect(posted.status).toBe(409)
+      expect(await otherLine.$query()).toMatchObject({
+        orderId: second.id,
+        title: 'Two'
+      })
+    })
+
     it('answers missing and invalid parents with 404 and 400', async () => {
       const request = createOrdersRequest({ lines: { actions } })
       expect((await request('GET', 'orders/0/lines')).status).toBe(404)
@@ -300,6 +316,30 @@ describe('relations of model controllers', () => {
       const deleted = await request('DELETE', `${url}/${id}`)
       expect(deleted.data).toEqual({ count: 1 })
       expect(await getOrderId()).toBeNull()
+    })
+
+    it('moves records of other parents, unless `modify` leaves them out', async () => {
+      const note = await Note.query().insertAndFetch({
+        text: 'Theirs',
+        orderId: second.id
+      })
+      const url = `orders/${first.id}/order-notes`
+      const restricted = createOrdersRequest({
+        orderNotes: {
+          modify: query => query.where('text', 'Mine'),
+          actions: { post: true }
+        }
+      })
+      const refused = await restricted('POST', url, { id: note.id })
+      expect([refused.status, (await note.$query()).orderId]).toEqual([
+        404,
+        second.id
+      ])
+      const request = createOrdersRequest({
+        orderNotes: { actions: { post: true } }
+      })
+      expect((await request('POST', url, { id: note.id })).status).toBe(201)
+      expect((await note.$query()).orderId).toBe(first.id)
     })
 
     it('stores the extra columns of join tables', async () => {

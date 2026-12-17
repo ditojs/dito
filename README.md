@@ -1,7 +1,7 @@
 # Dito.js
 
 Dito.js is a declarative and modern web framework with a focus on API driven
-development, based on Koa.js, Objection.js and Vue.js
+development, based on Hono, Objection.js and Vue.js
 
 Dito.js consists of two main components: **Dito.js Server**, providing all
 classes and methods to build the server architecture, and **Dito.js Admin**, a

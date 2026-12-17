@@ -6,7 +6,7 @@ export type Schema = Record<string, any>
 export type Data = Record<string, any>
 export type Resource = Record<string, any>
 
-// The API configuration with the `url` that `AdminController` passes, the
+// The API configuration with the `url` that `createAdmin()` passes, the
 // defaults that `DitoAdmin` sets up, and the resources of `users` that it
 // derives:
 export type Api = Omit<ApiConfig, 'users'> &

@@ -214,8 +214,8 @@ outside of it, also inside transacted actions: use `Model.query(trx)` for
 queries in a transaction. Instance methods take it as last argument, e.g.
 `book.$patch(data, trx)`.
 
-Actions of controllers can run in a transaction of their own with
-`transacted: true`, and receive it as `ctx.transaction`, see
+The writing actions of controllers run in a transaction, and their handlers
+receive it as `em`, to pass to each query: `Book.query(em)`, see
 [Controllers](controllers.md#transactions). Code that runs deeper in a
 request reaches it as `app.requestLocals.transaction`.
 
@@ -338,7 +338,7 @@ const authors = await Author.query()
 Here `published` applies to the books, and to the authors too if `Author`
 had a `published` scope. This is useful when a whole graph should follow one
 rule, e.g. a model controller of a public API that only shows published
-content in all its data: `scope = '^published'`. The default scope is always a
+content in all its data: `scope: '^published'`. The default scope is always a
 graph scope.
 
 ### Allowing scopes
@@ -349,7 +349,7 @@ throw a [`QueryBuilderError`](errors.md). The `default` scope is always
 allowed:
 
 ```js
-Book.query().allowScope('published', 'inStock').find(ctx.query)
+Book.query().allowScope('published', 'inStock').find(query)
 ```
 
 Model controllers do this with their `allowScope` setting, see
@@ -475,9 +475,9 @@ Model controllers accept all filters of their model by default; their
 
 ### Parameters
 
-`parameters` describes the filter's arguments as schemas, like the parameters
-of [controller actions](controllers.md#parameters). The arguments are coerced
-to the schemas' types and validated; invalid arguments respond with a
+`parameters` describes the filter's arguments as schemas, like the
+[properties](models.md#properties) of models. The arguments are coerced to the
+schemas' types and validated; invalid arguments respond with a
 [`ValidationError`](errors.md#validation-errors).
 
 - An **object** of schemas passes the arguments to the handler as one object,

@@ -172,10 +172,9 @@ Named, parametrized query conditions (see
   property.
 - `{ handler, parameters? }`: `parameters` are validated and coerced first,
   invalid ones throw a `ValidationError`. An object of parameter schemas passes
-  one object to the handler, an array of named schemas separate arguments. As
-  with [controller actions](controllers.md#action-options), an array here is
-  read as `[schema, options]`, so wrap an array of schemas, or use the function
-  form. `response` is not validated.
+  one object to the handler, an array of named schemas separate arguments. An
+  array here is read as `[schema, options]`, so wrap an array of schemas, or
+  use the function form. `response` is not validated.
 - `{ filter, properties? }`: a registered filter type, see
   [`QueryFilters`](query-builder.md#queryfilters), applied to the property of
   the filter's name, or to each of `properties`, combined with `OR`. Built in:
@@ -276,9 +275,10 @@ static assets = {
 Properties that hold uploaded files (`AssetFile` objects, `type: 'asset'`), by
 data path, `*` and `**` wildcards included. Each names the
 [storage](storage.md) that keeps the files; `readDimensions` reads the width
-and height of images and videos uploaded through
-[controller assets](controllers.md#assets), and `readColorProfile` the color
-space of the ICC profile that uploaded JPEG and PNG images embed, see
+and height of images and videos uploaded through the
+[uploads](../../guide/server/storages.md#uploads) of controllers, and
+`readColorProfile` the color space of the ICC profile that uploaded JPEG and
+PNG images embed, see
 [File objects](../../guide/server/storages.md#file-objects). `maxSize`, in
 bytes or as a string like `'10MB'`, limits the files that writes import from
 the storage's `allowedImports` URLs or copy from other storages, but not
@@ -959,10 +959,9 @@ export class User extends UserMixin(Model) {
 }
 ```
 
-Users that log in with a username and password. Enable `app.session` in the
-[configuration](application.md#configapp), and serve the model through a
-[`UsersController`](controllers.md#userscontroller) for the `login`,
-`logout`, `session` and `self` actions.
+Users that log in with a username and password. Set them up with
+`createUsers()` of `@ditojs/auth`, which provides their logins, sessions and
+actions, see [Users](../../guide/server/users.md).
 
 #### Options
 
@@ -981,21 +980,7 @@ Set as `static options` on the model:
 | `[usernameProperty]` | `string`, required.                                                                                                                                                              |
 | `[passwordProperty]` | `string`, computed: not stored. Once the application is set up, setting it stores its bcrypt hash in `hash`; reading it returns `undefined`.                                     |
 | `hash`               | `string`, hidden: never sent to clients. Input that isn't [`trusted`](#parsejson) can't set it and throws a `ValidationError` with status 400: set `[passwordProperty]` instead. |
-| `lastLogin`          | `timestamp`, nullable. `UsersController` sets it on each login.                                                                                                                  |
-
-#### `static` authenticate()
-
-```js
-const user = await User.authenticate(ctx)
-```
-
-Checks the credentials in the request body, under `usernameProperty` and
-`passwordProperty`, and resolves to their user, without logging them in: the
-caller does so with `ctx.login(user)`, or
-[`'post login'`](controllers.md#userscontroller), which asks users with TOTP
-for their code first. Rejects with an
-[`AuthenticationError`](errors.md#authenticationerror): status 400 with "Missing
-credentials", or 401 with "Password or username is incorrect".
+| `lastLogin`          | `timestamp`, nullable. Set on each login.                                                                                                                                        |
 
 #### `static` setup()
 
@@ -1021,10 +1006,10 @@ for users without a password and for passwords that aren't strings.
 user.$hasRole('admin', 'editor') // 'editor'
 ```
 
-String values of [`authorize`](controllers.md#authorize) other than `$self` and
-`$owner` call it, so override it to store roles differently. _Hook._ Returns
-`string | false`: the first entry of the user's `roles` array that is one of
-`roles`, or `false`.
+Returns `string | false`: the first entry of the user's `roles` array that is
+one of `roles`, or `false`. The roles of
+[`authorize`](../../guide/server/controllers.md#authorization) are checked
+against the `roles` array itself.
 
 #### $hasOwner()
 
@@ -1032,58 +1017,13 @@ String values of [`authorize`](controllers.md#authorize) other than `$self` and
 user.$hasOwner(owner)
 ```
 
-`authorize: '$owner'` calls `$hasOwner(user)` on the requested member. Models
-owned by users implement their own `$hasOwner()`:
-
-```js
-export class Note extends Model {
-  $hasOwner(user) {
-    return this.userId === user.id
-  }
-}
-```
-
 Returns `boolean`: whether `owner` is this user.
-
-#### $isLoggedIn()
-
-```js
-user.$isLoggedIn(ctx)
-```
-
-Returns `boolean`: whether this user is the logged in user of the request,
-`ctx.state.user`.
 
 #### Sessions
 
-Logged in users are stored in the session as `<ModelName>-<id>`, so several
-user model classes can be used side by side. When a session is loaded, the
-user is fetched with the `sessionScope` and set as `ctx.state.user`; users that
-no longer exist, that the session scope excludes, or whose `hash` changed since
-the login, end the session. The session stores a hash of `hash` for this, and
-only updates it when the session's user changes their own password in a
-request of the session, wherever the password is set, so that this session
-stays logged in. Sessions without this hash, from before Dito.js 5.0 or from
-`ctx.login(user)` with users loaded without `hash`, get it on their next
-request: a change before that doesn't end them. Password changes written
-through a query without the user's id, e.g.
-`User.query().findById(id).patch({ password })`, can't be matched to the
-session and end it too.
-`ctx.login(user, { session: false })` logs a user in for the request only, and
-`ctx.isAuthenticated()` tells whether the request has a user.
-
-#### Login events
-
-`ctx.login()` and `ctx.logout()`, which `UsersController` calls, emit
-`'before:login'`, `'after:login'`, `'before:logout'` and `'after:logout'` on
-the user's model class, with the user
-and the options of the call as arguments:
-
-```js
-User.on('after:login', async (user, options) => {
-  user.$app.logger.info(`${user.username} logged in`)
-})
-```
+`@ditojs/auth` keeps the sessions of logged in users, see
+[Users](../../guide/server/users.md). When a session is loaded, its user is
+fetched with the `sessionScope`.
 
 ### SessionMixin
 
@@ -1093,16 +1033,14 @@ import { SessionModel } from '@ditojs/app'
 export class Session extends SessionModel {}
 ```
 
-A model to store [koa-session](https://github.com/koajs/session) sessions in
-the database. Adds `id` (`string`, primary), `value` (`object`) and
-`expiresAt` (`timestamp`, nullable, indexed). Use it with
-`app.session.modelClass`, the model's name or class:
+A model to store the sessions of users in the database. Adds `id` (`string`,
+primary), `value` (`object`) and `expiresAt` (`timestamp`, nullable, indexed).
+Use it with `app.session.modelClass`, the model's name or class:
 
 ```js
 const app = new Application({
   config: {
     app: {
-      keys: ['…'],
       session: { modelClass: 'Session' }
     }
   },
@@ -1110,10 +1048,8 @@ const app = new Application({
 })
 ```
 
-Sessions are read and written in the transaction of the request, if there is
-one. [`app.deleteExpiredRecords()`](application.md#deleteexpiredrecords)
-deletes sessions past their `expiresAt`. Sessions with `maxAge: 'session'` have
-no `expiresAt` and are never deleted, as only the browser knows when they end.
+[`app.deleteExpiredRecords()`](application.md#deleteexpiredrecords) deletes
+sessions past their `expiresAt`.
 
 ### CredentialMixin
 
@@ -1124,7 +1060,7 @@ export class Credential extends CredentialModel {}
 ```
 
 A model to store the credentials of users beyond their password: their
-[passkeys and TOTP](controllers.md#userscontroller). One table holds the
+[passkeys and TOTP](../../guide/server/users.md). One table holds the
 credentials of all user models. Use it with
 `app.authentication.credentials.modelClass`, the model's name or class, see
 [`config.app`](application.md#configapp).

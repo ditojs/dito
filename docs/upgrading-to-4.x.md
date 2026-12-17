@@ -797,7 +797,7 @@ defineType({
 - Since 4.5, hooks identify custom actions by their method and path, without
   colons, e.g. `'before:member:get-tech-doc-format'` for
   `'get tech-doc-:format'`, see
-  [Hooks](./api/server/controllers.md#hooks). Keys with the action's key keep
+  the hooks of controllers. Keys with the action's key keep
   working until 6.0, with a deprecation warning. Two actions of the same type
   with the same identifier throw: change the route of one of them. Wildcard
   hooks like `'before:*:*'` also run for actions with route parameters.

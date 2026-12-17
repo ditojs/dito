@@ -22,7 +22,7 @@ export type DitoAdminOptions<
 > = AdminOptions & {
   /**
    * The base, api and settings passed from
-   * `AdminController`.
+   * `createAdmin()`.
    *
    * @defaultValue `globalThis.dito`
    */

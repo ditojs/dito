@@ -180,7 +180,7 @@ export async function mountAdmin({
     }
     return request(options)
   })
-  // `AdminController` provides the `dito` object as `window.dito` too:
+  // `createAdmin()` provides the `dito` object as `window.dito` too:
   window.dito = { base: '/', settings }
   const dito: DitoAdmin = new DitoAdmin(element, {
     dito: window.dito,

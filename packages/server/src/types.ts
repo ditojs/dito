@@ -20,12 +20,12 @@ export interface User {
 }
 
 // The handle of the database, which adapters type by augmenting
-// `DitoVariables`, such as `@ditojs/mikro/types`. A property of
-// `DitoVariables` itself couldn't change its type.
+// `DitoVariables`, such as `@ditojs/objection`. A property of `DitoVariables`
+// itself couldn't change its type.
 interface DatabaseVariables {
   // The database handle of the request, from `connect()` of the API's
-  // adapter, such as a fork of MikroORM's entity manager. During a
-  // transaction, the transaction's handle.
+  // adapter, such as the knex instance. During a transaction, the
+  // transaction's handle.
   em: any
 }
 
@@ -159,8 +159,8 @@ export type Transact = <T>(
   fn: () => Promise<T>
 ) => Promise<T>
 
-// The database of an app, such as `createMikroAdapter(orm)`. An API uses the
-// parts that it finds.
+// The database of an app, such as `createObjectionAdapter(app)`. An API uses
+// the parts that it finds.
 export interface Adapter {
   // The database handle of a request, as `c.var.em`.
   connect?: (
@@ -183,7 +183,8 @@ export interface Service {
   stop?: () => void | Promise<void>
 }
 
-// Called with each error with a status of 500 or above, for the app's logs.
+// Called with each error with a status of 500 or above, and with those of other
+// libraries, for the app's logs.
 export type ReportError = (context: {
   error: unknown
   c: Context
