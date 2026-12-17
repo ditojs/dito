@@ -157,9 +157,10 @@ The SQL query isn't sent, unless `log.errors.sql` is set in the
 
 ## Logging
 
-Errors of requests with a status of 500 or above go to the `onError` option
-of `createApi()` and `createHono()`, which logs them with `console.error()`
-by default, see [Controllers](controllers.md#errors). To log them with the
+Errors of requests with a status of 500 or above, and those of other libraries
+with a `status` but without `expose`, go to the `onError` option of
+`createApi()` and `createHono()`, which logs them with `console.error()` by
+default, see [Controllers](controllers.md#errors). To log them with the
 application's logger, pass its `logError()`:
 
 ```js

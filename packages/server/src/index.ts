@@ -10,6 +10,7 @@ export type {
   DitoVariables,
   Handler,
   HandlerContext,
+  Logger,
   Middleware,
   MixinDefinition,
   RequestContext,

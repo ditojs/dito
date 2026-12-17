@@ -126,6 +126,14 @@ describe('lists of model controllers', () => {
     expect(data).toEqual({ title: 'Dune' })
   })
 
+  it('refuses the names of object methods as scopes and properties', async () => {
+    for (const query of [
+      'scope=toString', 'order=__proto__', 'order=toString'
+    ]) {
+      expect((await get(`books?${query}`)).status).toBe(400)
+    }
+  })
+
   it('restricts what requests may use', async () => {
     const getStatus = async (
       query: string,

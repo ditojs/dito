@@ -29,6 +29,22 @@ interface DatabaseVariables {
   em: any
 }
 
+type Log = {
+  (data: object, message?: string): void
+  (message: string): void
+}
+
+// The logger of `createHono()`, with the methods of pino's loggers that
+// handlers and Dito call.
+export interface Logger {
+  child: (bindings: Record<string, unknown>) => Logger
+  trace: Log
+  debug: Log
+  info: Log
+  warn: Log
+  error: Log
+}
+
 // The variables of each request on Hono's context. Dito sets these, and its
 // packages add their own by augmenting this interface.
 export interface DitoVariables extends DatabaseVariables {
@@ -37,6 +53,9 @@ export interface DitoVariables extends DatabaseVariables {
   // The `onError` of the API, for errors that no response reports, such as
   // those of work that outlives the request.
   onError: ReportError
+  // The logger of the request, which adds the id of the request to what it
+  // logs. Undefined without the `logger` of `createHono()`.
+  logger: Logger | undefined
   // The key of the action that runs, such as `get` or `post :id/publish`.
   action: string
   // The result of the `body` schema, else the JSON body of a write: `{}` when

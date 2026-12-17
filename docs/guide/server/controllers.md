@@ -43,6 +43,7 @@ A handler gets one object, its context:
 | `user`   | The signed-in user, or `null`.                                     |
 | `em`     | The handle of the database, see [Transactions](#transactions).     |
 | `action` | The key of the action, such as `get opening-hours`.                |
+| `logger` | The logger of the request, see [Serving](#serving).                |
 | `c`      | [Hono's context](https://hono.dev/docs/api/context), with request. |
 | `next`   | Runs the handler beneath, see [Mixins](#mixins).                   |
 
@@ -112,15 +113,34 @@ await serve(hono, { port: 8080, services: [app] })
 - `users` are the users of the API, see
   [Users and sessions](#users-and-sessions). Without them, `user` is always
   `null`, and `authorize` can't name roles.
-- `onError` gets every error that responds with 500 or above. By default, it
-  logs them with `console.error()`.
+- `onError` gets every error that responds with 500 or above, and those of
+  other libraries. By default, it logs them with `console.error()`.
 
 `createHono()` creates a Hono app with Dito.js' JSON errors, also for unknown
 paths, and with Hono's standard middleware: secure headers, a CSRF check and a
 body limit of 1 MB are on, CORS and ETags are off. Its
 [options](../../api/server/controllers.md#createhono) configure each, and
-`proxy` sets the number of reverse proxies in front of the app. Add routes and
-middleware of your own as on any Hono app.
+`proxy` sets the number of reverse proxies in front of the app. The proxy has
+to set `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-For` itself, as
+clients could otherwise send their own. Add routes and middleware of your own
+as on any Hono app.
+
+With `logger`, the app logs each request of its APIs with the method, path,
+status and duration, and handlers get a `logger` that adds the id of the
+request to what they log. Errors are logged with it too, and each response
+carries the id in the `X-Request-Id` header, so that reports of problems can
+name it. Pass the logger of the application:
+
+```js
+const hono = createHono({ logger: app.logger })
+```
+
+```js
+'post :id/refund': async ({ logger, params }) => {
+  logger.info({ orderId: params.id }, 'Refunding order')
+  // …
+}
+```
 
 `serve()` of `@ditojs/server/node` listens with `@hono/node-server`. It starts
 its `services` in order before the server listens, and stops them in reverse

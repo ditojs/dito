@@ -1,10 +1,11 @@
 import type { Context, ErrorHandler, NotFoundHandler } from 'hono'
 import { HTTPException } from 'hono/http-exception'
-import { isNumber, isString } from '@ditojs/utils'
+import { isBoolean, isNumber, isString } from '@ditojs/utils'
 import type { Adapter, ReportError } from './types.ts'
 
 // Errors respond with JSON: `{ type, message, status, code, errors }`. Those
-// with a status of 500 or above also go to `onError`.
+// with a status of 500 or above and those of other libraries also go to
+// `onError`.
 const titles: Record<number, string> = {
   400: 'Bad Request',
   401: 'Unauthorized',
@@ -137,9 +138,12 @@ export function createErrorHandler({
   toHttpError?: Adapter['toHttpError']
 } = {}): ErrorHandler {
   return async (error, c) => {
-    const httpError = convertStatusError(toHttpError?.({ error, c }) ?? error)
+    const convertedError = toHttpError?.({ error, c }) ?? error
+    const httpError = convertStatusError(convertedError)
     const body = (httpError ?? new HttpError(500)).toJSON()
-    if (body.status >= 500) await onError({ error, c })
+    if (body.status >= 500 || !isClientError(convertedError)) {
+      await onError({ error, c })
+    }
     const response = Response.json(body, { status: body.status })
     // Keep the headers set before the error, such as cookies and those of
     // `cors()`, and those of an `HTTPException`, such as `WWW-Authenticate`:
@@ -195,6 +199,22 @@ function convertStatusError(error: unknown) {
       : undefined
 }
 
-export function logError({ error }: { error: unknown }) {
-  console.error(error)
+// Tell errors that answer the client from those that only happen to have a
+// `status`, such as the one of a failed request to another service:
+function isClientError(error: unknown) {
+  return (
+    error instanceof HttpError ||
+    error instanceof HTTPException ||
+    isBoolean((error as { expose?: unknown } | null)?.expose)
+  )
+}
+
+// Log with the logger of the request, so that the error has the request's id:
+export function logError({ error, c }: Parameters<ReportError>[0]) {
+  const { logger } = c.var
+  if (logger) {
+    logger.error({ err: error })
+  } else {
+    console.error(error)
+  }
 }

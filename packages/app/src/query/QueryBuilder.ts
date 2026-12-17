@@ -240,7 +240,7 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
         if (
           checkAllowedScopes &&
           this.#allowScopes &&
-          !this.#allowScopes[scope]
+          !Object.hasOwn(this.#allowScopes, scope)
         ) {
           throw new QueryBuilderError(
             `Query scope '${scope}' is not allowed.`

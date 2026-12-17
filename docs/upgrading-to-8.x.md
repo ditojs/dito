@@ -107,7 +107,8 @@ closed, so `services: [app]` runs `app.start()` and `app.stop()`.
 | `app.proxy`                                    | `proxy`, the number of trusted proxies                             |
 | `ctx.ip`                                       | `getClientAddress(c)` of `@ditojs/server/node`                     |
 | `app.compress`, `app.responseTime`             | Removed: add Hono's `compress()` or `timing()` with `hono.use()`   |
-| `log.requests`, `log.routes`                   | Removed: add a logger with `hono.use()`, e.g. Hono's `logger()`    |
+| `log.requests`                                 | `logger` of `createHono()`: `createHono({ logger: app.logger })`   |
+| `log.routes`                                   | Removed                                                            |
 | `app.keys` for cookies and password resets     | `secrets` of `createUsers()`. `app.keys` still sign uploaded files |
 | `app.session`, the options of koa-session      | `session` of `createUsers()`: `expiresAfter` and `cookieName`      |
 | `app.name`, `app.authentication.passwordReset` | `name` and `passwordReset` of `users.defineActions()`              |
@@ -119,8 +120,6 @@ Of `config.app`, only `normalizePaths`, `deleteExpiredRecordsEvery`,
 
 - `csrf` is new and on by default, for requests with an `Origin` header:
   admins on another origin than the API set its `origin` option.
-- `cors` no longer exposes `Dito-Record-Version` and `Dito-Record-Graph` by
-  itself: list them in its `exposeHeaders` for admins on another origin.
 - `normalizePaths` only hyphenates the paths of relations and uploads.
   Controllers state their `path` as it is routed.
 
@@ -263,7 +262,7 @@ the same values from `c.var`.
 | `ctx.set()`, `ctx.status = 201`          | `c.header()`, `c.status(201)`                 |
 | `ctx.body = stream`, `ctx.attachment()`  | `return sendFile(c, stream, { filename })`    |
 | `ctx.redirect(url)`                      | `return c.redirect(url)`                      |
-| `ctx.logger`                             | `app.logger`                                  |
+| `ctx.logger`                             | `logger`, with `logger` of `createHono()`     |
 | `ctx.app`, `ctx.controller`, `ctx.route` | Removed                                       |
 
 Handlers return data, which is sent as JSON, or a `Response`. Returning nothing
@@ -542,8 +541,8 @@ mixin, at the same paths, see [Uploads](guide/server/storages.md#uploads):
 - Errors answer as JSON whatever the request accepts, also unknown paths, with
   404 and `Not Found`.
 - Bodies that aren't valid JSON answer 400.
-- Only errors with a status of 500 and above are reported, to `onError`. 7.x
-  emitted all of them as `'error'` on the app.
+- Only errors with a status of 500 and above and those of other libraries are
+  reported, to `onError`. 7.x emitted all of them as `'error'` on the app.
 
 ## Types
 

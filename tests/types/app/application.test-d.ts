@@ -11,6 +11,7 @@ import {
   type UserModel,
   useApp
 } from '@ditojs/app'
+import type { Logger } from '@ditojs/server'
 import type { app } from './fixtures.ts'
 
 describe('Application', () => {
@@ -82,5 +83,11 @@ describe('Application', () => {
     expectTypeOf(application.requestLocals.session).toEqualTypeOf<
       Record<string, any> | null | undefined
     >()
+  })
+})
+
+describe('Application logger', () => {
+  it('is a logger of `createHono()`', () => {
+    expectTypeOf<Application['logger']>().toExtend<Logger>()
   })
 })
