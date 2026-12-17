@@ -57,15 +57,14 @@ describe('DitoAdmin', () => {
       '#app',
       {
         dito: {
-          settings: { forceDragFallback: true },
-          authentication: {
-            hasPasskeys: true,
-            hasTotp: true,
-            hasPasswordChange: true,
-            hasPasswordReset: true
-          }
+          settings: { forceDragFallback: true }
         },
-        api: { users: { login: { path: 'sign-in' } } }
+        api: {
+          users: {
+            login: { path: 'sign-in' },
+            capabilities: { path: 'features' }
+          }
+        }
       }
     ])
   })

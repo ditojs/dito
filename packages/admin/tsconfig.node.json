@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    // The scripts of the entries that run in Node, next to their declarations:
+    "declaration": false,
+    "emitDeclarationOnly": false
+  },
+  "include": ["src/server", "src/vite"]
+}

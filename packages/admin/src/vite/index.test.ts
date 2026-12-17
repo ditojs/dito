@@ -1,7 +1,13 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { build } from 'vite'
+import {
+  build,
+  createServer,
+  type InlineConfig,
+  type Plugin,
+  type Rollup
+} from 'vite'
 import { defineAdminViteConfig } from './index.ts'
 
 describe('defineAdminViteConfig()', () => {
@@ -85,5 +91,225 @@ describe('defineAdminViteConfig()', () => {
       expect(code).not.toMatch(/^import[^;]*views-/m)
       expect(code).not.toMatch(/\bfrom\s*["']\.\.\/views\//)
     }
+  })
+  it(`adds the lists of the app's config to the default ones`, async () => {
+    const options = { root, base: '/admin', mode: 'development' } as const
+    const defaults = await defineAdminViteConfig(options)
+    const config = await defineAdminViteConfig({
+      ...options,
+      plugins: [{ name: 'catalog' }],
+      optimizeDeps: { exclude: ['catalog-utils'] },
+      resolve: { alias: [{ find: '#views', replacement: '/views' }] }
+    })
+    const getNames = ({ plugins }: InlineConfig) =>
+      (plugins as (Plugin | null)[]).map(plugin => plugin?.name)
+    expect(getNames(config)).toEqual([...getNames(defaults), 'catalog'])
+    expect(config.optimizeDeps!.exclude).toEqual([
+      ...defaults.optimizeDeps!.exclude!,
+      'catalog-utils'
+    ])
+    // The aliases of the app come first, to take precedence:
+    expect(config.resolve!.alias).toEqual([
+      { find: '#views', replacement: '/views' },
+      { find: '@', replacement: root }
+    ])
+  })
+
+  it('defines the config for roots that only exist when building', async () => {
+    // Tools load the config from other directories, e.g. knip:
+    const root = path.join(os.tmpdir(), 'dito-admin-missing')
+    const config = await defineAdminViteConfig({ root, base: '/admin' })
+    expect(config.root).toBe(root)
+  })
+
+  describe('with Dito.js packages', () => {
+    let dir: string
+
+    beforeEach(async () => {
+      // Vite resolves to real paths, also of the temporary directory:
+      dir = await fs.realpath(
+        await fs.mkdtemp(path.join(os.tmpdir(), 'dito-packages-'))
+      )
+    })
+
+    afterEach(async () => {
+      await fs.rm(dir, { recursive: true })
+    })
+
+    // Write a package with the exports of Dito.js' admin and UI packages:
+    async function createPackage(
+      packagePath: string,
+      exports: Record<string, unknown> = {
+        '.': { import: './dist/index.js' },
+        './style.css': './dist/style.css',
+        './src': './src/index.ts'
+      }
+    ) {
+      await fs.mkdir(path.join(packagePath, 'src'), { recursive: true })
+      await fs.mkdir(path.join(packagePath, 'dist'))
+      await fs.writeFile(
+        path.join(packagePath, 'package.json'),
+        JSON.stringify({ type: 'module', exports })
+      )
+      for (const file of ['src/index.ts', 'dist/index.js', 'dist/style.css']) {
+        await fs.writeFile(path.join(packagePath, file), '')
+      }
+      return packagePath
+    }
+
+    // Write a package with the exports of Dito.js' utils in a checkout:
+    function createUtilsPackage(packagePath: string) {
+      return createPackage(packagePath, {
+        '.': {
+          '@ditojs/source': './src/index.ts',
+          'import': './dist/index.js'
+        }
+      })
+    }
+
+    // Link `node_modules/@ditojs/${name}` inside `from` to the package `to`:
+    async function linkPackage(from: string, name: string, to: string) {
+      const modulePath = path.join(from, 'node_modules', '@ditojs', name)
+      await fs.mkdir(path.dirname(modulePath), { recursive: true })
+      await fs.symlink(to, modulePath)
+    }
+
+    async function createCheckout() {
+      const admin = await createPackage(path.join(dir, 'dito/packages/admin'))
+      const ui = await createPackage(path.join(dir, 'dito/packages/ui'))
+      const utils = await createUtilsPackage(
+        path.join(dir, 'dito/packages/utils')
+      )
+      await linkPackage(admin, 'ui', ui)
+      await linkPackage(path.join(dir, 'app'), 'admin', admin)
+      await linkPackage(path.join(dir, 'app'), 'ui', ui)
+      await linkPackage(path.join(dir, 'app'), 'utils', utils)
+    }
+
+    // Install the packages like pnpm does, linked to its store inside
+    // `node_modules`, and return the store's path relative to `dir`:
+    async function createInstallation() {
+      const store = 'app/node_modules/.pnpm/node_modules/@ditojs'
+      const admin = await createPackage(path.join(dir, store, 'admin'))
+      const ui = await createPackage(path.join(dir, store, 'ui'))
+      const utils = await createUtilsPackage(path.join(dir, store, 'utils'))
+      await linkPackage(path.join(dir, 'app'), 'admin', admin)
+      await linkPackage(path.join(dir, 'app'), 'ui', ui)
+      await linkPackage(path.join(dir, 'app'), 'utils', utils)
+      return store
+    }
+
+    // Resolve the imports of the app's admin through its vite config, to the
+    // files relative to `dir`, or to 'empty' for empty modules:
+    async function resolveImports(
+      mode: 'production' | 'development',
+      ids: string[],
+      config?: InlineConfig
+    ) {
+      const root = path.join(dir, 'app')
+      const server = await createServer({
+        ...(await defineAdminViteConfig({
+          ...config,
+          root,
+          base: '/admin',
+          mode
+        })),
+        logLevel: 'silent',
+        server: { middlewareMode: true, ws: false },
+        // Resolve the packages themselves, not their optimized dependencies:
+        optimizeDeps: { noDiscovery: true }
+      })
+      const { pluginContainer } = server
+      const resolve = async (id: string) => {
+        const resolved = (await pluginContainer.resolveId(
+          id,
+          path.join(root, 'index.js')
+        ))!
+        const result = await pluginContainer.load(resolved.id)
+        return (result as Rollup.SourceDescription | null)?.code === ''
+          ? 'empty'
+          : path.relative(dir, resolved.id)
+      }
+      try {
+        return Object.fromEntries(
+          await Promise.all(ids.map(async id => [id, await resolve(id)]))
+        )
+      } finally {
+        await server.close()
+      }
+    }
+
+    const ids = [
+      '@ditojs/admin',
+      '@ditojs/admin/style.css',
+      '@ditojs/ui',
+      '@ditojs/ui/style.css',
+      '@ditojs/utils'
+    ]
+
+    it('loads linked packages from their sources in development mode', async () => {
+      await createCheckout()
+      expect(await resolveImports('development', ids)).toEqual({
+        '@ditojs/admin': 'dito/packages/admin/src/index.ts',
+        '@ditojs/admin/style.css': 'empty',
+        '@ditojs/ui': 'dito/packages/ui/src/index.ts',
+        '@ditojs/ui/style.css': 'empty',
+        '@ditojs/utils': 'dito/packages/utils/src/index.ts'
+      })
+    })
+
+    it(`loads linked packages from their sources with the app's own conditions`, async () => {
+      await createCheckout()
+      expect(
+        await resolveImports('development', ['@ditojs/utils'], {
+          resolve: { conditions: ['custom'] }
+        })
+      ).toEqual({ '@ditojs/utils': 'dito/packages/utils/src/index.ts' })
+    })
+
+    it('loads linked packages from their builds in production mode', async () => {
+      await createCheckout()
+      expect(await resolveImports('production', ids)).toEqual({
+        '@ditojs/admin': 'dito/packages/admin/dist/index.js',
+        '@ditojs/admin/style.css': 'dito/packages/admin/dist/style.css',
+        '@ditojs/ui': 'dito/packages/ui/dist/index.js',
+        '@ditojs/ui/style.css': 'dito/packages/ui/dist/style.css',
+        '@ditojs/utils': 'dito/packages/utils/dist/index.js'
+      })
+    })
+
+    it('loads installed packages from their builds in development mode', async () => {
+      const store = await createInstallation()
+      expect(await resolveImports('development', ids)).toEqual({
+        '@ditojs/admin': `${store}/admin/dist/index.js`,
+        '@ditojs/admin/style.css': `${store}/admin/dist/style.css`,
+        '@ditojs/ui': `${store}/ui/dist/index.js`,
+        '@ditojs/ui/style.css': `${store}/ui/dist/style.css`,
+        '@ditojs/utils': `${store}/utils/dist/index.js`
+      })
+    })
+
+    async function getExcludedPackages() {
+      const config = await defineAdminViteConfig({
+        root: path.join(dir, 'app'),
+        base: '/admin',
+        mode: 'development'
+      })
+      return config.optimizeDeps!.exclude
+    }
+
+    it('excludes linked packages from pre-bundling', async () => {
+      await createCheckout()
+      expect(await getExcludedPackages()).toEqual([
+        '@ditojs/admin',
+        '@ditojs/ui',
+        '@ditojs/utils'
+      ])
+    })
+
+    it('pre-bundles installed packages', async () => {
+      await createInstallation()
+      expect(await getExcludedPackages()).toEqual([])
+    })
   })
 })

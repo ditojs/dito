@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { Hono, type Context, type Next } from 'hono'
 import { createAdaptorServer } from '@hono/node-server'
-import type { User } from '@ditojs/server'
+import type { User } from '@ditojs/next'
 import { createAdmin, type AdminServer } from './index.ts'
 
 // Routes the admin at `/admin` of a host app, as apps do.
@@ -333,6 +333,32 @@ describe('createAdmin() in development', () => {
   it('sends dito.js itself', async () => {
     const code = await (await request('/admin/dito.js')).text()
     expect(code).toContain('"path": "admins"')
+  })
+
+  it(`watches the Dito.js packages next to the app's ignored files`, async () => {
+    let ignored: unknown
+    const admin = createAdmin({
+      base: '/admin',
+      authorize: true,
+      vite: {
+        root: path.join(import.meta.dirname, '../test/admin-app'),
+        configFile: false,
+        logLevel: 'silent',
+        optimizeDeps: { noDiscovery: true },
+        server: { watch: { ignored: ['**/covers/**'] } },
+        plugins: [
+          {
+            name: 'read-config',
+            configResolved(config) {
+              ignored = config.server.watch?.ignored
+            }
+          }
+        ]
+      }
+    })
+    await vi.waitFor(() => expect(ignored).toBeDefined())
+    await admin.stop()
+    expect(ignored).toEqual(['!**/node_modules/@ditojs/**', '**/covers/**'])
   })
 
   it('answers other paths with 404', async () => {

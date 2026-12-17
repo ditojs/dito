@@ -730,7 +730,7 @@ collection = {
     'get',
     'post login',
     'post logout',
-    'get session',
+    'get capabilities',
     'get self',
     'post confirm-access'
   ]

@@ -8,13 +8,14 @@ import type { HttpBindings } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { RESPONSE_ALREADY_SENT } from '@hono/node-server/utils/response'
 import type { InlineConfig, ViteDevServer } from 'vite'
-import { asArray, assignDeeply, isArray, isString } from '@ditojs/utils'
+import { asArray, isArray, isString } from '@ditojs/utils'
 import {
   isAuthorized,
   type Authorize,
   type CreateApiOptions,
-  type User
-} from '@ditojs/server'
+  type DitoEnv
+} from '@ditojs/next'
+import { createRequestContext } from '@ditojs/next/internal'
 import { normalizeBase } from './normalizeBase.ts'
 
 // The admin as a Hono app, for the host to mount with `app.route(base, admin)`.
@@ -44,11 +45,7 @@ export interface CreateAdminOptions {
   vite?: InlineConfig | string
 }
 
-interface AdminEnv {
-  Variables: { user: User | null }
-}
-
-export type AdminServer = Hono<AdminEnv> & {
+export type AdminServer = Hono<DitoEnv> & {
   // Stops Vite in development.
   stop: () => Promise<void>
 }
@@ -62,7 +59,7 @@ export function createAdmin(options: CreateAdminOptions): AdminServer {
     throw new Error('Unable to check the roles of the admin without `users`.')
   }
   const getFilePath = (pathname: string) => pathname.slice(base.length)
-  const app = new Hono<AdminEnv>()
+  const app = new Hono<DitoEnv>()
   let stop = async () => {}
 
   const dito = { base, api, settings }
@@ -92,7 +89,7 @@ export function createAdmin(options: CreateAdminOptions): AdminServer {
     app.use('/views/*', ...handlers, async (c, next) => {
       const user = (await users?.getUser({ c })) ?? null
       c.set('user', user)
-      if (await isAuthorized(c, authorize)) return next()
+      if (await isAuthorized(createRequestContext(c), authorize)) return next()
       return user ? c.text('Forbidden', 403) : c.text('Unauthorized', 401)
     })
   }
@@ -162,7 +159,7 @@ const viewsPathPattern = /^\/views[/.:]/iu
 async function startVite(
   configOrFile: InlineConfig | string
 ): Promise<ViteDevServer> {
-  const { createServer, loadConfigFromFile } = await import('vite')
+  const { createServer, loadConfigFromFile, mergeConfig } = await import('vite')
   const config = isString(configOrFile)
     ? {
         ...(await loadConfigFromFile(
@@ -178,14 +175,16 @@ async function startVite(
     : configOrFile
   const port = config.server?.port ?? (await getFreePort())
   return createServer(
-    assignDeeply(
-      {
-        server: {
-          // Watch the Dito.js packages, although they're in `node_modules`.
-          watch: { ignored: ['!**/node_modules/@ditojs/**'] }
-        }
-      },
-      config,
+    mergeConfig(
+      mergeConfig(
+        {
+          server: {
+            // Watch the Dito.js packages, although they're in `node_modules`.
+            watch: { ignored: ['!**/node_modules/@ditojs/**'] }
+          }
+        },
+        config
+      ),
       {
         server: {
           middlewareMode: true,
@@ -194,7 +193,7 @@ async function startVite(
           ws: { port, protocol: config.server?.https ? 'wss' : 'ws' }
         }
       }
-    ) as InlineConfig
+    )
   )
 }
 

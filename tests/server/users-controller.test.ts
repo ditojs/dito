@@ -81,6 +81,7 @@ class Members extends UsersController {
       'post login',
       'post logout',
       'get session',
+      'get capabilities',
       'get self',
       'post confirm-access',
       'post broken-login'
@@ -332,6 +333,16 @@ describe('UsersController', () => {
     const self = await request('/members/self')
     expect(self.status).toBe(204)
     expect(self.data).toBeNull()
+  })
+
+  it('answers the features that it routes, also without a login', async () => {
+    const request = createClient(url)
+    expect((await request('/members/capabilities')).data).toEqual({
+      hasPasskeys: false,
+      hasTotp: false,
+      hasPasswordChange: false,
+      hasPasswordReset: false
+    })
   })
 
   it('logs in members and persists the session in the database', async () => {

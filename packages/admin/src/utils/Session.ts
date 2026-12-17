@@ -15,6 +15,14 @@ import type { AdminContext } from './AdminContext.ts'
 import type { Api } from './types.ts'
 import type { RequestMethodResponse } from '../schema/index.ts'
 
+// What the users API offers, from its `get capabilities` action:
+export interface Capabilities {
+  hasPasskeys?: boolean
+  hasTotp?: boolean
+  hasPasswordChange?: boolean
+  hasPasswordReset?: boolean
+}
+
 // The `login` options of the admin:
 export interface LoginOptions {
   additionalFields?: Record<string, any>
@@ -36,6 +44,8 @@ export class Session {
   // The responses of `request({ cache: 'global' })`, kept for the same user:
   /** @internal */
   loadCache: Record<string, Promise<any>> = {}
+  /** @internal */
+  capabilities: Capabilities = {}
 
   /** @internal */
   constructor({
@@ -72,7 +82,14 @@ export class Session {
       const { path, query } = router.currentRoute.value
       await router.replace({ path, query })
     }
-    if (await this.fetchUser()) {
+    // Load the capabilities along with the user, and set the user once both
+    // are there, as the login dialog and the account menu need them:
+    const [, user] = await Promise.all([
+      this.#fetchCapabilities(),
+      this.#loadUser()
+    ])
+    this.#setUser(user)
+    if (user) {
       await this.#resolveViews()
     } else {
       await this.login()
@@ -87,10 +104,7 @@ export class Session {
     const loginData = await this.#adminContext.showDialog<
       Record<string, any> | 'passkey' | 'passwordReset'
     >(
-      createLoginDialog(
-        this.#adminContext.authentication,
-        this.#login.additionalFields
-      )
+      createLoginDialog(this.capabilities, this.#login.additionalFields)
     )
     if (!loginData) {
       return null
@@ -171,7 +185,7 @@ export class Session {
       { password: string } | 'passkey'
     >(
       createConfirmAccessDialog(
-        this.#adminContext.authentication,
+        this.capabilities,
         // Only logged-in users confirm their access:
         this.#adminContext.user!
       )
@@ -184,17 +198,11 @@ export class Session {
             ? { passkey: await this.#getPasskey() }
             : { password: data.password }
         const response = await this.#request(users.confirmAccess, body)
-        if (response.data.codeRequired) {
-          // Cancelling the code ends the confirmation, like the password, and
-          // so do expired logins and too many attempts:
-          const codeResponse = await this.#requestWithCode(
-            users.confirmAccess,
-            body
-          )
-          return !!codeResponse?.data.success
-        } else if (response.data.success) {
-          return true
-        }
+        // Cancelling the code ends the confirmation, like the password, and so
+        // do expired logins and too many attempts:
+        return response.data?.codeRequired
+          ? !!(await this.#requestWithCode(users.confirmAccess, body))
+          : true
       } catch (error) {
         if (!isPasskeyPromptCancelled(error)) {
           this.#notifyError(error)
@@ -254,28 +262,39 @@ export class Session {
   /** Logs out, and resolves to whether it worked. */
   async logout(): Promise<boolean> {
     try {
-      const response = await this.#request(this.#api.users.logout)
-      if (response.data.success) {
-        this.#setUser(null)
-        return true
-      }
+      await this.#request(this.#api.users.logout)
+      this.#setUser(null)
+      return true
     } catch (error) {
       console.error(error)
+      return false
     }
-    return false
   }
 
   /** Fetches the user of the server's session. */
   async fetchUser() {
-    let user: AdminUser | null = null
+    const user = await this.#loadUser()
+    this.#setUser(user)
+    return user
+  }
+
+  async #loadUser(): Promise<AdminUser | null> {
     try {
-      const response = await this.#request(this.#api.users.session)
-      user = response.data.user || null
+      const response = await this.#request(this.#api.users.self)
+      return response.data || null
+    } catch (error) {
+      this.#notifyError(error)
+      return null
+    }
+  }
+
+  async #fetchCapabilities() {
+    try {
+      const response = await this.#request(this.#api.users.capabilities)
+      this.capabilities = response.data
     } catch (error) {
       this.#notifyError(error)
     }
-    this.#setUser(user)
-    return user
   }
 
   /**

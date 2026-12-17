@@ -815,7 +815,8 @@ Extends [`ModelController`](#modelcontroller) for models with
 of passkeys, TOTP and password resets below. They are all inherited actions,
 see [`allow`](#allow): a subclass that sets `collection.allow` has to list them
 too, else they aren't routed, e.g.
-`allow: ['get', 'post login', 'post logout', 'get session', 'get self']`, and
+`allow: ['get', 'post login', 'post logout', 'get capabilities', 'get self']`,
+and
 `'post password'` and `'post confirm-access'` to let users change their
 password. The static `actionNames` lists the actions of the features by
 `passkeys`, `totp` and `passwordReset`, e.g.
@@ -830,6 +831,7 @@ actions that change them, else their setup throws.
 | `'post login'`          | Logs in the user of [`modelClass.authenticate(ctx)`](./model.md#static-authenticate) and sets `lastLogin`: `{ success, authenticated, user, error }`. A login rejected with a `ResponseError` below 500, e.g. an `AuthenticationError` with 401, responds with its status and emits it as `'error'` on the app. Other errors respond like those of other actions.                       |
 | `'post logout'`         | `{ success, authenticated }`                                                                                                                                                                                                                                                                                                                                                            |
 | `'get session'`         | `{ authenticated, user }`                                                                                                                                                                                                                                                                                                                                                               |
+| `'get capabilities'`    | The authentication features that the controller routes, which the admin offers: `{ hasPasskeys, hasTotp, hasPasswordChange, hasPasswordReset }`.                                                                                                                                                                                                                                        |
 | `'get self'`            | The authenticated user through `member.get`, or `null`.                                                                                                                                                                                                                                                                                                                                 |
 | `'post password'`       | Changes the password of the authenticated user to `password` in the body: `{ success }`. The new password is validated by the user model, e.g. its `minLength`. Doesn't need a routed `patch`, which would let users change all their properties.                                                                                                                                       |
 | `'post confirm-access'` | Confirms the access of the authenticated user with `{ password }`, plus `code` for users with TOTP, or with `{ passkey }`, the response of `startAuthentication()` for the options of `'post passkey-login-options'`: `{ success }`, `{ success: false, codeRequired: true }` without a code, or 401 with `'Password is incorrect'`, `'Code is incorrect'` or `'Passkey is incorrect'`. |

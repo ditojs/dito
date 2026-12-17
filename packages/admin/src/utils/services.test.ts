@@ -492,8 +492,11 @@ describe('services', () => {
         })
       const request = vi.fn(async ({ method = 'get', url, data }) => {
         const user = { id: 1, username: state.username }
-        if (url === '/users/session') {
-          return { data: { user: state.loggedIn ? user : null } }
+        if (url === '/users/capabilities') {
+          return { data: {} }
+        }
+        if (url === '/users/self') {
+          return { data: state.loggedIn ? user : null }
         }
         if (url === '/users/login') {
           state.loggedIn = true
@@ -522,8 +525,7 @@ describe('services', () => {
       })
       const { context } = result.admin
       const getSessionRequestCount = () =>
-        request.mock.calls.filter(([{ url }]) => url === '/users/session')
-          .length
+        request.mock.calls.filter(([{ url }]) => url === '/users/self').length
       vi.spyOn(context, 'showDialog').mockImplementation(
         async () => state.credentials
       )

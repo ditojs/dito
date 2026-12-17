@@ -27,7 +27,7 @@ vi.mock('@simplewebauthn/browser', async () =>
   (await import('./webauthn.ts')).createWebAuthnMock()
 )
 
-const { getUrl, getAuthentication, post, logIn, setUpTotp } = startPasskeysApp()
+const { getUrl, post, logIn, setUpTotp } = startPasskeysApp()
 
 vi.setConfig({ testTimeout: 30_000 })
 
@@ -48,15 +48,15 @@ async function openSecurity({
 } = {}) {
   await logIn()
   await setUp?.()
-  const authentication = { ...getAuthentication(), ...features }
   const admin = await mountAdmin({
     views,
     server: getUrl(),
     api: { users: 'users' },
-    authentication
+    capabilities: features
   })
   const request = vi.spyOn(admin.context.api, 'request')
   const notify = vi.spyOn(admin.context, 'notify')
+  const { capabilities } = admin.context.session
   const account = admin.wrapper.find('.dito-account')
   await account.find('button[aria-haspopup="menu"]').trigger('click')
   const items = account.findAll('[role="menuitem"]')
@@ -65,10 +65,10 @@ async function openSecurity({
   const security = await vi.waitFor(() => {
     const dialog = getDialog(admin)
     expect(dialog && getDialogLabel(dialog)).toBe('Security')
-    if (authentication.hasPasskeys) {
+    if (capabilities.hasPasskeys) {
       expect(getRows(admin).length).toBeGreaterThan(0)
     }
-    if (authentication.hasTotp) {
+    if (capabilities.hasTotp) {
       expect(getState(admin)).not.toBe('')
     }
     return dialog!

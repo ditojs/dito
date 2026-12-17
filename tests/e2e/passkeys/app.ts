@@ -10,6 +10,10 @@ export const sentPasswordResets: string[] = []
 
 class Users extends UsersController {
   override modelClass = User
+  // The admin loads the user of the session through `get self`:
+  override member: any = {
+    allow: ['get']
+  }
 
   override async sendPasswordReset(ctx: unknown, user: User, url: string) {
     sentPasswordResets.push(url)

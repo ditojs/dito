@@ -1,9 +1,6 @@
 import type AdminUser from '../AdminUser.ts'
-import type {
-  Authentication,
-  DialogOptions,
-  NotifyOptions
-} from '../utils/AdminContext.ts'
+import type { DialogOptions, NotifyOptions } from '../utils/AdminContext.ts'
+import type { Capabilities } from '../utils/Session.ts'
 import type { Field } from '../schema/index.ts'
 
 // The TOTP setup dialog fits the key:
@@ -24,7 +21,7 @@ export const usernameComponent: Field = {
 // The login dialog resolves to the credentials, to `'passkey'` to log in with a
 // passkey, or to `'passwordReset'` to reset the password:
 export function createLoginDialog(
-  authentication: Authentication,
+  capabilities: Capabilities,
   additionalFields: Record<string, Field> = {}
 ): DialogOptions {
   return {
@@ -39,7 +36,7 @@ export function createLoginDialog(
         type: 'password',
         autocomplete: 'current-password',
         prefix: { type: 'icon', name: 'lock' },
-        ...(authentication.hasPasswordReset && {
+        ...(capabilities.hasPasswordReset && {
           suffix: {
             type: 'button',
             text: 'Forgot?',
@@ -58,7 +55,7 @@ export function createLoginDialog(
         text: 'Sign In'
       },
 
-      ...createPasskeyButtons(authentication, 'Sign In with Passkey'),
+      ...createPasskeyButtons(capabilities, 'Sign In with Passkey'),
 
       // `DitoDialog` adds the click event of the cancel button:
       cancel: {
@@ -146,7 +143,7 @@ export function createNewPasswordDialog(): DialogOptions {
 // The confirm access dialog resolves to the password, or to `'passkey'` to
 // confirm the access with a passkey:
 export function createConfirmAccessDialog(
-  authentication: Authentication,
+  capabilities: Capabilities,
   user: AdminUser
 ): DialogOptions {
   return {
@@ -167,7 +164,7 @@ export function createConfirmAccessDialog(
         text: 'Confirm'
       },
 
-      ...createPasskeyButtons(authentication, 'Use Passkey'),
+      ...createPasskeyButtons(capabilities, 'Use Passkey'),
 
       cancel: {
         type: 'button',
@@ -227,7 +224,7 @@ export function isPasskeyPromptCancelled(error: any): boolean {
 // The button that closes the dialog with `'passkey'`, to be spread into the
 // buttons, only in browsers with WebAuthn, which have `PublicKeyCredential`:
 function createPasskeyButtons(
-  { hasPasskeys }: Authentication,
+  { hasPasskeys }: Capabilities,
   text: string
 ): DialogOptions['buttons'] | false {
   const shouldOfferPasskeys = hasPasskeys && !!window.PublicKeyCredential

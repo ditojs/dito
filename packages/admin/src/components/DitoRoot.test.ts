@@ -11,7 +11,7 @@ import {
   enterValue,
   openInfo
 } from '../test/mount.ts'
-import type { Authentication } from '../utils/AdminContext.ts'
+import type { Capabilities } from '../utils/Session.ts'
 import type { Data } from '../utils/types.ts'
 import type { Buttons, RequestMethod } from '../schema/index.ts'
 
@@ -146,7 +146,7 @@ describe('DitoRoot', () => {
         },
         request: ({ method, url, data }) =>
           method === 'post' && url === '/logout'
-            ? { data: { success: true } }
+            ? { data: null }
             : method === 'post' && url === '/login'
               ? { data: { user: { id: 1, username: (data as Data).username } } }
               : null
@@ -176,14 +176,14 @@ describe('DitoRoot', () => {
   })
 
   describe('login dialog', () => {
-    const mountLoggedOut = async (authentication: Authentication) => {
+    const mountLoggedOut = async (capabilities: Capabilities) => {
       const request = vi.fn(({ method, url, data }) => {
         // Users named 'totp-user' have TOTP:
         const responses = {
-          '/logout': { success: true },
+          '/logout': null,
           '/login':
             data?.username === 'totp-user'
-              ? { success: false, codeRequired: true, user: null }
+              ? { codeRequired: true }
               : { user: { id: 1, username: data?.username } },
           '/login-code': { user: { id: 3, username: 'totp-user' } },
           '/passkey-login-options': { challenge: 'challenge' },
@@ -194,7 +194,7 @@ describe('DitoRoot', () => {
           ? { data: responses[url as keyof typeof responses] }
           : null
       })
-      const admin = await mountAdmin({ views: {}, request, authentication })
+      const admin = await mountAdmin({ views: {}, request, capabilities })
       await admin.context.session.logout()
       await flushPromises()
       await admin.wrapper.find('button.dito-login').trigger('click')
@@ -460,7 +460,7 @@ describe('DitoRoot', () => {
           url: '/',
           // The admin only reads the `data` of the responses:
           request: (async () => ({
-            data: { user: { id: 1, username: 'ada' } }
+            data: { id: 1, username: 'ada' }
           })) as unknown as RequestMethod
         },
         // Views need to be of type 'view':

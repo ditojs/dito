@@ -39,7 +39,7 @@ describe('DitoAccount', () => {
     async name => {
       const admin = await mountAdmin({
         views,
-        authentication: { [name]: true }
+        capabilities: { [name]: true }
       })
       const { items } = await openMenu(admin)
       expect(items.map(item => item.text())).toEqual(['Security', 'Sign Out'])
@@ -52,13 +52,13 @@ describe('DitoAccount', () => {
   })
 
   describe('account settings', () => {
-    // The users resource moves the session out of the stubbed `/session`, so
-    // the user can change:
+    // The users resource moves the user out of the stubbed `/self`, so the
+    // user can change:
     const mountWithSettings = async () => {
       let user = { id: 1, username: 'reader', email: 'reader@example.com' }
       const request = vi.fn(({ method = 'get', url, data }) => {
-        if (url === '/users/session') {
-          return { data: { user } }
+        if (url === '/users/capabilities') {
+          return { data: {} }
         } else if (url === '/users/self') {
           if (method === 'patch') {
             user = { ...user, ...data }

@@ -227,7 +227,7 @@ function validate(target: 'query' | 'json', schema: z.ZodType): Middleware {
   }
 }
 
-function createRequestContext(c: DitoContext): RequestContext {
+export function createRequestContext(c: DitoContext): RequestContext {
   // The variables of Dito and of the app, such as a session's.
   return { ...c.var, params: c.req.param(), c }
 }

@@ -70,7 +70,7 @@ export default class DitoAdmin {
 
     // Allow configuring the auth resources, e.g. `api.users.path = '/admins'`:
     const users = getResource(api.users, { type: 'collection' }) || {}
-    const methods = { login: 'post', logout: 'post', session: 'get' }
+    const methods = { login: 'post', logout: 'post', capabilities: 'get' }
     for (const [name, method] of Object.entries(methods)) {
       users[name] = getResource(users[name] || name, { method, parent: users })
     }
@@ -172,7 +172,6 @@ export default class DitoAdmin {
       router,
       viewRegistry,
       settings: ditoObject.settings ?? {},
-      authentication: ditoObject.authentication ?? {},
       login: options.login
     }))
 

@@ -2,7 +2,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import type { InlineConfig } from 'vite'
-import { assignDeeply } from '@ditojs/utils'
 import { normalizeBase } from '../server/normalizeBase.ts'
 
 // The admin's Vite config, to build it and to develop it with `createAdmin()`.
@@ -24,6 +23,7 @@ export async function defineAdminViteConfig({
   ...config
 }: AdminViteConfig): Promise<InlineConfig> {
   // The build tools are only needed to build or develop the admin.
+  const { defaultClientConditions, mergeConfig } = await import('vite')
   const { default: createVuePlugin } = await import('@vitejs/plugin-vue')
   const { default: autoprefixer } = await import('autoprefixer')
   const isDevelopment = mode === 'development'
@@ -31,13 +31,16 @@ export async function defineAdminViteConfig({
   // The base with one slash on each side, such as `/admin/`, or `/`:
   const base = `${normalizeBase(basePath)}/`
   // The views as the ids of Vite name them: by their real path, with forward
-  // slashes also on Windows.
-  const viewsDirectory = path
-    .join(fs.realpathSync(root), 'views', path.sep)
-    .replaceAll(path.sep, '/')
-  const linkedSources = isDevelopment ? getLinkedSources(root) : {}
+  // slashes also on Windows. Resolve it only when building, as tools also load
+  // the config from other directories, where the root doesn't exist.
+  let viewsDirectory: string | null = null
+  const getViewsDirectory = () =>
+    (viewsDirectory ??= path
+      .join(fs.realpathSync(root), 'views', path.sep)
+      .replaceAll(path.sep, '/'))
+  const linkedSources = isDevelopment ? getLinkedSources(root) : null
 
-  return assignDeeply(
+  return mergeConfig(
     {
       root,
       base,
@@ -59,10 +62,17 @@ export async function defineAdminViteConfig({
             }
           }
         },
-        {
+        linkedSources && {
           // Resolve linked Dito.js packages to their sources:
           name: 'resolve-linked-sources',
           enforce: 'pre',
+          // The sources import other Dito.js packages, resolve these to their
+          // sources too. Vite adds this to the app's own conditions:
+          config: () => ({
+            resolve: {
+              conditions: ['@ditojs/source', ...defaultClientConditions]
+            }
+          }),
           resolveId: (id: string) => linkedSources[id],
           load: (id: string) => (id === emptyModule ? '' : null)
         },
@@ -97,7 +107,7 @@ export async function defineAdminViteConfig({
                   groups: [
                     {
                       name: 'views',
-                      test: (id: string) => id.startsWith(viewsDirectory),
+                      test: (id: string) => id.startsWith(getViewsDirectory()),
                       includeDependenciesRecursively: false
                     }
                   ]
@@ -110,7 +120,10 @@ export async function defineAdminViteConfig({
         devSourcemap: isDevelopment
       },
       optimizeDeps: {
-        exclude: ['@ditojs/admin', '@ditojs/ui', '@ditojs/utils'],
+        // Only linked packages change while the dev server runs:
+        exclude: linkedSources
+          ? ['@ditojs/admin', '@ditojs/ui', '@ditojs/utils']
+          : [],
         // One copy of ProseMirror for the editor and its plugins, see:
         // https://discuss.prosemirror.net/t/rangeerror-adding-different-instances-of-a-keyed-plugin-plugin/4242/13
         include: [
@@ -135,7 +148,7 @@ export async function defineAdminViteConfig({
       }
     },
     config
-  ) as InlineConfig
+  )
 }
 
 const emptyModule = '\0dito-empty-module'
@@ -144,13 +157,13 @@ const emptyModule = '\0dito-empty-module'
 // their sources, also for the app's own imports: their builds would be
 // stale, and second copies next to the sources. The source components bring
 // their styles.
-function getLinkedSources(root: string): Record<string, string> {
+function getLinkedSources(root: string): Record<string, string> | null {
   const adminSource = createRequire(path.join(root, 'index.js')).resolve(
     '@ditojs/admin/src'
   )
   // Installed packages resolve inside `node_modules`, also in pnpm's store.
   return adminSource.split(path.sep).includes('node_modules')
-    ? {}
+    ? null
     : {
         '@ditojs/admin': adminSource,
         '@ditojs/ui': createRequire(adminSource).resolve('@ditojs/ui/src'),

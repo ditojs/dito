@@ -1,7 +1,8 @@
 // Checks the built `dist` files of `@ditojs/ui` and `@ditojs/admin`, which no
 // other test covers: All bare imports need to be declared dependencies, no
 // dependency may be bundled (e.g. a second copy of Vue or ProseMirror), and
-// the ES modules need to load and provide the expected exports.
+// the ES modules need to load and provide the expected exports. Also checks
+// that no published package has exports with the `@ditojs/source` condition.
 // Run `pnpm run dist:check`, which builds both packages first.
 
 import fs from 'node:fs'
@@ -86,6 +87,16 @@ function registerBrowserGlobals() {
       configurable: true,
       value: key === 'window' || key === 'self' ? window : window[key]
     })
+  }
+}
+
+// Apps that can link a checkout set the condition, with which Node would load
+// the sources of an installed package, whose types it doesn't strip:
+for (const file of fs.globSync('packages/*/package.json')) {
+  const { exports, publishConfig } = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const publishedExports = JSON.stringify(publishConfig?.exports ?? exports)
+  if (publishedExports.includes('"@ditojs/source"')) {
+    errors.push(`${file}: publishes exports with '@ditojs/source'`)
   }
 }
 
