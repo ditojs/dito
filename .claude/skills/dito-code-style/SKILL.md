@@ -93,6 +93,19 @@ apply; this covers what they leave open.
 - Extend by overriding and `super`, not by callback registries. Hooks use
   plain verbs and before/after pairs.
 
+### Arguments
+
+- What a function works on is passed directly, at most two values, or three
+  in an order that the name gives: `setPassword(user, password)`,
+  `insert(id, value, expiresAt)`. Don't wrap them in an object.
+- What describes the request is one object, the context, so that it can grow
+  and each function picks what it needs. Before an action runs, it is Hono's
+  `c`: `connect(c)`, `transact(c, fn)`. In actions, it is their context or a
+  part of it: `handler(context)`, `getUser({ c })`.
+- Order: what the function works on, then the context, then a callback to
+  run: `modify(query, context)`.
+- Shapes of libraries stay theirs: Hono's middleware is `(c, next)`.
+
 ## Checklist
 
 Check every diff against this before showing or committing it, also diffs by
@@ -104,4 +117,6 @@ other agents:
 - [ ] Nouns as function names, padded names, renamed vocabulary.
 - [ ] Casts, or a library's internals.
 - [ ] Machinery more general than the problem.
+- [ ] Objects around the values a function works on, or loose arguments for
+      the context.
 - [ ] Unread diffs, also delegated ones.
