@@ -5,7 +5,7 @@ import {
   expect,
   fixturesDir
 } from '../fixtures.js'
-import { AssetFile } from '@ditojs/server'
+import { AssetFile } from '@ditojs/app'
 
 test.describe('AssetFile', () => {
   test('create from Buffer', async () => {

@@ -100,7 +100,7 @@ paths:
 
 ```js
 // src/server/models/Book.js
-import { Model } from '@ditojs/server'
+import { Model } from '@ditojs/app'
 
 export class Book extends Model {
   static properties = {

@@ -8,7 +8,7 @@ import {
   type TestStore,
   type TestUser
 } from './test/helpers.ts'
-import { createClient } from '../../next/src/test/client.ts'
+import { createClient } from '../../server/src/test/client.ts'
 
 let store: TestStore
 let ada: TestUser

@@ -7,7 +7,7 @@ starts and stops them along with itself.
 
 ```js
 // src/server/services/MailService.js
-import { Service } from '@ditojs/server'
+import { Service } from '@ditojs/app'
 import nodemailer from 'nodemailer'
 
 export class MailService extends Service {

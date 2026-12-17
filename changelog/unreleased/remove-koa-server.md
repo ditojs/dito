@@ -1,7 +1,7 @@
 ### Behaviour changes
 
-- **server:** The Koa server is removed, apps serve their requests with
-  `createApi()` and `createHono()` of `@ditojs/next`:
+- **app:** The Koa server is removed, apps serve their requests with
+  `createApi()` and `createHono()` of `@ditojs/server`:
   - `Application` no longer extends Koa: `use()`, `callback()`, `listen()`,
     `context`, `proxy`, `server`, `router`, `controllers`, `addRoute()`, the
     controller methods like `addController()` and `getController()`,

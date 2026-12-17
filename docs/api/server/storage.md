@@ -1,7 +1,7 @@
 # `class` Storage
 
 ```js
-import { Storage, AssetFile } from '@ditojs/server'
+import { Storage, AssetFile } from '@ditojs/app'
 ```
 
 Storages keep the files of asset properties and controller uploads. They are
@@ -357,7 +357,7 @@ Returns `Koa.Middleware | null`: `null` before `setup()`.
 ## Custom storages
 
 ```js
-import { Storage } from '@ditojs/server'
+import { Storage } from '@ditojs/app'
 
 class MemoryStorage extends Storage {
   static type = 'memory'
@@ -415,7 +415,7 @@ against `url` and `path`.
 A file of a storage, as stored in asset properties.
 
 ```js
-import { AssetFile } from '@ditojs/server'
+import { AssetFile } from '@ditojs/app'
 
 const file = AssetFile.create({ name: 'notes.txt', data: 'Chapter one' })
 ```
@@ -486,7 +486,7 @@ clients can send the files back; it is removed before storing, see
 ## Typed storages
 
 ```ts
-declare module '@ditojs/server' {
+declare module '@ditojs/app' {
   interface ApplicationStorages {
     covers: Storage
   }

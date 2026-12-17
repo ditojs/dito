@@ -5,7 +5,7 @@ import { expect } from '@playwright/test'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { test as base } from '../../utils/browser-errors.js'
 import { defineUploads } from '@ditojs/objection'
-import { AssetModel } from '@ditojs/server'
+import { AssetModel } from '@ditojs/app'
 import {
   defineScenarioController,
   startScenario

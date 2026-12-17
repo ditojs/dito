@@ -11,10 +11,10 @@ import {
   createApi,
   createHono,
   type ControllerDefinition
-} from '@ditojs/next'
-import { serve } from '@ditojs/next/node'
+} from '@ditojs/server'
+import { serve } from '@ditojs/server/node'
 import { createObjectionAdapter } from '@ditojs/objection'
-import { Application, type Validator } from '@ditojs/server'
+import { Application, type Validator } from '@ditojs/app'
 import { createTestKnex } from './test-knex.js'
 
 type TestApp = Application & { knex: Knex }

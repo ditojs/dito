@@ -1,9 +1,8 @@
 {
   "name": "@ditojs/auth",
-  "version": "7.2.0",
-  "private": true,
+  "version": "7.3.0",
   "type": "module",
-  "description": "Dito.js Auth – Users and sessions for the next Dito.js Server",
+  "description": "Dito.js Auth – Users and sessions for the Dito.js Server",
   "repository": "https://github.com/ditojs/dito/tree/main/packages/auth",
   "author": "Jürg Lehni <juerg@scratchdisk.com> (http://scratchdisk.com)",
   "license": "MIT",
@@ -35,14 +34,24 @@
     "otpauth": "^9.6.0"
   },
   "peerDependencies": {
-    "@ditojs/next": "workspace:^",
+    "@ditojs/server": "workspace:^",
     "hono": "^4.13.14",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@ditojs/next": "workspace:^",
+    "@ditojs/server": "workspace:^",
     "hono": "^4.13.14",
     "typescript": "^6.0.3",
     "zod": "^4.6.7"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
   }
 }

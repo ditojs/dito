@@ -5,10 +5,10 @@ built on web standards, Objection.js and Vue.js.
 
 Released in 2018 under the MIT license, with support by https://lineto.com/
 
-`@ditojs/objection` runs the models of `@ditojs/server` on `@ditojs/next`:
+`@ditojs/objection` runs the models of `@ditojs/app` on `@ditojs/server`:
 
 ```js
-import { createApi, createHono } from '@ditojs/next'
+import { createApi, createHono } from '@ditojs/server'
 import {
   createObjectionAdapter,
   defineModelController
@@ -44,7 +44,7 @@ hono.route(
 - `get`, `get :id` and `delete :id` take the query parameters `scope`, `filter`,
   `order`, `range`, `limit` and `offset`.
 - `scope`, `allowScope`, `allowFilter`, `allowParam`, `graph` and `delta` work
-  as in the model controllers of `@ditojs/server`. An action can have its own
+  as in the model controllers of `@ditojs/app`. An action can have its own
   `scope`, and `patch :id` its own `delta`, in place of the controller's.
 - In actions that start with `:id`, `id` is the id of the path in the type of the
   model's id, and `getRecord()` loads the record through the action's `scope`, or

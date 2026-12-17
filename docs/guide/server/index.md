@@ -17,7 +17,7 @@ It builds on three libraries:
 A small bookshop server looks like this:
 
 ```js
-import { Application, Model, ModelController } from '@ditojs/server'
+import { Application, Model, ModelController } from '@ditojs/app'
 
 class Book extends Model {
   static properties = {
@@ -81,7 +81,7 @@ Install the server with its peer dependencies, Knex.js and Objection.js, and
 the database driver that Knex uses for your database:
 
 ```sh
-pnpm add @ditojs/server knex objection pg
+pnpm add @ditojs/app knex objection pg
 ```
 
 Knex supports PostgreSQL (`pg`), MySQL (`mysql2`), SQLite (`sqlite3` or
@@ -105,10 +105,10 @@ The admin interface comes with the server, as `@ditojs/admin` is one of its
 dependencies. Setting it up is described in the
 [admin guide](../admin/index.md).
 
-`@ditojs/server` has a single entry point. Import everything from it:
+`@ditojs/app` has a single entry point. Import everything from it:
 
 ```js
-import { Application, Model, ModelController } from '@ditojs/server'
+import { Application, Model, ModelController } from '@ditojs/app'
 ```
 
 ## Project layout
@@ -177,7 +177,7 @@ The application receives the configuration and the models and controllers:
 
 ```js
 // src/server/app.js
-import { Application } from '@ditojs/server'
+import { Application } from '@ditojs/app'
 import config from '../../config/index.js'
 import * as models from './models/index.js'
 import * as controllers from './controllers/index.js'
@@ -202,7 +202,7 @@ describes the lifecycle.
 
 ## Command line tool
 
-`@ditojs/server` installs a `dito` command. Its first argument is the command,
+`@ditojs/app` installs a `dito` command. Its first argument is the command,
 its second the file to import: the migration commands import the
 configuration, the others the application. Add them to the scripts of your
 `package.json`:

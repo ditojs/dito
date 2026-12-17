@@ -8,6 +8,6 @@
   "files": [
     "types-shims.d.ts",
     "packages/admin/dist/index.d.ts",
-    "packages/server/dist/index.d.ts"
+    "packages/app/dist/index.d.ts"
   ]
 }

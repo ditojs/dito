@@ -350,9 +350,9 @@ importers:
       '@ditojs/build':
         specifier: workspace:^
         version: link:../build
-      '@ditojs/next':
+      '@ditojs/server':
         specifier: workspace:^
-        version: link:../next
+        version: link:../server
       '@floating-ui/dom':
         specifier: ^1.8.0
         version: 1.8.0
@@ -498,6 +498,100 @@ importers:
         specifier: ^3.2.2
         version: 3.2.2(vue@3.5.46(typescript@6.0.3))
 
+  packages/app:
+    dependencies:
+      '@ditojs/schema':
+        specifier: workspace:^
+        version: link:../schema
+      '@ditojs/utils':
+        specifier: workspace:^
+        version: link:../utils
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
+      ajv-formats:
+        specifier: ^3.0.1
+        version: 3.0.1(ajv@8.20.0)
+      bcryptjs:
+        specifier: ^3.0.3
+        version: 3.0.3
+      data-uri-to-buffer:
+        specifier: ^8.0.0
+        version: 8.0.0
+      eventemitter2:
+        specifier: ^6.4.9
+        version: 6.4.9
+      file-type:
+        specifier: ^22.3.0
+        version: 22.3.0(supports-color@10.2.2)
+      leather:
+        specifier: ^3.0.3
+        version: 3.0.3
+      mime-types:
+        specifier: ^3.0.2
+        version: 3.0.2
+      multer:
+        specifier: ^2.5.0
+        version: 2.5.0
+      parse-duration:
+        specifier: ^2.1.11
+        version: 2.1.11
+      picocolors:
+        specifier: ^1.1.1
+        version: 1.1.1
+      picomatch:
+        specifier: ^4.0.7
+        version: 4.0.7
+      pino:
+        specifier: ^10.4.0
+        version: 10.4.0
+      pino-pretty:
+        specifier: ^13.2.0
+        version: 13.2.0
+      pluralize:
+        specifier: ^8.0.0
+        version: 8.0.0
+      repl:
+        specifier: ^0.1.3
+        version: 0.1.3
+      type-fest:
+        specifier: ^6.0.3
+        version: 6.0.3
+      uuid:
+        specifier: ^14.0.3
+        version: 14.0.3
+    devDependencies:
+      '@aws-lite/client':
+        specifier: ^0.24.1
+        version: 0.24.1
+      '@aws-lite/s3':
+        specifier: ^0.2.7
+        version: 0.2.7
+      '@types/mime-types':
+        specifier: ^3.0.1
+        version: 3.0.1
+      '@types/multer':
+        specifier: ^2.3.0
+        version: 2.3.0
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      '@types/picomatch':
+        specifier: ^4.0.3
+        version: 4.0.3
+      '@types/pluralize':
+        specifier: ^0.0.33
+        version: 0.0.33
+      knex:
+        specifier: ^3.3.0
+        version: 3.3.0(better-sqlite3@13.2.0)(pg@8.23.1)(supports-color@10.2.2)
+      objection:
+        specifier: ^4.4.5
+        version: 4.4.5(knex@3.3.0(better-sqlite3@13.2.0)(pg@8.23.1)(supports-color@10.2.2))(typescript@6.0.3)
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+
   packages/auth:
     dependencies:
       '@ditojs/utils':
@@ -516,9 +610,9 @@ importers:
         specifier: ^9.6.0
         version: 9.6.0
     devDependencies:
-      '@ditojs/next':
+      '@ditojs/server':
         specifier: workspace:^
-        version: link:../next
+        version: link:../server
       hono:
         specifier: ^4.13.14
         version: 4.13.27
@@ -581,28 +675,6 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
-  packages/next:
-    dependencies:
-      '@ditojs/utils':
-        specifier: workspace:^
-        version: link:../utils
-    devDependencies:
-      '@hono/node-server':
-        specifier: ^2.1.5
-        version: 2.1.13(hono@4.13.27)
-      '@types/node':
-        specifier: ^26.6.11
-        version: 26.6.11
-      hono:
-        specifier: ^4.13.14
-        version: 4.13.27
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
-      zod:
-        specifier: ^4.6.7
-        version: 4.6.7
-
   packages/objection:
     dependencies:
       '@ditojs/utils':
@@ -612,12 +684,12 @@ importers:
         specifier: ^2.5.0
         version: 2.5.0
     devDependencies:
+      '@ditojs/app':
+        specifier: workspace:^
+        version: link:../app
       '@ditojs/auth':
         specifier: workspace:^
         version: link:../auth
-      '@ditojs/next':
-        specifier: workspace:^
-        version: link:../next
       '@ditojs/server':
         specifier: workspace:^
         version: link:../server
@@ -665,97 +737,25 @@ importers:
 
   packages/server:
     dependencies:
-      '@ditojs/schema':
-        specifier: workspace:^
-        version: link:../schema
       '@ditojs/utils':
         specifier: workspace:^
         version: link:../utils
-      ajv:
-        specifier: ^8.20.0
-        version: 8.20.0
-      ajv-formats:
-        specifier: ^3.0.1
-        version: 3.0.1(ajv@8.20.0)
-      bcryptjs:
-        specifier: ^3.0.3
-        version: 3.0.3
-      data-uri-to-buffer:
-        specifier: ^8.0.0
-        version: 8.0.0
-      eventemitter2:
-        specifier: ^6.4.9
-        version: 6.4.9
-      file-type:
-        specifier: ^22.3.0
-        version: 22.3.0(supports-color@7.2.0)
-      leather:
-        specifier: ^3.0.3
-        version: 3.0.3
-      mime-types:
-        specifier: ^3.0.2
-        version: 3.0.2
-      multer:
-        specifier: ^2.5.0
-        version: 2.5.0
-      parse-duration:
-        specifier: ^2.1.11
-        version: 2.1.11
-      picocolors:
-        specifier: ^1.1.1
-        version: 1.1.1
-      picomatch:
-        specifier: ^4.0.7
-        version: 4.0.7
-      pino:
-        specifier: ^10.4.0
-        version: 10.4.0
-      pino-pretty:
-        specifier: ^13.2.0
-        version: 13.2.0
-      pluralize:
-        specifier: ^8.0.0
-        version: 8.0.0
-      repl:
-        specifier: ^0.1.3
-        version: 0.1.3
-      type-fest:
-        specifier: ^6.0.3
-        version: 6.0.3
-      uuid:
-        specifier: ^14.0.3
-        version: 14.0.3
     devDependencies:
-      '@aws-lite/client':
-        specifier: ^0.24.1
-        version: 0.24.1
-      '@aws-lite/s3':
-        specifier: ^0.2.7
-        version: 0.2.7
-      '@types/mime-types':
-        specifier: ^3.0.1
-        version: 3.0.1
-      '@types/multer':
-        specifier: ^2.3.0
-        version: 2.3.0
+      '@hono/node-server':
+        specifier: ^2.1.5
+        version: 2.1.13(hono@4.13.27)
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
-      '@types/picomatch':
-        specifier: ^4.0.3
-        version: 4.0.3
-      '@types/pluralize':
-        specifier: ^0.0.33
-        version: 0.0.33
-      knex:
-        specifier: ^3.3.0
-        version: 3.3.0(better-sqlite3@13.2.0)(pg@8.23.1)(supports-color@7.2.0)
-      objection:
-        specifier: ^4.4.5
-        version: 4.4.5(knex@3.3.0(better-sqlite3@13.2.0)(pg@8.23.1)(supports-color@7.2.0))(typescript@6.0.3)
+      hono:
+        specifier: ^4.13.14
+        version: 4.13.27
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/ui:
     dependencies:
@@ -793,12 +793,12 @@ importers:
       '@ditojs/admin':
         specifier: workspace:^
         version: link:../packages/admin
+      '@ditojs/app':
+        specifier: workspace:^
+        version: link:../packages/app
       '@ditojs/auth':
         specifier: workspace:^
         version: link:../packages/auth
-      '@ditojs/next':
-        specifier: workspace:^
-        version: link:../packages/next
       '@ditojs/objection':
         specifier: workspace:^
         version: link:../packages/objection
@@ -6841,9 +6841,9 @@ snapshots:
       '@tiptap/extension-bubble-menu': 3.35.1(@tiptap/core@3.35.1(@tiptap/pm@3.35.1))(@tiptap/pm@3.35.1)
       '@tiptap/extension-floating-menu': 3.35.1(@floating-ui/dom@1.8.0)(@tiptap/core@3.35.1(@tiptap/pm@3.35.1))(@tiptap/pm@3.35.1)
 
-  '@tokenizer/inflate@0.6.1(supports-color@7.2.0)':
+  '@tokenizer/inflate@0.6.1(supports-color@10.2.2)':
     dependencies:
-      debug: 4.4.3(supports-color@7.2.0)
+      debug: 4.4.3(supports-color@10.2.2)
       strtok3: 10.8.0
       token-types: 6.2.0
     transitivePeerDependencies:
@@ -7806,6 +7806,12 @@ snapshots:
     optionalDependencies:
       supports-color: 7.2.0
 
+  debug@4.4.3(supports-color@10.2.2):
+    dependencies:
+      ms: 2.1.3
+    optionalDependencies:
+      supports-color: 10.2.2
+
   debug@4.4.3(supports-color@7.2.0):
     dependencies:
       ms: 2.1.3
@@ -8296,9 +8302,9 @@ snapshots:
     dependencies:
       flat-cache: 6.1.23
 
-  file-type@22.3.0(supports-color@7.2.0):
+  file-type@22.3.0(supports-color@10.2.2):
     dependencies:
-      '@tokenizer/inflate': 0.6.1(supports-color@7.2.0)
+      '@tokenizer/inflate': 0.6.1(supports-color@10.2.2)
       strtok3: 10.8.0
       token-types: 6.2.0
       uint8array-extras: 1.6.0

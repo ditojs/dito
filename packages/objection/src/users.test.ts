@@ -5,7 +5,7 @@ import {
   defineController,
   HttpError,
   type ControllerDefinition
-} from '@ditojs/next'
+} from '@ditojs/server'
 import {
   CredentialModel,
   Model,
@@ -13,14 +13,14 @@ import {
   UserModel,
   type ModelProperties,
   type ModelRelations
-} from '@ditojs/server'
+} from '@ditojs/app'
 import { TOTP } from 'otpauth'
-import { createClient } from '../../next/src/test/client.ts'
+import { createClient } from '../../server/src/test/client.ts'
 import {
   createTestApp,
   createTestDatabase,
   destroyTestApp
-} from '../../../tests/server/setup.ts'
+} from '../../../tests/app/setup.ts'
 import { createObjectionAdapter, defineModelController } from './index.ts'
 
 class Session extends SessionModel {}

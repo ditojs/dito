@@ -1,13 +1,13 @@
-# @ditojs/server
+# @ditojs/app
 
 ```js
-import { Application, Model, ModelController } from '@ditojs/server'
+import { Application, Model, ModelController } from '@ditojs/app'
 ```
 
 The server framework: a [Koa](https://koajs.com/) application with
 [Objection.js](https://vincit.github.io/objection.js/) models, REST
 controllers derived from them, services, file storages and JSON schema
-validation. The package has one entry point, `@ditojs/server`, with its
+validation. The package has one entry point, `@ditojs/app`, with its
 TypeScript types; deep imports aren't supported.
 
 Everything not listed here is internal. Members marked _Hook_ are meant to be

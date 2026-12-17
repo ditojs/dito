@@ -1,7 +1,7 @@
 # `class` Model
 
 ```js
-import { Model } from '@ditojs/server'
+import { Model } from '@ditojs/app'
 ```
 
 `Model` extends [Objection.js' `Model`](https://vincit.github.io/objection.js/api/model/)
@@ -861,7 +861,7 @@ import {
   getRelationClass,
   isThroughRelationClass,
   addRelationSchemas
-} from '@ditojs/server'
+} from '@ditojs/app'
 ```
 
 The functions that turn [`relations`](#static-relations) into Objection.js
@@ -895,7 +895,7 @@ import {
   SessionMixin,
   CredentialMixin,
   AssetMixin
-} from '@ditojs/server'
+} from '@ditojs/app'
 ```
 
 Mixins are functions that take a model class and return a subclass of it with
@@ -919,7 +919,7 @@ class. Mixins also apply to your own base classes, e.g.
 ### TimestampedMixin
 
 ```js
-import { TimestampedModel } from '@ditojs/server'
+import { TimestampedModel } from '@ditojs/app'
 
 export class Book extends TimestampedModel {
   static properties = {
@@ -946,7 +946,7 @@ const books = await Book.query().withScope('timestamped')
 ### UserMixin
 
 ```js
-import { Model, UserMixin } from '@ditojs/server'
+import { Model, UserMixin } from '@ditojs/app'
 
 export class User extends UserMixin(Model) {
   static properties = {
@@ -1088,7 +1088,7 @@ User.on('after:login', async (user, options) => {
 ### SessionMixin
 
 ```js
-import { SessionModel } from '@ditojs/server'
+import { SessionModel } from '@ditojs/app'
 
 export class Session extends SessionModel {}
 ```
@@ -1118,7 +1118,7 @@ no `expiresAt` and are never deleted, as only the browser knows when they end.
 ### CredentialMixin
 
 ```js
-import { CredentialModel } from '@ditojs/server'
+import { CredentialModel } from '@ditojs/app'
 
 export class Credential extends CredentialModel {}
 ```
@@ -1146,7 +1146,7 @@ through their model deletes their credentials too.
 ### AssetMixin
 
 ```js
-import { AssetModel } from '@ditojs/server'
+import { AssetModel } from '@ditojs/app'
 
 export class Asset extends AssetModel {}
 ```

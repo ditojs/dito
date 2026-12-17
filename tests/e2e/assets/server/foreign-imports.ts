@@ -7,7 +7,7 @@ import {
   Asset
 } from '../fixtures.js'
 import { AssetWidget } from '../models/AssetWidget.js'
-import { AssetFile } from '@ditojs/server'
+import { AssetFile } from '@ditojs/app'
 
 test.describe('foreign imports', () => {
   test.describe('programmatic', () => {

@@ -9,7 +9,7 @@
 //   to resolve from the app, also with pnpm's isolated linker, so it is a peer,
 //   as are the required peers of those packages that the app must also
 //   provide, e.g. `@floating-ui/dom` for `@tiptap/vue-3`.
-// - The server uses regular `dependencies`, except for the packages whose
+// - `@ditojs/app` uses regular `dependencies`, except for the packages whose
 //   instances it has to share with the app, `knex` and `objection`, and the
 //   ones only some apps need, e.g. the S3 client of its S3 storage.
 // - Peers are mirrored in `devDependencies` for building and testing here,
@@ -31,8 +31,8 @@ interface PackageJson {
 const packages = [
   'packages/admin',
   'packages/ui',
+  'packages/app',
   'packages/server',
-  'packages/next',
   'packages/auth',
   'packages/objection'
 ]

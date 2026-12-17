@@ -1,4 +1,4 @@
-import type { User } from '@ditojs/next'
+import type { User } from '@ditojs/server'
 
 // What auth reads of users, beside `id` and `roles`. Their JSON goes out to the
 // admin, so it leaves out the hash.

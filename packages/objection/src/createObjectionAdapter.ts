@@ -1,7 +1,7 @@
 import { DBError, wrapError } from 'objection'
 import type { UsersAdapter } from '@ditojs/auth'
-import { HttpError, type Adapter } from '@ditojs/next'
-import { ResponseError, type Application } from '@ditojs/server'
+import { HttpError, type Adapter } from '@ditojs/server'
+import { ResponseError, type Application } from '@ditojs/app'
 import {
   createCredentials,
   createSessionStore,

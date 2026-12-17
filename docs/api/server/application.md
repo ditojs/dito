@@ -1,7 +1,7 @@
 # `class` Application
 
 ```js
-import { Application } from '@ditojs/server'
+import { Application } from '@ditojs/app'
 ```
 
 `Application` extends [Koa](https://koajs.com/) and is the root of a Dito.js
@@ -175,7 +175,7 @@ await Book.query(transaction).patch({ isAvailable: false }).where('id', id)
 ## useApp()
 
 ```js
-import { useApp } from '@ditojs/server'
+import { useApp } from '@ditojs/app'
 
 const app = useApp()
 ```
@@ -972,7 +972,7 @@ helpers of the methods above, and not part of the types.
 
 ## CLI
 
-`@ditojs/server` installs the `dito` command for database tasks and an
+`@ditojs/app` installs the `dito` command for database tasks and an
 interactive console:
 
 ```sh

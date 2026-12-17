@@ -1,4 +1,4 @@
-import type { Id, Model } from '@ditojs/server'
+import type { Id, Model } from '@ditojs/app'
 
 // Validate an id, such as the one of the path, and convert it to the type of
 // the model's id:

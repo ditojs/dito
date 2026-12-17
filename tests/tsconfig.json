@@ -16,6 +16,6 @@
     "admin/**",
     "e2e/**",
     "utils/admin-app/**",
-    "types/server/from-model-js/**"
+    "types/app/from-model-js/**"
   ]
 }

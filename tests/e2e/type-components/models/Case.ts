@@ -1,4 +1,4 @@
-import { Model, type ModelProperties } from '@ditojs/server'
+import { Model, type ModelProperties } from '@ditojs/app'
 import { caseEntries } from '../cases/index.js'
 
 export interface Case {

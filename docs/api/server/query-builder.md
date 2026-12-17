@@ -1,7 +1,7 @@
 # `class` QueryBuilder
 
 ```js
-import { QueryBuilder } from '@ditojs/server'
+import { QueryBuilder } from '@ditojs/app'
 ```
 
 Dito.js' `QueryBuilder` extends [Objection.js'
@@ -552,7 +552,7 @@ already has are skipped with a warning.
 ## QueryParameters
 
 ```js
-import { QueryParameters } from '@ditojs/server'
+import { QueryParameters } from '@ditojs/app'
 ```
 
 The registry of the parameter handlers of [`find()`](#find).
@@ -574,7 +574,7 @@ QueryParameters.register('author', (query, key, value) => {
 ## QueryFilters
 
 ```js
-import { QueryFilters } from '@ditojs/server'
+import { QueryFilters } from '@ditojs/app'
 ```
 
 The registry of filter types for `{ filter: name }` in

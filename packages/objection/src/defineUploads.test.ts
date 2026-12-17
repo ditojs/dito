@@ -1,20 +1,20 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { createApi, createHono, defineController } from '@ditojs/next'
-import { serve } from '@ditojs/next/node'
+import { createApi, createHono, defineController } from '@ditojs/server'
+import { serve } from '@ditojs/server/node'
 import {
   AssetMixin,
   Model,
   type AssetFile,
   type ModelAssets,
   type ModelProperties
-} from '@ditojs/server'
+} from '@ditojs/app'
 import {
   createTestApp,
   createTestDatabase,
   destroyTestApp
-} from '../../../tests/server/setup.ts'
+} from '../../../tests/app/setup.ts'
 import {
   createObjectionAdapter,
   defineModelController,

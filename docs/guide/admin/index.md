@@ -26,7 +26,7 @@ the API namespace. Its name gives its path: `Admin` is served at `/admin` with
 
 ```js
 // src/server/controllers/index.js
-import { AdminController } from '@ditojs/server'
+import { AdminController } from '@ditojs/app'
 
 export class Admin extends AdminController {
   authorize = ['editor', 'sales', 'admin']

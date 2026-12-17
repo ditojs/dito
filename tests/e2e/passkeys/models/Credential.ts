@@ -1,4 +1,4 @@
-import { CredentialModel } from '@ditojs/server'
+import { CredentialModel } from '@ditojs/app'
 
 export class Credential extends CredentialModel {
   declare id: number

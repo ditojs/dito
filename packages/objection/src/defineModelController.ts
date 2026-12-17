@@ -1,9 +1,9 @@
-import type { ControllerDefinition, RequestContext } from '@ditojs/next'
-import type { Model, QueryParameterOptionKey } from '@ditojs/server'
+import type { ControllerDefinition, RequestContext } from '@ditojs/server'
+import type { Model, QueryParameterOptionKey } from '@ditojs/app'
 import { createModelController } from './createModelController.ts'
 import { createRelationController } from './createRelationController.ts'
 
-declare module '@ditojs/next' {
+declare module '@ditojs/server' {
   interface ActionSettings {
     // In model controllers: the scopes of the queries of the default handlers
     // and of `getRecord()`.

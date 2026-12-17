@@ -1,12 +1,12 @@
 import path from 'path'
 import type { Browser, Page } from '@playwright/test'
 import { test as base } from './browser-errors.js'
-import type { ControllerDefinition } from '@ditojs/next'
+import type { ControllerDefinition } from '@ditojs/server'
 import {
   defineModelController,
   type ModelControllerDefinition
 } from '@ditojs/objection'
-import type { Model } from '@ditojs/server'
+import type { Model } from '@ditojs/app'
 import { hyphenate } from '@ditojs/utils'
 import { createTestApp, serveTestApp } from './app.js'
 import { createTestDatabase } from './database.js'

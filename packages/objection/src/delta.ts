@@ -1,5 +1,5 @@
-import { HttpError, type HandlerContext } from '@ditojs/next'
-import type { Model } from '@ditojs/server'
+import { HttpError, type HandlerContext } from '@ditojs/server'
+import type { Model } from '@ditojs/app'
 import { asArray } from '@ditojs/utils'
 import { versionHeader } from './version.ts'
 

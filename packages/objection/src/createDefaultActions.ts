@@ -2,9 +2,9 @@ import {
   createValidationError,
   type Actions,
   type HandlerContext
-} from '@ditojs/next'
-import { bodyValidation } from '@ditojs/next/internal'
-import type { Model, QueryBuilder } from '@ditojs/server'
+} from '@ditojs/server'
+import { bodyValidation } from '@ditojs/server/internal'
+import type { Model, QueryBuilder } from '@ditojs/app'
 import { asArray, isEmpty, isPlainObject, mapValues } from '@ditojs/utils'
 import type { Context } from 'hono'
 import type { ModelControllerDefinition } from './defineModelController.ts'

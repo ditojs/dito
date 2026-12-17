@@ -1,10 +1,10 @@
-import { createApi, defineController } from '@ditojs/next'
-import { Model, type ModelProperties } from '@ditojs/server'
+import { createApi, defineController } from '@ditojs/server'
+import { Model, type ModelProperties } from '@ditojs/app'
 import {
   createTestApp,
   createTestDatabase,
   destroyTestApp
-} from '../../../tests/server/setup.ts'
+} from '../../../tests/app/setup.ts'
 import { createObjectionAdapter } from './index.ts'
 
 class Author extends Model {

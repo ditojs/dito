@@ -12,7 +12,7 @@ import type {
   QueryBuilder,
   SessionModel,
   UserModel
-} from '@ditojs/server'
+} from '@ditojs/app'
 import { isObject } from '@ditojs/utils'
 import type { Knex } from 'knex'
 import { getRecordId } from './getRecordId.ts'

@@ -7,7 +7,7 @@ import {
   HttpError,
   type Actions,
   type ActionSettings
-} from '@ditojs/next'
+} from '@ditojs/server'
 import { createAuthError, authenticationTimeout } from './authentication.ts'
 import type { Credential, Credentials } from './credentials.ts'
 import { createPasskeys, type PasskeysOptions } from './passkeys.ts'

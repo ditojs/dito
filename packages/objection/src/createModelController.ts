@@ -6,8 +6,8 @@ import {
   type Handler,
   type HandlerContext,
   type Middleware
-} from '@ditojs/next'
-import { getLayers, resolveController } from '@ditojs/next/internal'
+} from '@ditojs/server'
+import { getLayers, resolveController } from '@ditojs/server/internal'
 import { asArray, isObject, mapValues, pickBy } from '@ditojs/utils'
 import { createDefaultActions } from './createDefaultActions.ts'
 import type { ModelControllerDefinition } from './defineModelController.ts'

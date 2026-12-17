@@ -1,13 +1,13 @@
 import {
   defineMixin,
   type HandlerContext
-} from '@ditojs/next'
-import { Model, type ModelProperties } from '@ditojs/server'
+} from '@ditojs/server'
+import { Model, type ModelProperties } from '@ditojs/app'
 import {
   createTestApp,
   createTestDatabase,
   destroyTestApp
-} from '../../../tests/server/setup.ts'
+} from '../../../tests/app/setup.ts'
 import {
   defineModelController,
   type ModelControllerDefinition

@@ -198,7 +198,7 @@ Applications can register their own schema types, formats and keywords. Pass
 them to a `Validator` and give it to the application:
 
 ```js
-import { Application, Validator } from '@ditojs/server'
+import { Application, Validator } from '@ditojs/app'
 
 const validator = new Validator({
   types: {

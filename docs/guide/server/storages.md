@@ -119,7 +119,7 @@ The static `assets` field of a model names the properties that hold files, and
 the storage of each. The built-in `asset` type validates file objects:
 
 ```js
-import { Model } from '@ditojs/server'
+import { Model } from '@ditojs/app'
 
 export class Book extends Model {
   static properties = {
@@ -150,7 +150,7 @@ Controllers set up upload routes with their `assets` setting. Model
 controllers can use `assets = true` for the asset properties of their model:
 
 ```js
-import { ModelController } from '@ditojs/server'
+import { ModelController } from '@ditojs/app'
 
 export class Books extends ModelController {
   modelClass = Book
@@ -203,7 +203,7 @@ The asset model records every stored file: its `key`, its `file` object, its
 `Asset`, made with `AssetMixin`:
 
 ```js
-import { AssetMixin, Model } from '@ditojs/server'
+import { AssetMixin, Model } from '@ditojs/app'
 
 export class Asset extends AssetMixin(Model) {}
 ```
@@ -250,7 +250,7 @@ See
 is saved:
 
 ```js
-import { AssetFile } from '@ditojs/server'
+import { AssetFile } from '@ditojs/app'
 
 const cover = AssetFile.create({
   name: 'emma-cover.jpg',
