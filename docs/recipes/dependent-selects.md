@@ -11,7 +11,7 @@ On the server, the `Genres` controller exposes the subgenres of each genre
 through the `children` relation of `Genre`:
 
 ```js
-import { ModelController } from '@ditojs/server'
+import { ModelController } from '@ditojs/app'
 import { Genre } from '../models/index.js'
 
 export class Genres extends ModelController {

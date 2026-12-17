@@ -1,5 +1,5 @@
 import { createUsers } from '@ditojs/auth'
-import type { RequestContext } from '@ditojs/next'
+import type { RequestContext } from '@ditojs/server'
 import { defineModelController } from '@ditojs/objection'
 import { defineScenario } from '../../utils/fixture-app.js'
 import { Credential } from './models/Credential.js'

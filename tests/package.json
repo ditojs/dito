@@ -6,7 +6,7 @@
     "prepare": "playwright install chromium",
     "types": "tsc --noEmit",
     "test": "pnpm run /^test:/",
-    "test:types": "vitest --run --typecheck && tsc -p e2e && tsc -p types/server/from-model-js && tsc -p types/server/from-model-js/tsconfig.nodenext.json && vue-tsc -p admin",
+    "test:types": "vitest --run --typecheck && tsc -p e2e && tsc -p types/app/from-model-js && tsc -p types/app/from-model-js/tsconfig.nodenext.json && vue-tsc -p admin",
     "test:e2e": "playwright test",
     "screenshots": "node scripts/screenshots.ts",
     "serve": "node scripts/serve.ts"
@@ -14,10 +14,10 @@
   "dependencies": {
     "@ditojs/admin": "workspace:^",
     "@ditojs/auth": "workspace:^",
-    "@ditojs/next": "workspace:^",
+    "@ditojs/server": "workspace:^",
     "@ditojs/objection": "workspace:^",
     "@ditojs/schema": "workspace:^",
-    "@ditojs/server": "workspace:^",
+    "@ditojs/app": "workspace:^",
     "@ditojs/utils": "workspace:^",
     "@electric-sql/pglite": "^0.6.1",
     "@hono/node-server": "^2.1.5",

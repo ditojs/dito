@@ -75,7 +75,7 @@ export default [
     }
   },
   {
-    files: ['packages/server/**/*'],
+    files: ['packages/app/**/*'],
     languageOptions: {
       globals: globalsNode
     }

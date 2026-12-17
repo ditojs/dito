@@ -1,11 +1,11 @@
-import { defineAction } from '@ditojs/next'
-import { Model, type ModelProperties } from '@ditojs/server'
+import { defineAction } from '@ditojs/server'
+import { Model, type ModelProperties } from '@ditojs/app'
 import { z } from 'zod'
 import {
   createTestApp,
   createTestDatabase,
   destroyTestApp
-} from '../../../tests/server/setup.ts'
+} from '../../../tests/app/setup.ts'
 import {
   defineModelController,
   type ModelControllerDefinition

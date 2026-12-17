@@ -5,9 +5,9 @@ import {
   type ControllerDefinition,
   type HandlerContext,
   type Middleware
-} from '@ditojs/next'
-import { resolveController, type ResolvedAction } from '@ditojs/next/internal'
-import type { Model, QueryBuilder } from '@ditojs/server'
+} from '@ditojs/server'
+import { resolveController, type ResolvedAction } from '@ditojs/server/internal'
+import type { Model, QueryBuilder } from '@ditojs/app'
 import { asArray, pick } from '@ditojs/utils'
 import { createModelController } from './createModelController.ts'
 import type {

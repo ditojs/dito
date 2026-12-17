@@ -17,7 +17,7 @@ Throw a `ResponseError`, or one of its subclasses, to respond with a status of
 your choice:
 
 ```js
-import { NotFoundError, ResponseError } from '@ditojs/server'
+import { NotFoundError, ResponseError } from '@ditojs/app'
 
 'post checkout': {
   parameters: {
@@ -52,7 +52,7 @@ the client along with the message:
 Errors of your own extend `ResponseError` with their defaults:
 
 ```js
-import { ResponseError } from '@ditojs/server'
+import { ResponseError } from '@ditojs/app'
 
 export class SoldOutError extends ResponseError {
   constructor(error) {
@@ -121,7 +121,7 @@ To report invalid data from your own code in the same format, throw a
 `ValidationError` with `errors`:
 
 ```js
-import { ValidationError } from '@ditojs/server'
+import { ValidationError } from '@ditojs/app'
 
 throw new ValidationError({
   type: 'OrderValidation',

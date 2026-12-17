@@ -1,14 +1,14 @@
-import { defineMixin } from '@ditojs/next'
+import { defineMixin } from '@ditojs/server'
 import {
   Model,
   TimestampedModel,
   type ModelProperties
-} from '@ditojs/server'
+} from '@ditojs/app'
 import {
   createTestApp,
   createTestDatabase,
   destroyTestApp
-} from '../../../tests/server/setup.ts'
+} from '../../../tests/app/setup.ts'
 import {
   defineModelController,
   type ModelControllerDefinition

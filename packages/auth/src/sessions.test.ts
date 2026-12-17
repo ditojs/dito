@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs'
 import { Hono } from 'hono'
 import { contextStorage } from 'hono/context-storage'
-import { HttpError, createApi, defineController } from '@ditojs/next'
+import { HttpError, createApi, defineController } from '@ditojs/server'
 import {
   getPasswordFingerprint,
   getSession
@@ -16,7 +16,7 @@ import {
   type TestStore,
   type TestUser
 } from './test/helpers.ts'
-import { createClient } from '../../next/src/test/client.ts'
+import { createClient } from '../../server/src/test/client.ts'
 
 let store: TestStore
 let ada: TestUser

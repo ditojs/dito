@@ -1,5 +1,5 @@
 import { hyphenate } from '@ditojs/utils'
-import { Model, ValidationError, type ModelProperty } from '@ditojs/server'
+import { Model, ValidationError, type ModelProperty } from '@ditojs/app'
 import '../../packages/admin/src/types/index.ts'
 import SchemaContext from '../../packages/admin/src/SchemaContext.ts'
 import { setupForm } from '../../packages/admin/src/utils/schema/setup.ts'

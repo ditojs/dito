@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { Hono, type Context, type Next } from 'hono'
 import { createAdaptorServer } from '@hono/node-server'
-import type { User } from '@ditojs/next'
+import type { User } from '@ditojs/server'
 import { createAdmin, type AdminServer } from './index.ts'
 
 // Routes the admin at `/admin` of a host app, as apps do.

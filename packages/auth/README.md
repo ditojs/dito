@@ -16,7 +16,7 @@ Released in 2018 under the MIT license, with support by https://lineto.com/
   `@ditojs/objection` does.
 
 ```js
-import { createApi, createHono, defineController } from '@ditojs/next'
+import { createApi, createHono, defineController } from '@ditojs/server'
 import { createObjectionAdapter } from '@ditojs/objection'
 import { createUsers } from '@ditojs/auth'
 

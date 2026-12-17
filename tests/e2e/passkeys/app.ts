@@ -1,6 +1,6 @@
 import { createUsers } from '@ditojs/auth'
-import { defineController } from '@ditojs/next'
-import type { Application } from '@ditojs/server'
+import { defineController } from '@ditojs/server'
+import type { Application } from '@ditojs/app'
 import type { Knex } from 'knex'
 import type { ScenarioOptions } from '../../utils/fixture-app.js'
 import { Credential } from './models/Credential.js'

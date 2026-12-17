@@ -2,8 +2,8 @@ import type {
   ModelProperties,
   ModelRelations,
   QueryBuilder
-} from '@ditojs/server'
-import { Model } from '@ditojs/server'
+} from '@ditojs/app'
+import { Model } from '@ditojs/app'
 
 export interface Page {
   id: number

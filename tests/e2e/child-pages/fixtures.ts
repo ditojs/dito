@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineAction } from '@ditojs/next'
+import { defineAction } from '@ditojs/server'
 import {
   defineScenario,
   defineScenarioController

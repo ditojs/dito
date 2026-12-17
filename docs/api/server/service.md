@@ -1,7 +1,7 @@
 # `class` Service
 
 ```js
-import { Service } from '@ditojs/server'
+import { Service } from '@ditojs/app'
 ```
 
 The base class of services: application-wide functionality with a lifecycle,
@@ -93,7 +93,7 @@ _Hook._ Returns `Promise<void>`.
 ## PasskeyService
 
 ```js
-import { PasskeyService } from '@ditojs/server'
+import { PasskeyService } from '@ditojs/app'
 
 const app = new Application({ services: { passkeys: PasskeyService } })
 ```
@@ -121,7 +121,7 @@ most proxies do: otherwise clients choose the domain.
 ## TotpService
 
 ```js
-import { TotpService } from '@ditojs/server'
+import { TotpService } from '@ditojs/app'
 
 const app = new Application({ services: { totp: TotpService } })
 ```
@@ -141,7 +141,7 @@ imports the optional peer dependency `otpauth`, else the setup fails.
 `app.services` can be typed through module augmentation:
 
 ```ts
-declare module '@ditojs/server' {
+declare module '@ditojs/app' {
   interface ApplicationServices {
     mail: MailService
   }

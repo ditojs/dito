@@ -7,7 +7,7 @@ the app. A server normally creates one application and exports it:
 
 ```js
 // src/server/app.js
-import { Application } from '@ditojs/server'
+import { Application } from '@ditojs/app'
 import config from '../../config/index.js'
 import * as models from './models/index.js'
 import * as controllers from './controllers/index.js'
@@ -182,7 +182,7 @@ that sends an email, gets the application from `useApp()`. Call it inside the
 function, as the application doesn't exist yet while the modules are loaded:
 
 ```js
-import { useApp } from '@ditojs/server'
+import { useApp } from '@ditojs/app'
 
 export async function sendInvoice(invoice) {
   const app = useApp()
@@ -200,7 +200,7 @@ sets up its parts. Methods meant to be overridden are marked as hooks in the
 [API reference](../../api/server/application.md), e.g. `logError()`:
 
 ```js
-import { Application } from '@ditojs/server'
+import { Application } from '@ditojs/app'
 
 class BookshopApplication extends Application {
   logError(error, ctx) {

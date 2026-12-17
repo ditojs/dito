@@ -19,7 +19,7 @@ A controller's `actions` object holds its actions. Each key names the HTTP
 method and the path of an action, relative to the controller's path:
 
 ```js
-import { Controller } from '@ditojs/server'
+import { Controller } from '@ditojs/app'
 
 export class Shop extends Controller {
   actions = {
@@ -176,7 +176,7 @@ A `ModelController` gives a model REST routes. It has two objects of actions:
 actions are only routed when they are listed in `allow`:
 
 ```js
-import { ModelController } from '@ditojs/server'
+import { ModelController } from '@ditojs/app'
 import { Book } from '../models/index.js'
 
 export class Books extends ModelController {
@@ -611,7 +611,7 @@ a base class of your own. Subclasses inherit its fields, the actions of its
 
 ```js
 // src/server/controllers/CatalogController.js
-import { ModelController } from '@ditojs/server'
+import { ModelController } from '@ditojs/app'
 
 export class CatalogController extends ModelController {
   graph = true
@@ -666,7 +666,7 @@ are deleted, see [`SessionMixin`](../../api/server/model.md#sessionmixin).
 The models use `SessionMixin` and `UserMixin`:
 
 ```js
-import { Model, SessionMixin, UserMixin } from '@ditojs/server'
+import { Model, SessionMixin, UserMixin } from '@ditojs/app'
 
 export class Session extends SessionMixin(Model) {}
 
@@ -688,7 +688,7 @@ first user.
 The users controller adds the routes that log in and out:
 
 ```js
-import { UsersController } from '@ditojs/server'
+import { UsersController } from '@ditojs/app'
 
 export class Users extends UsersController {
   modelClass = User
@@ -747,13 +747,13 @@ peer dependencies `@simplewebauthn/server` and `aaguids`, add a model for the
 credentials, and register `PasskeyService`:
 
 ```js
-import { Model, CredentialMixin } from '@ditojs/server'
+import { Model, CredentialMixin } from '@ditojs/app'
 
 export class Credential extends CredentialMixin(Model) {}
 ```
 
 ```js
-import { Application, PasskeyService } from '@ditojs/server'
+import { Application, PasskeyService } from '@ditojs/app'
 
 const app = new Application({
   config,
@@ -1056,7 +1056,7 @@ it serves the admin's sources through Vite with hot reloading, in production
 the built files in `config.admin.dist`:
 
 ```js
-import { AdminController } from '@ditojs/server'
+import { AdminController } from '@ditojs/app'
 
 export class Admin extends AdminController {
   authorize = ['editor', 'sales', 'admin']

@@ -14,8 +14,8 @@ import {
   type Authorize,
   type CreateApiOptions,
   type DitoEnv
-} from '@ditojs/next'
-import { createRequestContext } from '@ditojs/next/internal'
+} from '@ditojs/server'
+import { createRequestContext } from '@ditojs/server/internal'
 import { normalizeBase } from './normalizeBase.ts'
 
 // The admin as a Hono app, for the host to mount with `app.route(base, admin)`.

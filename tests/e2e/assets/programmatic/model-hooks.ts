@@ -4,7 +4,7 @@ import {
   uploadViaApi,
   Asset
 } from '../fixtures.js'
-import type { AssetFile, AssetFileObject } from '@ditojs/server'
+import type { AssetFile, AssetFileObject } from '@ditojs/app'
 import { AssetWidget } from '../models/AssetWidget.js'
 
 test.describe('model hooks', () => {

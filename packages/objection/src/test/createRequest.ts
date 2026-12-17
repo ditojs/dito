@@ -3,8 +3,8 @@ import {
   createHono,
   type ControllerDefinition,
   type CreateApiOptions
-} from '@ditojs/next'
-import type { Application } from '@ditojs/server'
+} from '@ditojs/server'
+import type { Application } from '@ditojs/app'
 import { createObjectionAdapter } from '../index.ts'
 
 // Serve the controllers at `/api`, and send them requests with JSON bodies:

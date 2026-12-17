@@ -1,7 +1,7 @@
 # Errors
 
 ```js
-import { ResponseError, NotFoundError } from '@ditojs/server'
+import { ResponseError, NotFoundError } from '@ditojs/app'
 ```
 
 All errors that Dito.js sends as responses extend `ResponseError`. The error

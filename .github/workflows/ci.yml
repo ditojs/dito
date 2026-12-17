@@ -23,8 +23,9 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
+      # ESLint resolves `@ditojs/app` to its built types, as the type tests do.
       - run: pnpm build
+      - run: pnpm lint
       - run: pnpm dist:check
       - run: pnpm --filter @ditojs/tests test:types
       - run: pnpm types
@@ -92,8 +93,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The server tests run from source and need no build.
-      - run: pnpm test:unit --project node packages/server tests/server
+      # The app tests run from source and need no build.
+      - run: pnpm test:unit --project node packages/app tests/app
 
   e2e:
     runs-on: ubuntu-latest

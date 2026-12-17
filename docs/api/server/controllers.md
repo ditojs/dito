@@ -1,7 +1,7 @@
 # Controllers
 
 Controllers map HTTP routes to actions. Dito.js provides these classes, all
-exported by `@ditojs/server`:
+exported by `@ditojs/app`:
 
 | Class                                           | Description                                                                               |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -267,7 +267,7 @@ member = {
 ## Controller
 
 ```js
-import { Controller } from '@ditojs/server'
+import { Controller } from '@ditojs/app'
 ```
 
 The base class of all controllers, for plain [actions](#actions), see
@@ -455,7 +455,7 @@ them; the merged entries are all routed.
 ## CollectionController
 
 ```js
-import { CollectionController } from '@ditojs/server'
+import { CollectionController } from '@ditojs/app'
 ```
 
 The base class of `ModelController` and `RelationController`. Its members are
@@ -712,7 +712,7 @@ Id[]`.
 ## ModelController
 
 ```js
-import { ModelController } from '@ditojs/server'
+import { ModelController } from '@ditojs/app'
 
 export class Books extends ModelController {
   modelClass = Book
@@ -942,7 +942,7 @@ routes, `self` stands for the authenticated user, see
 `member.patch` on them.
 
 ```js
-import { UsersController } from '@ditojs/server'
+import { UsersController } from '@ditojs/app'
 
 export class Users extends UsersController {
   modelClass = User
@@ -1045,7 +1045,7 @@ addressed by id.
 ## AdminController
 
 ```js
-import { AdminController } from '@ditojs/server'
+import { AdminController } from '@ditojs/app'
 
 export class Admin extends AdminController {
   authorize = ['editor', 'sales', 'admin']

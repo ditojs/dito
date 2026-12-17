@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs'
 import { Hono } from 'hono'
 import { generateSignedCookie } from 'hono/cookie'
-import { createApi, type ControllerDefinition } from '@ditojs/next'
+import { createApi, type ControllerDefinition } from '@ditojs/server'
 import type { Credential, Credentials } from '../credentials.ts'
 import {
   createSessions,

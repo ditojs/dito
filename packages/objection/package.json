@@ -1,9 +1,8 @@
 {
   "name": "@ditojs/objection",
-  "version": "7.2.0",
-  "private": true,
+  "version": "7.3.0",
   "type": "module",
-  "description": "Dito.js Objection – Objection.js models on the next Dito.js Server",
+  "description": "Dito.js Objection – Objection.js models on the Dito.js Server",
   "repository": "https://github.com/ditojs/dito/tree/main/packages/objection",
   "author": "Jürg Lehni <juerg@scratchdisk.com> (http://scratchdisk.com)",
   "license": "MIT",
@@ -33,20 +32,30 @@
   },
   "peerDependencies": {
     "@ditojs/auth": "workspace:^",
-    "@ditojs/next": "workspace:^",
     "@ditojs/server": "workspace:^",
+    "@ditojs/app": "workspace:^",
     "objection": "^4.4.5",
     "hono": "^4.13.14"
   },
   "devDependencies": {
     "@ditojs/auth": "workspace:^",
-    "@ditojs/next": "workspace:^",
     "@ditojs/server": "workspace:^",
+    "@ditojs/app": "workspace:^",
     "@types/multer": "^2.3.0",
     "hono": "^4.13.14",
     "knex": "^3.3.0",
     "objection": "^4.4.5",
     "otpauth": "^9.6.0",
     "typescript": "^6.0.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
   }
 }

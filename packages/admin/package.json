@@ -60,7 +60,7 @@
     "type-fest": "^6.0.3"
   },
   "peerDependencies": {
-    "@ditojs/next": "workspace:^",
+    "@ditojs/server": "workspace:^",
     "@floating-ui/dom": "^1.8.0",
     "@hono/node-server": "^2.1.5",
     "@internationalized/date": "^3.12.4",
@@ -108,7 +108,7 @@
     "vue-upload-component": "^3.2.2"
   },
   "peerDependenciesMeta": {
-    "@ditojs/next": {
+    "@ditojs/server": {
       "optional": true
     },
     "@hono/node-server": {
@@ -129,7 +129,7 @@
   },
   "devDependencies": {
     "@ditojs/build": "workspace:^",
-    "@ditojs/next": "workspace:^",
+    "@ditojs/server": "workspace:^",
     "@floating-ui/dom": "^1.8.0",
     "@hono/node-server": "^2.1.5",
     "@internationalized/date": "^3.12.4",

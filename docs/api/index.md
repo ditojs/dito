@@ -5,7 +5,7 @@ introductions and examples, see the guides in the [docs](../index.md).
 
 | Package                                                    | Description                                                                                                            |
 | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| [@ditojs/server](./server/index.md)                        | The server framework: application, models, controllers, services, storages and validation, on Koa.js and Objection.js. |
+| [@ditojs/app](./server/index.md)                           | The server framework: application, models, controllers, services, storages and validation, on Koa.js and Objection.js. |
 | [@ditojs/admin](./admin/index.md)                          | The admin interface: `DitoAdmin`, view and form schemas, contexts, events and custom types.                            |
 | [@ditojs/ui](./ui.md)                                      | The public Vue 3 components, helpers and styles that the admin is built with.                                          |
 | [@ditojs/utils](./utils.md)                                | Helpers for type checks, objects, strings, dates, data paths, timers and promises, for Node.js and browsers.           |

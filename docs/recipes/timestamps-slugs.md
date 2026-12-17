@@ -7,7 +7,7 @@ clients having to send these values.
 ## Solution
 
 ```js
-import { Model, TimestampedMixin } from '@ditojs/server'
+import { Model, TimestampedMixin } from '@ditojs/app'
 
 export class Book extends TimestampedMixin(Model) {
   static properties = {

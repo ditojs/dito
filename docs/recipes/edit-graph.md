@@ -10,7 +10,7 @@ On the server, the relations say which models the book owns, scopes load
 them, and the controller saves graphs:
 
 ```js
-import { Model, ModelController } from '@ditojs/server'
+import { Model, ModelController } from '@ditojs/app'
 
 export class Book extends Model {
   static properties = {

@@ -1,7 +1,7 @@
 # `class` Validator
 
 ```js
-import { Validator } from '@ditojs/server'
+import { Validator } from '@ditojs/app'
 ```
 
 The `Validator` validates models, action parameters and responses with
@@ -45,7 +45,7 @@ schemas when the app sets up its models; pass
 #### Example
 
 ```js
-import { Application, Validator } from '@ditojs/server'
+import { Application, Validator } from '@ditojs/app'
 
 const app = new Application({
   validator: new Validator({
@@ -115,7 +115,7 @@ Returns `(data) => boolean`, or `(data) => Promise<boolean>` with `async`.
 #### Example
 
 ```js
-import { convertSchema } from '@ditojs/server'
+import { convertSchema } from '@ditojs/app'
 
 const schema = convertSchema({
   type: 'object',
@@ -375,7 +375,7 @@ Dito.js schemas are JSON schemas with additions that
 ### convertSchema()
 
 ```js
-import { convertSchema } from '@ditojs/server'
+import { convertSchema } from '@ditojs/app'
 
 const jsonSchema = convertSchema(schema, options?)
 ```
@@ -391,7 +391,7 @@ schema.
 `instanceof` keyword is exported as `_instanceof`.
 
 ```js
-import { formats } from '@ditojs/server'
+import { formats } from '@ditojs/app'
 
 formats.color.validate('#ff8800') // true
 ```

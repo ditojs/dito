@@ -8,7 +8,7 @@ import {
 } from 'hono/cookie'
 import type { CookieOptions } from 'hono/utils/cookie'
 import { isEmpty, parseDuration } from '@ditojs/utils'
-import type { DitoEnv } from '@ditojs/next'
+import type { DitoEnv } from '@ditojs/server'
 import { createAuthError } from './authentication.ts'
 import {
   getUserIdentifier,
@@ -19,7 +19,7 @@ import {
 
 // Stored sessions, with their id in a signed cookie.
 
-declare module '@ditojs/next' {
+declare module '@ditojs/server' {
   interface DitoVariables {
     session: Session
   }

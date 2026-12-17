@@ -7,7 +7,7 @@ import {
   type TestStore,
   type TestUser
 } from './test/helpers.ts'
-import { createClient } from '../../next/src/test/client.ts'
+import { createClient } from '../../server/src/test/client.ts'
 
 // A real authenticator can't sign in tests, so the verifications are mocked
 // at the boundary of `@simplewebauthn/server`. The options are real.

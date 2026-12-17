@@ -4,13 +4,13 @@ import {
   type Actions,
   type Authorize,
   type Handler
-} from '@ditojs/next'
+} from '@ditojs/server'
 import type {
   Application,
   AssetFile,
   ModelAsset,
   StorageFile
-} from '@ditojs/server'
+} from '@ditojs/app'
 import { mapKeys, mapValues, parseDataPath } from '@ditojs/utils'
 import type { Context } from 'hono'
 import multer, { MulterError } from 'multer'

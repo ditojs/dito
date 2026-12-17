@@ -6,7 +6,7 @@ import {
   enterValue,
   type Admin
 } from '../../packages/admin/src/test/mount.ts'
-import type { Model } from '@ditojs/server'
+import type { Model } from '@ditojs/app'
 import { createTestApp, serveTestApp } from '../utils/app.ts'
 import { createTestDatabase } from '../utils/database.ts'
 import { scenario } from '../e2e/passkeys/app.ts'
