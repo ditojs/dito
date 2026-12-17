@@ -6,14 +6,15 @@ let dummyHash: Promise<string> | null = null
 
 // Resolve to the user with the username and password, or to null. Compare the
 // passwords of unknown users against a dummy hash, so that the response time
-// doesn't reveal which usernames exist.
+// doesn't reveal which usernames exist. Usernames and passwords that aren't
+// strings are compared like those of unknown users.
 export async function verifyLogin<U extends AuthUser>(
   source: UserSource<U>,
   username: unknown,
   password: unknown
 ) {
   const user =
-    typeof username === 'string'
+    typeof username === 'string' && typeof password === 'string'
       ? await source.findByUsername(username)
       : null
   if (user) {

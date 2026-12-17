@@ -3,10 +3,13 @@ import { Hono } from 'hono'
 import { contextStorage } from 'hono/context-storage'
 import { HttpError, createApi, defineController } from '@ditojs/server'
 import {
+  createSessions,
   getPasswordFingerprint,
   getSession
 } from './sessions.ts'
+import { defineUserActions } from './userActions.ts'
 import {
+  createCredentials,
   createSource,
   createStore,
   createUser,
@@ -179,6 +182,32 @@ describe('sessions', () => {
     expect((await client.get('/admins/self')).data.id).toBe(1)
   })
 
+  it('keeps its actions open in controllers with their own settings', async () => {
+    const { api } = setup({
+      store,
+      source: admins,
+      controllers: [
+        {
+          path: 'staff',
+          authorize: 'owner',
+          mixins: [
+            defineUserActions({
+              source: admins,
+              credentials: createCredentials(store, admins),
+              secrets
+            })
+          ]
+        }
+      ]
+    })
+    const client = createClient(api.fetch)
+    const response = await client.post('/staff/login', {
+      username: 'ada',
+      password: 'secret'
+    })
+    expect(response.status).toBe(200)
+  })
+
   it('answers wrong logins', async () => {
     const { api } = setup({ store, source: admins })
     const client = createClient(api.fetch)
@@ -193,6 +222,14 @@ describe('sessions', () => {
     ).toMatchObject(
       { status: 400, data: { message: 'Missing credentials' } }
     )
+    // Passwords that aren't strings are compared like those of unknown
+    // users, without reading the user:
+    const findByUsername = vi.spyOn(admins, 'findByUsername')
+    expect(
+      (await client.post('/admins/login', { username: 'ada', password: 1 }))
+        .status
+    ).toBe(401)
+    expect(findByUsername).not.toHaveBeenCalled()
     // Users without a password can't log in:
     expect(
       (await client.post('/admins/login', { username: 'bob', password: '' }))
@@ -607,6 +644,40 @@ describe('sessions', () => {
     expect((await client.get('/')).data).toBe(null)
     const plain = await app.request('http://example.com/', { method: 'POST' })
     expect(plain.headers.get('Set-Cookie')).not.toContain('Secure')
+  })
+
+  it.each([
+    [true, 'http://example.com/'],
+    [false, 'https://example.com/']
+  ])('sets cookies with `secure: %s` whatever the URL', async (secure, url) => {
+    const sessions = createSessions({
+      store,
+      secrets,
+      expiresAfter: '1h',
+      source: admins,
+      secure
+    })
+    const app = new Hono()
+      .use(contextStorage())
+      .use(sessions.middleware)
+      .post('/', async c => {
+        getSession(c).value.visits = 1
+        await sessions.setSignedCookie('flag', 'true')
+        return c.text('set')
+      })
+      .delete('/', async c => {
+        getSession(c).logout()
+        sessions.deleteSignedCookie('flag')
+        return c.text('deleted')
+      })
+    for (const method of ['POST', 'DELETE']) {
+      const response = await app.request(url, { method })
+      const cookies = response.headers.getSetCookie()
+      expect(cookies).toHaveLength(2)
+      for (const cookie of cookies) {
+        expect(cookie.includes('Secure')).toBe(secure)
+      }
+    }
   })
 
   it('ends signed cookies with the lifetime of the session', async () => {

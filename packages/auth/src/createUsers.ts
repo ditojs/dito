@@ -24,7 +24,10 @@ export interface UsersAdapter {
 export interface CreateUsersOptions
   extends Pick<CreateSessionsOptions, 'secrets'> {
   adapter: UsersAdapter
-  session: Pick<CreateSessionsOptions, 'cookieName' | 'expiresAfter'>
+  session: Pick<
+    CreateSessionsOptions,
+    'cookieName' | 'expiresAfter' | 'secure'
+  >
 }
 
 export type Users<U extends AuthUser = any> = ReturnType<typeof createUsers<U>>

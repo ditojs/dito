@@ -56,6 +56,7 @@ the model of `app.session` or of `app.authentication.credentials`, see
 | `secrets`              | `string[]`                      | The secrets that sign the session cookie, the cookies of [`setSignedCookie()`](#users) and the links of password resets. The first one signs, and all of them verify, so secrets can rotate. Required. |
 | `session.expiresAfter` | `number \| string`              | The lifetime of sessions, in milliseconds or as a duration such as `'24h'`. Required.                                                                                                                  |
 | `session.cookieName`   | `string`                        | The name of the session cookie. By default, the lowercased name of the user model and `.sess`, such as `admin.sess`.                                                                                   |
+| `session.secure`       | `boolean`                       | Whether browsers only send the session cookie and those of [`setSignedCookie()`](#users) over HTTPS. By default, if the request is one.                                                                |
 
 ### Users
 
@@ -129,9 +130,9 @@ users.defineActions({
 ## Actions
 
 `users.defineActions()` returns a mixin with the actions below, keyed by method
-and path under the path of their controller, e.g. `POST users/login`. The mixin
-sets `authorize: true` and `transacted: false` for them, and each handler
-checks what it needs:
+and path under the path of their controller, e.g. `POST users/login`. Each
+action sets `authorize: true` and `transacted: false` itself, whatever its
+controller sets, and each handler checks what it needs:
 
 - _Login_: answers 401 with `'Unauthorized Access'` without a logged-in user
   of these users.
@@ -141,8 +142,7 @@ checks what it needs:
 
 Bodies are JSON. Actions without a response body answer 204. Errors answer
 with their status and a JSON body with `status` and `message`, the messages
-below. Settings of the controller itself replace those of its mixins, see
-[Users and sessions](../../guide/server/users.md#actions).
+below.
 
 | Action                  | Needs     | Body                                                | Response                                                                                                                                                                                                                                                                                                                                                                              |
 | ----------------------- | --------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

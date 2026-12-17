@@ -422,6 +422,10 @@ with actions only count for its own actions, except for its middleware, which
 runs on all actions. The settings of a mixin without actions count for all
 actions.
 
+The settings of a mixin are defaults, which those of the controller replace.
+What an action of a mixin needs whatever its controller sets, such as
+`authorize: 'admin'` of `get export` above, goes on the action.
+
 When several layers have a handler for the same key, each wraps the one
 beneath: `next()` runs it and returns its result. A handler can change its
 context before, such as `context.body`, and the result after:

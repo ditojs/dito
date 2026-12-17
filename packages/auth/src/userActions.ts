@@ -1,11 +1,12 @@
 import type { Context } from 'hono'
 import { z } from 'zod'
-import { parseDuration } from '@ditojs/utils'
+import { isFunction, mapValues, parseDuration } from '@ditojs/utils'
 import {
   defineAction,
   defineMixin,
   HttpError,
-  type Actions
+  type Actions,
+  type ActionSettings
 } from '@ditojs/server'
 import { createAuthError, authenticationTimeout } from './authentication.ts'
 import type { Credential, Credentials } from './credentials.ts'
@@ -116,7 +117,7 @@ export function defineUserActions<U extends AuthUser>({
     return user!
   }
 
-  const actions: Actions = {
+  const actions: { [key in keyof Actions]: Exclude<Actions[key], true> } = {
     'post login': defineAction({
       body: anyBody,
       handler: async ({ body: { username, password }, c }) => {
@@ -317,8 +318,15 @@ export function defineUserActions<U extends AuthUser>({
 
   // Each handler checks the login and confirmed access that it needs, and
   // TOTP opens a transaction of its own, so failed codes stay counted when the
-  // request fails:
-  return defineMixin({ authorize: true, transacted: false, actions })
+  // request fails. Each action states this itself, as the settings of a
+  // controller replace those of its mixins:
+  const settings: ActionSettings = { authorize: true, transacted: false }
+  return defineMixin({
+    actions: mapValues(actions, action => ({
+      ...(isFunction(action) ? { handler: action } : action),
+      ...settings
+    }))
+  })
 }
 
 function createRequiredString(name: string) {

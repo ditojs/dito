@@ -47,6 +47,10 @@ export interface CreateSessionsOptions<U extends AuthUser = any> {
   cookieName?: string
   // In milliseconds or as a duration such as `'24h'`.
   expiresAfter: number | string
+  // Whether browsers only send the cookies over HTTPS. By default, if the
+  // request is one, which apps behind a proxy only know with the `proxy` of
+  // `createHono()`.
+  secure?: boolean
   // The source of the users that log in to these sessions.
   source: UserSource<U>
 }
@@ -190,7 +194,7 @@ export class RequestSession {
 
   // Save the session and set the cookie, if anything changed.
   async commit() {
-    const { store, secrets, cookieName, expiresAfter } = this.#options
+    const { store, secrets, cookieName, expiresAfter, secure } = this.#options
     const { passport } = this.value
     const c = this.#c
     let id = this.#id
@@ -201,7 +205,7 @@ export class RequestSession {
     }
     if (this.#destroying) {
       if (id) await store.delete(id)
-      deleteCookie(c, cookieName, { secure: isSecure(c) })
+      deleteCookie(c, cookieName, { secure: isSecure(c, secure) })
       return
     }
     if (this.#regenerating && id) {
@@ -223,7 +227,7 @@ export class RequestSession {
       await store.insert(id, this.value, expires)
     }
     await setHonoSignedCookie(c, cookieName, id, secrets[0], {
-      ...getCookieDefaults(c),
+      ...getCookieDefaults(c, secure),
       expires
     })
   }
@@ -236,6 +240,7 @@ export function createSessions<U extends AuthUser>(
     store,
     secrets,
     source,
+    secure,
     cookieName = `${source.name.toLowerCase()}.sess`
   } = options
   const sessionOptions = {
@@ -291,7 +296,7 @@ export function createSessions<U extends AuthUser>(
     setSignedCookie(name: string, value: string, options?: CookieOptions) {
       const c = getContext()
       return setHonoSignedCookie(c, name, value, secrets[0], {
-        ...getCookieDefaults(c),
+        ...getCookieDefaults(c, secure),
         expires: new Date(Date.now() + sessionOptions.expiresAfter),
         ...options
       })
@@ -300,7 +305,7 @@ export function createSessions<U extends AuthUser>(
     // Cookies with their own `path` or `domain` need these in `options` too.
     deleteSignedCookie(name: string, options?: CookieOptions) {
       const c = getContext()
-      deleteCookie(c, name, { secure: isSecure(c), ...options })
+      deleteCookie(c, name, { secure: isSecure(c, secure), ...options })
     },
 
     // The session's user, for `createApi()` and `createAdmin()`.
@@ -327,12 +332,12 @@ export function useSession(): Session {
   return getSession(getContext())
 }
 
-function isSecure(c: Context) {
-  return new URL(c.req.url).protocol === 'https:'
+function isSecure(c: Context, secure?: boolean) {
+  return secure ?? new URL(c.req.url).protocol === 'https:'
 }
 
-function getCookieDefaults(c: Context): CookieOptions {
-  return { sameSite: 'Lax', secure: isSecure(c), httpOnly: true }
+function getCookieDefaults(c: Context, secure?: boolean): CookieOptions {
+  return { sameSite: 'Lax', secure: isSecure(c, secure), httpOnly: true }
 }
 
 // Sessions keep a hash of the password hash, so a password change ends the

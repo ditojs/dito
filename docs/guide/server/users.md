@@ -167,12 +167,10 @@ users.defineActions({
 })
 ```
 
-The mixin sets `authorize: true` and `transacted: false` for its actions: they
-are open, as they log users in, and each handler checks the login and the
-confirmed access that it needs. Settings of the controller itself replace those
-of its mixins, so don't set `authorize` or `transacted` on the controller of
-these actions. A controller that has more actions sets them on each of its own
-actions instead:
+Each of these actions sets `authorize: true` and `transacted: false` itself:
+they are open, as they log users in, and each handler checks the login and the
+confirmed access that it needs. The settings of their controller don't change
+them, so a controller can have more actions with an `authorize` of their own:
 
 ```js
 import { defineModelController } from '@ditojs/objection'
@@ -245,6 +243,11 @@ also gives it a new id. Its id is in a cookie named after the user model, e.g.
 `user.sess`, signed with the first of `secrets`, with `HttpOnly`,
 `SameSite=Lax`, and `Secure` for requests over HTTPS. `session.cookieName`
 sets another name.
+
+An app behind a proxy that ends TLS sees its requests as HTTP, and would set
+the cookie without `Secure`: tell it with the `proxy` option of
+[`createHono()`](../../api/server/controllers.md#createhono), or set
+`session.secure` to `true`.
 
 The session is saved when its value changes, also when the action fails, and
 each save moves its expiry to `expiresAfter` from then. Sessions are read and
