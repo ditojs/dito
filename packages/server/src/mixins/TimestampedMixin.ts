@@ -1,3 +1,4 @@
+import type { Constructor } from 'type-fest'
 import { mixin } from '@ditojs/utils'
 import type { ModelClass } from '../models/Model.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
@@ -41,4 +42,10 @@ export const TimestampedMixin = mixin<ModelClass>(
         }
       }
     }
-)
+) as <T extends Constructor<{}>>(
+  target: T
+) => T &
+  Constructor<{
+    createdAt: Date
+    updatedAt: Date
+  }>

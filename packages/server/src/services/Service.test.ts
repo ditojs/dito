@@ -1,9 +1,11 @@
 import { vi } from 'vitest'
 import { Application } from '../app/Application.ts'
-import { Service } from './Service.ts'
+import { Service, type Services } from './Service.ts'
 import type { PlainObject } from '../types.ts'
 
-class BookCatalogService extends Service {
+class BookCatalogService extends Service<{
+  initialBooks?: { title: string }[]
+}> {
   books: { title: string }[] = []
 
   async initialize() {
@@ -18,7 +20,7 @@ class BookCatalogService extends Service {
 function createApp({
   services,
   config
-}: { services?: Record<string, typeof Service>; config?: PlainObject } = {}) {
+}: { services?: Services; config?: PlainObject } = {}) {
   return new Application({
     config: {
       log: { silent: true },
@@ -116,7 +118,7 @@ describe('Service', () => {
 describe('Application services', () => {
   it('instantiates service classes under their configured key', () => {
     const app = createApp({ services: { catalog: BookCatalogService } })
-    const service = app.getService('catalog')
+    const service = app.getService('catalog')!
     expect(service).toBeInstanceOf(BookCatalogService)
     expect(service.app).toBe(app)
     expect(app.getService('bookCatalog')).toBe(null)
@@ -161,7 +163,7 @@ describe('Application services', () => {
   })
 
   it('sets the config before calling the hooks', async () => {
-    class ShelfService extends Service {
+    class ShelfService extends Service<{ shelves: number }> {
       declare capacity: number
       declare openShelves: number
 
@@ -189,7 +191,7 @@ describe('Application services', () => {
       services: { catalog: BookCatalogService },
       config: { services: { catalog: {} } }
     })
-    const service = app.getService('catalog')
+    const service = app.getService('catalog')!
     const start = vi.spyOn(service, 'start')
     const stop = vi.spyOn(service, 'stop')
     await app.setupServices()
@@ -205,7 +207,7 @@ describe('Application services', () => {
       services: { catalog: BookCatalogService },
       config: { services: { catalog: {} } }
     })
-    const service = app.getService('catalog')
+    const service = app.getService('catalog')!
     const initialize = vi.spyOn(service, 'initialize')
     await app.setupServices()
     await app.setupServices()
@@ -227,7 +229,7 @@ describe('Application services', () => {
       config: { services: { catalog: true } }
     })
     await app.setupServices()
-    const service = app.getService('catalog')
+    const service = app.getService('catalog')!
     expect(service.isInitialized).toBe(true)
     expect(service.config).toEqual({})
   })

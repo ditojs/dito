@@ -112,4 +112,4 @@ async function handleSeed(
   }
 }
 
-const seedGraphOptions = { relations: { '*': { added: 'insert' } } }
+const seedGraphOptions = { relations: { '*': { added: 'insert' } } } as const

@@ -1,11 +1,16 @@
-import EventEmitter2 from 'eventemitter2'
+import eventemitter2 from 'eventemitter2'
 import type {
+  EventEmitter2 as EventEmitter2Class,
   ConstructorOptions,
   ListenerFn,
   event,
   eventNS
 } from 'eventemitter2'
 import { isPlainObject, isString, isArray, asArray } from '@ditojs/utils'
+
+// NOTE: Under nodenext, eventemitter2's types make its default export the
+// module instead of the class, so we type it for the emitted declarations:
+const EventEmitter2: typeof EventEmitter2Class = eventemitter2
 
 type OrArrayOf<T> = T | T[]
 type Events = event | eventNS | Record<string, ListenerFn>

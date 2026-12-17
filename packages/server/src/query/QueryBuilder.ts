@@ -18,10 +18,29 @@ import { QueryBuilderError, RelationError } from '../errors/index.ts'
 import { createLookup } from '../utils/object.ts'
 import { getScope } from '../utils/scope.ts'
 import type { Knex } from 'knex'
-import type { Model, ModelClass } from '../models/Model.ts'
+import type { Id, Model, ModelClass } from '../models/Model.ts'
+import type { QueryBuilder as PublicQueryBuilder } from './QueryBuilder.types.ts'
 import type { PlainObject, OrArrayOf } from '../types.ts'
 
+/**
+ * Options of the graph methods `upsertGraph()`, `patchGraph()` and
+ * `updateGraph()`: Objection.js' options of strict `upsertGraph()` calls,
+ * whose `root` and `relations` settings override the ones that Dito.js
+ * generates.
+ */
+export type GraphWriteOptions = Omit<
+  objection.StrictUpsertGraphOptions,
+  'strict'
+> & {
+  /**
+   * The graph holds a delta: its relations keep the rows that it leaves out,
+   * and remove rows marked with `'#removed'` as their `removed` setting says.
+   */
+  delta?: boolean
+}
+
 // objection's private API to convert raw builders, see `raw()`:
+/** @internal */
 declare module 'objection' {
   interface RawBuilder {
     toKnexRaw(builder: unknown): Knex.Raw
@@ -44,12 +63,12 @@ type GraphMethod =
 // The parts of objection's query builder that dito uses. The arguments of
 // knex's query methods and the results of queries depend on how they are
 // called and chained, so they stay untyped:
-interface QueryBuilderBase extends PromiseLike<any> {
+interface QueryBuilderBase extends PromiseLike<any>, KnexHelper {
   modelClass(): ModelClass
   knex(): Knex
   clone(): this
   execute(): Promise<any>
-  childQueryOf(query: QueryBuilder, options?: PlainObject): this
+  childQueryOf(query: QueryBuilderBase, options?: PlainObject): this
   context(): objection.QueryContext
   context(context: PlainObject): this
   transacting(trx: Knex.Transaction): this
@@ -114,14 +133,16 @@ interface QueryBuilderBase extends PromiseLike<any> {
   increment(column: string, amount?: number): this
 }
 
-export interface QueryBuilder extends KnexHelper {}
-
-// NOTE: objection's types of its query builder can't be extended: they declare
-// some of the methods that dito overrides as properties, and type the
-// overrides against objection's own `Model`:
-export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
+// NOTE: The implementation can't extend the public types of the query builder
+// in `QueryBuilder.types.ts`: objection declares some of the methods that dito
+// overrides as properties, and the others would have to repeat its overloads.
+// It is typed against the parts of objection that dito uses and exported with
+// the public types, to which it casts itself where it passes itself on:
+const ObjectionQueryBuilder = objection.QueryBuilder as unknown as new (
   modelClass: ModelClass
-) => QueryBuilderBase) {
+) => QueryBuilderBase
+
+const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
   static {
     KnexHelper.mixin(this.prototype)
   }
@@ -380,7 +401,8 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
         // Only apply graph-scopes that are actually defined on the model:
         const func = this.modelClass().getScope(scope)
         if (func) {
-          func.call(this, this)
+          const query = this as unknown as PublicQueryBuilder<Model>
+          func.call(query, query)
         }
         this.#appliedScopes[scope] = graph
       }
@@ -442,7 +464,7 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
       )
     }
     // NOTE: Filters are automatically combine with and operations!
-    const handler = (query: QueryBuilder) => filter(query, ...args)
+    const handler = (query: PublicQueryBuilder<Model>) => filter(query, ...args)
     return not ? this.andWhereNot(handler) : this.andWhere(handler)
   }
 
@@ -608,7 +630,7 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
           `Invalid query parameter '${param}' in '${key}=${value}'.`
         )
       }
-      paramHandler(this, key, value)
+      paramHandler(this as unknown as PublicQueryBuilder<Model>, key, value)
     }
     return this
   }
@@ -752,7 +774,7 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
   }
 
   upsertGraphAndFetchById(
-    id: unknown,
+    id: Id,
     data: PlainObject,
     options?: PlainObject
   ) {
@@ -767,7 +789,7 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
   }
 
   patchGraphAndFetchById(
-    id: unknown,
+    id: Id,
     data: PlainObject,
     options?: PlainObject
   ) {
@@ -782,7 +804,7 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
   }
 
   updateGraphAndFetchById(
-    id: unknown,
+    id: Id,
     data: PlainObject,
     options?: PlainObject
   ) {
@@ -840,7 +862,7 @@ export class QueryBuilder extends (objection.QueryBuilder as unknown as new (
 }
 
 // The methods are patched by name:
-const prototype = QueryBuilder.prototype as unknown as Record<
+const prototype = Implementation.prototype as unknown as Record<
   string,
   (...args: unknown[]) => unknown
 >
@@ -877,7 +899,7 @@ for (const key of [
   'groupBy', 'orderBy'
 ]) {
   const method = prototype[key]
-  prototype[key] = function (this: QueryBuilder, ...args: unknown[]) {
+  prototype[key] = function (this: Implementation, ...args: unknown[]) {
     const modelClass = this.modelClass()
     const { properties } = modelClass.definition
 
@@ -916,6 +938,24 @@ for (const key of [
     return method.call(this, ...args)
   }
 }
+
+type Implementation = InstanceType<typeof Implementation>
+
+export const QueryBuilder =
+  Implementation as unknown as typeof PublicQueryBuilder
+
+export type {
+  Page,
+  PartialDitoModelGraph,
+  PartialModelObject,
+  QueryFilterDefinition
+} from './QueryBuilder.types.ts'
+
+export type QueryBuilder<
+  M extends Model = Model,
+  R = M[],
+  X = unknown
+> = PublicQueryBuilder<M, R, X>
 
 // Strip relations, as array saves only write the models:
 function omitRelations(modelClass: ModelClass, data: OrArrayOf<PlainObject>) {

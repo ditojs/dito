@@ -37,7 +37,7 @@ export default class RelationAccessor {
   load(arg0: OrArrayOf<PlainObject>, ...args: [options?: PlainObject]) {
     return this.modelClass
       ? this.modelClass.fetchGraph(arg0, this.name, ...args)
-      : this.model!.$fetchGraph(this.name, arg0, ...(args as []))
+      : this.model!.$fetchGraph(this.name, arg0 as PlainObject, ...(args as []))
   }
 
   /**

@@ -41,6 +41,12 @@ import definitions from './definitions/index.ts'
 import type { Knex } from 'knex'
 import type { Application } from '../app/Application.ts'
 import type { EventCallbacks } from '../lib/EventEmitter.ts'
+import type { AssetFile } from '../storage/AssetFile.ts'
+import type {
+  Model as PublicModel,
+  ModelOptions,
+  ModelProperty
+} from './Model.types.ts'
 import type { Storage } from '../storage/Storage.ts'
 import type {
   PlainObject,
@@ -49,19 +55,58 @@ import type {
   OrPromiseOf
 } from '../types.ts'
 
-export type ModelClass = typeof Model
+export type Id = string | number
+
+/**
+ * The supported relation types for model associations.
+ *
+ * - `'belongsTo'` — single model, foreign key on this table
+ * - `'hasOne'` — single model, foreign key on the other table
+ * - `'hasMany'` — array of models, foreign key on the other table
+ * - `'manyToMany'` — array of models, via a join table
+ * - `'hasOneThrough'` — single model, via a join table
+ *
+ * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/relations.md#relation-types|Relation Types}
+ */
+export type RelationType =
+  | 'belongsTo'
+  | 'hasMany'
+  | 'hasOne'
+  | 'manyToMany'
+  | 'hasOneThrough'
+
+/**
+ * Configuration for a model asset property, linking it to a
+ * named storage backend.
+ */
+export interface ModelAsset {
+  /** The name of the storage backend to use. */
+  storage: string
+  /**
+   * Whether to read image dimensions (width/height) on
+   * upload.
+   */
+  readDimensions?: boolean
+  /**
+   * Whether to read the color space of the ICC profile that
+   * JPEG and PNG images embed on upload.
+   */
+  readColorProfile?: boolean
+  /**
+   * The maximum size of files that writes import from `allowedImports` URLs
+   * or copy from other storages, in bytes or as a string like `'10MB'`.
+   */
+  maxSize?: string | number
+}
+
+/** Map of property names to their asset configurations. */
+export type ModelAssets = Record<string, ModelAsset>
+
+export type ModelClass = typeof PublicModel
 
 type TransactionHandler<T> = (trx: objection.Transaction) => Promise<T>
 
 type DefinitionName = keyof typeof definitions
-
-// The arguments of dito's validator, see `Validator.beforeValidate()`:
-type ValidatorArgs = {
-  options: ModelOptions
-  model: Model
-  json: PlainObject
-  ctx: PlainObject
-}
 
 type CacheEntry = { cache: CacheEntries; value: unknown }
 type CacheEntries = Record<string, CacheEntry>
@@ -70,14 +115,23 @@ export type ModelDefinition = {
   [K in keyof typeof definitions]: ReturnType<(typeof definitions)[K]>
 }
 
-export type ModelOptions = objection.ModelOptions & {
-  graph?: boolean
-  async?: boolean
-  trusted?: boolean
-  mutable?: boolean
-  skipParseRelations?: boolean
-  coerceTypes?: boolean
-}
+export type {
+  FromModel,
+  ModelFilter,
+  ModelFilterFunction,
+  ModelFilters,
+  ModelHooks,
+  ModelModifier,
+  ModelModifiers,
+  ModelOptions,
+  ModelProperties,
+  ModelProperty,
+  ModelRelation,
+  ModelRelations,
+  ModelScope,
+  ModelScopes,
+  SerializedModel
+} from './Model.types.ts'
 
 export interface Relation
   extends Omit<
@@ -90,82 +144,13 @@ export interface Relation
   joinTableExtras: { aliasProp: string }[]
 }
 
-// The parts of objection's model that dito uses:
-interface ModelBase {
-  $id(): any
-  $id(id: unknown): void
-  $query(trx?: objection.TransactionOrKnex): QueryBuilder
-  $relatedQuery(
-    relationName: string,
-    trx?: objection.TransactionOrKnex
-  ): QueryBuilder
-  $fetchGraph(expression: unknown, options?: PlainObject): QueryBuilder
-  $set(json: PlainObject): this
-  $setJson(json: PlainObject, options?: ModelOptions): this
-  $toJson(options?: objection.ToJsonOptions): PlainObject
-  $clone(options?: objection.CloneOptions): this
-  $omitFromJson(...keys: (string | string[] | Record<string, boolean>)[]): this
-  $formatDatabaseJson(json: PlainObject): PlainObject
-  $parseDatabaseJson(json: PlainObject, options?: PlainObject): PlainObject
-  $formatJson(json: PlainObject): PlainObject
-  $parseJson(json: PlainObject, options?: ModelOptions): PlainObject
-  $validate(json?: PlainObject | null, options?: ModelOptions): any
-}
+// The public types of the model are declared in `Model.types.ts`: they extend
+// objection's with generics and overloads that the implementation would have
+// to repeat on every override. The implementation extends them instead, so the
+// compiler checks its methods against them:
+const ObjectionModel = objection.Model as unknown as typeof PublicModel
 
-// The static side of objection's model that dito uses. Dito mixes the event
-// emitter and the knex helpers into it:
-interface ModelBaseClass extends EventEmitter, KnexHelper {
-  new (): ModelBase
-  uidProp: string
-  uidRefProp: string
-  tableName: string
-  idColumn: string | string[]
-  jsonSchema: SchemaObject
-  relationMappings: PlainObject
-  virtualAttributes: string[]
-  jsonAttributes: string[]
-  knex(knex?: Knex): Knex
-  transaction(): Promise<objection.Transaction>
-  query(trx?: objection.TransactionOrKnex | null): QueryBuilder
-  relatedQuery(
-    relationName: string,
-    trx?: objection.TransactionOrKnex
-  ): QueryBuilder
-  fromJson(json: PlainObject, options?: ModelOptions): OrPromiseOf<Model>
-  fromDatabaseJson(json: PlainObject): Model
-  fetchGraph(
-    modelOrObject: OrArrayOf<PlainObject>,
-    expression: unknown,
-    options?: PlainObject
-  ): QueryBuilder
-  dbRefProp: string
-  graphUnrelateProp: string
-  graphDeleteProp: string
-  getRelations(): Record<string, Relation>
-  getRelation(name: string): Relation
-  getRelationNames(): string[]
-  getRelationMappings(): PlainObject
-  getJsonSchema(): SchemaObject
-  getValidator(): {
-    beforeValidate(args: ValidatorArgs): void
-    validate(args: ValidatorArgs): OrPromiseOf<PlainObject>
-    afterValidate(args: ValidatorArgs): void
-  }
-  getIdProperty(): OrArrayOf<string>
-  getIdPropertyArray(): string[]
-  getIdRelationProperty(): objection.RelationProperty
-  getGraphSettings(
-    relationPath: string | string[],
-    options: PlainObject,
-    operation: string
-  ): PlainObject
-  getConcurrency(knex?: Knex): number
-  modifierNotFound(query: QueryBuilder, modifier: string): void
-}
-
-// NOTE: objection's types of its model can't be extended: its generic statics
-// type queries with objection's own query builder, which dito replaces:
-export class Model extends (objection.Model as unknown as ModelBaseClass) {
+const Implementation = class Model extends ObjectionModel {
   static {
     EventEmitter.mixin(this)
     KnexHelper.mixin(this)
@@ -173,17 +158,6 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     // classes
     QueryBuilder.mixin(this)
   }
-
-  declare ['constructor']: ModelClass
-  // The definitions that model classes declare, see `definition`:
-  declare static properties?: SchemaObject
-  // The query methods that `QueryBuilder.mixin()` adds, as far as dito uses
-  // them:
-  declare static truncate: QueryBuilder['truncate']
-  declare static insertGraph: QueryBuilder['insertGraph'];
-  // The relation accessors, see `_configureRelation()`, and the properties
-  // that the model's definition describes:
-  [key: string]: any
 
   static app: Application = null! // Set by `Application.addModel()`
   static isInitialized = false
@@ -283,7 +257,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     return this.constructor.app
   }
 
-  $is(model: Model | null | undefined) {
+  $is(model: PublicModel | null | undefined) {
     return (
       model?.constructor === this.constructor &&
       equals(model.$id(), this.$id())
@@ -297,20 +271,23 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     return true
   }
 
-  $update(properties: PlainObject, trx?: objection.TransactionOrKnex) {
+  // NOTE: objection types the queries of `$update()` and `$patch()` as
+  // resolving to the number of updated rows, while they resolve to the model
+  // here, see `runAfter()`:
+  $update(properties: PlainObject, trx?: objection.TransactionOrKnex): any {
     return this.$query(trx)
       .update(properties)
-      .runAfter((result, query) =>
+      .runAfter((result: any, query) =>
         // Only perform `$set()` and return `this` if the query wasn't modified
         // in a way that would remove the `update()` command, e.g. clear()
         query.has('update') ? this.$set(result) : result
       )
   }
 
-  $patch(properties: PlainObject, trx?: objection.TransactionOrKnex) {
+  $patch(properties: PlainObject, trx?: objection.TransactionOrKnex): any {
     return this.$query(trx)
       .patch(properties)
-      .runAfter((result, query) =>
+      .runAfter((result: any, query) =>
         // Only perform `$set()` and return `this` if the query wasn't modified
         // in a way that would remove the `patch()` command, e.g. clear()
         query.has('patch') ? this.$set(result) : result
@@ -318,14 +295,6 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   }
 
   // @override
-  $transaction(): Promise<objection.Transaction>
-  $transaction<T>(handler: TransactionHandler<T>): Promise<T>
-  $transaction<T>(
-    trx: objection.Transaction | null | undefined,
-    handler: TransactionHandler<T>
-  ): Promise<T>
-
-  // The overloads above type the polymorphic arguments:
   $transaction(trx?: any, handler?: any): any {
     return this.constructor.transaction(trx, handler)
   }
@@ -454,7 +423,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
   }
 
   // @override
-  static query(trx?: objection.TransactionOrKnex | null): QueryBuilder {
+  static query(trx?: objection.TransactionOrKnex | null): QueryBuilder<any> {
     return super.query(trx).onError(err => {
       // TODO: Shouldn't this wrapping happen on the Controller level?
       return Promise.reject(
@@ -465,7 +434,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     })
   }
 
-  static async count(...args: Parameters<QueryBuilder['count']>) {
+  static async count(...args: any[]): Promise<number> {
     // The databases name the count column differently, e.g. `count` on
     // PostgreSQL and `count(*)` on SQLite, so read the row's only value:
     const row: PlainObject | undefined = await this.query()
@@ -732,7 +701,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
       : new Date()
   }
 
-  static getProperty(name: string): SchemaObject | null {
+  static getProperty(name: string): ModelProperty | null {
     let property = this.definition.properties[name]
     // Expand $refs so we can even find properties that uses definitions:
     if (property?.$ref) {
@@ -767,7 +736,9 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     return property ?? null
   }
 
-  static getAttributes(filter: (property: SchemaObject) => boolean) {
+  static getAttributes(
+    filter: (property: ModelProperty) => boolean | undefined
+  ) {
     return Object.keys(this.definition.properties).filter(name =>
       filter(this.getProperty(name)!)
     )
@@ -1004,7 +975,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
       relation = null,
       wildcard = null
     }: {
-      property?: SchemaObject | null
+      property?: ModelProperty | null
       relation?: Relation | null
       wildcard?: string | null
     } = {}) => {
@@ -1286,7 +1257,9 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     return this._emitStaticHook('before:find', args)
   }
 
-  static afterFind(args: objection.StaticHookArguments<objection.Model>) {
+  static afterFind(
+    args: objection.StaticHookArguments<objection.Model, any>
+  ) {
     return this._emitStaticHook('after:find', args)
   }
 
@@ -1294,7 +1267,9 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     return this._emitStaticHook('before:insert', args)
   }
 
-  static afterInsert(args: objection.StaticHookArguments<objection.Model>) {
+  static afterInsert(
+    args: objection.StaticHookArguments<objection.Model, any>
+  ) {
     return this._emitStaticHook('after:insert', args)
   }
 
@@ -1302,7 +1277,9 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     return this._emitStaticHook('before:update', args)
   }
 
-  static afterUpdate(args: objection.StaticHookArguments<objection.Model>) {
+  static afterUpdate(
+    args: objection.StaticHookArguments<objection.Model, any>
+  ) {
     return this._emitStaticHook('after:update', args)
   }
 
@@ -1310,13 +1287,15 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     return this._emitStaticHook('before:delete', args)
   }
 
-  static afterDelete(args: objection.StaticHookArguments<objection.Model>) {
+  static afterDelete(
+    args: objection.StaticHookArguments<objection.Model, any>
+  ) {
     return this._emitStaticHook('after:delete', args)
   }
 
   static async _emitStaticHook(
     event: string,
-    originalArgs: objection.StaticHookArguments<objection.Model>
+    originalArgs: objection.StaticHookArguments<objection.Model, any>
   ) {
     const listeners = this.listeners(event)
     if (listeners.length > 0) {
@@ -1352,7 +1331,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
     json: PlainObject,
     dataPaths = Object.keys(this.definition.assets!)
   ) {
-    const files: { file: PlainObject; path: string; dataPath: string }[] = []
+    const files: { file: AssetFile; path: string; dataPath: string }[] = []
     // Overlapping data paths can reach the same location: it belongs to the
     // first data path that reaches it.
     const filePaths = new Set()
@@ -1376,19 +1355,19 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
 
   static _forEachAssetFile(
     json: PlainObject,
-    callback: (file: PlainObject, storage: Storage) => void
+    callback: (file: AssetFile, storage: Storage) => void
   ) {
     const { assets } = this.definition
     if (assets) {
       for (const { file, dataPath } of this._getAssetFiles(json)) {
-        callback(file, this.app.getStorage(assets[dataPath].storage))
+        callback(file, this.app.getStorage(assets[dataPath].storage)!)
       }
     }
   }
 
   static _mapAssetFiles(
     json: PlainObject,
-    callback: (file: PlainObject, storage: Storage) => PlainObject
+    callback: (file: AssetFile, storage: Storage) => PlainObject
   ) {
     const { assets } = this.definition
     if (assets) {
@@ -1396,7 +1375,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
       // along its path, as nested objects are shared with the model:
       const copies = new Set()
       for (const { file, path, dataPath } of this._getAssetFiles(json)) {
-        const storage = this.app.getStorage(assets[dataPath].storage)
+        const storage = this.app.getStorage(assets[dataPath].storage)!
         const parts = parseDataPath(path)
         // Data paths have at least one part:
         const last = parts.pop()!
@@ -1502,8 +1481,8 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
           dataPaths
         )
 
-        const importedFiles: PlainObject[] = []
-        const modifiedFiles: PlainObject[] = []
+        const importedFiles: AssetFile[] = []
+        const modifiedFiles: AssetFile[] = []
         // Remove imported files again if the transaction is rolled back, also
         // when a later data path fails. Knex only rejects `executionPromise`
         // for rollbacks with an error, so rollbacks without one keep them.
@@ -1517,7 +1496,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
               )
               await mapConcurrently(
                 importedFiles,
-                file => file.storage.removeFile(file)
+                file => file.storage!.removeFile(file)
               )
             }
             if (modifiedFiles.length > 0) {
@@ -1535,7 +1514,7 @@ export class Model extends (objection.Model as unknown as ModelBaseClass) {
           .catch((error: Error) => this.app.emit('error', error))
 
         for (const dataPath of dataPaths) {
-          const storage = this.app.getStorage(assets[dataPath].storage)
+          const storage = this.app.getStorage(assets[dataPath].storage)!
           const beforeFiles = beforeFilesPerDataPath[dataPath]
           const afterFiles = afterFilesPerDataPath[dataPath]
           const beforeByKey = groupBy(beforeFiles, 'key')
@@ -1591,6 +1570,10 @@ function getMeta(modelClass: ModelClass, key: string, value: unknown): any {
   return meta[key]
 }
 
+export const Model: typeof PublicModel = Implementation
+
+export type Model = PublicModel
+
 function loadAssetDataPaths(query: QueryBuilder, dataPaths: string[]) {
   return dataPaths.reduce(
     (query, dataPath) => query.loadDataPath(dataPath),
@@ -1605,7 +1588,7 @@ function getFilesPerAssetDataPath(
   items: OrArrayOf<PlainObject>,
   dataPaths: string[]
 ) {
-  const filesPerDataPath: Record<string, PlainObject[]> = Object.fromEntries(
+  const filesPerDataPath: Record<string, AssetFile[]> = Object.fromEntries(
     dataPaths.map(dataPath => [dataPath, []])
   )
   for (const item of asArray(items)) {
@@ -1620,8 +1603,8 @@ function getFilesPerAssetDataPath(
 // Collect the files that occur more often in `filesByKey` than in
 // `otherFilesByKey`, one for each additional occurrence:
 function getExtraFiles(
-  filesByKey: Record<string, PlainObject[]>,
-  otherFilesByKey: Record<string, PlainObject[]>
+  filesByKey: Record<string, AssetFile[]>,
+  otherFilesByKey: Record<string, AssetFile[]>
 ) {
   return Object.entries(filesByKey).flatMap(
     ([key, files]) => files.slice(otherFilesByKey[key]?.length ?? 0)

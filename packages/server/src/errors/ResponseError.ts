@@ -3,8 +3,18 @@ import type { PlainObject } from '../types.ts'
 
 export class ResponseError extends Error {
   declare status: number
-  declare expose: boolean
-  declare data: PlainObject
+  /**
+   * Whether the message and data are meant for the client. With `false`, the
+   * client receives a generic message, unless `config.env` is `'development'`.
+   */
+  declare expose?: boolean
+  /** Additional error data, e.g. its `code`, sent along with the message. */
+  declare data?: Record<string, unknown>
+
+  /**
+   * @param error an error, a message, or an object with `message`, `status`,
+   *   `expose` and additional data, e.g. a `code`
+   */
 
   constructor(
     error?: unknown,
@@ -47,7 +57,7 @@ export class ResponseError extends Error {
     }
   }
 
-  toJSON() {
+  toJSON(): PlainObject {
     return {
       // Include the message in the JSON data sent back.
       message: this.message,

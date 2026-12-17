@@ -1,5 +1,20 @@
 import { isObject, isArray, isString, isEmpty, equals } from '@ditojs/utils'
-import type { SchemaObject } from '../types.ts'
+import type { SchemaObject, LiteralUnion } from '../types.ts'
+
+export type SchemaType = LiteralUnion<
+  | 'string'
+  | 'text'
+  | 'number'
+  | 'integer'
+  | 'boolean'
+  | 'object'
+  | 'array'
+  | 'null'
+  | 'date'
+  | 'datetime'
+  | 'timestamp'
+  | 'color'
+>
 
 // The options are shared with the validator, see `compileDitoSchema()`:
 type ConvertOptions = { useInstanceOf?: boolean; [key: string]: any }

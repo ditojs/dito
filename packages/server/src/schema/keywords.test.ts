@@ -1,7 +1,12 @@
 import { Application } from '../app/Application.ts'
-import { Model, type ModelClass } from '../models/Model.ts'
+import {
+  Model,
+  type ModelClass,
+  type ModelProperties,
+  type ModelRelations
+} from '../models/Model.ts'
 import { ValidationError } from '../errors/index.ts'
-import type { PlainObject } from '../types.ts'
+import type { PlainObject, SchemaObject } from '../types.ts'
 
 function createApp(models: Record<string, ModelClass>) {
   return new Application({
@@ -15,7 +20,7 @@ function getValidationErrors(callback: () => unknown): PlainObject {
     callback()
   } catch (error) {
     expect(error).toBeInstanceOf(ValidationError)
-    return (error as ValidationError).data.errors
+    return (error as ValidationError).data?.errors as PlainObject
   }
   throw new Error('Expected a validation error')
 }
@@ -37,7 +42,7 @@ describe('validate keyword', () => {
   const receivedParams: PlainObject[] = []
 
   class Recipe extends Model {
-    static properties = {
+    static properties: SchemaObject = {
       title: {
         type: 'string',
         validate({ data }: { data: string }) {
@@ -260,13 +265,13 @@ describe('validate keyword', () => {
 
 describe('instanceof keyword', () => {
   class Ingredient extends Model {
-    static properties = {
+    static properties: ModelProperties = {
       name: { type: 'string' }
     }
   }
 
   class Pantry extends Model {
-    static properties = {
+    static properties: SchemaObject = {
       label: {
         instanceof: 'Buffer'
       },
@@ -326,7 +331,7 @@ describe('instanceof keyword', () => {
 
   it('accepts constructor functions as types', () => {
     class Shelf extends Model {
-      static properties = {
+      static properties: SchemaObject = {
         restockedAt: {
           instanceof: [Date]
         }
@@ -339,7 +344,7 @@ describe('instanceof keyword', () => {
 
   it('rejects types that are neither names nor constructors', () => {
     class Crate extends Model {
-      static properties = {
+      static properties: SchemaObject = {
         packedAt: {
           instanceof: 42
         }
@@ -354,7 +359,7 @@ describe('instanceof keyword', () => {
 
 describe('range keyword', () => {
   class Rating extends Model {
-    static properties = {
+    static properties: ModelProperties = {
       stars: {
         type: 'integer',
         range: [1, 5]
@@ -398,7 +403,7 @@ describe('range keyword', () => {
 
   it('rejects range definitions that are not number pairs', () => {
     class Broken extends Model {
-      static properties = {
+      static properties: ModelProperties = {
         stars: {
           type: 'integer',
           range: [1]
@@ -415,7 +420,7 @@ describe('range keyword', () => {
 
 describe('decimals keyword', () => {
   class Product extends Model {
-    static properties = {
+    static properties: ModelProperties = {
       price: {
         type: 'number',
         nullable: true,
@@ -451,7 +456,7 @@ describe('decimals keyword', () => {
 
   it('rejects decimals definitions that are no counts', () => {
     class Broken extends Model {
-      static properties = {
+      static properties: ModelProperties = {
         price: {
           type: 'number',
           decimals: -1
@@ -468,17 +473,17 @@ describe('decimals keyword', () => {
 
 describe('relate keyword', () => {
   class Author extends Model {
-    static properties = {
+    static properties: ModelProperties = {
       name: { type: 'string' }
     }
   }
 
   class Book extends Model {
-    static properties = {
+    static properties: ModelProperties = {
       title: { type: 'string' }
     }
 
-    static relations = {
+    static relations: ModelRelations = {
       author: {
         relation: 'belongsTo',
         from: 'Book.authorId',
@@ -521,7 +526,7 @@ describe('relate keyword', () => {
 
 describe('required and empty formats', () => {
   class Checklist extends Model {
-    static properties = {
+    static properties: ModelProperties = {
       title: {
         type: 'string',
         required: true
@@ -588,7 +593,7 @@ describe('required and empty formats', () => {
 
 describe('built-in types', () => {
   class Swatch extends Model {
-    static properties = {
+    static properties: ModelProperties = {
       color: {
         type: 'color'
       },

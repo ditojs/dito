@@ -5,6 +5,29 @@ import { dataUriToBuffer } from 'data-uri-to-buffer'
 import { isString } from '@ditojs/utils'
 import type { Storage } from './Storage.ts'
 
+export type AssetFileObject = {
+  // The unique key within the storage (uuid/v4 + file extension)
+  key: string
+  // The original filename
+  name: string
+  // The file's mime-type
+  type: string
+  // The amount of bytes consumed by the file
+  size: number
+  // The public url of the file, if its storage is public
+  url?: string
+  // The width of the image, if its asset sets `readDimensions`
+  width?: number
+  // The height of the image, if its asset sets `readDimensions`
+  height?: number
+  // The color space of the image's embedded ICC profile, like `'gray'`,
+  // `'rgb'` or `'cmyk'`, if its asset sets `readColorProfile`
+  profile?: string
+  // HMAC signature of the key, present in upload responses, stripped before
+  // persistence.
+  signature?: string
+}
+
 const SYMBOL_STORAGE = Symbol('storage')
 const SYMBOL_DATA = Symbol('data')
 
@@ -13,8 +36,7 @@ type AssetFileData = string | Buffer | ArrayBufferView | ArrayBuffer
 export class AssetFile {
   declare key: string
   declare name: string
-  // `false` when the type can't be looked up, see `set data`:
-  declare type?: string | false
+  declare type?: string
   declare width?: number
   declare height?: number
   declare profile?: string
@@ -62,7 +84,7 @@ export class AssetFile {
       if (data.startsWith('data:')) {
         const { type, buffer } = dataUriToBuffer(data)
         data = Buffer.from(buffer)
-        this.type ||= type || mime.lookup(this.name)
+        this.type ||= type || mime.lookup(this.name) || undefined
       } else {
         data = Buffer.from(data)
         this.type ||= mime.lookup(this.name) || 'text/plain'

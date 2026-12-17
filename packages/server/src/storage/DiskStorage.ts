@@ -3,12 +3,16 @@ import path from 'path'
 import multer from 'multer'
 import { mapConcurrently } from '@ditojs/utils'
 import { removeIfEmpty } from '../utils/fs.ts'
-import { Storage, type StorageFile } from './Storage.ts'
+import {
+  Storage,
+  type DiskStorageConfig,
+  type StorageFile
+} from './Storage.ts'
 import { AssetError } from '../errors/AssetError.ts'
-import type { PlainObject } from '../types.ts'
+import type { AssetFile, AssetFileObject } from './AssetFile.ts'
 
 // NOTE: `setup()` checks `path`, so `_getPath()` always returns one here.
-export class DiskStorage extends Storage {
+export class DiskStorage extends Storage<DiskStorageConfig> {
   static type = 'disk'
 
   declare nestedFolders: boolean
@@ -40,7 +44,7 @@ export class DiskStorage extends Storage {
   }
 
   // @override
-  _getFilePath(file: PlainObject) {
+  _getFilePath(file: Pick<AssetFileObject, 'key'>) {
     const filePath = this._getPath(this._getNestedFolder(file.key), file.key)!
     // Never address files outside of the storage folder or the folder itself,
     // whatever the key. `path.join()` also handles folders at the root.
@@ -52,12 +56,15 @@ export class DiskStorage extends Storage {
   }
 
   // @override
-  _getFileUrl(file: PlainObject) {
+  _getFileUrl(file: Pick<AssetFileObject, 'key'>) {
     return this._getUrl(this._getNestedFolder(file.key, true), file.key)
   }
 
   // @override
-  async _addFile(file: PlainObject, data: Buffer | string) {
+  async _addFile(
+    file: Pick<AssetFile, 'key' | 'type'>,
+    data: Buffer | string
+  ) {
     const filePath = this._getFilePath(file)
     const dir = path.dirname(filePath)
     await fs.mkdir(dir, { recursive: true })
@@ -65,7 +72,7 @@ export class DiskStorage extends Storage {
   }
 
   // @override
-  async _removeFile(file: PlainObject) {
+  async _removeFile(file: Pick<AssetFileObject, 'key'>) {
     const filePath = this._getFilePath(file)
     await fs.unlink(filePath)
     if (this.nestedFolders) {
@@ -78,7 +85,7 @@ export class DiskStorage extends Storage {
   }
 
   // @override
-  async _readFile(file: PlainObject) {
+  async _readFile(file: Pick<AssetFileObject, 'key'>) {
     return fs.readFile(this._getFilePath(file))
   }
 

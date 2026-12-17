@@ -165,7 +165,9 @@ describe('S3Storage', () => {
     })
 
     it('throws without bucket', async () => {
+      // @ts-expect-error Invalid on purpose.
       const storage = new S3Storage(createApp(), 'covers', {
+        type: 's3',
         s3: s3Config
       })
       await expect(storage.setup()).rejects.toThrow(
@@ -175,7 +177,9 @@ describe('S3Storage', () => {
 
     it('throws without credentials', async () => {
       const storage = new S3Storage(createApp(), 'covers', {
+        type: 's3',
         bucket: 'library-covers',
+        // @ts-expect-error Invalid on purpose.
         s3: { region: 'eu-central-1' }
       })
       await expect(storage.setup()).rejects.toThrow(
@@ -185,7 +189,9 @@ describe('S3Storage', () => {
 
     it('throws without region', async () => {
       const storage = new S3Storage(createApp(), 'covers', {
+        type: 's3',
         bucket: 'library-covers',
+        // @ts-expect-error Invalid on purpose.
         s3: { credentials: s3Config.credentials }
       })
       await expect(storage.setup()).rejects.toThrow(
@@ -218,6 +224,7 @@ describe('S3Storage', () => {
       }
       const app = new Application({ config: { log: { silent: true } } })
       const storage = new CoverStorage(app, 'covers', {
+        type: 's3',
         s3: s3Config,
         bucket: 'library-covers'
       })

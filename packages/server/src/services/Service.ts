@@ -1,11 +1,13 @@
 import { camelize, hyphenate } from '@ditojs/utils'
+import type { Class } from 'type-fest'
 import type { Application } from '../app/Application.ts'
-import type { PlainObject } from '../types.ts'
 
-export class Service {
+export type Services = Record<string, Class<Service> | Service>
+
+export class Service<$Config extends object = Record<string, unknown>> {
   declare app: Application
   declare name: string
-  declare config: PlainObject | null
+  declare config: $Config | null
 
   isInitialized = false
   #loggerName: string
@@ -15,7 +17,7 @@ export class Service {
   constructor(
     app: Application,
     name?: string,
-    config: PlainObject | null = null
+    config: $Config | null = null
   ) {
     this.app = app
     this.name = camelize(
@@ -27,7 +29,7 @@ export class Service {
 
   // Internal, called by the application. Apps override the hooks below, which
   // stay empty, so overrides never need to call super.
-  configure(config: PlainObject) {
+  configure(config: $Config) {
     this.config = config
   }
 

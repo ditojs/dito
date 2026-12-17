@@ -10,7 +10,8 @@ import {
   ResponseError,
   ValidationError
 } from '../errors/index.ts'
-import { Model, type ModelClass } from './Model.ts'
+import { Model, type ModelClass, type ModelRelations } from './Model.ts'
+import type { Schema } from '../schema/index.ts'
 import RelationAccessor from './RelationAccessor.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import type { PlainObject, SchemaObject } from '../types.ts'
@@ -336,7 +337,7 @@ describe('Model attribute lists', () => {
       venue: { $ref: '#venue' }
     }
 
-    static schema = {
+    static schema: Partial<Schema> = {
       definitions: {
         '#venue': {
           type: 'object',
@@ -385,7 +386,7 @@ describe('Model.jsonSchema', () => {
       name: { type: 'string', required: true }
     }
 
-    static relations = {
+    static relations: ModelRelations = {
       books: {
         relation: 'hasMany',
         from: 'Author.id',
@@ -543,7 +544,7 @@ describe('Model#$setJson() with $initialize()', () => {
       title: { type: 'string' }
     }
 
-    static relations = {
+    static relations: ModelRelations = {
       previous: {
         relation: 'belongsTo',
         from: 'Edition.previousId',
@@ -636,7 +637,7 @@ describe('Model#$validate()', () => {
       servings: { type: 'integer', default: 2 }
     }
 
-    static relations = {
+    static relations: ModelRelations = {
       ingredients: {
         relation: 'hasMany',
         from: 'Recipe.id',
@@ -724,7 +725,7 @@ describe('Model validation of relations and nullable references', () => {
       }
     }
 
-    static relations = {
+    static relations: ModelRelations = {
       author: { relation: 'belongsTo', from: 'Book.authorId', to: 'Author.id' }
     }
   }
@@ -813,7 +814,7 @@ describe('Model.getPropertyOrRelationAtDataPath(): relations', () => {
       name: { type: 'string' }
     }
 
-    static relations = {
+    static relations: ModelRelations = {
       books: {
         relation: 'hasMany',
         from: 'Author.id',
@@ -827,7 +828,7 @@ describe('Model.getPropertyOrRelationAtDataPath(): relations', () => {
       title: { type: 'string' }
     }
 
-    static relations = {
+    static relations: ModelRelations = {
       author: {
         relation: 'belongsTo',
         from: 'Book.authorId',
@@ -992,6 +993,7 @@ describe('Model.modifierNotFound(): scopes and prefixes', () => {
   })
 
   it('throws for modifiers that are neither strings nor functions', () => {
+    // @ts-expect-error Invalid on purpose.
     expect(() => Book.query().modify(42)).toThrow(
       /Unable to determine modify function from provided value/
     )
@@ -1040,7 +1042,7 @@ describe('Model error factories', () => {
     expect(error.message).toBe(
       'The provided data for the Book model is not valid'
     )
-    expect(error.data.errors).toEqual({
+    expect(error.data?.errors).toEqual({
       title: [{ keyword: 'type', message: 'must be string', params: {} }]
     })
   })
@@ -1090,7 +1092,7 @@ describe('Model relation accessors', () => {
       name: { type: 'string' }
     }
 
-    static relations = {
+    static relations: ModelRelations = {
       members: {
         relation: 'manyToMany',
         from: 'Team.id',
@@ -1165,7 +1167,7 @@ describe('Model relation accessors', () => {
 
   it('throws when relation accessors clash with existing properties', () => {
     class Club extends Model {
-      static relations = {
+      static relations: ModelRelations = {
         members: {
           relation: 'hasMany',
           from: 'Club.id',
@@ -1198,7 +1200,7 @@ describe('Model relation accessors', () => {
       static tableName = 'Member'
     }
     class Club extends Model {
-      static relations = {
+      static relations: ModelRelations = {
         members: {
           relation: objection.Model.HasManyRelation,
           modelClass: Member,
@@ -1219,7 +1221,7 @@ describe('Model relation accessors', () => {
 
   it('wraps relation configuration errors in relation errors', () => {
     class Club extends Model {
-      static relations = {
+      static relations: ModelRelations = {
         members: {
           relation: 'hasMany',
           from: 'Club.id',

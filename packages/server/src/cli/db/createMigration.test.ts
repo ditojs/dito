@@ -3,11 +3,16 @@ import fs from 'fs/promises'
 import os from 'os'
 import path from 'path'
 import { Application } from '../../app/Application.ts'
-import { Model } from '../../models/Model.ts'
+import {
+  Model,
+  type ModelProperties,
+  type ModelRelations
+} from '../../models/Model.ts'
+import type { SchemaObject } from '../../types.ts'
 import { createMigration } from './createMigration.ts'
 
 class Author extends Model {
-  static properties = {
+  static properties: ModelProperties = {
     name: {
       type: 'string',
       required: true,
@@ -21,7 +26,7 @@ class Author extends Model {
 }
 
 class Book extends Model {
-  static properties = {
+  static properties: ModelProperties = {
     title: {
       type: 'string',
       required: true,
@@ -69,7 +74,7 @@ class Book extends Model {
     }
   }
 
-  static relations = {
+  static relations: ModelRelations = {
     author: {
       relation: 'belongsTo',
       from: 'Book.authorId',
@@ -84,13 +89,13 @@ class Book extends Model {
 }
 
 class Tag extends Model {
-  static properties = {
+  static properties: ModelProperties = {
     label: {
       type: 'string'
     }
   }
 
-  static relations = {
+  static relations: ModelRelations = {
     books: {
       relation: 'manyToMany',
       from: 'Tag.id',
@@ -101,14 +106,14 @@ class Tag extends Model {
 }
 
 class Chapter extends Model {
-  static properties = {
+  static properties: ModelProperties = {
     bookId: {
       type: 'integer',
       foreign: true
     }
   }
 
-  static relations = {
+  static relations: ModelRelations = {
     book: {
       relation: 'belongsTo',
       from: 'Chapter.bookId',
@@ -119,7 +124,7 @@ class Chapter extends Model {
 }
 
 class Cover extends Model {
-  static properties = {
+  static properties: SchemaObject = {
     id: {
       type: 'string',
       primary: true
@@ -327,7 +332,7 @@ describe('createMigration()', () => {
 
   it('names the columns of join tables like the relations', async () => {
     class Novel extends Model {
-      static relations = {
+      static relations: ModelRelations = {
         genres: { relation: 'manyToMany', from: 'Novel.id', to: 'Genre.id' }
       }
     }
@@ -402,11 +407,11 @@ describe('createMigration()', () => {
     class Review extends Model {
       static tableName = 'Comment'
 
-      static properties = {
+      static properties: ModelProperties = {
         novelId: { type: 'integer', foreign: true }
       }
 
-      static relations = {
+      static relations: ModelRelations = {
         novel: {
           relation: 'belongsTo',
           from: 'Comment.novelId',

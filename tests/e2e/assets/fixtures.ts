@@ -81,7 +81,7 @@ export const test = base.extend<{ url: string }, { workerUrl: string }>({
         // requires an absolute base URL, with a trailing slash to keep its
         // path, and allowedImports uses the actual port for HTTP import tests
         // (B12).
-        app.getStorage('test').url = `${url}/uploads/`
+        app.getStorage('test')!.url = `${url}/uploads/`
         allowedImports.push(`${url}/fixtures/**`)
 
         try {

@@ -95,8 +95,7 @@ function createApp(
   app = new Application({
     config: {
       log: { silent: true },
-      logger: { prettyPrint: false, level: 'silent' },
-      server: { host: '127.0.0.1', port: 0 }
+      logger: { prettyPrint: false, level: 'silent' }
     },
     models
   })

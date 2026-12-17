@@ -4,8 +4,8 @@ import os from 'os'
 import path from 'path'
 import type { ErrorObject } from 'ajv'
 import type { DBError } from 'objection'
-import { Application } from './Application.ts'
-import { Model } from '../models/index.ts'
+import { Application, type ApplicationConfig } from './Application.ts'
+import { Model, type ModelRelations } from '../models/index.ts'
 import { Service } from '../services/index.ts'
 import { Storage } from '../storage/index.ts'
 import { DiskStorage } from '../storage/DiskStorage.ts'
@@ -74,7 +74,7 @@ class Cookbook extends Model {
     }
   }
 
-  static relations = {
+  static relations: ModelRelations = {
     ingredient: {
       relation: 'belongsTo',
       from: 'Cookbook.ingredientId',
@@ -92,7 +92,7 @@ describe('Application', () => {
         url: '/dishes?token=secret',
         headers: {}
       }
-      expect(serializers.req(request)).toMatchObject({
+      expect(serializers!.req(request)).toMatchObject({
         method: 'GET',
         url: '/dishes'
       })
@@ -100,10 +100,10 @@ describe('Application', () => {
 
     it('keeps `config.app.keys` out of the exposed config', () => {
       const app = createApp({
-        config: { app: { keys: ['secret'], proxy: true } }
+        config: { app: { keys: ['secret'], normalizePaths: true } }
       })
       expect(app.keys).toEqual(['secret'])
-      expect(app.config.app).toEqual({ proxy: true })
+      expect(app.config.app).toEqual({ normalizePaths: true })
     })
 
     it('merges the asset and logger options with the defaults', () => {
@@ -135,6 +135,7 @@ describe('Application', () => {
 
     it('rejects unknown asset options', () => {
       expect(() =>
+        // @ts-expect-error Invalid on purpose.
         createApp({ config: { assets: { cleanupTimeThreshold: '100y' } } })
       ).toThrow(`Unknown asset option: 'assets.cleanupTimeThreshold'.`)
     })
@@ -143,7 +144,7 @@ describe('Application', () => {
       for (const assets of [
         { deleteUnusedAfter: '0s', deleteUnsavedAfter: false },
         { deleteUnusedAfter: false, deleteUnsavedAfter: '1ms' }
-      ]) {
+      ] satisfies ApplicationConfig['assets'][]) {
         expect(createApp({ config: { assets } }).config.assets).toEqual(assets)
       }
     })
@@ -173,6 +174,7 @@ describe('Application', () => {
       [Infinity, 'Infinity']
     ])('rejects deleteExpiredRecordsEvery: %o', (value, formatted) => {
       expect(() =>
+        // @ts-expect-error Invalid on purpose.
         createApp({ config: { app: { deleteExpiredRecordsEvery: value } } })
       ).toThrow(
         `Invalid duration for 'app.deleteExpiredRecordsEvery': ${formatted}. ` +
@@ -302,7 +304,7 @@ describe('Application', () => {
     it('adds the foreign keys of relations regardless of model order', () => {
       class Review extends Model {}
       class Book extends Model {
-        static relations = {
+        static relations: ModelRelations = {
           reviews: { relation: 'hasMany', from: 'Book.id', to: 'Review.bookId' }
         }
       }
@@ -352,7 +354,7 @@ describe('Application', () => {
 
     it('instantiates and names service classes', () => {
       const app = createApp({ services: { MailerService } })
-      const mailer = app.getService('mailer')
+      const mailer = app.getService('mailer')!
       expect(mailer).toBeInstanceOf(MailerService)
       expect(app.findService(service => service === mailer)).toBe(mailer)
       expect(app.getService('unknown')).toBeNull()
@@ -416,7 +418,7 @@ describe('Application', () => {
           storages: { photos: { type: 'disk', path: storagePath } }
         }
       })
-      const storage = app.getStorage('photos')
+      const storage = app.getStorage('photos')!
       expect(storage).toBeInstanceOf(DiskStorage)
       expect(storage.name).toBe('photos')
       expect(app.getStorage('unknown')).toBeNull()
@@ -424,7 +426,10 @@ describe('Application', () => {
 
     it('accepts storage instances, and ignores other values', () => {
       const app = createApp()
-      const storage = new DiskStorage(app, 'files', { path: storagePath })
+      const storage = new DiskStorage(app, 'files', {
+        type: 'disk',
+        path: storagePath
+      })
       expect(app.addStorage(storage, 'files')).toBe(storage)
       expect(app.getStorage('files')).toBe(storage)
       // @ts-expect-error Ignored on purpose.
@@ -434,21 +439,28 @@ describe('Application', () => {
 
     it('keeps the name of storage instances added without a name', () => {
       const app = createApp()
-      const storage = new DiskStorage(app, 'covers', { path: storagePath })
+      const storage = new DiskStorage(app, 'covers', {
+        type: 'disk',
+        path: storagePath
+      })
       app.addStorage(storage)
       expect(app.getStorage('covers')).toBe(storage)
     })
 
     it('rejects storages without a name', () => {
       const app = createApp()
-      expect(() => app.addStorage({ type: 'disk', path: storagePath })).toThrow(
-        'Unable to add a storage without a name.'
-      )
+      expect(() =>
+        // @ts-expect-error Invalid on purpose.
+        app.addStorage({ type: 'disk', path: storagePath })
+      ).toThrow('Unable to add a storage without a name.')
     })
 
     it('sets up and initializes storages only once', async () => {
       const app = createApp()
-      const storage = new DiskStorage(app, 'files', { path: storagePath })
+      const storage = new DiskStorage(app, 'files', {
+        type: 'disk',
+        path: storagePath
+      })
       const setup = vi.spyOn(storage, 'setup')
       const initialize = vi.spyOn(storage, 'initialize')
       app.addStorage(storage, 'files')
@@ -468,7 +480,10 @@ describe('Application', () => {
         }
       }
       const app = createApp()
-      const storage = new PhotoStorage(app, 'photos', { path: storagePath })
+      const storage = new PhotoStorage(app, 'photos', {
+        type: 'disk',
+        path: storagePath
+      })
       app.addStorage(storage, 'photos')
       await app.setupStorages()
       expect(storage.hasNestedFolders).toBe(true)
@@ -477,6 +492,7 @@ describe('Application', () => {
 
     it('rejects storages with invalid configurations on setup', async () => {
       const app = createApp({
+        // @ts-expect-error Invalid on purpose.
         config: { storages: { photos: { type: 'disk' } } }
       })
       await expect(app.setupStorages()).rejects.toThrow(
@@ -613,7 +629,7 @@ describe('Application', () => {
         },
         json: { title: 1 }
       })
-      expect(create({}).data.json).toBeUndefined()
+      expect(create({}).data?.json).toBeUndefined()
     })
 
     it('separates the SQL query from database error messages', () => {
@@ -623,10 +639,10 @@ describe('Application', () => {
       const app = createApp({ config: { log: { errors: { sql: true } } } })
       const databaseError = app.createDatabaseError(error)
       expect(databaseError.message).toBe('relation is missing')
-      expect(databaseError.data.sql).toBe('select * from "Recipe"')
+      expect(databaseError.data?.sql).toBe('select * from "Recipe"')
       const hidden = createApp().createDatabaseError(error)
       expect(hidden.message).toBe('relation is missing')
-      expect(hidden.data.sql).toBeUndefined()
+      expect(hidden.data?.sql).toBeUndefined()
     })
 
     it('keeps database error messages without SQL queries', () => {
@@ -982,7 +998,7 @@ describe('Application', () => {
       }
       class IllustratedCookbook extends Model {
         static properties = { title: { type: 'string' } }
-        static relations = {
+        static relations: ModelRelations = {
           cover: {
             relation: 'hasOne',
             from: 'IllustratedCookbook.id',
@@ -1064,14 +1080,16 @@ describe('Application', () => {
 
     it('logs SQL queries with `log.sql`', async () => {
       const app = createKnexApp({ log: { sql: true } })
-      const logger = { info: vi.fn() }
+      const logger = app.logger.child<string>({})
+      const info = vi.spyOn(logger, 'info')
       vi.spyOn(app.logger, 'child').mockReturnValue(logger)
       // Set up the logging again, now with the mocked logger.
       app.setupKnexLogging()
       try {
         await app.knex.raw('select 1 as one')
         await expect(app.knex.raw('select * from missing')).rejects.toThrow()
-        const [[success, sql], [failure]] = logger.info.mock.calls
+        // The logged values are tested loosely:
+        const [[success, sql], [failure]]: any[][] = info.mock.calls
         expect(sql).toBe('select 1 as one')
         expect(success.duration).toBeGreaterThanOrEqual(0)
         // PostgreSQL responds with results, SQLite with the rows:

@@ -7,14 +7,16 @@ import { readMediaAttributes } from 'leather'
 import { isString } from '@ditojs/utils'
 import {
   Storage,
+  type S3StorageConfig,
   type StorageFile,
   type UploadRequest
 } from './Storage.ts'
 import { importPeer } from '../utils/module.ts'
 import type multer from 'multer'
+import type { AssetFile, AssetFileObject } from './AssetFile.ts'
 import type { PlainObject } from '../types.ts'
 
-export class S3Storage extends Storage {
+export class S3Storage extends Storage<S3StorageConfig> {
   static type = 's3'
 
   // The S3 client of aws-lite, an optional peer that is imported untyped:
@@ -41,8 +43,9 @@ export class S3Storage extends Storage {
       )
     }
     this.uploadParams = {}
+    const config: PlainObject = this.config
     for (const [name, param] of Object.entries(uploadParamNames)) {
-      const value = this.config[name]
+      const value = config[name]
       if (value != null) {
         if (!isString(value)) {
           throw new Error(
@@ -98,23 +101,26 @@ export class S3Storage extends Storage {
   }
 
   // @override
-  _getFilePath(_file: PlainObject) {
+  _getFilePath(_file: Pick<AssetFileObject, 'key'>) {
     // There is no "local" file-path to files on S3.
     return undefined
   }
 
   // @override
-  _getFileUrl(file: PlainObject) {
+  _getFileUrl(file: Pick<AssetFileObject, 'key'>) {
     return this._getUrl(file.key)
   }
 
   // @override
-  async _addFile(file: PlainObject, data: Buffer | string) {
+  async _addFile(
+    file: Pick<AssetFile, 'key' | 'type'>,
+    data: Buffer | string
+  ) {
     await this._upload(file.key, data, { ContentType: file.type })
   }
 
   // @override
-  async _removeFile(file: PlainObject) {
+  async _removeFile(file: Pick<AssetFileObject, 'key'>) {
     await this.s3.DeleteObject({
       Bucket: this.bucket,
       Key: file.key
@@ -123,7 +129,7 @@ export class S3Storage extends Storage {
   }
 
   // @override
-  async _readFile(file: PlainObject) {
+  async _readFile(file: Pick<AssetFileObject, 'key'>) {
     const {
       ContentType: type,
       Body: buffer
