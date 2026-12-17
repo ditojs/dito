@@ -171,7 +171,8 @@ any text, such as `:path{.+}`, come last. This also holds across controllers.
 
 `authorize`, `transacted` and `middleware` are the type `ActionSettings`,
 which controllers and mixins take too. Other packages add settings to it:
-[`@ditojs/objection`](#definemodelcontroller) adds `scope` and `delta`.
+[`@ditojs/objection`](#definemodelcontroller) adds `scope`, `modify` and
+`delta`.
 
 A setting is taken from the last definition of the action that has it, else
 from the last layer that has it, see [defineMixin()](#definemixin).
@@ -581,17 +582,19 @@ Creates the controller of a model. Returns `ControllerDefinition`. The
 definition, `ModelControllerDefinition`, takes the keys of
 [`defineController()`](#definecontroller) and these:
 
-| Key           | Type                                 | Default          | Description                                                                                                                                                                            |
-| ------------- | ------------------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`       | `typeof Model`                       |                  | The [model](model.md). Required.                                                                                                                                                       |
-| `scope`       | `string \| string[]`                 |                  | The [scopes](query-builder.md#scopes) of the queries of the default handlers and of `getRecord()`. An action setting: mixins and actions can set it too, in place of the controller's. |
-| `allowScope`  | `boolean \| string \| string[]`      | `true`           | The scopes that the `scope` query parameter may use. `true` allows all, `false` none. The scopes of the `scope` setting are always allowed.                                            |
-| `allowFilter` | `boolean \| string \| string[]`      | `true`           | The [filters](query-builder.md#filters) that the `filter` query parameter may use.                                                                                                     |
-| `allowParam`  | `string \| string[]`                 | all              | The [query parameters](#query-parameters) that requests may use: `scope`, `filter`, `order`, `range`, `limit` and `offset`.                                                            |
-| `graph`       | `boolean`                            | `false`          | `post` and `patch :id` also save the related records in the body, with the [graph methods](query-builder.md#graph-methods).                                                            |
-| `delta`       | `boolean`                            |                  | Whether `patch :id` takes [deltas](#deltas), if the model has a version. An action setting: `'patch :id': { delta: false }` turns it off for a handler that reads the whole record.    |
-| `resolveId`   | `(context) => unknown`               | `({ id }) => id` | Resolves the id of a record action before it is validated, for aliases such as `self`. It gets the `RequestContext` with `id` as sent, and may be asynchronous.                        |
-| `relations`   | `Record<string, RelationDefinition>` |                  | Routes the related records of each record, see [Relations](#relations).                                                                                                                |
+| Key          | Type                                 | Default          | Description                                                                                                                                                                                          |
+| ------------ | ------------------------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`      | `typeof Model`                       |                  | The [model](model.md). Required.                                                                                                                                                                     |
+| `scope`      | `string \| string[]`                 |                  | The [scopes](query-builder.md#scopes) of the queries of the default handlers and of `getRecord()`. An action setting: mixins and actions can set it too, in place of the controller's.               |
+| `modify`     | `(query, context) => void`           |                  | Changes the queries of the default handlers and of `getRecord()` by the request. Record actions respond with 404 for the records that it leaves out. An action setting, like `scope`.                |
+| `allowScope` | `boolean \| string \| string[]`      | `false`          | The scopes that the `scope` query parameter may use. `true` allows all, `false` none. The scopes of the `scope` setting are always allowed.                                                          |
+| `filters`    | `Record<string, Filter>`             |                  | The [filters](../../guide/server/controllers.md#filters) that the `filter` query parameter may use: schemas, or the results of `defineFilter()`, `defineTextFilter()` and `defineDateRangeFilter()`. |
+| `allowParam` | `string \| string[]`                 | all              | The [query parameters](#query-parameters) that requests may use: `scope`, `filter`, `order`, `range`, `limit` and `offset`.                                                                          |
+| `maxRows`    | `number`                             | `1000`           | The most rows that `get` lists. Longer lists respond with 400 and need a `range` or `limit` within it. `Infinity` lifts the limit.                                                                   |
+| `graph`      | `boolean`                            | `false`          | `post` and `patch :id` also save the related records in the body, with the [graph methods](query-builder.md#graph-methods).                                                                          |
+| `delta`      | `boolean`                            |                  | Whether `patch :id` takes [deltas](#deltas), if the model has a version. An action setting: `'patch :id': { delta: false }` turns it off for a handler that reads the whole record.                  |
+| `resolveId`  | `(context) => unknown`               | `({ id }) => id` | Resolves the id of a record action before it is validated, for aliases such as `self`. It gets the `RequestContext` with `id` as sent, and may be asynchronous.                                      |
+| `relations`  | `Record<string, RelationDefinition>` |                  | Routes the related records of each record, see [Relations](#relations).                                                                                                                              |
 
 ### Default actions
 
@@ -630,11 +633,11 @@ out, for its handler.
 Actions whose path starts with `:id` address a record. The model controller
 adds these to their [handler context](#handler-context) and to `c.var`:
 
-| Key         | Type                        | Description                                                                                                                                  |
-| ----------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`        | the type of the model's id  | The id of the path, after `resolveId`, converted to the type of the model's id. Invalid ids respond with 400 and the type `ModelValidation`. |
-| `getRecord` | `() => Promise<Model>`      | Loads the record through the scopes of the action, or responds with 404. Each call reads it again.                                           |
-| `parentId`  | the type of the parent's id | In the actions of [relations](#relations): the id of the parent.                                                                             |
+| Key         | Type                        | Description                                                                                                                                               |
+| ----------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`        | the type of the model's id  | The id of the path, after `resolveId`, converted to the type of the model's id. Invalid ids respond with 400 and the type `ModelValidation`.              |
+| `getRecord` | `() => Promise<Model>`      | Loads the record through the scopes of the action, or responds with 404. Each call reads it again. Functions of `authorize` get `id` and `getRecord` too. |
+| `parentId`  | the type of the parent's id | In the actions of [relations](#relations): the id of the parent.                                                                                          |
 
 ### Record versions
 

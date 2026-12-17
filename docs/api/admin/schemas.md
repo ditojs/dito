@@ -1110,7 +1110,7 @@ the cells of the [columns](#columns) of lists, and in the `details` of
 schemas. They render as a panel named Filters in the sidebar, with Clear and
 Filter buttons. Applying them sets the list's `filter` query parameter, e.g.
 `?filter=title:"contains","emma"`, which the server passes to the filters of
-the model, see [Server API](../server/index.md). The query stays in the URL,
+the controller, see [Filters](../../guide/server/controllers.md#filters). The query stays in the URL,
 and changing filters resets the page.
 
 | Filter                     | Options                       | Description                                                                                                                                                                                                                                               |

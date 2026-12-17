@@ -12,14 +12,17 @@ import { createClient } from '../../server/src/test/client.ts'
 
 let store: TestStore
 let ada: TestUser
+let users: TestUser[]
+let credentials: ReturnType<typeof setup>['credentials']
 let client: ReturnType<typeof createClient>
+let other: ReturnType<typeof createClient>
 let secret: string
 
-const generate = (offset = 0) =>
-  new TOTP({ secret }).generate({ timestamp: Date.now() + offset })
+const generate = (offset = 0, key = secret) =>
+  new TOTP({ secret: key }).generate({ timestamp: Date.now() + offset })
 
-const login = () =>
-  client.post('/admins/login', { username: 'ada', password: 'secret' })
+const login = (browser = client) =>
+  browser.post('/admins/login', { username: 'ada', password: 'secret' })
 
 const getTotpData = () => store.credentials[0].data
 
@@ -27,14 +30,17 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   store = createStore()
   ada = await createUser(1, 'ada', 'secret')
-  const source = createSource('Admin', [ada])
-  const { api } = setup({
+  users = [ada]
+  const source = createSource('Admin', users)
+  const { api, ...rest } = setup({
     store,
     source,
     name: 'Dito',
     totp: { secret: 'a long secret' }
   })
+  credentials = rest.credentials
   client = createClient(api.fetch)
+  other = createClient(api.fetch)
 })
 
 afterEach(() => {
@@ -51,7 +57,28 @@ async function setUpTotp() {
   return response.data.backupCodes as string[]
 }
 
+// Start the setup in two browsers, and resolve to the code of each.
+async function startSetups() {
+  const codes: string[] = []
+  for (const browser of [client, other]) {
+    await login(browser)
+    const { data } = await browser.post('/admins/totp')
+    codes.push(generate(0, data.secret))
+  }
+  return codes
+}
+
 describe('totp()', () => {
+  it('needs a name and a secret', () => {
+    const source = createSource('Admin', users)
+    expect(() =>
+      setup({ store, source, totp: { secret: 'a long secret' } })
+    ).toThrow('Unable to use TOTP without a `name`.')
+    expect(() =>
+      setup({ store, source, name: 'Dito', totp: { secret: '' } })
+    ).toThrow('Unable to use TOTP without a secret.')
+  })
+
   it('sets up a secret with a code', async () => {
     await login()
     expect((await client.get('/admins/totp')).data).toEqual({
@@ -83,6 +110,52 @@ describe('totp()', () => {
     expect(
       (await client.post('/admins/totp-confirm', { code: generate() })).status
     ).toBe(400)
+  })
+
+  it('keeps the secret that is confirmed first', async () => {
+    const [code, otherCode] = await startSetups()
+    expect(
+      (await client.post('/admins/totp-confirm', { code })).status
+    ).toBe(200)
+    expect(
+      await other.post('/admins/totp-confirm', { code: otherCode })
+    ).toMatchObject({
+      status: 409,
+      data: { message: 'TOTP is already set up' }
+    })
+    expect(store.credentials).toHaveLength(1)
+  })
+
+  it('keeps one of two secrets that are confirmed at once', async () => {
+    const [code, otherCode] = await startSetups()
+    // Hold both confirmations until each has found no credential, which the
+    // store in memory doesn't let happen by itself:
+    const { findFirst } = credentials
+    const found = Promise.withResolvers<void>()
+    let count = 0
+    vi.spyOn(credentials, 'findFirst').mockImplementation(async (...args) => {
+      const credential = await findFirst(...args)
+      if (++count === 2) found.resolve()
+      await found.promise
+      return credential
+    })
+    const responses = await Promise.all([
+      client.post('/admins/totp-confirm', { code }),
+      other.post('/admins/totp-confirm', { code: otherCode })
+    ])
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 409])
+    expect(store.credentials).toHaveLength(1)
+  })
+
+  it('keeps the pending secret when the credential fails to store', async () => {
+    await login()
+    secret = (await client.post('/admins/totp')).data.secret
+    // The store in memory doesn't fail by itself:
+    vi.spyOn(credentials, 'insert').mockRejectedValueOnce(new Error('Failed'))
+    const confirm = () =>
+      client.post('/admins/totp-confirm', { code: generate() })
+    expect((await confirm()).status).toBe(500)
+    expect((await confirm()).status).toBe(200)
   })
 
   it('needs a pending secret that has not expired', async () => {
@@ -142,6 +215,26 @@ describe('totp()', () => {
       status: 400,
       data: { message: 'Missing or expired login' }
     })
+  })
+
+  it('rejects the codes of pending logins once TOTP is off', async () => {
+    await setUpTotp()
+    expect((await login(other)).data).toEqual({ codeRequired: true })
+    await client.delete('/admins/totp')
+    vi.advanceTimersByTime(30_000)
+    expect(
+      await other.post('/admins/login-code', { code: generate() })
+    ).toMatchObject({ status: 401, data: { message: 'Code is incorrect' } })
+  })
+
+  it('rejects the codes of pending logins of deleted users', async () => {
+    await setUpTotp()
+    await login(other)
+    users.pop()
+    vi.advanceTimersByTime(30_000)
+    expect(
+      await other.post('/admins/login-code', { code: generate() })
+    ).toMatchObject({ status: 401, data: { message: 'Code is incorrect' } })
   })
 
   it('accepts each backup code once', async () => {
@@ -223,12 +316,17 @@ describe('totp()', () => {
   it('rejects users with TOTP when the app no longer uses it', async () => {
     await setUpTotp()
     const { api } = setup({ store, source: createSource('Admin', [ada]) })
-    const other = createClient(api.fetch)
+    const plain = createClient(api.fetch)
     expect(
-      await other.post('/admins/login', { username: 'ada', password: 'secret' })
+      await plain.post('/admins/login', { username: 'ada', password: 'secret' })
     ).toMatchObject({
       status: 401,
       data: { message: 'Password or username is incorrect' }
     })
+    // The session of an earlier login can't confirm the access either:
+    plain.jar.set('admin.sess', client.jar.get('admin.sess')!)
+    expect(
+      await plain.post('/admins/confirm-access', { password: 'secret' })
+    ).toMatchObject({ status: 401, data: { message: 'Password is incorrect' } })
   })
 })

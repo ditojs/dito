@@ -1,4 +1,4 @@
-import { isString, asArray } from '@ditojs/utils'
+import { isString, isInteger, asArray } from '@ditojs/utils'
 import Registry from './Registry.ts'
 import { ResponseError, QueryBuilderError } from '../errors/index.ts'
 import type { QueryBuilder } from './QueryBuilder.ts'
@@ -52,21 +52,22 @@ QueryParameters.register({
   range(query, key, value) {
     if (value) {
       const [from, to] = isString(value) ? value.split(/\s*,\s*/) : value
-      const start = +from
-      const end = +to
-      if (isNaN(start) || isNaN(end) || end < start) {
+      const start = toNumber(from)
+      const end = toNumber(to)
+      if (isCount(start) && isCount(end) && start <= end) {
+        query.range(start, end)
+      } else {
         throw new QueryBuilderError(`Invalid range: [${start}, ${end}].`)
       }
-      query.range(start, end)
     }
   },
 
   limit(query, key, value) {
-    query.limit(value)
+    query.limit(parseCount(key, value))
   },
 
   offset(query, key, value) {
-    query.offset(value)
+    query.offset(parseCount(key, value))
   },
 
   order(query, key, value) {
@@ -104,3 +105,22 @@ QueryParameters.register({
     }
   }
 })
+
+// Clients send numbers as strings, where an empty one is none:
+function toNumber(value: unknown) {
+  return isString(value) ? (value.trim() ? +value : NaN) : value
+}
+
+// Counts and positions of rows are whole numbers from 0:
+function isCount(value: unknown): value is number {
+  return isInteger(value) && value >= 0
+}
+
+function parseCount(key: string, value: unknown) {
+  const count = toNumber(value)
+  if (isCount(count)) {
+    return count
+  } else {
+    throw new QueryBuilderError(`Invalid ${key}: '${value}'.`)
+  }
+}

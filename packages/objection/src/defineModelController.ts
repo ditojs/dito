@@ -1,7 +1,12 @@
 import type { ControllerDefinition, RequestContext } from '@ditojs/server'
-import type { Model, QueryParameterOptionKey } from '@ditojs/app'
+import type {
+  Model,
+  QueryBuilder,
+  QueryParameterOptionKey
+} from '@ditojs/app'
 import { createModelController } from './createModelController.ts'
 import { createRelationController } from './createRelationController.ts'
+import type { Filter } from './filters.ts'
 
 declare module '@ditojs/server' {
   interface ActionSettings {
@@ -11,6 +16,10 @@ declare module '@ditojs/server' {
     // In model controllers: whether `patch :id` takes only the changes of
     // forms, if the model has a version.
     delta?: boolean
+    // In model controllers: changes the queries of the default handlers and of
+    // `getRecord()`, such as to only find the records of the user. Record
+    // actions respond with 404 for records that it leaves out.
+    modify?: (query: QueryBuilder<any>, context: RequestContext) => void
   }
 
   interface DitoVariables {
@@ -30,10 +39,16 @@ declare module '@ditojs/server' {
 
 export interface ModelControllerDefinition extends ControllerDefinition {
   model: typeof Model
-  // What the query parameters of requests may use, by default everything.
+  // The scopes that requests may use next to those of `scope`: none by
+  // default, as scopes are written for the code of the server.
   allowScope?: boolean | string | string[]
-  allowFilter?: boolean | string | string[]
+  // The filters that requests may use with the `filter` parameter, by name.
+  filters?: Record<string, Filter>
+  // The query parameters that requests may use: all by default.
   allowParam?: QueryParameterOptionKey | QueryParameterOptionKey[]
+  // The most rows that `get` lists, 1000 by default. Longer lists need a
+  // `range` or `limit` within it, and `Infinity` lifts the limit.
+  maxRows?: number
   // Writes also save the related records in the body.
   graph?: boolean
   // Resolves the id of a record action before it is validated, for aliases

@@ -185,6 +185,12 @@ describe('serve()', () => {
     )
   })
 
+  it('fails to close a server that was closed directly', async () => {
+    const { server, close } = await serve(new Hono(), { host: '127.0.0.1' })
+    server.close()
+    await expect(close()).rejects.toThrow('Server is not running.')
+  })
+
   it('takes `closeTimeout` as a duration', async () => {
     const { close } = await serve(new Hono(), {
       closeTimeout: '10ms',

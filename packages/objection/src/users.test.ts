@@ -22,6 +22,7 @@ import {
   destroyTestApp
 } from '../../../tests/app/setup.ts'
 import { createObjectionAdapter, defineModelController } from './index.ts'
+import { createRequest } from './test/createRequest.ts'
 
 class Session extends SessionModel {}
 
@@ -276,13 +277,13 @@ describe('users of Objection models', () => {
       expect(await isLoggedIn(client)).toBe(true)
     })
 
-    it('rejects hashes in the body', async () => {
+    it('leaves out hashes in the body, as all hidden properties', async () => {
       const client = createTestClient()
       await login(client)
       expect(
         (await client.request('PATCH', `/members/${bob.id}`, { hash: 'x' }))
           .status
-      ).toBe(400)
+      ).toBe(200)
       expect((await bob.$query()).hash).toBe(bob.hash)
     })
   })
@@ -327,6 +328,26 @@ describe('users of Objection models', () => {
         (await client.request('PATCH', `/members/${bob.id}`, { password: 'x' }))
           .status
       ).toBe(401)
+    })
+
+    it('is refused in APIs without sessions', async () => {
+      const request = createRequest(app, [
+        defineModelController({
+          path: 'members',
+          model: Member,
+          authorize: true,
+          actions: { 'patch :id': true }
+        })
+      ])
+      const patch = async (body: object) =>
+        (await request('PATCH', `members/${bob.id}`, body)).status
+      expect(await patch({ password: 'another one' })).toBe(401)
+      expect(await patch({ username: 'bo' })).toBe(401)
+      expect(await patch({ roles: [] })).toBe(200)
+      expect(await bob.$query()).toMatchObject({
+        username: 'bob',
+        hash: bob.hash
+      })
     })
 
     it('is needed for existing users in graphs', async () => {
@@ -426,6 +447,44 @@ describe('users of Objection models', () => {
       await client.delete(`/members/${ada.id}`)
       expect(await Credential.query().resultSize()).toBe(0)
       expect(await isLoggedIn(client)).toBe(false)
+    })
+
+    it('stores them by user, type and key', async () => {
+      const credentials = createObjectionAdapter(app).createCredentials(Member)
+      const data = { counter: 0 }
+      const { id } = await credentials.insert(ada, 'passkey', {
+        key: 'key-1',
+        name: 'Laptop',
+        data
+      })
+      await credentials.insert(ada, 'passkey', { key: 'key-2', data })
+      expect(await credentials.findByKey('passkey', 'key-1')).toMatchObject({
+        id,
+        userId: `${ada.id}`,
+        name: 'Laptop'
+      })
+      expect(await credentials.findByKey('passkey', 'key-3')).toBe(null)
+      expect(await credentials.findByKey('totp', 'key-1')).toBe(null)
+      await credentials.update(id, {
+        data: { counter: 1 },
+        lastUsedAt: new Date()
+      })
+      expect(await credentials.list(ada, 'passkey')).toMatchObject([
+        { key: 'key-1', data: { counter: 1 }, lastUsedAt: expect.any(Date) },
+        { key: 'key-2', data, lastUsedAt: null }
+      ])
+      expect(await credentials.list(bob, 'passkey')).toEqual([])
+      expect(await credentials.delete(ada, 'passkey', id)).toBe(1)
+      expect(await credentials.list(ada, 'passkey')).toMatchObject([
+        { key: 'key-2' }
+      ])
+    })
+
+    it('locks no credential of users without one', async () => {
+      const credentials = createObjectionAdapter(app).createCredentials(Member)
+      expect(
+        await credentials.lockFirst(bob, 'totp', async credential => credential)
+      ).toBe(null)
     })
 
     it('turns TOTP off', async () => {

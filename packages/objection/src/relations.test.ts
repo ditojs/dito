@@ -1,4 +1,4 @@
-import { defineMixin } from '@ditojs/server'
+import { defineMixin, type RequestContext } from '@ditojs/server'
 import {
   Model,
   TimestampedModel,
@@ -470,6 +470,78 @@ describe('relations of model controllers', () => {
     expect((await request('GET', url)).status).toBe(200)
     await first.$query().patch({ name: 'Closed' })
     expect((await request('GET', url)).status).toBe(404)
+  })
+
+  it('gives `authorize` the records of the parent and the relation', async () => {
+    const hasName =
+      (name: string) =>
+      async ({ getRecord }: RequestContext) => {
+        const record = await getRecord()
+        return (record.name ?? record.title) === name
+      }
+    const request = createOrdersRequest(
+      { lines: { actions: { 'get': true, 'get :id': hasNameAction('One') } } },
+      { actions: { 'get :id': { authorize: hasName('Open 1') } } },
+      []
+    )
+    function hasNameAction(name: string) {
+      return { authorize: hasName(name) }
+    }
+    expect((await request('GET', `orders/${first.id}/lines`)).status).toBe(200)
+    expect((await request('GET', `orders/${second.id}/lines`)).status).toBe(403)
+    const url = `orders/${first.id}/lines/${line.id}`
+    expect((await request('GET', url)).status).toBe(200)
+    await line.$query().patch({ title: 'Other' })
+    expect((await request('GET', url)).status).toBe(403)
+    // The lines of other orders aren't found:
+    expect(
+      (await request('GET', `orders/${first.id}/lines/${otherLine.id}`)).status
+    ).toBe(404)
+  })
+
+  it('resolves the ids of parents through `resolveId`', async () => {
+    // Users only reach their own order, whatever id they send:
+    const request = createOrdersRequest(
+      { lines: { actions: { get: true } } },
+      {
+        resolveId: () => first.id,
+        authorize: ({ id }) => id === first.id
+      }
+    )
+    for (const id of ['own', second.id]) {
+      const { status, data } = await request('GET', `orders/${id}/lines`)
+      expect(status).toBe(200)
+      expect(data.map(({ title }: Line) => title)).toEqual(['One'])
+    }
+  })
+
+  it('responds with 401 if `resolveId` finds no parent', async () => {
+    const request = createOrdersRequest(
+      { lines: { actions: { get: true } } },
+      { resolveId: ({ user }) => user?.id, authorize: ({ user }) => !!user }
+    )
+    expect((await request('GET', 'orders/own/lines')).status).toBe(401)
+  })
+
+  it('applies `modify` to the versions of records', async () => {
+    const request = createOrdersRequest({
+      lines: {
+        modify: query => query.where('title', 'Other'),
+        actions: { 'get :id': true }
+      }
+    })
+    const url = `orders/${first.id}/lines/${line.id}`
+    expect((await request('GET', url)).status).toBe(404)
+    expect((await request('GET', `${url}/record-version`)).status).toBe(404)
+  })
+
+  it('only finds parents that `modify` of the parent finds', async () => {
+    const request = createOrdersRequest(
+      { lines: { actions } },
+      { modify: query => query.where('name', 'Open 1') }
+    )
+    expect((await request('GET', `orders/${first.id}/lines`)).status).toBe(200)
+    expect((await request('GET', `orders/${second.id}/lines`)).status).toBe(404)
   })
 
   it('uses the graph scopes of the parent, or its own scope', async () => {

@@ -104,10 +104,4 @@ export class Project extends Model {
     active: (query: QueryBuilder<Project>) => query.where('status', 'Active'),
     done: (query: QueryBuilder<Project>) => query.where('status', 'Done')
   }
-
-  static override filters = {
-    search(query: QueryBuilder<Project>, search: string) {
-      query.whereILike('name', `%${search}%`)
-    }
-  }
 }

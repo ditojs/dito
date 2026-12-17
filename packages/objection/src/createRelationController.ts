@@ -14,7 +14,7 @@ import type {
   ModelControllerDefinition,
   RelationDefinition
 } from './defineModelController.ts'
-import { getRecordId } from './getRecordId.ts'
+import { getRecordId, resolveRecordId } from './getRecordId.ts'
 
 // What sets the controller of a relation apart from others of its model.
 export interface RelationOptions {
@@ -28,11 +28,19 @@ export interface RelationOptions {
 }
 
 export function createRelationController(
-  { model, path, scope, graph, delta, transacted }: ModelControllerDefinition,
+  parentDefinition: ModelControllerDefinition,
   parentController: ControllerDefinition,
   name: string,
   definition: RelationDefinition
 ): ControllerDefinition {
+  const {
+    model,
+    path,
+    scope,
+    graph,
+    delta,
+    transacted
+  } = parentDefinition
   if (!model.isInitialized) {
     throw new Error(
       `Unable to define the relations of '${path}' before the setup of the app.`
@@ -73,15 +81,20 @@ export function createRelationController(
     )
   }
 
-  // Relations are part of their parent, which has to be in its scope:
+  // Relations are part of their parent, which its `get :id` has to find:
   const setupParent: Middleware = async (c, next) => {
-    const id = getRecordId(model, c.req.param('parentId')!)
-    await model
-      .query(c.var.em)
-      .withScope(...asArray(getParentAction('get :id').getSetting('scope')))
+    const { getSetting } = getParentAction('get :id')
+    const id = c.var.parentId
+    const query = model.query(c.var.em)
+    getSetting('modify')?.(query, {
+      ...c.var,
+      params: { ...c.req.param(), id: c.req.param('parentId')! },
+      c
+    })
+    await query
+      .withScope(...asArray(getSetting('scope')))
       .findById(id)
       .throwIfNotFound()
-    c.set('parentId', id)
     await next()
   }
 
@@ -126,14 +139,20 @@ export function createRelationController(
 
   // Reading relations needs the authorization of the parent's `get :id`, and
   // changing them also the one of its `patch :id`, unless the relation has its
-  // own. The parent's functions read its id as `params.id`:
+  // own. The parent's functions read its id as `params.id`. Authorization
+  // comes first in each request, so resolve the parent's id here, as the
+  // parent does for its own actions:
   const createAuthorize = ({
     verb,
     authorize
   }: ResolvedAction): Authorize | undefined =>
     verb === 'get' || (authorize ?? parentPatch) !== undefined
       ? async context => {
-          const { params } = context
+          const { params, c } = context
+          c.set(
+            'parentId',
+            await resolveRecordId(parentDefinition, context, params.parentId!)
+          )
           const parentContext = {
             ...context,
             params: { ...params, id: params.parentId }

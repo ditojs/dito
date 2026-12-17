@@ -54,12 +54,12 @@ beforeEach(async () => {
   client = createClient(api.fetch)
 })
 
-async function register(id: string) {
+async function register(id: string, provider = aaguid) {
   const options = (await client.post('/admins/passkey-options')).data
   verifyRegistration.mockResolvedValueOnce({
     verified: true,
     registrationInfo: {
-      aaguid,
+      aaguid: provider,
       credential: {
         id,
         publicKey: new Uint8Array([1, 2, 3]),
@@ -73,6 +73,12 @@ async function register(id: string) {
 }
 
 describe('passkeys()', () => {
+  it('needs a name', () => {
+    expect(() =>
+      setup({ store, source: createSource('Admin', [ada]), passkeys: true })
+    ).toThrow('Unable to use passkeys without a `name`.')
+  })
+
   it('registers passkeys', async () => {
     await client.post('/admins/login', { username: 'ada', password: 'secret' })
     const { options, response } = await register('key-1')
@@ -133,6 +139,21 @@ describe('passkeys()', () => {
     expect(verifyRegistration.mock.calls[0][0].expectedOrigin).toBe(
       'https://example.com'
     )
+    await client.post('/admins/passkey-options')
+    verifyRegistration.mockResolvedValueOnce({ verified: false })
+    expect(
+      await client.post('/admins/passkeys', answer('key-1'))
+    ).toMatchObject({ status: 400, data: { message: 'Passkey is incorrect' } })
+    expect(store.credentials).toEqual([])
+  })
+
+  it('names the passkeys of unlisted providers `Passkey`', async () => {
+    await client.post('/admins/login', { username: 'ada', password: 'secret' })
+    const { response } = await register(
+      'key-1',
+      '00000000-0000-0000-0000-000000000000'
+    )
+    expect(response.data.name).toBe('Passkey')
   })
 
   it('expects the origins of the options', async () => {
@@ -193,6 +214,10 @@ describe('passkeys()', () => {
     verifyAuthentication.mockRejectedValueOnce(new Error('Bad signature'))
     expect(
       await client.post('/admins/passkey-login', answer('key-1'))
+    ).toMatchObject({ status: 401, data: { message: 'Passkey is incorrect' } })
+    await client.post('/admins/passkey-login-options')
+    expect(
+      await client.post('/admins/passkey-login', { id: 1 })
     ).toMatchObject({ status: 401, data: { message: 'Passkey is incorrect' } })
     expect((await client.get('/admins/self')).data).toBe(undefined)
   })

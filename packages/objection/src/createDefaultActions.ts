@@ -1,41 +1,104 @@
 import {
   createValidationError,
+  HttpError,
   type Actions,
-  type HandlerContext
+  type HandlerContext,
+  type RequestContext
 } from '@ditojs/server'
 import { bodyValidation } from '@ditojs/server/internal'
 import type { Model, QueryBuilder } from '@ditojs/app'
-import { asArray, isEmpty, isPlainObject, mapValues } from '@ditojs/utils'
+import {
+  asArray,
+  isArray,
+  isEmpty,
+  isPlainObject,
+  isString,
+  mapValues,
+  pickBy
+} from '@ditojs/utils'
 import type { Context } from 'hono'
 import type { ModelControllerDefinition } from './defineModelController.ts'
 import type { RelationOptions } from './createRelationController.ts'
 import { deltaProp } from './delta.ts'
+import { applyFilters } from './filters.ts'
 import { getNextVersion } from './version.ts'
 
 export function createDefaultActions(
-  { model, graph = false, ...definition }: ModelControllerDefinition,
+  {
+    model,
+    graph = false,
+    maxRows = 1000,
+    filters = {},
+    ...definition
+  }: ModelControllerDefinition,
   createQuery: (
-    context: Pick<HandlerContext, 'em' | 'c'>,
+    context: RequestContext,
     query?: QueryBuilder<Model>
   ) => QueryBuilder<Model>,
   relate?: RelationOptions['relate']
-) {
+): Actions {
   const allowParam = definition.allowParam && asArray(definition.allowParam)
 
+  // Apply the filters of the request by the `filters` of the controller, and
+  // its other parameters by the query builder:
+  const applyParameters = async (
+    query: QueryBuilder<Model, any>,
+    context: RequestContext,
+    parameters = getQueryParameters(context.c)
+  ) => {
+    const values: string[] = []
+    const others = { ...parameters }
+    for (const key of ['filter', 'filter[]']) {
+      if (key in others) {
+        // Keep the key without values, to check it against `allowParam`:
+        values.push(...asArray(others[key]))
+        others[key] = []
+      }
+    }
+    query.find(others, allowParam)
+    await applyFilters(query, context, filters, values)
+  }
+
   return {
-    'get': context =>
-      createQuery(context).find(getQueryParameters(context.c), allowParam),
+    async 'get'(context) {
+      const parameters = getQueryParameters(context.c)
+      const query = createQuery(context)
+      await applyParameters(query, context, parameters)
+      const count = getRequestedCount(parameters)
+      if (count !== undefined) {
+        if (count > maxRows) {
+          throw new HttpError(400, {
+            message: `Unable to list more than ${maxRows} rows.`
+          })
+        }
+        return query
+      } else if (maxRows === Infinity) {
+        return query
+      } else {
+        // Read one row more, to tell lists that are too long from full ones:
+        const records = await query.limit(maxRows + 1)
+        if (records.length > maxRows) {
+          throw new HttpError(400, {
+            message: `Unable to list more than ${
+              maxRows
+            } rows without a \`range\`.`
+          })
+        }
+        return records
+      }
+    },
 
     async 'post'(context) {
       const { body, c } = context
       checkBody(body)
       const query = createQuery(context)
+      const data = getWritableData(model, body)
       const record: Model = await (
         relate
           ? relate(query, body)
           : graph
-            ? query.insertGraphAndFetch(body)
-            : query.insertAndFetch(body)
+            ? query.insertGraphAndFetch(data)
+            : query.insertAndFetch(data)
       )
       const path = new URL(c.req.url).pathname.replace(/\/$/, '')
       c.status(201)
@@ -43,16 +106,22 @@ export function createDefaultActions(
       return record
     },
 
-    'get :id': context =>
-      createQuery(context)
-        .findById(context.id)
-        .find(getQueryParameters(context.c), allowParam)
-        .throwIfNotFound(),
+    async 'get :id'(context) {
+      const query = createQuery(context).findById(context.id)
+      await applyParameters(query, context)
+      return query.throwIfNotFound()
+    },
 
     'patch :id'(context) {
       const { em, id, body, c } = context
       checkBody(body)
-      const { [deltaProp]: delta, ...data } = body
+      const { [deltaProp]: delta, ...rest } = body
+      // The path says which record it is, not the body:
+      const idProperties = Object.keys(model.getReference(id))
+      const data = pickBy(
+        getWritableData(model, rest),
+        (value, key) => !idProperties.includes(key)
+      )
       if (delta && isEmpty(data)) {
         // Empty deltas change nothing, so keep the version:
         return createQuery(context).findById(id).throwIfNotFound()
@@ -77,11 +146,11 @@ export function createDefaultActions(
       const query = createQuery(context)
         .clearWithScope()
         .findById(context.id)
-        .find(getQueryParameters(context.c), allowParam)
         .throwIfNotFound()
+      await applyParameters(query, context)
       return { count: await (relate ? query.unrelate() : query.delete()) }
     }
-  } satisfies Actions
+  }
 }
 
 // Read all values of repeated parameters, of which the context's `query` only
@@ -94,6 +163,46 @@ function getQueryParameters(c: Context) {
   return mapValues(Object.fromEntries(queries), values =>
     values.length > 1 ? values : values[0]
   )
+}
+
+// Keep what clients may write, also in the related records of graphs: not the
+// properties that are hidden from them, nor the versions that saves count.
+function getWritableData(
+  model: typeof Model,
+  data: Record<string, any>
+): Record<string, any> {
+  const { hiddenAttributes, versionProperty } = model
+  // Objection types the relations, with its own model classes:
+  const relations: Record<string, any> = model.getRelations()
+  const getRelatedData = (name: string, value: unknown) =>
+    isPlainObject(value)
+      ? getWritableData(relations[name].relatedModelClass, value)
+      : value
+  return Object.fromEntries(
+    Object.entries(data)
+      .filter(
+        ([key]) => !hiddenAttributes.includes(key) && key !== versionProperty
+      )
+      .map(([key, value]) => [
+        key,
+        relations[key]
+          ? isArray(value)
+            ? value.map(related => getRelatedData(key, related))
+            : getRelatedData(key, value)
+          : value
+      ])
+  )
+}
+
+// The number of rows that a request asks for with `range` or `limit`, which
+// `find()` has validated:
+function getRequestedCount({ range, limit }: Record<string, unknown>) {
+  if (range) {
+    const [start, end] = isString(range) ? range.split(',') : asArray(range)
+    return Number(end) - Number(start) + 1
+  } else if (limit !== undefined) {
+    return Number(limit)
+  }
 }
 
 // Other JSON values, such as `null`, fail inside of Objection instead of in the

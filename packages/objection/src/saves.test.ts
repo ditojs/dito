@@ -24,7 +24,8 @@ class Step extends Model {
 
   static override properties: ModelProperties = {
     title: { type: 'string', required: true },
-    planId: { type: 'integer', foreign: true, nullable: true }
+    planId: { type: 'integer', foreign: true, nullable: true },
+    cost: { type: 'integer', hidden: true, nullable: true }
   }
 }
 
@@ -35,6 +36,7 @@ class Plan extends TimestampedModel {
 
   static override properties: ModelProperties = {
     name: { type: 'string', required: true },
+    budget: { type: 'integer', hidden: true, nullable: true },
     updatedAt: { type: 'timestamp', default: 'now()', version: true }
   }
 
@@ -188,6 +190,50 @@ describe('saves of model controllers', () => {
     })
   })
 
+  describe('with properties that clients may not write', () => {
+    const getAmounts = async () => {
+      const [plans, steps] = [await Plan.query(), await Step.query()]
+      return [...plans, ...steps].map(
+        (record: any) => record.budget ?? record.cost ?? null
+      )
+    }
+
+    it('leaves out hidden properties', async () => {
+      const { status, data } = await request('POST', 'plans', {
+        name: 'New',
+        budget: 100,
+        steps: [{ title: 'One', cost: 10 }]
+      })
+      expect(status).toBe(201)
+      expect(await getAmounts()).toEqual([null, null])
+      const patched = await request('PATCH', `plans/${data.id}`, {
+        name: 'Changed',
+        budget: 100,
+        steps: [{ id: data.steps[0].id, cost: 10 }, { title: 'Two', cost: 20 }]
+      })
+      expect(patched.status).toBe(200)
+      expect(patched.data.name).toBe('Changed')
+      expect(await getAmounts()).toEqual([null, null, null])
+      const plain = await request('PATCH', `plain-plans/${data.id}`, {
+        budget: 100
+      })
+      expect(plain.status).toBe(200)
+      expect(await getAmounts()).toEqual([null, null, null])
+    })
+
+    it('keeps the id of the path', async () => {
+      const { id } = await insertPlan()
+      for (const path of ['plans', 'plain-plans']) {
+        const { status, data } = await request('PATCH', `${path}/${id}`, {
+          id: id + 100,
+          name: 'Changed'
+        })
+        expect(status).toBe(200)
+        expect(data).toMatchObject({ id, name: 'Changed' })
+      }
+    })
+  })
+
   describe('with a version', () => {
     it('sends the version of records', async () => {
       const { id, updatedAt, steps } = await insertPlan()
@@ -320,6 +366,16 @@ describe('saves of model controllers', () => {
         { text: 'A', revision: 9 },
         await loadVersion(url)
       )
+      expect(data).toEqual({ id, text: 'A', revision: 1 })
+    })
+
+    it('starts the versions of records without one at 1', async () => {
+      const { id } = await Note.query().insertAndFetch({ text: 'Note' })
+      await app.knex(Note.tableName).where({ id }).update({ revision: null })
+      const url = `notes/${id}`
+      const version = await loadVersion(url)
+      expect(version).toEqual({ [versionHeader]: 'null' })
+      const { data } = await request('PATCH', url, { text: 'A' }, version)
       expect(data).toEqual({ id, text: 'A', revision: 1 })
     })
 

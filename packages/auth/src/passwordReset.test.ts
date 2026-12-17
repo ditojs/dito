@@ -94,6 +94,23 @@ describe('passwordReset()', () => {
     expect(onError.mock.calls[0]![0].error).toBe(error)
   })
 
+  it('reports them to `onError` of the API by default', async () => {
+    const { api } = setup({
+      store,
+      source: customers,
+      passwordReset: { confirmUrl: 'https://example.com/#{token}', send }
+    })
+    const error = new Error('No mail server')
+    send.mockRejectedValueOnce(error)
+    // Keep the log of the default `onError` out of the output:
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await createClient(api.fetch).post('/admins/password-reset', {
+      username: 'ada@example.com'
+    })
+    await vi.waitFor(() => expect(log).toHaveBeenCalledWith(error))
+    log.mockRestore()
+  })
+
   it('sends one link per minute and user', async () => {
     await request('ada@example.com')
     vi.advanceTimersByTime(59_000)
@@ -142,6 +159,27 @@ describe('passwordReset()', () => {
       status: 400,
       data: { message: 'Invalid or expired token' }
     })
+    expect(
+      (
+        await client.post('/admins/login', {
+          username: 'ada@example.com',
+          password: 'new secret'
+        })
+      ).status
+    ).toBe(200)
+  })
+
+  it('lets users without a password set one', async () => {
+    ada.hash = null
+    await request('ada@example.com')
+    expect(
+      (
+        await client.post('/admins/password-reset-confirm', {
+          token: getToken(),
+          password: 'new secret'
+        })
+      ).status
+    ).toBe(204)
     expect(
       (
         await client.post('/admins/login', {

@@ -322,6 +322,29 @@ describe('sessions', () => {
     )
   })
 
+  it('needs its middleware', async () => {
+    const onError = vi.fn()
+    const api = createApi({
+      onError,
+      controllers: [
+        {
+          path: 'admins',
+          mixins: [
+            defineUserActions({
+              source: admins,
+              credentials: createCredentials(store, admins),
+              secrets
+            })
+          ]
+        }
+      ]
+    })
+    expect((await createClient(api.fetch).get('/admins/self')).status).toBe(500)
+    expect(onError.mock.calls[0][0].error.message).toBe(
+      'Unable to use sessions without their middleware.'
+    )
+  })
+
   it('needs secrets', () => {
     expect(() => setup({ store, source: admins, secrets: [] })).toThrow(
       'Unable to sign cookies without secrets.'

@@ -87,8 +87,13 @@ books: {
 }
 ```
 
-Each scope sends its name as `scope`, so the model needs the matching scopes
-and filters, see [Queries](../server/queries.md). Changing a scope or a filter
+Each scope sends its name as `scope`, so the model needs the matching
+scopes, see [Queries](../server/queries.md), and the controller lists the
+names in its `allowScope`, see
+[Controllers](../server/controllers.md#model-controllers). That includes the
+name of a button for all records, such as `all`, which is no scope of the
+model. Each filter sends its name and values as `filter`, so the controller
+declares the matching [filters](../server/controllers.md#filters). Changing a scope or a filter
 goes back to the first page.
 
 A scope with `filter` sets filters instead, and sends no `scope`. Each value is
