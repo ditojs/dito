@@ -1,6 +1,9 @@
 import { Hono } from 'hono'
+import { createApi } from './api.ts'
+import { defineController } from './define.ts'
 import { createErrorHandler } from './errors.ts'
-import { createHonoMiddleware } from './hono.ts'
+import { createHono, createHonoMiddleware } from './hono.ts'
+import type { Logger } from './types.ts'
 
 describe('createHonoMiddleware()', () => {
   const hono = (...args: Parameters<typeof createHonoMiddleware>) => {
@@ -87,5 +90,154 @@ describe('createHonoMiddleware()', () => {
     expect(origin.headers.get('Access-Control-Allow-Origin')).toBe(
       'https://a.test'
     )
+  })
+
+  it('lets admins on other origins use the headers of records', async () => {
+    const getHeader = async (
+      cors: NonNullable<Parameters<typeof hono>[0]>['cors'],
+      name: string,
+      method = 'GET'
+    ) => {
+      const response = await hono({ cors }).request('/', {
+        method,
+        headers: {
+          'Origin': 'https://a.test',
+          'Access-Control-Request-Method': 'PATCH'
+        }
+      })
+      return response.headers.get(name)
+    }
+    const expose = 'Access-Control-Expose-Headers'
+    const allow = 'Access-Control-Allow-Headers'
+    expect(await getHeader(true, expose)).toBe(
+      'Dito-Record-Version,Dito-Record-Graph'
+    )
+    expect(await getHeader({ exposeHeaders: ['X-Total'] }, expose)).toBe(
+      'Dito-Record-Version,Dito-Record-Graph,X-Total'
+    )
+    // Without a list of allowed headers, all requested headers are allowed:
+    expect(await getHeader(true, allow, 'OPTIONS')).toBe(null)
+    expect(
+      await getHeader({ allowHeaders: ['X-Token'] }, allow, 'OPTIONS')
+    ).toBe('Dito-Record-Version,X-Token')
+  })
+})
+
+describe('createHono()', () => {
+  describe('with `logger`', () => {
+    // Collects what the loggers of the requests log, with their bindings:
+    function createLogger(logs: object[], bindings = {}): Logger {
+      const log = (data: object | string, message?: string) => {
+        logs.push({ ...bindings, ...(data as object), message })
+      }
+      return {
+        child: more => createLogger(logs, { ...bindings, ...more }),
+        trace: log,
+        debug: log,
+        info: log,
+        warn: log,
+        error: log
+      }
+    }
+
+    function createLoggedHono(logs: object[]) {
+      const hono = createHono({ logger: createLogger(logs), onError() {} })
+      hono.route(
+        '/api',
+        createApi({
+          controllers: [
+            defineController({
+              path: 'orders',
+              authorize: true,
+              actions: {
+                'get': ({ logger }) => {
+                  logger!.info({ count: 2 }, 'Listing orders')
+                  return []
+                },
+                'get broken': () => {
+                  throw new Error('Broken')
+                }
+              }
+            })
+          ],
+          users: { getUser: () => ({ id: 7 }) },
+          onError() {}
+        })
+      )
+      return hono
+    }
+
+    it('logs the requests of APIs, with an id of the request', async () => {
+      const logs: any[] = []
+      const hono = createLoggedHono(logs)
+      await hono.request('http://localhost/api/orders')
+      await hono.request('http://localhost/api/orders/broken')
+      await hono.request('http://localhost/missing')
+      expect(logs).toEqual([
+        {
+          requestId: expect.any(String),
+          count: 2,
+          message: 'Listing orders'
+        },
+        {
+          requestId: logs[0].requestId,
+          method: 'GET',
+          path: '/api/orders',
+          status: 200,
+          durationMs: expect.any(Number),
+          user: { id: 7 },
+          message: expect.stringMatching(/^GET \/api\/orders 200 \d+ms$/)
+        },
+        expect.objectContaining({ path: '/api/orders/broken', status: 500 })
+      ])
+      expect(logs[2].requestId).not.toBe(logs[0].requestId)
+    })
+
+    it('logs errors with the id that the response carries', async () => {
+      const logs: any[] = []
+      const hono = createHono({ logger: createLogger(logs) })
+      hono.route(
+        '/api',
+        createApi({
+          controllers: [
+            defineController({
+              path: 'orders',
+              authorize: true,
+              actions: {
+                get() {
+                  throw new Error('Broken')
+                }
+              }
+            })
+          ]
+        })
+      )
+      const response = await hono.request('http://localhost/api/orders')
+      expect(response.status).toBe(500)
+      const requestId = response.headers.get('X-Request-Id')
+      expect(requestId).toEqual(expect.any(String))
+      expect(logs).toEqual([
+        { requestId, err: new Error('Broken'), message: undefined },
+        expect.objectContaining({ requestId, status: 500 })
+      ])
+    })
+
+    it('gives handlers no logger without it', async () => {
+      const hono = createHono()
+      hono.route(
+        '/api',
+        createApi({
+          controllers: [
+            defineController({
+              path: 'orders',
+              authorize: true,
+              actions: { get: ({ logger }) => ({ hasLogger: !!logger }) }
+            })
+          ]
+        })
+      )
+      const response = await hono.request('http://localhost/api/orders')
+      expect(await response.json()).toEqual({ hasLogger: false })
+    })
   })
 })

@@ -6,7 +6,7 @@ import { etag } from 'hono/etag'
 import { secureHeaders } from 'hono/secure-headers'
 import { parseFileSize } from '@ditojs/utils'
 import { HttpError, createErrorHandler, notFound } from './errors.ts'
-import type { ReportError } from './types.ts'
+import type { DitoEnv, Logger, ReportError } from './types.ts'
 
 // `false`, `true` for the defaults of the middleware, or its options:
 type Option<T extends (...args: any[]) => unknown> =
@@ -36,6 +36,10 @@ type BodyLimitOptions = Partial<
 
 const defaultBodyLimit = 1024 * 1024
 
+// The headers of the records of model controllers:
+const versionHeader = 'Dito-Record-Version'
+const recordGraphHeader = 'Dito-Record-Graph'
+
 const rejectLargeBody = () => {
   throw new HttpError(413)
 }
@@ -54,7 +58,23 @@ export function createHonoMiddleware({
   if (secureHeadersOptions) {
     middleware.push(secureHeaders(getOptions(secureHeadersOptions)))
   }
-  if (corsOptions) middleware.push(cors(getOptions(corsOptions)))
+  if (corsOptions) {
+    const {
+      exposeHeaders = [],
+      allowHeaders,
+      ...options
+    } = getOptions(corsOptions) ?? {}
+    // Admins on other origins read the versions and graphs of records, and
+    // send the versions back. Without a list of allowed headers, all
+    // requested headers are allowed:
+    middleware.push(
+      cors({
+        ...options,
+        exposeHeaders: [versionHeader, recordGraphHeader, ...exposeHeaders],
+        ...(allowHeaders && { allowHeaders: [versionHeader, ...allowHeaders] })
+      })
+    )
+  }
   if (etagOptions) middleware.push(etag(getOptions(etagOptions)))
   // `csrf()` and `bodyLimit()` run last, so that their responses have the
   // headers of `secureHeaders()` and `cors()`.
@@ -92,6 +112,10 @@ export interface CreateHonoOptions extends HonoMiddlewareOptions {
   proxy?: boolean | number
   // As in `createApi()`, for the errors outside of APIs.
   onError?: ReportError
+  // Logs the requests of APIs, and gives the handlers of each request a
+  // `logger` that adds the id of the request, such as the logger of the
+  // application.
+  logger?: Logger
   // Runs before all other middleware.
   middleware?: MiddlewareHandler[]
 }
@@ -102,6 +126,7 @@ export interface CreateHonoOptions extends HonoMiddlewareOptions {
 export function createHono({
   proxy = false,
   onError,
+  logger,
   middleware = [],
   ...options
 }: CreateHonoOptions = {}) {
@@ -110,11 +135,43 @@ export function createHono({
   hono.onError(createErrorHandler({ onError }))
   hono.notFound(notFound)
   hono.use(
+    ...(logger ? [createLoggerMiddleware(logger)] : []),
     ...middleware,
     createForwardedMiddleware(proxy),
     ...createHonoMiddleware(options)
   )
   return hono
+}
+
+function createLoggerMiddleware(logger: Logger): MiddlewareHandler<DitoEnv> {
+  return async (c, next) => {
+    const start = performance.now()
+    const requestId = crypto.randomUUID()
+    const requestLogger = logger.child({ requestId })
+    c.set('logger', requestLogger)
+    // Send the id along, so that reports of problems can name it:
+    c.header('X-Request-Id', requestId)
+    await next()
+    // Only log the requests of APIs, not those of files:
+    const { action, user } = c.var
+    if (action !== undefined) {
+      // Leave out the query, as tokens travel in it:
+      const { method, path } = c.req
+      const { status } = c.res
+      const durationMs = Math.round(performance.now() - start)
+      requestLogger.info(
+        {
+          method,
+          path,
+          status,
+          durationMs,
+          // Only the id, to not log personal data:
+          ...(user && { user: { id: user.id } })
+        },
+        `${method} ${path} ${status} ${durationMs}ms`
+      )
+    }
+  }
 }
 
 // Read the public URL and the client's address of apps behind reverse proxies,

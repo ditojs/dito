@@ -38,16 +38,17 @@ responds to errors and unknown paths with the JSON of
 [`HttpError`](#httperror), and matches paths with a trailing slash like those
 without one. Returns `Hono`.
 
-| Option          | Type                              | Default | Description                                                                                                                                                                                                                                             |
-| --------------- | --------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `middleware`    | `MiddlewareHandler[]`             | `[]`    | Hono middleware that runs before all other middleware.                                                                                                                                                                                                  |
-| `proxy`         | `boolean \| number`               | `false` | The number of trusted reverse proxies in front of the app, `true` for one. With it, the URL of requests is the public one of `X-Forwarded-Proto` and `X-Forwarded-Host`, and [`getClientAddress()`](#getclientaddress) reads `X-Forwarded-For`.         |
-| `secureHeaders` | `boolean \| object`               | `true`  | Hono's [`secureHeaders()`](https://hono.dev/docs/middleware/builtin/secure-headers).                                                                                                                                                                    |
-| `cors`          | `boolean \| object`               | `false` | Hono's [`cors()`](https://hono.dev/docs/middleware/builtin/cors).                                                                                                                                                                                       |
-| `etag`          | `boolean \| object`               | `false` | Hono's [`etag()`](https://hono.dev/docs/middleware/builtin/etag).                                                                                                                                                                                       |
-| `csrf`          | `boolean \| object`               | `true`  | Hono's [`csrf()`](https://hono.dev/docs/middleware/builtin/csrf). It only checks requests with an `Origin` header, which browsers send.                                                                                                                 |
-| `bodyLimit`     | `boolean \| { maxSize, onError }` | `true`  | Hono's [`bodyLimit()`](https://hono.dev/docs/middleware/builtin/body-limit), with `maxSize` in bytes or as a string with a unit, such as `'5mb'`. Default: 1 MB. Larger bodies respond with 413. Multipart bodies, such as uploads, have no limit here. |
-| `onError`       | [`ReportError`](#reporterror)     |         | Called with the errors outside of APIs that respond with 500 or above. Default: logs with `console.error()`.                                                                                                                                            |
+| Option          | Type                              | Default | Description                                                                                                                                                                                                                                                       |
+| --------------- | --------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `middleware`    | `MiddlewareHandler[]`             | `[]`    | Hono middleware that runs before all other middleware.                                                                                                                                                                                                            |
+| `proxy`         | `boolean \| number`               | `false` | The number of trusted reverse proxies in front of the app, `true` for one. With it, the URL of requests is the public one of `X-Forwarded-Proto` and `X-Forwarded-Host`, and [`getClientAddress()`](#getclientaddress) reads `X-Forwarded-For`.                   |
+| `secureHeaders` | `boolean \| object`               | `true`  | Hono's [`secureHeaders()`](https://hono.dev/docs/middleware/builtin/secure-headers).                                                                                                                                                                              |
+| `cors`          | `boolean \| object`               | `false` | Hono's [`cors()`](https://hono.dev/docs/middleware/builtin/cors). It also exposes `Dito-Record-Version` and `Dito-Record-Graph`, which admins on another origin read.                                                                                             |
+| `etag`          | `boolean \| object`               | `false` | Hono's [`etag()`](https://hono.dev/docs/middleware/builtin/etag).                                                                                                                                                                                                 |
+| `csrf`          | `boolean \| object`               | `true`  | Hono's [`csrf()`](https://hono.dev/docs/middleware/builtin/csrf). It only checks requests with an `Origin` header, which browsers send.                                                                                                                           |
+| `bodyLimit`     | `boolean \| { maxSize, onError }` | `true`  | Hono's [`bodyLimit()`](https://hono.dev/docs/middleware/builtin/body-limit), with `maxSize` in bytes or as a string with a unit, such as `'5mb'`. Default: 1 MB. Larger bodies respond with 413. Multipart bodies, such as uploads, have no limit here.           |
+| `logger`        | [`Logger`](#logger)               |         | Logs each request of the APIs with `info()`: `method`, `path`, `status`, `durationMs` and the `id` of the `user`. Each request gets a child of it with a `requestId`, as `logger` of its context, and sends that id in the `X-Request-Id` header of its response. |
+| `onError`       | [`ReportError`](#reporterror)     |         | Called with the errors outside of APIs that respond with 500 or above. Default: logs with `error()` of the request's `logger`, and without one with `console.error()`.                                                                                            |
 
 For the options of Hono's middleware, `true` uses its defaults, `false` leaves
 it out, and an object is passed on as its options. After `middleware`, the
@@ -68,7 +69,7 @@ Turns controllers into a Hono app, for `hono.route('/api', api)`. Returns
 | `controllers` | `ControllerDefinition[] \| Record<string, unknown>` | A list of [controllers](#definecontroller), or an object such as a module namespace, of which only the plain objects with a string `path` count. Required.                                                                                                                     |
 | `users`       | `{ middleware?, getUser }`                          | The users of the API, such as the result of `createUsers()`, see [Auth](./auth.md). `middleware` is Hono middleware, one or a list, that runs first on every action. `getUser({ c })` returns the signed-in [`User`](#user) of the request, or `null`; it may be asynchronous. |
 | `adapter`     | [`Adapter`](#adapter)                               | The database of the API, such as [`createObjectionAdapter(app)`](#createobjectionadapter).                                                                                                                                                                                     |
-| `onError`     | [`ReportError`](#reporterror)                       | Called with each error that responds with 500 or above, and with the errors of [`afterCommit()`](#aftercommit) callbacks. Default: logs with `console.error()`.                                                                                                                |
+| `onError`     | [`ReportError`](#reporterror)                       | Called with each error that responds with 500 or above, with those of [other libraries](#httperror), and with the errors of [`afterCommit()`](#aftercommit) callbacks. Default: logs with `error()` of the request's `logger`, and without one with `console.error()`.         |
 
 It throws for:
 
@@ -231,17 +232,18 @@ type Handler<Query = Record<string, any>, Body = any> = (
 
 `HandlerContext` is built for each request and each layer.
 
-| Key       | Type                          | Description                                                                                                                                                                                                                                                       |
-| --------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `query`   | `object`                      | The result of the `query` schema, else the first value of each query parameter, as strings.                                                                                                                                                                       |
-| `body`    | `any`                         | The result of the `body` schema, else the JSON body of a write: `{}` when it is empty or has no `Content-Type`, and `undefined` for other types, such as form data, which handlers read from `c.req`. Invalid JSON responds with 400. `get` actions have no body. |
-| `params`  | `Record<string, string>`      | The parameters of the path, such as `id`.                                                                                                                                                                                                                         |
-| `user`    | [`User`](#user) ` \| null`    | The signed-in user.                                                                                                                                                                                                                                               |
-| `em`      | `any`                         | The database handle of the request, from `connect()` of the [adapter](#adapter). During a transaction, the transaction's handle.                                                                                                                                  |
-| `action`  | `string`                      | The key of the action that runs, such as `post :id/publish`.                                                                                                                                                                                                      |
-| `onError` | [`ReportError`](#reporterror) | The `onError` of the API, for errors that no response reports, such as those of work that outlives the request.                                                                                                                                                   |
-| `c`       | `DitoContext`                 | [Hono's context](https://hono.dev/docs/api/context).                                                                                                                                                                                                              |
-| `next`    | `() => Promise<unknown>`      | Runs the handler of the same key in the layer beneath, and returns its result. That handler sees the changes that this one makes to its context. Without a handler beneath, it resolves to `undefined`.                                                           |
+| Key       | Type                                | Description                                                                                                                                                                                                                                                       |
+| --------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`   | `object`                            | The result of the `query` schema, else the first value of each query parameter, as strings.                                                                                                                                                                       |
+| `body`    | `any`                               | The result of the `body` schema, else the JSON body of a write: `{}` when it is empty or has no `Content-Type`, and `undefined` for other types, such as form data, which handlers read from `c.req`. Invalid JSON responds with 400. `get` actions have no body. |
+| `params`  | `Record<string, string>`            | The parameters of the path, such as `id`.                                                                                                                                                                                                                         |
+| `user`    | [`User`](#user) ` \| null`          | The signed-in user.                                                                                                                                                                                                                                               |
+| `em`      | `any`                               | The database handle of the request, from `connect()` of the [adapter](#adapter). During a transaction, the transaction's handle.                                                                                                                                  |
+| `action`  | `string`                            | The key of the action that runs, such as `post :id/publish`.                                                                                                                                                                                                      |
+| `logger`  | [`Logger`](#logger) ` \| undefined` | The logger of the request, `undefined` without the `logger` of [`createHono()`](#createhono).                                                                                                                                                                     |
+| `onError` | [`ReportError`](#reporterror)       | The `onError` of the API, for errors that no response reports, such as those of work that outlives the request.                                                                                                                                                   |
+| `c`       | `DitoContext`                       | [Hono's context](https://hono.dev/docs/api/context).                                                                                                                                                                                                              |
+| `next`    | `() => Promise<unknown>`            | Runs the handler of the same key in the layer beneath, and returns its result. That handler sees the changes that this one makes to its context. Without a handler beneath, it resolves to `undefined`.                                                           |
 
 The context also holds the other variables of `c.var`, such as those that the
 middleware of the app sets. Without `query`, `body` and `next`, it is the
@@ -368,10 +370,12 @@ with such a body:
   message is sent if `expose` is `true`, by default below 500.
 - All other errors respond with 500 and `Internal Server Error`.
 
-Errors with a status of 500 or above also go to `onError`. Error responses
-keep the headers set before the error, such as cookies and those of `cors()`,
-but not those that describe data: `Content-*` except
-`Content-Security-Policy`, `ETag`, `Cache-Control` and `Location`.
+Errors with a status of 500 or above also go to `onError`, and so do those of
+other libraries with a `status` below it but without `expose`, such as the 404
+of a request to another service. Error responses keep the headers set before
+the error, such as cookies and those of `cors()`, but not those that describe
+data: `Content-*` except `Content-Security-Policy`, `ETag`, `Cache-Control` and
+`Location`.
 
 ### createValidationError()
 
@@ -426,6 +430,28 @@ type ReportError = (context: {
 ```
 
 The type of `onError`. It isn't exported by name.
+
+### Logger
+
+```ts
+interface Logger {
+  child: (bindings: Record<string, unknown>) => Logger
+  trace: Log
+  debug: Log
+  info: Log
+  warn: Log
+  error: Log
+}
+
+type Log = {
+  (data: object, message?: string): void
+  (message: string): void
+}
+```
+
+The type of `logger`, with the methods of [Pino](https://getpino.io/)'s
+loggers that handlers and Dito.js call. The logger of the application fits
+it.
 
 ### Middleware
 

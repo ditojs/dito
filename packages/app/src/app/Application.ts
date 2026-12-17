@@ -1640,7 +1640,7 @@ const defaultLoggerOptions = {
   prettyPrint: {
     colorize: true,
     // List of keys to ignore in pretty mode.
-    ignore: 'req,res,durationMs,user,requestId',
+    ignore: 'req,res,method,path,status,durationMs,user,requestId',
     // SYS to use system time and not UTC.
     translateTime: 'SYS:HH:MM:ss.l'
   },

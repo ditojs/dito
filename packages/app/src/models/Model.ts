@@ -702,7 +702,8 @@ const Implementation = class Model extends ObjectionModel {
   }
 
   static getProperty(name: string): ModelProperty | null {
-    let property = this.definition.properties[name]
+    const { properties } = this.definition
+    let property = Object.hasOwn(properties, name) ? properties[name] : null
     // Expand $refs so we can even find properties that uses definitions:
     if (property?.$ref) {
       const { $ref, ...schema } = property

@@ -1944,7 +1944,8 @@ describe('errors', () => {
             'get ok': fail(200, 'Secret')
           }
         }
-      ]
+      ],
+      onError: () => {}
     })
     const answer = async (path: string) => {
       const response = await api.request(`/fonts/${path}`)
@@ -2001,6 +2002,38 @@ describe('errors', () => {
     // `toHttpError()` of the adapter maps the error to a 422 first.
     expect((await request(api, 'GET', '/api/fonts/wide')).status).toBe(422)
     expect(onError).toHaveBeenCalledTimes(1)
+  })
+
+  it('calls `onError` with the errors of other libraries', async () => {
+    const error = Object.assign(new Error('No such file'), { status: 404 })
+    const onError = vi.fn()
+    const fail = (error: Error) => () => {
+      throw error
+    }
+    const api = createApi({
+      controllers: [
+        {
+          path: 'fonts',
+          authorize: true,
+          actions: {
+            'get file': fail(error),
+            // Errors with `expose`, as those of `http-errors`, are answers to
+            // the client:
+            'get taken': fail(
+              Object.assign(new Error('Taken'), { status: 409, expose: true })
+            ),
+            'get login': fail(new HTTPException(401))
+          }
+        }
+      ],
+      onError
+    })
+    expect((await api.request('/fonts/taken')).status).toBe(409)
+    expect((await api.request('/fonts/login')).status).toBe(401)
+    expect(onError).not.toHaveBeenCalled()
+    expect((await api.request('/fonts/file')).status).toBe(404)
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(onError.mock.calls[0]![0].error).toBe(error)
   })
 
   it('passes the context to `toHttpError()` of the adapter', async () => {

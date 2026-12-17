@@ -42,6 +42,13 @@ describe('QueryBuilder: child queries', () => {
     )
   })
 
+  it('does not allow scopes with the names of object methods', () => {
+    const query = Recipe.query().allowScope('quick')
+    expect(() => query.withScope('toString')).toThrow(
+      `Query scope 'toString' is not allowed.`
+    )
+  })
+
   it('does not share the allowed scopes with the parent', () => {
     const parent = Recipe.query().allowScope('quick')
     const child = Recipe.query().childQueryOf(parent).allowScope('vegan')
