@@ -8,7 +8,7 @@ import type { HttpBindings } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { RESPONSE_ALREADY_SENT } from '@hono/node-server/utils/response'
 import type { InlineConfig, ViteDevServer } from 'vite'
-import { asArray, assignDeeply, isArray, isString } from '@ditojs/utils'
+import { asArray, isArray, isString } from '@ditojs/utils'
 import {
   isAuthorized,
   type Authorize,
@@ -159,7 +159,7 @@ const viewsPathPattern = /^\/views[/.:]/iu
 async function startVite(
   configOrFile: InlineConfig | string
 ): Promise<ViteDevServer> {
-  const { createServer, loadConfigFromFile } = await import('vite')
+  const { createServer, loadConfigFromFile, mergeConfig } = await import('vite')
   const config = isString(configOrFile)
     ? {
         ...(await loadConfigFromFile(
@@ -175,14 +175,16 @@ async function startVite(
     : configOrFile
   const port = config.server?.port ?? (await getFreePort())
   return createServer(
-    assignDeeply(
-      {
-        server: {
-          // Watch the Dito.js packages, although they're in `node_modules`.
-          watch: { ignored: ['!**/node_modules/@ditojs/**'] }
-        }
-      },
-      config,
+    mergeConfig(
+      mergeConfig(
+        {
+          server: {
+            // Watch the Dito.js packages, although they're in `node_modules`.
+            watch: { ignored: ['!**/node_modules/@ditojs/**'] }
+          }
+        },
+        config
+      ),
       {
         server: {
           middlewareMode: true,
@@ -191,7 +193,7 @@ async function startVite(
           ws: { port, protocol: config.server?.https ? 'wss' : 'ws' }
         }
       }
-    ) as InlineConfig
+    )
   )
 }
 
