@@ -1,7 +1,7 @@
 import path from 'path'
 import { URL } from 'url'
 import crypto from 'crypto'
-import multer from '@koa/multer'
+import multer from 'multer'
 import picomatch from 'picomatch'
 import { PassThrough } from 'stream'
 import { readMediaAttributes } from 'leather'
@@ -10,14 +10,18 @@ import { AssetFile } from './AssetFile.ts'
 import { readColorProfile } from './colorProfile.ts'
 import { AssetError } from '../errors/AssetError.ts'
 import { resolveFileUrl } from '../utils/asset.ts'
-import type { IncomingMessage } from 'http'
 import type { Readable } from 'stream'
 import type { Application } from '../app/Application.ts'
 import type { PlainObject } from '../types.ts'
 
+// The request that multer passes to storage engines:
+export type UploadRequest = Parameters<
+  multer.StorageEngine['_handleFile']
+>[0]
+
 // The file objects of multer, with the properties that storages add, and the
 // stream of the upload that multer passes on to storage engines:
-export type StorageFile = multer.File & {
+export type StorageFile = Express.Multer.File & {
   key: string
   stream: Readable
   width?: number
@@ -96,9 +100,12 @@ export class Storage {
       ? Object.setPrototypeOf(
           {
             _handleFile: async (
-              req: IncomingMessage,
+              req: UploadRequest,
               file: StorageFile,
-              callback: (error: unknown, info?: multer.File) => void
+              callback: (
+                error: unknown,
+                info?: Partial<Express.Multer.File>
+              ) => void
             ) => {
               try {
                 callback(null, await this._handleUpload(req, file, config))
@@ -110,11 +117,6 @@ export class Storage {
           this.storage
         )
       : null
-  }
-
-  getUploadHandler(config: PlainObject & multer.Options) {
-    const storage = this.getUploadStorage(config)
-    return storage ? multer({ ...config, storage }).any() : null
   }
 
   getUniqueKey(name: string) {
@@ -263,9 +265,8 @@ export class Storage {
   }
 
   _signAssetFile(file: PlainObject) {
-    // Koa also accepts a `Keygrip` as `keys`, but the application sets arrays:
     const secret = (
-      (this.app.keys as string[] | undefined)?.[0] ??
+      this.app.keys?.[0] ??
       (Storage._fallbackSecret ??= this._createFallbackSecret())
     )
     const { key, name, type, size, url, width, height, profile } = file
@@ -339,7 +340,7 @@ export class Storage {
   }
 
   async _handleUpload(
-    req: IncomingMessage,
+    req: UploadRequest,
     file: StorageFile,
     config: PlainObject
   ) {
@@ -354,31 +355,36 @@ export class Storage {
   }
 
   _handleFile(
-    req: IncomingMessage,
+    req: UploadRequest,
     file: StorageFile,
     stream: Readable | null = null
   ) {
     // Calls the original `storage._handleFile()`, wrapped in a promise:
-    return new Promise<multer.File | undefined>((resolve, reject) => {
-      if (stream) {
-        // Replace the original `file.stream` with the pass-through stream:
-        Object.defineProperty(file, 'stream', {
-          configurable: true,
-          enumerable: false,
-          value: stream
-        })
+    return new Promise<Partial<Express.Multer.File> | undefined>(
+      (resolve, reject) => {
+        if (stream) {
+          // Replace the original `file.stream` with the pass-through stream:
+          Object.defineProperty(file, 'stream', {
+            configurable: true,
+            enumerable: false,
+            value: stream
+          })
+        }
+        // Storage engines pass no file on errors:
+        this.storage!._handleFile(
+          req,
+          file,
+          toPromiseCallback<Partial<Express.Multer.File> | undefined, unknown>(
+            resolve,
+            reject
+          )
+        )
       }
-      // Storage engines pass no file on errors:
-      this.storage!._handleFile(
-        req,
-        file,
-        toPromiseCallback<multer.File | undefined, unknown>(resolve, reject)
-      )
-    })
+    )
   }
 
   async _handleMediaFile(
-    req: IncomingMessage,
+    req: UploadRequest,
     file: StorageFile,
     config: PlainObject
   ) {

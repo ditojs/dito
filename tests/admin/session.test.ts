@@ -44,7 +44,7 @@ const mount = ({
   mountAdmin({
     views,
     server: getUrl(),
-    api: { users: 'users' },
+    api: { url: '/api/', users: 'users' },
     capabilities: features,
     ...options
   })
@@ -454,7 +454,7 @@ describe('Session', () => {
     const getConfirmations = (request: MockInstance<RequestMethod>) =>
       request.mock.calls
         .map(([options]) => options)
-        .filter(({ url }) => url === '/users/confirm-access')
+        .filter(({ url }) => url === '/api/users/confirm-access')
         .map(({ data }) => data)
 
     it('confirms the access with the password', async () => {

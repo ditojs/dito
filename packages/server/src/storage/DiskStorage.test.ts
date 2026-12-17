@@ -8,9 +8,8 @@ import { Application } from '../app/Application.ts'
 import { DiskStorage } from './DiskStorage.ts'
 import { AssetFile } from './AssetFile.ts'
 import { Storage } from './index.ts'
-import type { IncomingMessage } from 'http'
 import type { PlainObject } from '../types.ts'
-import type { StorageFile } from './Storage.ts'
+import type { StorageFile, UploadRequest } from './Storage.ts'
 
 let basePath: string
 
@@ -78,7 +77,7 @@ function uploadFile(
     stream: Readable.from([data])
   } as StorageFile
   return new Promise<StorageFile>((resolve, reject) => {
-    uploadStorage!._handleFile({} as IncomingMessage, file, (err, info) =>
+    uploadStorage!._handleFile({} as UploadRequest, file, (err, info) =>
       err ? reject(err) : resolve({ ...file, ...info })
     )
   })

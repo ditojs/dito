@@ -34,38 +34,18 @@
     "node >= 18"
   ],
   "dependencies": {
-    "@ditojs/admin": "workspace:^",
-    "@ditojs/router": "workspace:^",
     "@ditojs/schema": "workspace:^",
     "@ditojs/utils": "workspace:^",
-    "@koa/cors": "^5.0.0",
-    "@koa/etag": "^5.0.2",
-    "@koa/multer": "^4.0.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "bcryptjs": "^3.0.3",
-    "bytes": "^3.1.2",
     "data-uri-to-buffer": "^8.0.0",
     "eventemitter2": "^6.4.9",
     "file-type": "^22.3.0",
-    "helmet": "^8.3.0",
-    "keygrip": "^1.1.0",
-    "koa": "^3.3.0",
-    "koa-bodyparser": "^4.4.1",
-    "koa-compose": "^4.1.0",
-    "koa-compress": "^5.3.0",
-    "koa-conditional-get": "^3.0.0",
-    "koa-helmet": "^9.0.0",
-    "koa-mount": "^4.2.0",
-    "koa-response-time": "^2.1.0",
-    "koa-session": "^7.0.2",
-    "koa-static": "^5.0.0",
     "leather": "^3.0.3",
     "mime-types": "^3.0.2",
     "multer": "^2.5.0",
-    "nanoid": "^6.0.2",
     "parse-duration": "^2.1.11",
-    "passthrough-counter": "^1.0.0",
     "picocolors": "^1.1.1",
     "picomatch": "^4.0.7",
     "pino": "^10.4.0",
@@ -78,14 +58,8 @@
   "peerDependencies": {
     "@aws-lite/client": "^0.24.0",
     "@aws-lite/s3": "^0.2.7",
-    "@ditojs/build": "workspace:^",
-    "@simplewebauthn/server": "^14.0.0",
-    "@vitejs/plugin-vue": "^6.0.0",
-    "aaguids": "0.0.x",
     "knex": "^3.3.0",
-    "objection": "^4.4.5",
-    "otpauth": "^9.0.0",
-    "vite": "^8.0.0"
+    "objection": "^4.4.5"
   },
   "peerDependenciesMeta": {
     "@aws-lite/client": {
@@ -93,48 +67,18 @@
     },
     "@aws-lite/s3": {
       "optional": true
-    },
-    "@ditojs/build": {
-      "optional": true
-    },
-    "@simplewebauthn/server": {
-      "optional": true
-    },
-    "@vitejs/plugin-vue": {
-      "optional": true
-    },
-    "aaguids": {
-      "optional": true
-    },
-    "otpauth": {
-      "optional": true
-    },
-    "vite": {
-      "optional": true
     }
   },
   "devDependencies": {
     "@aws-lite/client": "^0.24.1",
     "@aws-lite/s3": "^0.2.7",
-    "@simplewebauthn/server": "^14.1.0",
-    "@types/bytes": "^3.1.7",
-    "@types/koa-bodyparser": "^4.3.13",
-    "@types/koa-compress": "^4.0.7",
-    "@types/koa-conditional-get": "^2.0.4",
-    "@types/koa-mount": "^4.0.5",
-    "@types/koa-response-time": "^2.1.5",
-    "@types/koa-static": "^4.0.4",
-    "@types/koa__cors": "^5.0.1",
-    "@types/koa__multer": "^2.0.8",
     "@types/mime-types": "^3.0.1",
     "@types/multer": "^2.3.0",
     "@types/node": "^26.6.11",
     "@types/picomatch": "^4.0.3",
     "@types/pluralize": "^0.0.33",
-    "aaguids": "^0.0.74",
     "knex": "^3.3.0",
     "objection": "^4.4.5",
-    "otpauth": "^9.6.0",
     "typescript": "^6.0.3"
   },
   "publishConfig": {

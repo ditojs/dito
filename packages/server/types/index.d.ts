@@ -6,19 +6,11 @@
 // Export the entire Dito.js namespace.
 
 import { DateFormat, NumberFormat, TimeFormat } from '@ditojs/utils'
-import { Options as KoaCorsOptions } from '@koa/cors'
 import * as Ajv from 'ajv/dist/2020.js'
 import { AsyncLocalStorage } from 'async_hooks'
 import * as EventEmitter2 from 'eventemitter2'
-import helmet from 'helmet'
 import { Knex } from 'knex'
-import * as Koa from 'koa'
-import { Options as KoaBodyParserOptions } from 'koa-bodyparser'
-import { CompressOptions } from 'koa-compress'
-import koaMount from 'koa-mount'
-import koaResponseTime from 'koa-response-time'
-import { CreateSessionOptions as KoaSessionOptions } from 'koa-session'
-import multer from '@koa/multer'
+import multer from 'multer'
 import * as objection from 'objection'
 import { Logger as PinoLogger, LoggerOptions as PinoLoggerOptions } from 'pino'
 import { PrettyOptions } from 'pino-pretty'
@@ -30,8 +22,6 @@ import {
   SetReturnType,
   Simplify
 } from 'type-fest'
-import { UserConfig } from 'vite'
-
 export type Page<$Model extends Model = Model> = {
   total: number
   results: $Model[]
@@ -66,35 +56,10 @@ export type CompiledParametersValidator = {
 export interface ApplicationConfig {
   /** @defaultValue `production` */
   env?: LiteralUnion<'production' | 'development'>
-  /**
-   * The server configuration, or `false` to start without a server, for apps
-   * that serve their requests otherwise.
-   */
-  server?:
-    | {
-        /** The ip address or hostname used to serve requests */
-        host?: string
-        /** The port to listen on for connections */
-        port?: string | number
-      }
-    | false
   /** Logging options, or `false` to turn off all logging. */
   log?:
     | false
     | {
-        /**
-         * Enable logging requests to console by passing `true` or pick between
-         * 'console' for logging to console and 'file' for logging to file
-         *
-         * @defaultValue `false`
-         */
-        requests?: boolean | 'console' | 'file'
-        /**
-         * Whether to output route (Controller) logs
-         *
-         * @defaultValue `false`
-         */
-        routes?: boolean
         /**
          * Whether to log relation mappings, of all models or of the models with
          * the given names
@@ -129,11 +94,6 @@ export interface ApplicationConfig {
       }
   app?: {
     /**
-     * The name of the app, shown by passkey managers and authenticator apps.
-     * Required by `PasskeyService` and `TotpService`.
-     */
-    name?: string
-    /**
      * Whether to normalize paths from camel case to kebab case.
      *
      * @defaultValue `false`
@@ -141,73 +101,20 @@ export interface ApplicationConfig {
      */
     normalizePaths?: boolean
     /**
-     * Whether proxy header fields will be trusted.
-     *
-     * @defaultValue `false`
-     */
-    proxy?: Koa['proxy']
-    /**
-     * Whether to include X-Response-Time header in responses
-     *
-     * @defaultValue `true`
-     */
-    responseTime?: boolean | Parameters<typeof koaResponseTime>[0]
-    /**
-     * Whether to use koa-helmet middleware which provides important security
-     * headers to make your app more secure by default.
-     *
-     * @defaultValue `true`
-     * @see https://github.com/venables/koa-helmet
-     * @see https://github.com/helmetjs/helmet
-     */
-    helmet?: boolean | Parameters<typeof helmet>[0]
-    /**
-     * Configure body parser.
-     *
-     * @see https://github.com/koajs/bodyparser#options
-     */
-    bodyParser?: KoaBodyParserOptions
-    /**
-     * Enable or configure Cross-Origin Resource Sharing (CORS)
-     *
-     * @defaultValue `true`
-     * @see https://github.com/koajs/cors#corsoptions
-     */
-    cors?: boolean | KoaCorsOptions
-    /**
-     * Enable or configure server response compression
-     *
-     * @defaultValue `true`
-     * @see https://github.com/koajs/compress#options
-     */
-    compress?: boolean | CompressOptions
-    /**
-     * Enable ETag headers in server responses
-     *
-     * @defaultValue `true`
-     */
-    etag?: boolean
-    /**
-     * How often `app.deleteExpiredRecords()` runs while the server is
+     * How often `app.deleteExpiredRecords()` runs while the application is
      * started, at most 24 days, or `false` to never run it.
      *
      * @defaultValue `'1h'`
      * @see https://www.npmjs.com/package/parse-duration
      */
     deleteExpiredRecordsEvery?: string | number | false
-    /**
-     * @defaultValue `false`
-     * @see https://github.com/koajs/session
-     */
-    session?:
-      | boolean
-      | (KoaSessionOptions & {
-          /**
-           * The model class to store sessions with, or the name it was
-           * registered with, e.g. `SessionModel`.
-           */
-          modelClass?: string | Class<Model>
-        })
+    session?: {
+      /**
+       * The model class to store sessions with, or the name it was
+       * registered with, e.g. `SessionModel`.
+       */
+      modelClass?: string | Class<Model>
+    }
     authentication?: {
       /**
        * The model that stores the credentials of all user models, e.g. their
@@ -220,41 +127,10 @@ export interface ApplicationConfig {
          */
         modelClass: string | Class<Model>
       }
-      /**
-       * Enables password resets by email, which need `keys` and
-       * `UsersController.sendPasswordReset()`.
-       */
-      passwordReset?: {
-        /**
-         * The URL of the page that the email links to, with a `{token}`
-         * placeholder, e.g.
-         * `'https://example.com/admin/#password-reset={token}'`.
-         */
-        confirmUrl: string
-        /**
-         * How long the link is valid, in milliseconds or as a duration string.
-         *
-         * @defaultValue `'1h'`
-         */
-        expiresAfter?: number | string
-      }
-      /**
-       * How long logins and `'post confirm-access'` confirm the access of
-       * sessions for the security changes of `UsersController`, in
-       * milliseconds or as a duration string.
-       *
-       * @defaultValue `'10m'`
-       */
-      reconfirmAccessAfter?: number | string
     }
-    /**
-     * Set signed cookie keys, which also sign the password reset links.
-     *
-     * @see https://github.com/koajs/koa/blob/master/docs/api/index.md#appkeys
-     */
-    keys?: Koa['keys']
+    /** The secrets that sign the uploads of the storages. */
+    keys?: string[]
   }
-  admin?: AdminConfig
   knex?: Omit<Knex.Config<any>, 'connection'> & {
     /** Knex connection config, or a custom adapter object (e.g. PGlite). */
     connection?: Knex.Config<any>['connection'] | Record<string, unknown>
@@ -366,236 +242,12 @@ export interface DiskStorageConfig extends CommonStorageConfig {
 
 export type StorageConfig = S3StorageConfig | DiskStorageConfig
 
-export interface AdminConfig {
-  api?: ApiConfig
-  /** Path to the admin's src directory. Mandatory when in development mode. */
-  root?: string
-  /**
-   * Path to the dist/src/admin directory. Mandatory when in production mode.
-   */
-  dist?: string
-  /**
-   * @defaultValue `'development'` if the app's `env` is `'development'`, else
-   * `'production'`
-   */
-  mode?: 'production' | 'development'
-  /** Settings accessible on the browser side as `global.dito.settings`. */
-  settings?: Record<string, any>
-}
-
-/**
- * Describes a resource in the Dito.js server API. Resources can be
- * nested via {@link ApiResource.parent} to build hierarchical API
- * paths. The {@link ApiResource.type} determines how the path is
- * constructed:
- *
- * - `'collection'` — uses `path` directly (e.g. `users`)
- * - `'member'` — appends `id` to the path (e.g. `users/5`)
- * - `'upload'` — builds an upload path under the parent collection
- *   (e.g. `users/upload/avatar`)
- *
- * Paths are built recursively through the `parent` chain, so a
- * member nested under a collection produces paths like
- * `users/1/comments/3`.
- */
-export interface ApiResource {
-  /**
-   * Determines how the resource path is constructed.
-   *
-   * @see {@link ApiResource} for the path-building rules per type.
-   */
-  type: LiteralUnion<'collection' | 'member' | 'upload'>
-  /**
-   * URL path segment for this resource. If it starts with `/`, it is
-   * treated as absolute and parent nesting is skipped. Otherwise it
-   * is appended to the parent's resolved path.
-   */
-  path?: string
-  /** HTTP method for the resource request. */
-  method?: HttpMethod
-  /**
-   * Identifier of a specific resource item, used when
-   * {@link ApiResource.type} is `'member'` to append the id to the
-   * resolved path.
-   */
-  id?: string | number
-  /**
-   * Parent resource for nested API paths. The parent's path is
-   * resolved first and this resource's path is appended to it,
-   * enabling hierarchical URLs.
-   */
-  parent?: ApiResource
-  /** Query parameters appended to the request URL. */
-  query?: Record<string, string | number | (string | number)[]>
-}
-
-/**
- * The settings of the admin's API layer that `AdminController` passes to the
- * browser as `dito.api`, see `ApiConfig` in `@ditojs/admin`. Only data reaches
- * the browser, so the callbacks of the admin's `ApiConfig` are set there.
- */
-export interface ApiConfig {
-  /**
-   * The base URL prepended to all API requests. Relative request
-   * URLs are combined with this value.
-   */
-  url?: string
-  /**
-   * Locale used for date, time, and number formatting throughout
-   * the admin.
-   *
-   * @defaultValue `'en-US'`
-   */
-  locale?: string
-  /**
-   * Default format options for numbers, dates, and times. Merged
-   * with the built-in `defaultFormats` from `@ditojs/utils`.
-   * Individual schemas can override these on a per-field basis.
-   */
-  formats?: {
-    number?: NumberFormat
-    date?: DateFormat
-    time?: TimeFormat
-  }
-  /**
-   * Controls admin notification toasts. Set to `false` to disable
-   * all notifications, or provide an object to customize display
-   * duration.
-   *
-   * @defaultValue `true`
-   */
-  notifications?:
-    | boolean
-    | {
-        /**
-         * Milliseconds per character used to calculate notification
-         * display duration. The formula is:
-         * `(40 + text.length + title.length) * durationFactor`.
-         *
-         * @defaultValue `20`
-         */
-        durationFactor: number
-      }
-  /**
-   * Milliseconds after which requests are aborted, so that
-   * nothing waits for them forever, e.g. submitting forms for
-   * pending loads of options. Requests can set their own.
-   *
-   * @defaultValue `null`, no timeout
-   */
-  timeout?: number | null
-  /** CORS settings applied to API requests. */
-  cors?: {
-    /**
-     * Enables cross-site requests with credentials
-     * (`credentials: 'include'`).
-     */
-    credentials: boolean
-  }
-  /**
-   * When `true`, the admin hyphenates camelCase path segments in URLs, and
-   * camelizes them back.
-   *
-   * @defaultValue Inherits from
-   * `Application.config.app.normalizePaths`, falling back
-   * to `false`.
-   */
-  normalizePaths?: boolean
-  /**
-   * Authentication resource configuration. The `path` defines the
-   * user collection endpoint, and `login`, `logout`, and `session`
-   * are nested as child resources under it (e.g. `users/login`).
-   */
-  users?: {
-    /**
-     * The collection path for the user model.
-     *
-     * @defaultValue None: the endpoints are at the root of the API.
-     */
-    path?: string
-    /** Login endpoint. */
-    login?: {
-      /**
-       * @defaultValue `'login'`
-       */
-      path?: string
-      /**
-       * @defaultValue `'post'`
-       */
-      method?: HttpMethod
-    }
-    /** Logout endpoint. */
-    logout?: {
-      /**
-       * @defaultValue `'logout'`
-       */
-      path?: string
-      /**
-       * @defaultValue `'post'`
-       */
-      method?: HttpMethod
-    }
-    /**
-     * Session endpoint for checking an existing authenticated
-     * session on page load.
-     */
-    session?: {
-      /**
-       * @defaultValue `'session'`
-       */
-      path?: string
-      /**
-       * @defaultValue `'get'`
-       */
-      method?: HttpMethod
-    }
-  }
-  /**
-   * HTTP headers included in all API requests. Merged with the
-   * default `Content-Type: application/json` header, and can be
-   * further overridden per-request.
-   *
-   * @defaultValue `{ 'Content-Type': 'application/json' }`
-   */
-  headers?: Record<string, string>
-}
-
-export interface ApplicationControllers {
-  [k: string]:
-    | Class<ModelController>
-    | Class<Controller>
-    | ApplicationControllers
-}
-
 export type Models = Record<string, Class<Model>>
 
 interface AsyncRequestLocals {
   transaction: objection.Transaction
   logger: PinoLogger
-  session: KoaSession | null
-}
-
-/** The router of an application, `@ditojs/router` by default. */
-export interface ApplicationRouter {
-  add(
-    method: string,
-    path: string,
-    handler: (ctx: KoaContext, next: () => Promise<void>) => OrPromiseOf<void>
-  ): unknown
-  find(
-    method: string,
-    path: string
-  ): {
-    status: number
-    handler?: (
-      ctx: KoaContext,
-      next: () => Promise<void>
-    ) => OrPromiseOf<void>
-    params?: Record<string, string>
-    allowed: string[]
-  }
-  getAllowedMethods(path?: string | null, exclude?: string | null): string[]
-  normalizePath(path: string): string
+  session: Record<string, any> | null
 }
 
 export class Application<$Models extends Models = Models> {
@@ -603,7 +255,6 @@ export class Application<$Models extends Models = Models> {
     basePath?: string
     config?: ApplicationConfig
     validator?: Validator
-    router?: ApplicationRouter
     /**
      * Subscribe to application events. Event names: `'before:start'`,
      * `'after:start'`, `'before:stop'`, `'after:stop'`, `'error'`
@@ -613,10 +264,8 @@ export class Application<$Models extends Models = Models> {
       OrArrayOf<(this: Application<$Models>, ...args: any[]) => void>
     >
     models?: $Models
-    controllers?: ApplicationControllers
     /** Service classes or instances to register. */
     services?: Services
-    middleware?: Koa.Middleware
   })
 
   /** The base path for resolving relative paths. */
@@ -625,20 +274,16 @@ export class Application<$Models extends Models = Models> {
   config: ApplicationConfig
   /** The Knex instance for database access. */
   knex: Knex
-  /** The HTTP server instance, or `null` if not started. */
-  server: import('http').Server | null
   /** Whether the application is currently running. */
   isRunning: boolean
   /** The schema validator instance. */
   validator: Validator
-  /** The router that maps the routes of the controllers. */
-  router: ApplicationRouter
   /** Registered storage instances by name. */
   storages: ResolvedStorages
   /** Registered service instances by name. */
   services: ResolvedServices
-  /** Registered controller instances by name. */
-  controllers: Record<string, Controller>
+  /** The secrets of `config.app.keys`. */
+  keys?: string[]
   models: $Models
 
   setup(): Promise<void>
@@ -657,13 +302,6 @@ export class Application<$Models extends Models = Models> {
   setupLogger(): void
   /** Configures the Knex database connection. */
   setupKnex(): void
-  /**
-   * Configures all Koa middleware (logger, error
-   * handling, CORS, compression, session, users,
-   * etc.).
-   */
-  setupMiddleware(middleware?: Koa.Middleware): void
-
   /** Adds a storage from its configuration under `name`. */
   addStorage(config: StorageConfig, name: string): Storage
   /** Adds a storage instance under `name`, or under its own name. */
@@ -710,29 +348,6 @@ export class Application<$Models extends Models = Models> {
   findModel(
     callback: (model: Class<Model>) => boolean
   ): Class<Model> | null
-
-  addController(
-    controller: Controller | Class<Controller>,
-    namespace?: string
-  ): void
-
-  addControllers(
-    controllers: ApplicationControllers,
-    namespace?: string
-  ): void
-
-  setupControllers(): Promise<void>
-  /** Returns a controller by its URL. */
-  getController(url: string): Controller | null
-  /**
-   * Finds a controller matching the given predicate.
-   */
-  findController(
-    callback: (controller: Controller) => boolean
-  ): Controller | null
-
-  /** Returns the admin controller, if registered. */
-  getAdminController(): AdminController | null
 
   /** Compiles a plain JSON schema into a validation function. */
   compileJsonSchema(
@@ -789,7 +404,7 @@ export class Application<$Models extends Models = Models> {
   formatError(error: Error | ResponseError): unknown
 
   /** Logs an error to the application logger. */
-  logError(error: Error | ResponseError, ctx?: KoaContext): void
+  logError(error: Error | ResponseError): void
   /**
    * Finds every place in the data that stores an asset file, one reference
    * for each occurrence.
@@ -888,27 +503,11 @@ export class Application<$Models extends Models = Models> {
     transaction?: objection.Transaction | null
   ): Promise<AssetFile[]>
 
-  addRoute(
-    method: HttpMethod,
-    path: string,
-    transacted: boolean,
-    middlewares: OrArrayOf<
-      (
-        ctx: KoaContext,
-        next: () => Promise<void>
-      ) => OrPromiseOf<void>
-    >,
-    controller?: Controller | null,
-    action?: any
-  ): void
-
-  loadAdminViteConfig(): Promise<UserConfig | null>
   getAssetConfig(options?: {
     models?: string[]
     normalizeDbNames?: boolean
   }): Record<string, Record<string, Record<string, any>>>
 
-  defineAdminViteConfig(config?: UserConfig): Promise<UserConfig | null>
   logger: PinoLogger
   requestStorage: AsyncLocalStorage<AsyncRequestLocals>
   requestLocals: Partial<AsyncRequestLocals>
@@ -935,24 +534,7 @@ export interface AssetReference {
   config: ModelAsset
 }
 
-export interface Application
-  extends Omit<
-    Koa,
-    | 'setMaxListeners'
-    | 'removeListener'
-    | 'removeAllListeners'
-    | 'prependOnceListener'
-    | 'prependListener'
-    | 'once'
-    | 'on'
-    | 'off'
-    | 'listeners'
-    | 'addListener'
-    | 'listenerCount'
-    | 'emit'
-    | 'eventNames'
-  >,
-    EventEmitter {}
+export interface Application extends EventEmitter {}
 
 export type SchemaType = LiteralUnion<
   | 'string'
@@ -1381,28 +963,6 @@ export interface ModelAsset {
 
 /** Map of property names to their asset configurations. */
 export type ModelAssets = Record<string, ModelAsset>
-
-/**
- * Configuration for a controller's asset upload route, merged over the model's
- * asset definition of the same data path.
- */
-export type ControllerAsset = ModelAsset & {
-  transacted?: boolean
-}
-
-/**
- * Map of data paths, with support for `*` and `**` wildcards, to their asset
- * upload route configurations.
- */
-export type ControllerAssets<$Controller = Controller> = {
-  [dataPath: string]:
-    | ControllerAsset
-    | OrReadOnly<string[]>
-    | ControllerAuthorize<$Controller>
-    | undefined
-  allow?: OrReadOnly<string[]>
-  authorize?: ControllerAuthorize<$Controller>
-}
 
 export interface ModelOptions extends objection.ModelOptions {
   graph?: boolean
@@ -2426,249 +1986,6 @@ type ArrayTypeForSchema<$Schema, $Models, $Definitions> = $Schema extends {
     ? PropertyType<I, $Models, $Definitions, false>[]
     : unknown[]
 
-/**
- * A controller action definition. The HTTP method and route
- * path are derived from the action name key (e.g.
- * `'post import'` → `POST /import`, `'get'` → `GET /`).
- *
- * Can be either a bare handler function or an options
- * object with `handler`, `authorize`, `parameters`, etc.
- *
- * @example
- * ```ts
- * // Bare handler function:
- * actions = {
- *   'post import'(ctx) {
- *     return this.importData(ctx.request.body)
- *   }
- * }
- *
- * // Options object:
- * actions = {
- *   'post import': {
- *     handler(ctx) { ... },
- *     authorize: 'admin',
- *     transacted: true
- *   }
- * }
- *
- * // With typed parameters:
- * const action: ControllerAction<this, { query: string }> = {
- *   parameters: { query: { type: 'string' } },
- *   handler(ctx, { query }) { ... } // query: string
- * }
- * ```
- */
-export type ControllerAction<
-  $Controller extends Controller = Controller,
-  $Params = Record<string, any>
-> =
-  | ControllerActionOptions<$Controller, $Params>
-  | ControllerActionHandler<$Controller, $Params>
-
-export class Controller {
-  /**
-   * Hooks that run before or after actions, by keys like
-   * `'before:actions:post-import'`. Keys can list several hooks separated by
-   * commas, and values can be arrays of handlers. They run once per class that
-   * declares them, base classes first. Annotate them with the controller class
-   * to type `this`: `static override hooks: ControllerHooks<MyController>`.
-   */
-  static hooks?: ControllerHooks<any>
-
-  app: Application
-  /**
-   * Optionally provide the controller path. A default is
-   * deduced from the normalized class name otherwise.
-   */
-  path?: string
-  /**
-   * The controller's name. If not provided, it is
-   * automatically deduced from the controller class name.
-   * If this name ends in 'Controller', that is stripped
-   * off the name, so 'GreetingsController' turns into
-   * 'Greetings'.
-   */
-  name?: string
-  /**
-   * The controller's namespace, which is prepended to path
-   * to generate the absolute controller route. Note that
-   * it is rare to provide this manually. Usually Dito.js
-   * determines the namespace automatically from the
-   * controller object passed to the Dito.js application's
-   * constructor and its sub-objects.
-   *
-   * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/application.md#namespaces Namespaces}
-   */
-  namespace?: string
-  /** The fully resolved URL for this controller. */
-  url?: string
-  /**
-   * Whether actions should be transacted by default.
-   * Can be overridden per-action.
-   */
-  transacted?: boolean
-  /** Whether this controller has been initialized. */
-  isInitialized: boolean
-  /** The nesting level of this controller. */
-  level: number
-  /** Whether to log routes during setup. */
-  logRoutes: boolean
-
-  /**
-   * The authorization of all actions and asset uploads that don't have their
-   * own, or of each by its action name or asset data path.
-   */
-  authorize?: ControllerAuthorize<this>
-  actions?: ControllerActions<this>
-  /**
-   * The asset upload routes, by data path, or `true` on collection
-   * controllers to use the model's asset definitions.
-   */
-  assets?: boolean | ControllerAssets<this>
-  /** @deprecated Use `static hooks` instead. */
-  hooks?: ControllerHooks<this>
-
-  /** Returns the logger, optionally scoped to a context. */
-  getLogger(ctx?: KoaContext): PinoLogger
-  /** The controller's logger instance. */
-  get logger(): PinoLogger
-  /**
-   * Returns a member model for the request context.
-   * No-op in the base class; override in subclasses.
-   */
-  getMember(
-    ctx?: KoaContext,
-    base?: any,
-    options?: {
-      query?: Record<string, any>
-      modify?: (query: QueryBuilder<any>) => QueryBuilder<any>
-      forUpdate?: boolean
-    }
-  ): Promise<Model | null>
-
-  setProperty(key: string, value: unknown): void
-
-  /**
-   * Called right after the constructor, before `setup()` and `initialize()`.
-   * @overridable
-   */
-  configure(): void
-  /* @overridable */
-  setup(): void
-  /**
-   * To be overridden in sub-classes, if the controller needs to initialize.
-   * @overridable
-   */
-  initialize(): Promise<void>
-  /**
-   * @overridable
-   */
-  logController(): void
-  /**
-   * @param str The string to log.
-   * @param [indent=0] The amount of levels to indent (in pairs of two spaces).
-   *   Default is `0`
-   */
-  logRoute(str: string, indent?: number): void
-  setupRoute<$ControllerAction extends ControllerAction = ControllerAction>(
-    method: HttpMethod,
-    url: string,
-    transacted: boolean,
-    authorize: Authorize,
-    action: $ControllerAction,
-    handlers: ((
-      ctx: KoaContext,
-      next: () => Promise<void>
-    ) => OrPromiseOf<void>)[]
-  ): void
-
-  setupActions(
-    type: 'actions' | 'collection' | 'member'
-  ): Record<string, unknown> | undefined
-
-  setupActionRoute(
-    type: 'actions' | 'collection' | 'member',
-    action: ControllerAction
-  ): void
-
-  setupAssets(): Record<string, unknown> | undefined
-  setupAssetRoute(
-    dataPath: OrArrayOf<string>,
-    config: Record<string, unknown>,
-    authorize: Authorize
-  ): void
-
-  /**
-   * To be overridden in sub-classes, if the controller needs to install
-   * middleware.
-   * @overridable
-   */
-  compose(): Parameters<typeof koaMount>[1]
-  /** To be overridden by sub-classes. */
-  getPath(type: string, path: string): string
-  getUrl(type: string, path: string): string
-  inheritValues(type: string): Record<string, unknown> | undefined
-  processValues(values: Record<string, unknown>): {
-    values: Record<string, unknown>
-    allow: string[]
-    authorize: Record<string, Authorize>
-  }
-
-  emitHook(
-    type: `${'before' | 'after'}:${string}`,
-    handleResult: boolean,
-    ctx: KoaContext,
-    ...args: unknown[]
-  ): Promise<unknown>
-
-  processAuthorize(
-    authorize: Authorize
-  ): (ctx: KoaContext, member?: Model) => OrPromiseOf<boolean>
-
-  describeAuthorize(authorize: Authorize): string
-  handleAuthorization(
-    authorization: (
-      ctx: KoaContext,
-      member?: Model
-    ) => OrPromiseOf<boolean>,
-    ctx: KoaContext,
-    member?: Model
-  ): Promise<void>
-}
-
-export interface Controller extends EventEmitter {}
-
-/** A named action parameter with a JSON Schema definition. */
-export type ActionParameter = Schema & { name: string }
-
-// Handlers are declared through a method, to make their parameters, including
-// `this`, bivariant, so that controller subclasses remain assignable to their
-// base classes, e.g. in `ApplicationControllers`.
-type ControllerHandler<$Controller, $Args extends any[], $Result = any> = {
-  bivarianceHack(this: $Controller, ...args: $Args): $Result
-}['bivarianceHack']
-
-/**
- * Handler function for a model controller action. Receives
- * the Koa context and any resolved action parameters. `this`
- * is bound to the controller instance.
- */
-export type ModelControllerActionHandler<$ModelController = ModelController> =
-  ControllerHandler<$ModelController, [ctx: KoaContext, ...args: any[]]>
-
-/**
- * Handler function for a controller action. Receives the Koa
- * context and any resolved action parameters. `this` is
- * bound to the controller instance.
- */
-export type ControllerActionHandler<
-  $Controller extends Controller = Controller,
-  $Params = Record<string, any>
-> = keyof $Params extends never
-  ? ControllerHandler<$Controller, [ctx: KoaContext]>
-  : ControllerHandler<$Controller, [ctx: KoaContext, params: $Params]>
-
 // The type-only members of objection's models, which aren't data:
 type ModelTypeMember = 'QueryBuilderType' | 'ColumnNameMapping'
 
@@ -2684,799 +2001,6 @@ type ModelDataProperties<$Model extends Model = Model> = {
   [K in keyof $Model as ModelDataKey<$Model, K>]: $Model[K] extends Model
     ? ModelDataProperties<$Model[K]>
     : $Model[K]
-}
-
-/**
- * Authorization configuration for controllers and actions.
- *
- * - `boolean`: `true` allows access to everyone, `false` denies
- *   it.
- * - `'$self'`: Authorized only if the member matches the
- *   authenticated user.
- * - `'$owner'`: Authorized if the member is owned by the
- *   authenticated user (via `Model.$hasOwner()`).
- * - Any other `string`: Checked as a role via
- *   `UserModel.$hasRole()`.
- * - `function`: Dynamically resolves to any of the above.
- */
-export type Authorize<$Controller = Controller> =
-  | boolean
-  | OrArrayOf<LiteralUnion<'$self' | '$owner'>>
-  | {
-      // See `ControllerHandler` for the bivariance, inlined for the recursion:
-      bivarianceHack(
-        this: $Controller,
-        ctx: KoaContext,
-        member?: Model
-      ): OrPromiseOf<Authorize<$Controller>>
-    }['bivarianceHack']
-
-/**
- * The authorization of a controller or an actions object: one setting for all
- * its actions, or settings by action name, e.g. `{ 'post import': 'admin' }`.
- */
-export type ControllerAuthorize<$Controller = Controller> =
-  | Authorize<$Controller>
-  | Record<string, Authorize<$Controller>>
-
-export type BaseControllerActionOptions<$Controller = Controller> = {
-  /**
-   * The path to which the action is mapped, defined in relation to the route
-   * path of its controller. By default, the part of the action name after its
-   * method is used, e.g. `'import'` for `'post import'`.
-   */
-  path?: string
-  /**
-   * Determines whether or how the request is authorized. This value can either
-   * be one of the values as described below, an array of them or a function
-   * which returns one or more of them.
-   *
-   * - Boolean: `true` allows access to everyone, `false` denies it.
-   * - '$self': The requested member is checked against `ctx.state.user` and the
-   *   action is only authorized if it matches the member.
-   * - '$owner': The member is asked if it is owned by `ctx.state.user` through
-   *   the optional `Model.$hasOwner()` method.
-   * - Any string: `ctx.state.user` is checked for this role through the
-   *   overridable `UserModel.$hasRole()` method.
-   */
-  authorize?: Authorize<$Controller>
-  /**
-   * Provides a schema for the value returned from the action handler and
-   * optionally maps the value to a key inside a returned object when it
-   * contains a `name` property.
-   *
-   * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/models.md#properties Properties}
-   */
-  response?: ActionResponse | [ActionResponse, ValidationOptions?]
-  /**
-   * The scope(s) applied to the member query of the action's
-   * `{ from: 'member' }` parameters.
-   *
-   * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/queries.md#scopes Scopes}
-   */
-  scope?: OrArrayOf<string>
-  /**
-   * Determines whether queries in the action should be executed within a
-   * transaction. Any failure will mean the database will rollback any queries
-   * executed to the pre-transaction state.
-   */
-  transacted?: boolean
-  /**
-   * Set `false` on a member `patch` action whose handler reads the whole
-   * record from the body, so that forms send it whole instead of the delta.
-   *
-   * @defaultValue `true`
-   */
-  delta?: boolean
-  /**
-   * The validation options of the parameters and the response, e.g.
-   * `{ parameters: { coerceTypes: false } }`.
-   */
-  options?: {
-    parameters?: ValidationOptions
-    response?: ValidationOptions
-  }
-}
-
-/** The schema of an action's response, optionally named by `name`. */
-export type ActionResponse = Schema & { name?: string }
-
-/** Options of the validators of action parameters and responses. */
-export type ValidationOptions = Record<string, any>
-
-export type ControllerActionOptions<
-  $Controller extends Controller = Controller,
-  $Params = Record<string, any>
-> = BaseControllerActionOptions<$Controller> & {
-  /**
-   * Defines validated parameters for the action handler.
-   * The handler receives a single parameter object with
-   * the same keys:
-   * ```ts
-   * parameters: { cart: { type: 'object' } },
-   * handler(ctx, { cart }) { ... }
-   * ```
-   *
-   * For strongly-typed parameters, pass a params map as
-   * the second type argument to {@link ControllerActions}:
-   * ```ts
-   * actions: ControllerActions<this, {
-   *   'get search': { query: string }
-   * }>
-   * ```
-   */
-  parameters?: ActionParameters<{
-    [K in keyof $Params]: ParameterSchema<$Params[K]>
-  }>
-  handler: ControllerActionHandler<$Controller, $Params>
-} & ActionHooks<$Controller>
-
-export type ModelControllerActionOptions<$ModelController = ModelController> =
-  BaseControllerActionOptions<$ModelController> & {
-    /**
-     * Defines validated parameters for the action handler.
-     * The handler receives a single parameter object with
-     * the same keys.
-     */
-    parameters?: ActionParameters<{ [key: string]: ParameterSchema }>
-    /** The function to be called when the action route is requested. */
-    handler: ModelControllerActionHandler<$ModelController>
-  } & ActionHooks<$ModelController>
-
-/**
- * The hooks of an action, run after the controller's hooks of the action, with
- * the controller as `this`.
- */
-type ActionHooks<$Controller> = {
-  /** Receives the arguments of the handler. */
-  before?: ControllerHandler<$Controller, [ctx: KoaContext, ...args: any[]]>
-  /** Receives the result. Values other than `undefined` replace it. */
-  after?: ControllerHandler<$Controller, [ctx: KoaContext, result: any]>
-}
-
-/**
- * Action parameters, also as `[parameters, options]` with their validation
- * options.
- */
-type ActionParameters<$Parameters> =
-  | $Parameters
-  | [$Parameters, ValidationOptions?]
-
-export type MemberActionParameter<$Model extends Model = Model> =
-  | Schema
-  | {
-      from: 'member'
-
-      /** Filters the member query, instead of the action's own query. */
-      query?: Record<string, any>
-      /**
-       * Adds a FOR UPDATE in PostgreSQL and MySQL during a select statement.
-       * FOR UPDATE causes the rows retrieved by the SELECT statement to be
-       * locked as though for update. This prevents them from being locked,
-       * modified or deleted by other transactions until the current transaction
-       * ends.
-       *
-       * @defaultValue `false`
-       * @see {@link http://knexjs.org/#Builder-forUpdate}
-       * @see {@link https://www.postgresql.org/docs/12/explicit-locking.html#LOCKING-ROWS}
-       */
-      forUpdate?: boolean
-      /** Modify the member query. */
-      modify?: (query: QueryBuilder<$Model>) => QueryBuilder<$Model>
-    }
-
-/**
- * A model controller action: either an options object with
- * `handler` or a bare handler function.
- */
-export type ModelControllerAction<$ModelController = ModelController> =
-  | ModelControllerActionOptions<$ModelController>
-  | ModelControllerActionHandler<$ModelController>
-
-/**
- * Map of action names to action definitions for a model
- * controller's collection-level actions (e.g. `'get'`,
- * `'post'`, `'post login'`).
- */
-export type ModelControllerActions<$ModelController = ModelController> = {
-  [name: ControllerActionName]: ModelControllerAction<$ModelController> | false
-  allow?: OrReadOnly<ControllerActionName[]>
-  authorize?: ControllerAuthorize<$ModelController>
-}
-
-type ModelControllerMemberAction<
-  $ModelController extends ModelControllerLike = ModelController
-> =
-  | (Omit<ModelControllerActionOptions<$ModelController>, 'parameters'> & {
-      parameters?: ActionParameters<{
-        [key: string]: MemberActionParameter<
-          ModelFromModelController<$ModelController>
-        >
-      }>
-    })
-  | ModelControllerActionHandler<$ModelController>
-
-/**
- * Map of action names to action definitions for a model
- * controller's member-level actions (e.g. `get`, `patch`,
- * `delete`). Member actions can use `{ from: 'member' }`
- * parameters to receive the resolved member model.
- */
-export type ModelControllerMemberActions<
-  $ModelController extends ModelControllerLike = ModelController
-> = {
-  [name: ControllerActionName]:
-    | ModelControllerMemberAction<$ModelController>
-    | false
-  allow?: OrReadOnly<ControllerActionName[]>
-  authorize?: ControllerAuthorize<$ModelController>
-}
-
-/**
- * Action name: an HTTP method, optionally followed by a
- * space and a name (e.g. `'get'`, `'post login'`,
- * `'get session'`). The method and name are split on the
- * first space to determine the HTTP method and route path.
- * Bare names without an HTTP method prefix (e.g. `'login'`)
- * are not supported and will throw at runtime.
- */
-export type ControllerActionName = `${HttpMethod}${string}`
-
-/**
- * Map of action names to action definitions for a
- * controller. Action names follow the pattern
- * `'{method} {path}'` (e.g. `'post import'`) or just
- * `'{method}'` for default CRUD actions (e.g. `'get'`).
- *
- * Use `allow` to whitelist specific actions and
- * `authorize` for group-level authorization. Set an
- * inherited action to `false` to drop it.
- *
- * Pass a `$ParamsMap` as the second type argument to
- * strongly type handler parameters per action:
- *
- * @example
- * ```ts
- * type Params = {
- *   'get search': { query: string }
- *   'post create': { name: string }
- * }
- *
- * actions: ControllerActions<this, Params> = {
- *   allow: ['get search', 'post create'],
- *   'get search': {
- *     parameters: { query: { type: 'string' } },
- *     handler(ctx, { query }) { ... } // query: string
- *   },
- *   'post create': {
- *     parameters: { name: { type: 'string' } },
- *     handler(ctx, { name }) { ... } // name: string
- *   }
- * }
- * ```
- *
- * @see {@link ControllerAction}
- */
-export type ControllerActions<
-  $Controller extends Controller = Controller,
-  $ParamsMap extends Record<string, any> = {}
-> = {
-  [K in keyof $ParamsMap & ControllerActionName]?:
-    | ControllerAction<$Controller, $ParamsMap[K]>
-    | false
-} & {
-  [name: ControllerActionName]: ControllerAction<$Controller, any> | false
-  allow?: OrReadOnly<ControllerActionName[]>
-  authorize?: ControllerAuthorize<$Controller>
-}
-
-export class UsersController<
-  M extends Model = Model
-> extends ModelController<M> {
-  /**
-   * The names of the actions of each feature, e.g. to list them in `allow`:
-   * `allow: ['get', ...UsersController.actionNames.totp]`.
-   */
-  static actionNames: {
-    passkeys: string[]
-    totp: string[]
-    passwordReset: string[]
-  }
-
-  /**
-   * Returns whether the current request is authenticated
-   * and the user is an instance of the controller's model.
-   */
-  isAuthenticated(ctx: KoaContext): boolean
-  /**
-   * Returns whether the authenticated user of the controller's model has
-   * confirmed their access within
-   * `app.authentication.reconfirmAccessAfter`.
-   */
-  hasConfirmedAccess(ctx: KoaContext): boolean
-  /**
-   * Throws a 401 error without a login of a user of the controller's model,
-   * and a 403 error with `confirmationRequired` without confirmed access. For
-   * actions and the `authorize` of security changes.
-   */
-  checkConfirmedAccess(ctx: KoaContext): void
-  /**
-   * Returns the features that the admin offers, those whose actions the
-   * controller routes, all of them.
-   */
-  getAuthenticationFeatures(): {
-    hasPasskeys: boolean
-    hasTotp: boolean
-    hasPasswordChange: boolean
-    hasPasswordReset: boolean
-  }
-
-  /**
-   * Sends the user the email with the `url` that resets their password, with
-   * `app.authentication.passwordReset`. Apps override it. It runs after the
-   * answer, with `ctx` only to read the request, as its `transaction` is
-   * finished.
-   */
-  sendPasswordReset(ctx: KoaContext, user: M, url: string): void | Promise<void>
-  /**
-   * Returns the values of the user that the links of its password resets
-   * depend on, by default its `hash`, `lastLogin` and username. Apps override
-   * it to add further values, e.g. the `email`.
-   */
-  getPasswordResetTokenValues(user: M): unknown[]
-}
-
-export class AdminController extends Controller {
-  config: AdminConfig
-  mode: 'production' | 'development'
-  isClosed: boolean
-  koa: Koa
-  /**
-   * Resolves the file system path configured in `config.admin[name]`, e.g.
-   * `'root'` or `'dist'`. Throws if it isn't configured.
-   */
-  resolveConfigPath(name: string): string
-  getGlobalConfig(): {
-    base: string
-    api: AdminConfig['api']
-    settings: AdminConfig['settings']
-    authentication: ReturnType<UsersController['getAuthenticationFeatures']>
-  }
-
-  sendGlobalConfig(ctx: Koa.Context): void
-  middleware(): Koa.Middleware
-  setupViteServer(): Promise<void>
-  defineViteConfig(config?: UserConfig): Promise<UserConfig>
-}
-type ModelControllerHookType = 'collection' | 'member'
-
-type CrudActionName = 'get' | 'post' | 'put' | 'patch' | 'delete'
-type NonDeleteCrudActionName = Exclude<CrudActionName, 'delete'>
-
-type BeforeHookKey =
-  `${'before' | '*'}:${ModelControllerHookType | '*'}:${ControllerActionName | '*'}`
-type AfterDeleteHookKey = `after:${ModelControllerHookType | '*'}:delete`
-type AfterItemHookKey =
-  | `after:member:${NonDeleteCrudActionName}`
-  | `after:collection:${'post' | 'put' | 'patch'}`
-type AfterCollectionGetHookKey = `after:collection:get`
-// Catch-all for custom actions and wildcard scopes;
-// CRUD hooks get strongly-typed results via the specific key types above.
-type AfterCustomHookKey =
-  `after:${ModelControllerHookType | '*'}:${ControllerActionName | '*'}`
-
-export type ModelControllerHooks<
-  $ModelController extends ModelControllerLike = ModelController
-> = {
-  [$Key in BeforeHookKey]?: OrArrayOf<
-    ControllerHandler<
-      $ModelController,
-      [ctx: KoaContext, params?: Record<string, any>],
-      void
-    >
-  >
-} & {
-  [$Key in AfterDeleteHookKey]?: OrArrayOf<
-    ControllerHandler<
-      $ModelController,
-      [ctx: KoaContext, result: { count: number }]
-    >
-  >
-} & {
-  [$Key in AfterItemHookKey]?: OrArrayOf<
-    ControllerHandler<
-      $ModelController,
-      [ctx: KoaContext, item: ModelFromModelController<$ModelController>]
-    >
-  >
-} & {
-  [$Key in AfterCollectionGetHookKey]?: OrArrayOf<
-    ControllerHandler<
-      $ModelController,
-      [
-        ctx: KoaContext,
-        result:
-          | ModelFromModelController<$ModelController>[]
-          | Page<ModelFromModelController<$ModelController>>
-      ]
-    >
-  >
-} & {
-  [$Key in AfterCustomHookKey]?: OrArrayOf<
-    ControllerHandler<$ModelController, [ctx: KoaContext, result: any]>
-  >
-}
-
-/**
- * Hooks of a controller that run before or after its actions, by keys like
- * `'before:actions:post-import'` or `'after:actions:*'`: `before:` or `after:`
- * and the identifier of the action, `ctx.action.identifier`. The identifier is
- * the type of the action and its method and route joined with hyphens, without
- * colons, e.g. `'member:get-tech-doc-format'` for `'get tech-doc-:format'` in
- * `member`. `before:` hooks receive the action's arguments, `after:` hooks its
- * result, and the value they return replaces it.
- */
-export type ControllerHooks<$Controller extends Controller = Controller> = {
-  [key: string]:
-    | OrArrayOf<
-        ControllerHandler<$Controller, [ctx: KoaContext, ...args: any[]]>
-      >
-    | undefined
-}
-
-/**
- * Scope(s) to apply to all queries in a model controller.
- * A single scope name or an array of scope names.
- */
-export type ModelControllerScope = OrArrayOf<string>
-
-/**
- * Abstract base class for controllers that operate on
- * model collections. Provides CRUD action infrastructure,
- * query building, and member resolution.
- */
-export class CollectionController<
-  $Model extends Model = Model
-> extends Controller {
-  /**
-   * The model class this controller operates on. Set by
-   * subclasses during configuration.
-   */
-  modelClass?: Class<$Model>
-  /**
-   * Whether to use graph methods for insert/update/patch.
-   *
-   * @defaultValue `false`
-   */
-  graph?: boolean
-  /**
-   * Whether forms save only their delta against the record they loaded. Takes
-   * effect for controllers whose model has a version.
-   *
-   * @defaultValue `false`
-   * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/controllers.md#deltas|Deltas}
-   */
-  delta?: boolean
-  /** Whether the controller handles relate operations. */
-  relate?: boolean
-  /**
-   * Whether the controller handles unrelate operations.
-   */
-  unrelate?: boolean
-  /** Whether this is a one-to-one relation controller. */
-  isOneToOne: boolean
-  /** The route parameter name for the member id. */
-  idParam: string
-  /**
-   * The scope(s) to apply to every query executed through
-   * this controller.
-   */
-  scope?: ModelControllerScope
-  allowScope?: boolean | OrArrayOf<string>
-  allowFilter?: boolean | OrArrayOf<string>
-  allowParam?: OrArrayOf<LiteralUnion<keyof QueryParameterOptions>>
-
-  /**
-   * The controller's collection actions with built-in CRUD
-   * defaults.
-   */
-  collection?: ModelControllerActions<this>
-  /**
-   * The controller's member actions with built-in CRUD
-   * defaults.
-   */
-  member?: ModelControllerMemberActions<this>
-
-  /** Creates a query builder for this controller's model. */
-  query(trx?: objection.Transaction): QueryBuilder<$Model>
-  /**
-   * Applies controller-level scopes and configuration to
-   * a query builder.
-   */
-  setupQuery(
-    query: QueryBuilder<$Model>,
-    base?: any
-  ): QueryBuilder<$Model>
-
-  /**
-   * Extracts the member id from the request context's
-   * route parameters.
-   */
-  getMemberId(ctx: KoaContext): Id | Id[]
-  /**
-   * Retrieves the model id from a model instance.
-   */
-  getModelId(model: $Model): Id | Id[]
-  /**
-   * Retrieves a member model from the database for the current request
-   * context, through the controller's `member.get` action where `allow`
-   * routes it, otherwise through `fetchMember()`.
-   */
-  getMember(
-    ctx: KoaContext,
-    base?: any,
-    options?: {
-      query?: Record<string, any>
-      modify?: (query: QueryBuilder<$Model>) => QueryBuilder<$Model>
-      forUpdate?: boolean
-    }
-  ): Promise<$Model | null>
-
-  /**
-   * Fetches the member with the given `id`, applying `query` as filters and
-   * `modify` to the query builder. Used by the default `member.get` action.
-   * Controllers of one-to-one relations fetch their single related model
-   * when no `id` is given.
-   */
-  fetchMember(
-    ctx: KoaContext,
-    options: {
-      id?: Id | Id[]
-      query?: Record<string, any>
-      modify?:
-        | ((
-            query: QueryBuilder<$Model>,
-            trx?: objection.Transaction
-          ) => void)
-        | null
-      forUpdate?: boolean
-    }
-  ): Promise<$Model | null>
-
-  /**
-   * Executes a controller action within a transaction
-   * context.
-   */
-  execute<R>(
-    ctx: KoaContext,
-    execute: (
-      query: QueryBuilder<$Model>,
-      trx?: objection.Transaction
-    ) => R
-  ): Promise<Awaited<R>>
-
-  /**
-   * Extracts model IDs from the request body collection,
-   * validating each ID.
-   */
-  getCollectionIds(ctx: KoaContext): Array<Id | Id[]>
-  /**
-   * Validates the body of collection updates: an array of models with ids,
-   * or with `graph`, models with ids at the root.
-   */
-  validateCollectionBody(ctx: KoaContext): void
-  /**
-   * Returns relevant IDs for the current request: from
-   * route params for member requests, from body for
-   * collection requests.
-   */
-  getIds(ctx: KoaContext): Array<Id | Id[]>
-  /**
-   * Returns the request context extended with a memberId
-   * property.
-   */
-  getContextWithMemberId(
-    ctx: KoaContext,
-    memberId?: Id | Id[]
-  ): KoaContext
-
-  /**
-   * Validates and coerces a model ID using the model
-   * class's reference mechanism.
-   */
-  validateId(id: any): Id | Id[]
-
-  /**
-   * Executes an insert/update/patch action and fetches
-   * the result. Supports both normal and graph modes.
-   */
-  executeAndFetch(
-    action: string,
-    ctx: KoaContext,
-    modify?: (
-      query: QueryBuilder<$Model>,
-      trx?: objection.Transaction
-    ) => void,
-    body?: Record<string, any>
-  ): Promise<$Model>
-
-  /**
-   * Executes a by-id mutation action and fetches the
-   * result. Throws NotFoundError if not found.
-   */
-  executeAndFetchById(
-    action: string,
-    ctx: KoaContext,
-    modify?: (
-      query: QueryBuilder<$Model>,
-      trx?: objection.Transaction
-    ) => void,
-    body?: Record<string, any>
-  ): Promise<$Model>
-
-  /**
-   * Inserts the model and relates the existing models in its graph;
-   * RelationController overrides it to relate through its relation.
-   */
-  relateAndFetch(
-    ctx: KoaContext,
-    modify?: (
-      query: QueryBuilder<$Model>,
-      trx?: objection.Transaction
-    ) => void
-  ): Promise<$Model | $Model[]>
-}
-
-/**
- * Controller for a top-level model resource. Extends
- * CollectionController with relation and asset setup.
- */
-export class ModelController<
-  $Model extends Model = Model
-> extends CollectionController<$Model> {
-  /**
-   * Lifecycle hooks that run before or after controller
-   * actions. Keys follow the pattern
-   * `'{before|after|*}:{collection|member|*}:{action|*}'`, with
-   * the action's identifier after the first colon, see
-   * {@link ControllerHooks}.
-   * Use `'*'` in any segment to match all values.
-   *
-   * @example
-   * ```ts
-   * static override hooks: ModelControllerHooks<MyController> = {
-   *   // Guard: prevent patching locked records
-   *   'before:member:patch'(ctx) {
-   *     if (ctx.request.body.locked) {
-   *       throw new ResponseError('Locked records cannot be modified', {
-   *         status: 403
-   *       })
-   *     }
-   *   },
-   *   // Enrich: attach computed data to the member
-   *   async 'after:member:get'(ctx, item) {
-   *     const isProcessing = await checkJobStatus(item.id)
-   *     item.$set({ isProcessing })
-   *     return item
-   *   },
-   *   // Side effect: log after a successful deletion
-   *   'after:member:delete'(ctx, result) {
-   *     const name = this.modelClass.name
-   *     logger.info(`Deleted ${result.count} ${name} record(s)`)
-   *   },
-   *   // Custom action: runs after a custom 'get export' action
-   *   'after:collection:get-export'(ctx, items) {
-   *     analytics.track('export', { count: items.length })
-   *   },
-   *   // Custom action: receives the resolved parameters
-   *   'before:member:post-import'(ctx, params) {
-   *     logger.info(`Importing ${params?.repoFamily?.name}`)
-   *   }
-   * }
-   * ```
-   *
-   * `before:` CRUD hooks receive only `(ctx)`. Custom
-   * action hooks also receive the resolved `params` object.
-   *
-   * `after:` hooks receive `(ctx, result)`. Returning a
-   * value from an `after:` hook replaces the action result.
-   *
-   * @see {@link ModelControllerActions}
-   * @see {@link ModelControllerMemberActions}
-   * @see {@link QueryParameterOptions} for pagination parameters
-   */
-  static override hooks?: ModelControllerHooks<any>
-
-  /**
-   * The model class this controller represents. If not
-   * provided, `resolveModelClass()` looks it up.
-   */
-  modelClass?: Class<$Model>
-  /**
-   * Resolves the model class when no `modelClass` is provided, by looking up
-   * the singularized controller name in the models registered with the
-   * application, see `Application.getModel()`. Override it to customize the
-   * lookup.
-   */
-  resolveModelClass(): Class<$Model> | null
-  /**
-   * The controller's collection actions. Wrap actions in
-   * this object to assign them to the collection.
-   */
-  collection?: ModelControllerActions<this>
-  /**
-   * The controller's member actions. Wrap actions in this
-   * object to assign them to the member.
-   */
-  member?: ModelControllerMemberActions<this>
-
-  /** @deprecated Use `static hooks` instead. */
-  hooks?: ModelControllerHooks<this>
-  /**
-   * The relations to expose as nested routes, by relation name. After setup,
-   * each configuration is replaced with its RelationController instance.
-   */
-  relations?: Record<string, ModelControllerRelation | RelationController>
-}
-
-/**
- * Configuration of a relation route on a model controller, from which the
- * {@link RelationController} is created. The relation's collection actions are
- * provided as `relation`, to make sense for both one- and many-relations.
- */
-export type ModelControllerRelation = Partial<
-  Pick<
-    RelationController,
-    | 'path'
-    | 'authorize'
-    | 'graph'
-    | 'transacted'
-    | 'scope'
-    | 'allowScope'
-    | 'allowFilter'
-    | 'allowParam'
-    | 'relate'
-    | 'unrelate'
-  >
-> & {
-  relation?: ModelControllerActions<RelationController>
-  member?: ModelControllerMemberActions<RelationController>
-  hooks?: ModelControllerHooks<RelationController>
-}
-
-/**
- * Controller for nested relation resources. Created
- * automatically by ModelController during relation setup.
- */
-export class RelationController<
-  $Model extends Model = Model
-> extends CollectionController<$Model> {
-  /** The parent controller that owns this relation. */
-  parent: ModelController
-
-  /** The raw relation definition object. */
-  object: Record<string, unknown>
-
-  /** The Objection.js relation instance. */
-  relationInstance: objection.Relation
-
-  /** The raw relation definition from the parent. */
-  relationDefinition: Record<string, unknown>
-
-  /** Whether this is a one-to-one relation. */
-  isOneToOne: boolean
-  /**
-   * Whether relate operations are supported.
-   *
-   * @defaultValue `true`, unless the relation is the `owner` of its models
-   */
-  relate: boolean
-  /**
-   * Whether unrelate operations are supported.
-   *
-   * @defaultValue `true`, unless the relation is the `owner` of its models
-   */
-  unrelate: boolean
 }
 
 /** The Ajv options of a validator. */
@@ -3817,115 +2341,6 @@ export class Service<$Config extends object = Record<string, unknown>> {
 
   get logger(): PinoLogger
 }
-/**
- * Logins with passkeys, through the optional peer dependencies
- * `@simplewebauthn/server` and `aaguids`. Needs `app.name`, sessions stored on
- * the server and `app.authentication.credentials`.
- */
-export class PasskeyService extends Service<{
-  /**
-   * The domain that the passkeys belong to, e.g. `'example.com'` to share them
-   * with its subdomains.
-   *
-   * @defaultValue The domain of the request.
-   */
-  domain?: string
-  /**
-   * The origins of the pages that may use the passkeys, e.g.
-   * `['https://example.com']`.
-   *
-   * @defaultValue The pages of `domain` and its subdomains.
-   */
-  origins?: string[]
-}> {
-  /**
-   * The options of a passkey login for `startAuthentication()`, with their
-   * challenge kept in the session.
-   */
-  createAuthenticationOptions(ctx: KoaContext): Promise<Record<string, unknown>>
-
-  /**
-   * Verifies the response of `startAuthentication()` against the challenge in
-   * the session, and updates the counter of the passkey's `credential`.
-   * Rejects with an `AuthenticationError` for missing or expired challenges
-   * and passkeys that don't verify.
-   */
-  verifyAuthentication(
-    ctx: KoaContext,
-    credential: InstanceType<typeof CredentialModel> | null,
-    response: Record<string, unknown>
-  ): Promise<void>
-
-  /**
-   * The options of a new passkey of the user for `startRegistration()`,
-   * excluding the passkeys in `credentials`, with their challenge kept in the
-   * session.
-   */
-  createRegistrationOptions(
-    ctx: KoaContext,
-    user: InstanceType<typeof UserModel>,
-    credentials: InstanceType<typeof CredentialModel>[]
-  ): Promise<Record<string, unknown>>
-
-  /**
-   * Verifies the response of `startRegistration()` against the challenge in
-   * the session, and stores its passkey as a credential of the user, which it
-   * resolves to. Rejects with an `AuthenticationError` for missing or expired
-   * challenges and passkeys that don't verify.
-   */
-  verifyRegistration(
-    ctx: KoaContext,
-    user: InstanceType<typeof UserModel>,
-    response: Record<string, unknown>
-  ): Promise<InstanceType<typeof CredentialModel>>
-}
-
-/**
- * Two-factor authentication with TOTP, through the optional peer dependency
- * `otpauth`. Needs `app.name`, sessions stored on the server and
- * `app.authentication.credentials`.
- */
-export class TotpService extends Service<{
-  /**
-   * A long random string that encrypts the TOTP secrets and hashes the backup
-   * codes. Changing it makes them unusable.
-   */
-  secret: string
-}> {
-  /**
-   * Creates a new secret for the user, kept in the session until
-   * `confirmSecret()`, with the `otpauth://` URI for the QR code of
-   * authenticator apps.
-   */
-  createSecret(
-    ctx: KoaContext,
-    user: InstanceType<typeof UserModel>
-  ): { uri: string; secret: string }
-
-  /**
-   * Stores the secret of the session once the user confirms it with a code,
-   * and resolves to the new backup codes. Rejects with an
-   * `AuthenticationError` for wrong codes and missing or expired secrets, and
-   * with a `ResponseError` if TOTP is already set up.
-   */
-  confirmSecret(
-    ctx: KoaContext,
-    user: InstanceType<typeof UserModel>,
-    code: string
-  ): Promise<string[]>
-
-  /**
-   * Verifies a TOTP code, or consumes a backup code of the user. Rejects with
-   * an `AuthenticationError` for wrong codes, and while too many wrong codes
-   * lock the account.
-   */
-  verifyCode(
-    ctx: KoaContext,
-    user: InstanceType<typeof UserModel>,
-    code: string
-  ): Promise<void>
-}
-
 export type Services = Record<string, Class<Service> | Service>
 
 /**
@@ -4379,17 +2794,6 @@ export class NotImplementedError extends ResponseError {}
 export class QueryBuilderError extends ResponseError {}
 export class RelationError extends ResponseError {}
 export class ValidationError extends ResponseError {}
-export class ControllerError extends ResponseError {
-  constructor(
-    controller:
-      | Function
-      | { constructor: { name: string } },
-    // The message, prefixed with the name of the controller:
-    error: string
-  )
-}
-/* ------------------------------- End Errors ------------------------------ */
-
 /* ----------------------------- Start Storage ----------------------------- */
 /** A file as `Storage#listFiles()` lists it. */
 export interface ListedFile {
@@ -4449,11 +2853,6 @@ export class Storage {
   getUploadStorage(
     config: multer.Options
   ): multer.StorageEngine | null
-
-  /** Returns a multer upload handler for this storage. */
-  getUploadHandler(
-    config: multer.Options
-  ): Koa.Middleware | null
 
   /**
    * Generates a unique storage key from a filename,
@@ -4624,7 +3023,7 @@ export class AssetFile {
   static getUniqueKey(name: string): string
 }
 
-export interface StorageFile extends multer.File {
+export interface StorageFile extends Express.Multer.File {
   key: string
   width?: number
   height?: number
@@ -4736,8 +3135,6 @@ export const UserMixin: <T extends Constructor<{}>>(
     $hasRole(...roles: string[]): string | false
 
     $hasOwner(owner: InstanceType<typeof UserModel>): boolean
-
-    $isLoggedIn(ctx: KoaContext): boolean
   }> & {
     options?: {
       usernameProperty?: string
@@ -4751,12 +3148,6 @@ export const UserMixin: <T extends Constructor<{}>>(
     /** Defines the password property that sets the hash. */
     setup(): void
 
-    /**
-     * Checks the credentials of the request body, and resolves to their user,
-     * without logging them in.
-     */
-    authenticate(ctx: KoaContext): Promise<InstanceType<typeof UserModel>>
-
     /** @internal */
     sessionQuery(
       trx?: Knex.Transaction
@@ -4766,17 +3157,6 @@ export const UserMixin: <T extends Constructor<{}>>(
 export const UserModel: ReturnType<typeof UserMixin<typeof Model>>
 
 /* ------------------------------ End Mixins ----------------------------- */
-
-export type HttpMethod =
-  | 'get'
-  | 'head'
-  | 'post'
-  | 'put'
-  | 'delete'
-  | 'patch'
-  | 'options'
-  | 'trace'
-  | 'connect'
 
 export interface KnexHelper {
   getDialect(): string | null
@@ -4868,65 +3248,6 @@ export const types: {
   color: Record<string, any>
 }
 export type Id = string | number
-/**
- * Koa context state available as `ctx.state`.
- *
- * Extend via module augmentation for typed state access:
- *
- * ```ts
- * declare module '@ditojs/server' {
- *   interface KoaContextState {
- *     foo: string
- *   }
- * }
- * ```
- */
-export interface KoaContextState {
-  user: InstanceType<typeof UserModel>
-  [key: string]: unknown
-}
-
-/**
- * The session on `ctx.session`, mirroring koa-session's `Session` class, which
- * it doesn't export.
- */
-export type KoaSession = Record<string, any> & {
-  isNew: boolean
-  readonly length: number
-  readonly populated: boolean
-  maxAge: number
-  save(callback?: (error?: Error) => void): Promise<void> | undefined
-  regenerate(callback?: (error?: Error) => void): Promise<void> | undefined
-  manuallyCommit(): Promise<void> | undefined
-}
-
-export type KoaContext<$State = KoaContextState> = Koa.ParameterizedContext<
-  $State,
-  {
-    transaction: objection.Transaction
-    session: KoaSession | null
-    logger: PinoLogger
-    /**
-     * Logs in `user` and regenerates the id of the session, passing `options`
-     * on to the login events of the user's model class. With `session:
-     * false`, the login only lasts for the request.
-     */
-    login(
-      user: InstanceType<typeof UserModel>,
-      options?: { session?: boolean; [key: string]: unknown }
-    ): Promise<void>
-    /**
-     * Logs out the user and clears the whole session, passing `options` on to
-     * the logout events of the user's model class.
-     */
-    logout(options?: Record<string, unknown>): Promise<void>
-    isAuthenticated(): boolean
-    isUnauthenticated(): boolean
-  }
-> & {
-  app: Application
-}
-
 type LiteralUnion<T extends U, U = string> = T | (U & Record<never, never>)
 
 type OrArrayOf<T> = T[] | T
@@ -4934,11 +3255,6 @@ type OrArrayOf<T> = T[] | T
 type OrReadOnly<T> = Readonly<T> | T
 
 type OrPromiseOf<T> = Promise<T> | T
-
-type ModelControllerLike = { modelClass?: Class<Model> }
-
-type ModelFromModelController<$ModelController extends ModelControllerLike> =
-  InstanceType<Exclude<$ModelController['modelClass'], undefined>>
 
 type SerializeModelPropertyValue<T> = T extends (infer U)[]
   ? SerializeModelPropertyValue<U>[]

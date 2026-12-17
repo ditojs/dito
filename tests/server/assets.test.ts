@@ -5,7 +5,6 @@ import path from 'path'
 import type { ModelProperties, StorageConfig } from '@ditojs/server'
 import {
   Model,
-  ModelController,
   AssetMixin,
   AssetFile,
   ResponseError,
@@ -16,7 +15,6 @@ import {
   createTestDatabase,
   destroyTestApp
 } from './setup.js'
-import { createTestApp as createServerApp, getAppUrl } from '../utils/app.js'
 
 // Storage configs are typed per built-in storage type only, so we cast them:
 class MemoryStorage extends Storage {
@@ -615,62 +613,6 @@ describe('Asset handling', () => {
         info.mockRestore()
       }
     })
-  })
-})
-
-describe('asset handling in transacted requests', () => {
-  const Document = createDocumentClass()
-  class Asset extends AssetMixin(Model) {}
-
-  let key: string
-
-  class Documents extends ModelController<any> {
-    override modelClass = Document
-
-    override collection: any = {
-      'post fail': {
-        transacted: true,
-        async handler(ctx: any) {
-          const document = await Document.query(ctx.transaction).insertAndFetch(
-            { file: AssetFile.create({ name: 'failed.txt', data: 'failed' }) }
-          )
-          key = document.file!.key
-          throw new ResponseError('Failed', { status: 409 })
-        }
-      }
-    }
-  }
-
-  const app = createServerApp({
-    models: { Document, Asset },
-    controllers: { Documents }
-  })
-  const storage = new MemoryStorage(app, 'memory', {} as StorageConfig)
-  app.addStorage(storage)
-
-  beforeAll(async () => {
-    await createTestDatabase(app)
-    await app.start()
-  })
-
-  afterAll(async () => {
-    await app.stop()
-    await app.knex.destroy()
-  })
-
-  it('removes imported files again when the handler fails', async () => {
-    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-    try {
-      const response = await fetch(`${getAppUrl(app)}/documents/fail`, {
-        method: 'POST',
-        headers: { accept: 'application/json' }
-      })
-      expect(response.status).toBe(409)
-      expect(key).toBeDefined()
-      await vi.waitFor(() => expect(storage.dataByKey.has(key)).toBe(false))
-    } finally {
-      info.mockRestore()
-    }
   })
 })
 

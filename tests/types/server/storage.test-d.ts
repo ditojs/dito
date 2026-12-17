@@ -1,13 +1,12 @@
 import { expectTypeOf, describe, it } from 'vitest'
-import type multer from '@koa/multer'
-import type Koa from 'koa'
+import type multer from 'multer'
 import type { Storage, StorageFile, AssetFileObject } from '@ditojs/server'
 
 describe('Storage', () => {
   const storage = {} as Storage
 
   describe('StorageFile', () => {
-    it('inherits multer.File properties', () => {
+    it('inherits Express.Multer.File properties', () => {
       const file = {} as StorageFile
       expectTypeOf(file.originalname)
         .not.toBeAny()
@@ -22,15 +21,15 @@ describe('Storage', () => {
       expectTypeOf(file.key).toEqualTypeOf<string>()
     })
 
-    it('is assignable to multer.File', () => {
+    it('is assignable to Express.Multer.File', () => {
       const storageFile = {} as StorageFile
       expectTypeOf(
         storageFile
-      ).toMatchTypeOf<multer.File>()
+      ).toMatchTypeOf<Express.Multer.File>()
     })
 
-    it('multer.File is not assignable to StorageFile', () => {
-      const multerFile = {} as multer.File
+    it('Express.Multer.File is not assignable to StorageFile', () => {
+      const multerFile = {} as Express.Multer.File
       expectTypeOf(
         multerFile
       ).not.toMatchTypeOf<StorageFile>()
@@ -90,24 +89,6 @@ describe('Storage', () => {
       expectTypeOf(result).not.toBeAny()
       expectTypeOf(result)
         .toEqualTypeOf<multer.StorageEngine | null>()
-    })
-  })
-
-  describe('getUploadHandler', () => {
-    it('returns Koa middleware or null', () => {
-      expectTypeOf(
-        storage.getUploadHandler({})
-      ).not.toBeAny()
-      expectTypeOf(
-        storage.getUploadHandler({})
-      ).toEqualTypeOf<Koa.Middleware | null>()
-    })
-
-    it('accepts multer options', () => {
-      storage.getUploadHandler({
-        dest: '/tmp/uploads',
-        limits: { fileSize: 1024 * 1024 }
-      })
     })
   })
 })

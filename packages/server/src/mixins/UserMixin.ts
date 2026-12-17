@@ -10,13 +10,12 @@ import type { Knex } from 'knex'
 import type { Model, ModelClass, ModelOptions } from '../models/Model.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import type { UserModel } from '../models/UserModel.ts'
-import type { Context, PlainObject } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 // The statics that `UserMixin` adds, for the code that handles the users of
 // any user model class, as `mixin()` returns the type of the class it receives:
 export type UserModelClass = ModelClass & {
   credentialClass: ModelClass | null
-  authenticate(ctx: Context): Promise<UserModel>
   sessionQuery(trx?: Knex.Transaction): QueryBuilder
   credentialQuery(trx?: Knex.Transaction): QueryBuilder
 }
@@ -105,10 +104,6 @@ export const UserMixin = mixin<ModelClass>(
         return this.$is(owner)
       }
 
-      $isLoggedIn(ctx: Context) {
-        return this.$is(ctx.state.user)
-      }
-
       // @override
       async $afterUpdate(
         opt: ModelOptions & { old?: Model },
@@ -186,40 +181,6 @@ export const UserMixin = mixin<ModelClass>(
               `Unable to find credential model class: '${modelClass}'.`
             )
           }
-        }
-      }
-
-      static async authenticate(ctx: Context) {
-        const {
-          usernameProperty,
-          passwordProperty
-        }: Record<string, string> = this.definition.options
-        // koa-bodyparser types the parsed body as unknown:
-        const {
-          [usernameProperty]: username,
-          [passwordProperty]: password
-        } = ctx.request.body as PlainObject
-        if (username && password) {
-          // Usernames that aren't strings are compared like unknown ones:
-          const user = isString(username)
-            ? await this.sessionQuery(ctx.transaction).findOne(
-                usernameProperty,
-                username
-              )
-            : null
-          const isValid = user
-            ? await user.$verifyPassword(password)
-            : await verifyPassword(password, null)
-          if (isValid) {
-            return user
-          } else {
-            throw new AuthenticationError('Password or username is incorrect')
-          }
-        } else {
-          throw new AuthenticationError({
-            message: 'Missing credentials',
-            status: 400
-          })
         }
       }
 

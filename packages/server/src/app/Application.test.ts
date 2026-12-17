@@ -1,13 +1,10 @@
 import { vi, type MockInstance } from 'vitest'
 import fs from 'fs/promises'
-import http from 'http'
-import { Socket, type AddressInfo } from 'net'
 import os from 'os'
 import path from 'path'
 import type { ErrorObject } from 'ajv'
 import type { DBError } from 'objection'
 import { Application } from './Application.ts'
-import { Controller } from '../controllers/index.ts'
 import { Model } from '../models/index.ts'
 import { Service } from '../services/index.ts'
 import { Storage } from '../storage/index.ts'
@@ -18,7 +15,7 @@ import {
   createTestKnex,
   isSQLiteTest
 } from '../../../../tests/utils/test-knex.ts'
-import type { Context, PlainObject, SchemaObject } from '../types.ts'
+import type { PlainObject, SchemaObject } from '../types.ts'
 
 type ApplicationOptions = NonNullable<
   ConstructorParameters<typeof Application>[0]
@@ -30,36 +27,13 @@ function createApp({ config, ...options }: ApplicationOptions = {}) {
     config: {
       log: { silent: true },
       logger: { prettyPrint: false, level: 'silent' },
-      server: { host: '127.0.0.1', port: 0 },
       ...config
     }
   })
 }
 
-// Creates the context of a request, with its own logger:
-function createContext(app: Application) {
-  const request = new http.IncomingMessage(new Socket())
-  const response = new http.ServerResponse(request)
-  const context = app.createContext(request, response) as Context
-  context.logger = app.logger.child({})
-  return context
-}
-
 function getMessages(log: MockInstance) {
   return log.mock.calls.map(([error]) => error.message)
-}
-
-async function withServer(
-  app: Application,
-  callback: (url: string) => Promise<unknown>
-) {
-  await app.start()
-  try {
-    const { port } = app.server!.address() as AddressInfo
-    return await callback(`http://127.0.0.1:${port}`)
-  } finally {
-    await app.stop()
-  }
 }
 
 class Recipe extends Model {
@@ -109,39 +83,6 @@ class Cookbook extends Model {
   }
 }
 
-class Kitchen extends Controller {
-  actions = {
-    'get menu'(ctx: Context) {
-      return {
-        dishes: ['soup', 'stew'],
-        logger: ctx.app.logger === ctx.logger,
-        found: ctx.state.routeFound
-      }
-    },
-
-    'get login'(ctx: Context) {
-      // `handleUser()` adds `ctx.login()`:
-      return { hasLogin: !!ctx.login }
-    },
-
-    'get large'() {
-      return 'soup '.repeat(1000)
-    },
-
-    'post meal'() {
-      return 'served'
-    },
-
-    'get fail'() {
-      throw new ResponseError('Out of salt', { status: 503, code: 'SALT' })
-    },
-
-    'get crash'() {
-      throw new Error('Burnt')
-    }
-  }
-}
-
 describe('Application', () => {
   describe('configuration', () => {
     it('logs requests without their query string', () => {
@@ -163,20 +104,6 @@ describe('Application', () => {
       })
       expect(app.keys).toEqual(['secret'])
       expect(app.config.app).toEqual({ proxy: true })
-      expect(app.proxy).toBe(true)
-    })
-
-    it('takes the client address behind a proxy from the closest proxy', async () => {
-      const app = createApp({ config: { app: { proxy: true } } })
-      app.use(ctx => {
-        ctx.body = ctx.ip
-      })
-      await withServer(app, async url => {
-        const response = await fetch(url, {
-          headers: { 'X-Forwarded-For': '10.0.0.1, 192.0.2.7' }
-        })
-        expect(await response.text()).toBe('192.0.2.7')
-      })
     })
 
     it('merges the asset and logger options with the defaults', () => {
@@ -405,32 +332,6 @@ describe('Application', () => {
       }
     }
 
-    it('stops the services and rejects when the port is taken', async () => {
-      const taken = http.createServer()
-      await new Promise<void>(resolve => taken.listen(0, '127.0.0.1', resolve))
-      const app = createApp({
-        services: { MailerService },
-        config: {
-          server: {
-            host: '127.0.0.1',
-            port: (taken.address() as AddressInfo).port
-          },
-          services: { mailer: { from: 'desk' } }
-        }
-      })
-      try {
-        await expect(app.start()).rejects.toThrow(/EADDRINUSE/)
-        expect((app.getService('mailer') as MailerService).events).toEqual([
-          'initialize desk',
-          'start',
-          'stop'
-        ])
-        expect(app.isRunning).toBeFalsy()
-      } finally {
-        await new Promise(resolve => taken.close(resolve))
-      }
-    })
-
     it('stops the started services when another one fails to start', async () => {
       class BrokenService extends Service {
         async start() {
@@ -489,14 +390,11 @@ describe('Application', () => {
         config: { services: { mailer: { from: 'chef@example.com' } } }
       })
       const mailer = app.getService('mailer') as MailerService
-      await withServer(app, async () => {
-        expect(mailer.events).toEqual([
-          'initialize chef@example.com',
-          'start'
-        ])
-        expect(mailer.config).toEqual({ from: 'chef@example.com' })
-        expect(mailer.isInitialized).toBe(true)
-      })
+      await app.start()
+      expect(mailer.events).toEqual(['initialize chef@example.com', 'start'])
+      expect(mailer.config).toEqual({ from: 'chef@example.com' })
+      expect(mailer.isInitialized).toBe(true)
+      await app.stop()
       expect(mailer.events.at(-1)).toBe('stop')
     })
   })
@@ -575,7 +473,6 @@ describe('Application', () => {
       await app.setupStorages()
       expect(storage.hasNestedFolders).toBe(true)
       expect(storage.storage).not.toBeNull()
-      expect(storage.getUploadHandler({})).toBeInstanceOf(Function)
     })
 
     it('rejects storages with invalid configurations on setup', async () => {
@@ -589,64 +486,6 @@ describe('Application', () => {
 
     it('registers storage types by their `type`', () => {
       expect(Storage.get('disk')).toBe(DiskStorage)
-    })
-  })
-
-  describe('controllers', () => {
-    it('maps nested controller objects to namespaces', () => {
-      const app = createApp({
-        controllers: { api: { v1: { Kitchen } } }
-      })
-      expect(app.getController('/api/v1/Kitchen')).toBeInstanceOf(Kitchen)
-    })
-
-    it('rejects routes with unsupported HTTP methods', () => {
-      const app = createApp()
-      expect(() => app.addRoute('fetch', '/menu', false, () => {})).toThrow(
-        `Unsupported HTTP method 'fetch' in route '/menu'`
-      )
-    })
-
-    it('returns no admin controller or vite config without an admin', async () => {
-      const app = createApp()
-      expect(app.getAdminController()).toBeNull()
-      expect(await app.defineAdminViteConfig({})).toBeNull()
-    })
-
-    it('loads the admin vite config from the base path', async () => {
-      const basePath = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-vite-'))
-      try {
-        await fs.writeFile(
-          path.join(basePath, 'admin.vite.config.mjs'),
-          'export default { logLevel: "silent" }'
-        )
-        const app = createApp({ basePath })
-        expect(await app.loadAdminViteConfig()).toEqual({ logLevel: 'silent' })
-      } finally {
-        await fs.rm(basePath, { recursive: true, force: true })
-      }
-    })
-
-    it('rethrows errors of admin vite configs that fail to load', async () => {
-      const basePath = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-vite-'))
-      try {
-        await fs.writeFile(
-          path.join(basePath, 'admin.vite.config.js'),
-          'throw new Error("Broken vite config")'
-        )
-        const app = createApp({ basePath })
-        await expect(app.loadAdminViteConfig()).rejects.toThrow(
-          'Broken vite config'
-        )
-      } finally {
-        await fs.rm(basePath, { recursive: true, force: true })
-      }
-    })
-
-    it('loads no admin vite config without a config file', async () => {
-      const app = createApp()
-      app.basePath = os.tmpdir()
-      expect(await app.loadAdminViteConfig()).toBeNull()
     })
   })
 
@@ -837,38 +676,33 @@ describe('Application', () => {
 
     it('logs errors at levels that depend on their status', () => {
       const app = createApp()
-      const ctx = createContext(app)
-      const info = vi.spyOn(ctx.logger!, 'info')
-      const error = vi.spyOn(ctx.logger!, 'error')
-      app.logError(new ResponseError('Not here', { status: 404 }), ctx)
-      app.logError(Object.assign(new Error('Bad'), { status: 400 }), ctx)
-      app.logError(new ResponseError('Broken', { status: 500 }), ctx)
-      app.logError(new Error('Burnt'), ctx)
+      const info = vi.spyOn(app.logger, 'info')
+      const error = vi.spyOn(app.logger, 'error')
+      app.logError(new ResponseError('Not here', { status: 404 }))
+      app.logError(Object.assign(new Error('Bad'), { status: 400 }))
+      app.logError(new ResponseError('Broken', { status: 500 }))
+      app.logError(new Error('Burnt'))
       expect(getMessages(info)).toEqual(['Not here', 'Bad'])
       expect(getMessages(error)).toEqual(['Broken', 'Burnt'])
     })
 
-    it('logs errors with the app logger without a context', () => {
+    it('logs errors with the logger of the request', () => {
       const app = createApp()
-      const error = vi.spyOn(app.logger, 'error').mockImplementation(() => {})
-      app.logError(new Error('Burnt'))
-      expect(error).toHaveBeenCalledWith(
-        expect.objectContaining({ message: 'Burnt' })
-      )
+      const logger = app.logger.child({})
+      const error = vi.spyOn(logger, 'error')
+      app.requestStorage.run({ logger }, () => app.logError(new Error('Burnt')))
+      expect(getMessages(error)).toEqual(['Burnt'])
     })
 
     it('logs exposed errors at levels that depend on their status', () => {
       const app = createApp()
-      const ctx = createContext(app)
-      const info = vi.spyOn(ctx.logger!, 'info')
-      const error = vi.spyOn(ctx.logger!, 'error')
+      const info = vi.spyOn(app.logger, 'info')
+      const error = vi.spyOn(app.logger, 'error')
       app.logError(
-        Object.assign(new Error('Not here'), { status: 404, expose: true }),
-        ctx
+        Object.assign(new Error('Not here'), { status: 404, expose: true })
       )
       app.logError(
-        new ResponseError({ message: 'Broken', status: 500, expose: true }),
-        ctx
+        new ResponseError({ message: 'Broken', status: 500, expose: true })
       )
       expect(getMessages(info)).toEqual(['Not here'])
       expect(getMessages(error)).toEqual(['Broken'])
@@ -880,11 +714,10 @@ describe('Application', () => {
         .spyOn(console, 'error')
         .mockImplementation(() => {})
       try {
-        const ctx = createContext(app)
-        vi.spyOn(ctx.logger!, 'error').mockImplementation(() => {
+        vi.spyOn(app.logger, 'error').mockImplementation(() => {
           throw new Error('Logger broke')
         })
-        app.logError(new Error('Burnt'), ctx)
+        app.logError(new Error('Burnt'))
         expect(consoleError).toHaveBeenCalledWith(
           'Could not log error',
           expect.objectContaining({ message: 'Logger broke' })
@@ -896,7 +729,7 @@ describe('Application', () => {
   })
 
   describe('lifecycle', () => {
-    it('emits events around starting and stopping the server', async () => {
+    it('emits events around starting and stopping', async () => {
       const events: string[] = []
       const app = createApp({
         events: {
@@ -915,9 +748,7 @@ describe('Application', () => {
         }
       })
       await app.start()
-      expect(app.server!.listening).toBe(true)
       await app.stop()
-      expect(app.server).toBeNull()
       expect(events).toEqual([
         'before:start false',
         'after:start true',
@@ -926,48 +757,9 @@ describe('Application', () => {
       ])
     })
 
-    it('starts and stops without a server with `server: false`', async () => {
-      const events: string[] = []
-      const app = createApp({
-        config: { server: false },
-        events: {
-          'before:start': () => events.push('before:start'),
-          'after:start': () => events.push('after:start'),
-          'before:stop': () => events.push('before:stop'),
-          'after:stop': () => events.push('after:stop')
-        }
-      })
-      await app.start()
-      expect(app.server).toBeNull()
-      expect(app.isRunning).toBe(true)
-      await app.stop()
-      expect(app.isRunning).toBe(false)
-      expect(events).toEqual([
-        'before:start',
-        'after:start',
-        'before:stop',
-        'after:stop'
-      ])
-      await expect(app.stop()).rejects.toThrow('Dito.js server is not running')
-    })
-
-    it('logs the server address unless logging is silenced', async () => {
-      const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-      try {
-        const app = createApp({ config: { log: { requests: false } } })
-        await app.start()
-        await app.stop()
-        expect(info).toHaveBeenCalledWith(
-          expect.stringMatching(/^Dito\.js server started at http:\/\//)
-        )
-      } finally {
-        info.mockRestore()
-      }
-    })
-
-    it('throws when stopping a server that is not running', async () => {
+    it('throws when stopping an application that is not running', async () => {
       await expect(createApp().stop()).rejects.toThrow(
-        'Dito.js server is not running'
+        'Dito.js application is not running'
       )
     })
 
@@ -980,10 +772,9 @@ describe('Application', () => {
       })
       await app.start()
       await expect(app.stop(20)).rejects.toThrow(
-        'Timeout reached while stopping Dito.js server (20ms)'
+        'Timeout reached while stopping Dito.js application (20ms)'
       )
       release()
-      await vi.waitFor(() => expect(app.server).toBeNull())
     })
 
     it('logs errors emitted on the app', async () => {
@@ -991,7 +782,7 @@ describe('Application', () => {
       const logError = vi.spyOn(app, 'logError').mockImplementation(() => {})
       const error = new Error('Burnt')
       await app.emit('error', error)
-      expect(logError).toHaveBeenCalledExactlyOnceWith(error, undefined)
+      expect(logError).toHaveBeenCalledExactlyOnceWith(error)
     })
 
     it('does not log errors with `log.errors: false`', async () => {
@@ -1108,226 +899,6 @@ describe('Application', () => {
     it('never deletes expired records with `deleteExpiredRecordsEvery: false`', async () => {
       const config = { deleteExpiredRecordsEvery: false }
       expect(await getDeletedWhileRunning(config, hour)).toEqual([0, 0, 0])
-    })
-  })
-
-  describe('middleware', () => {
-    const createKitchenApp = (config?: PlainObject) =>
-      createApp({
-        config: { app: { normalizePaths: true, ...config } },
-        controllers: { Kitchen },
-        async middleware(ctx, next) {
-          // Application middleware runs after the route was found.
-          ctx.state.routeFound = !!ctx.route.controller
-          await next()
-        }
-      })
-
-    it('handles routes with the default middleware', async () => {
-      const app = createKitchenApp()
-      await withServer(app, async url => {
-        const response = await fetch(`${url}/kitchen/menu`, {
-          headers: { origin: 'https://example.com' }
-        })
-        expect(response.status).toBe(200)
-        expect(await response.json()).toEqual({
-          dishes: ['soup', 'stew'],
-          logger: true,
-          found: true
-        })
-        expect(response.headers.get('x-response-time')).toMatch(/ms$/)
-        expect(response.headers.get('x-content-type-options')).toBe('nosniff')
-        expect(response.headers.get('access-control-allow-origin')).toBe('*')
-        expect(response.headers.get('etag')).toBeTruthy()
-      })
-    })
-
-    it('responds with 304 for matching etags', async () => {
-      // Use `http.get()`, as `fetch()` adds `Cache-Control: no-cache` to
-      // conditional requests.
-      const get = (url: string, headers?: http.OutgoingHttpHeaders) =>
-        new Promise<http.IncomingMessage>((resolve, reject) => {
-          http
-            .get(url, { headers }, response => {
-              response.resume()
-              resolve(response)
-            })
-            .on('error', reject)
-        })
-      const app = createKitchenApp()
-      await withServer(app, async url => {
-        const { headers } = await get(`${url}/kitchen/menu`)
-        const response = await get(`${url}/kitchen/menu`, {
-          'if-none-match': headers.etag
-        })
-        expect(response.statusCode).toBe(304)
-      })
-    })
-
-    it('compresses large responses', async () => {
-      const app = createKitchenApp()
-      await withServer(app, async url => {
-        const response = await fetch(`${url}/kitchen/large`, {
-          headers: { 'accept-encoding': 'gzip' }
-        })
-        expect(response.headers.get('content-encoding')).toBe('gzip')
-        expect(await response.text()).toHaveLength(5000)
-      })
-    })
-
-    it('disables the optional middleware through the config', async () => {
-      const app = createKitchenApp({
-        responseTime: false,
-        helmet: false,
-        cors: false,
-        compress: false,
-        etag: false
-      })
-      await withServer(app, async url => {
-        const response = await fetch(`${url}/kitchen/large`, {
-          headers: {
-            'origin': 'https://example.com',
-            'accept-encoding': 'gzip'
-          }
-        })
-        expect(response.status).toBe(200)
-        for (const header of [
-          'x-response-time',
-          'x-content-type-options',
-          'access-control-allow-origin',
-          'content-encoding',
-          'etag'
-        ]) {
-          expect(response.headers.get(header)).toBeNull()
-        }
-      })
-    })
-
-    it('handles users, also without sessions', async () => {
-      const app = createKitchenApp()
-      await withServer(app, async url => {
-        const response = await fetch(`${url}/kitchen/login`)
-        expect(await response.json()).toEqual({ hasLogin: true })
-      })
-    })
-
-    it('responds with 404 for unknown routes', async () => {
-      const app = createKitchenApp()
-      await withServer(app, async url => {
-        const response = await fetch(`${url}/pantry`)
-        expect(response.status).toBe(404)
-        expect(response.headers.get('allow')).toBeNull()
-      })
-    })
-
-    it('responds with 405 and the allowed methods', async () => {
-      const app = createKitchenApp()
-      await withServer(app, async url => {
-        const response = await fetch(`${url}/kitchen/menu`, {
-          method: 'POST'
-        })
-        expect(response.status).toBe(405)
-        expect(response.headers.get('allow')).toBe('GET, HEAD')
-      })
-    })
-
-    it('responds to HEAD requests through GET routes', async () => {
-      const app = createKitchenApp()
-      await withServer(app, async url => {
-        const response = await fetch(`${url}/kitchen/menu`, {
-          method: 'HEAD'
-        })
-        expect(response.status).toBe(200)
-        expect(await response.text()).toBe('')
-      })
-    })
-
-    it('responds with 501 for methods without any routes', async () => {
-      const app = createKitchenApp()
-      await withServer(app, async url => {
-        const response = await fetch(`${url}/kitchen/menu`, {
-          method: 'DELETE'
-        })
-        expect(response.status).toBe(501)
-      })
-    })
-
-    it('responds with JSON errors and emits them', async () => {
-      const app = createKitchenApp()
-      const errors: string[][] = []
-      app.on('error', (error: Error, ctx: Context) =>
-        errors.push([error.message, ctx.path])
-      )
-      await withServer(app, async url => {
-        const failed = await fetch(`${url}/kitchen/fail`, {
-          headers: { accept: 'application/json' }
-        })
-        expect(failed.status).toBe(503)
-        expect(await failed.json()).toEqual({
-          message: 'Out of salt',
-          code: 'SALT'
-        })
-        const crashed = await fetch(`${url}/kitchen/crash`)
-        expect(crashed.status).toBe(500)
-        expect(await crashed.json()).toEqual({
-          message: 'An error has occurred.'
-        })
-      })
-      expect(errors).toEqual([
-        ['Out of salt', '/kitchen/fail'],
-        ['Burnt', '/kitchen/crash']
-      ])
-    })
-
-    it('responds with the message of invalid JSON bodies', async () => {
-      const app = createKitchenApp()
-      await withServer(app, async url => {
-        const response = await fetch(`${url}/kitchen/meal`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: '{bad'
-        })
-        expect(response.status).toBe(400)
-        expect((await response.json()).message).toMatch(/JSON/)
-      })
-    })
-
-    it('responds with the messages of all errors in development', async () => {
-      const app = createApp({
-        config: { app: { normalizePaths: true }, env: 'development' },
-        controllers: { Kitchen }
-      })
-      await withServer(app, async url => {
-        const crashed = await fetch(`${url}/kitchen/crash`)
-        expect(crashed.status).toBe(500)
-        expect(await crashed.json()).toEqual({ message: 'Burnt' })
-      })
-    })
-
-    it('responds without a JSON body when JSON is not accepted', async () => {
-      const app = createKitchenApp()
-      await withServer(app, async url => {
-        const response = await fetch(`${url}/kitchen/fail`, {
-          headers: { accept: 'text/html' }
-        })
-        expect(response.status).toBe(503)
-        expect(response.headers.get('content-type')).not.toMatch(/json/)
-      })
-    })
-
-    it('logs requests when `log.requests` is enabled', async () => {
-      const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-      try {
-        const app = createApp({
-          config: { log: { requests: true } },
-          controllers: { Kitchen }
-        })
-        await withServer(app, async url => {
-          expect((await fetch(`${url}/Kitchen/menu`)).status).toBe(200)
-        })
-      } finally {
-        info.mockRestore()
-      }
     })
   })
 

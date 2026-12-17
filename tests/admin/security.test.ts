@@ -51,7 +51,7 @@ async function openSecurity({
   const admin = await mountAdmin({
     views,
     server: getUrl(),
-    api: { users: 'users' },
+    api: { url: '/api/', users: 'users' },
     capabilities: features
   })
   const request = vi.spyOn(admin.context.api, 'request')
@@ -179,7 +179,9 @@ describe('Security dialog', () => {
       await findButton(admin, 'Add Passkey')!.trigger('click')
       await vi.waitFor(() => expect(startRegistration).toHaveBeenCalled())
       await flushPromises()
-      expect(getRequests(request, 'post', '/users/passkeys')).toHaveLength(0)
+      expect(getRequests(request, 'post', '/api/users/passkeys')).toHaveLength(
+        0
+      )
       expect(notify).not.toHaveBeenCalled()
       expect(getRows(admin)).toEqual(['No passkeys yet.'])
     })
@@ -229,7 +231,7 @@ describe('Security dialog', () => {
       )
       // The request that answered `confirmationRequired` is sent again:
       expect(
-        getRequests(request, 'post', '/users/passkey-options')
+        getRequests(request, 'post', '/api/users/passkey-options')
       ).toHaveLength(2)
     })
 
@@ -283,7 +285,7 @@ describe('Security dialog', () => {
       expect(notify).not.toHaveBeenCalled()
       expect(startRegistration).not.toHaveBeenCalled()
       expect(
-        getRequests(request, 'post', '/users/confirm-access')
+        getRequests(request, 'post', '/api/users/confirm-access')
       ).toHaveLength(
         0
       )
@@ -302,7 +304,7 @@ describe('Security dialog', () => {
       await post('logout')
       await expect(
         post('login', { username: 'ada', password })
-      ).resolves.toMatchObject({ success: true })
+      ).resolves.toMatchObject({ user: { username: 'ada' } })
     }
 
     it('changes the password', async () => {
@@ -315,7 +317,7 @@ describe('Security dialog', () => {
         type: 'success',
         text: 'Your password was changed.'
       })
-      expect(getRequests(request, 'post', '/users/password')).toEqual([
+      expect(getRequests(request, 'post', '/api/users/password')).toEqual([
         [expect.objectContaining({ data: { password: 'changed' } })]
       ])
       await expectPassword('changed')
@@ -337,7 +339,9 @@ describe('Security dialog', () => {
         type: 'success',
         text: 'Your password was changed.'
       })
-      expect(getRequests(request, 'post', '/users/password')).toHaveLength(2)
+      expect(getRequests(request, 'post', '/api/users/password')).toHaveLength(
+        2
+      )
       await expectPassword('changed')
     })
 
@@ -394,7 +398,9 @@ describe('Security dialog', () => {
         confirmation: 'chagned'
       })
       expect(dialog.text()).toContain('must match the new password')
-      expect(getRequests(request, 'post', '/users/password')).toHaveLength(0)
+      expect(getRequests(request, 'post', '/api/users/password')).toHaveLength(
+        0
+      )
     })
 
     it('lists the errors of invalid passwords, and asks again', async () => {
@@ -476,7 +482,9 @@ describe('Security dialog', () => {
       await vi.waitFor(() =>
         expect(getDialogLabel(getDialog(admin)!)).toBe('Security')
       )
-      expect(getRequests(request, 'post', '/users/totp-confirm')).toHaveLength(
+      expect(
+        getRequests(request, 'post', '/api/users/totp-confirm')
+      ).toHaveLength(
         1
       )
       expect(getState(admin)).toContain('Not set up')
@@ -493,7 +501,9 @@ describe('Security dialog', () => {
         expect(getDialogLabel(getDialog(admin)!)).toBe('Security')
       )
       expect(notify).not.toHaveBeenCalled()
-      expect(getRequests(request, 'post', '/users/totp-confirm')).toHaveLength(
+      expect(
+        getRequests(request, 'post', '/api/users/totp-confirm')
+      ).toHaveLength(
         1
       )
       expect(getState(admin)).toContain('Not set up')

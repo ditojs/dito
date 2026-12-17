@@ -2,7 +2,6 @@ import {
   AssetError,
   AuthenticationError,
   AuthorizationError,
-  ControllerError,
   GraphError,
   ModelError,
   NotFoundError,
@@ -66,22 +65,5 @@ describe('ModelError', () => {
   it('takes the name of the class of a model instance', () => {
     const error = new ModelError(new Book(), 'Invalid shelf')
     expect(error.message).toBe(`Model 'Book': Invalid shelf`)
-  })
-})
-
-describe('ControllerError', () => {
-  class LibraryController {}
-
-  it('prefixes the message with the name of a controller class', () => {
-    // @ts-expect-error A plain class, only its name matters.
-    const error = new ControllerError(LibraryController, 'Missing action')
-    expect(error.message).toBe('Controller LibraryController: Missing action')
-    expect(error.status).toBe(400)
-  })
-
-  it('takes the name of the class of a controller instance', () => {
-    // @ts-expect-error A plain class, only its name matters.
-    const error = new ControllerError(new LibraryController(), 'Oops')
-    expect(error.message).toBe('Controller LibraryController: Oops')
   })
 })

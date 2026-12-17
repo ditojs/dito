@@ -1,16 +1,15 @@
 import net from 'net'
-import { createTestApp, getAppUrl } from './app.js'
+import { createTestApp, serveTestApp } from './app.js'
 
-describe('createTestApp()', () => {
+describe('serveTestApp()', () => {
   it('receives the requests to its url', async () => {
     const app = createTestApp()
-    app.use(ctx => {
-      ctx.body = 'app'
+    const { url, close } = await serveTestApp(app, {
+      routes: hono => hono.get('/', c => c.text('app'))
     })
-    await app.start()
     // Servers of other processes may bind the app's port on specific loopback
     // addresses, wherever the address isn't taken yet:
-    const { port } = app.server!.address() as net.AddressInfo
+    const port = +new URL(url).port
     const servers: net.Server[] = []
     for (const host of ['127.0.0.1', '::1']) {
       const server = net.createServer(socket => {
@@ -25,13 +24,13 @@ describe('createTestApp()', () => {
       })
     }
     try {
-      const response = await fetch(getAppUrl(app))
+      const response = await fetch(url)
       expect(await response.text()).toBe('app')
     } finally {
       for (const server of servers) {
         server.close()
       }
-      await app.stop()
+      await close()
       await app.knex.destroy()
     }
   })

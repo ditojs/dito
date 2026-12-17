@@ -1,7 +1,20 @@
 // tests/utils/app.ts
 import path from 'path'
-import { Application } from '@ditojs/server'
+import type { Server } from 'http'
+import type { AddressInfo } from 'net'
+import type { Hono } from 'hono'
 import type { Knex } from 'knex'
+import { createAdmin } from '@ditojs/admin/server'
+import { defineAdminViteConfig } from '@ditojs/admin/vite'
+import type { Users } from '@ditojs/auth'
+import {
+  createApi,
+  createHono,
+  type ControllerDefinition
+} from '@ditojs/next'
+import { serve } from '@ditojs/next/node'
+import { createObjectionAdapter } from '@ditojs/objection'
+import { Application } from '@ditojs/server'
 import { createTestKnex } from './test-knex.js'
 
 type TestApp = Application & { knex: Knex }
@@ -9,17 +22,7 @@ type TestApp = Application & { knex: Knex }
 interface TestAppOptions {
   services?: Record<string, any>
   models?: Record<string, any>
-  controllers?: Record<string, any>
-  admin?: {
-    /** Name of the scenario, used for its Vite cache directory. */
-    name: string
-    /** Path to the scenario's views module, aliased as `#views`. */
-    views: string
-    [key: string]: any
-  }
   config?: Record<string, any>
-  /** Application-level middleware, run after the route is found. */
-  middleware?: ConstructorParameters<typeof Application>[0]['middleware']
   validator?: ConstructorParameters<typeof Application>[0]['validator']
 }
 
@@ -37,100 +40,142 @@ export function createTestApp(
 
   const app = new Application({
     config: {
-      app: {
-        normalizePaths: true,
-        // Like in development: helmet's default content security policy blocks
-        // the admin's vite client, e.g. its websocket.
-        helmet: false
-      },
+      app: { normalizePaths: true },
       log: { silent: true },
       env: 'development',
-      server: { host, port: 0 },
       knex,
-      ...options.config,
-      ...(options.admin && {
-        admin: {
-          ...options.admin,
-          // All scenarios share one admin entry, which imports `#views`.
-          root: adminRoot
-        }
-      })
+      ...options.config
     },
     services: options.services ?? {},
     models: options.models ?? {},
-    controllers: options.controllers ?? {},
-    ...(options.middleware && { middleware: options.middleware }),
     ...(options.validator && { validator: options.validator })
   }) as TestApp
-
-  const { admin } = options
-  if (admin) {
-    // Build the vite config with the scenario's views when the started app sets
-    // up its vite dev server.
-    app.loadAdminViteConfig = async () =>
-      app.defineAdminViteConfig({
-        server: {
-          // Serve HMR through the app's server, for the same reason as above.
-          hmr: { server: app.server! }
-        },
-        resolve: {
-          alias: [
-            {
-              find: '#views',
-              replacement: admin.views
-            }
-          ]
-        },
-        css: {
-          preprocessorOptions: {
-            scss: {
-              silenceDeprecations: ['import']
-            }
-          }
-        },
-        // Skip the depsOptimizer discovery scan so vite doesn't dispatch
-        // background `resolveId`/`load`/`transform` calls during startup.  The
-        // scan's in-flight promises aren't canceled by `discover.cancel()` at
-        // teardown (vite 8) and stay stuck in `pluginContainer._processesing`,
-        // making `pluginContainer.close()` hang indefinitely on workers that
-        // never visit /admin/ (e.g. programmatic-only playwright workers).
-        // Same workaround vitest applies for tests, see vitest commit e379f64.
-        optimizeDeps: { noDiscovery: true, include: [] },
-        // Give each checkout, scenario and worker its own cache, as their
-        // vite servers optimize dependencies concurrently, and they share the
-        // admin root:
-        cacheDir: path.resolve(
-          import.meta.dirname,
-          '../node_modules/.vite-e2e',
-          admin.name,
-          process.env.TEST_PARALLEL_INDEX ?? '0'
-        )
-      })
-  }
 
   return app
 }
 
-export function stubSession(app: TestApp) {
-  const user = { id: 1, username: 'test', name: 'Test' }
-  app.use(async (ctx, next) => {
-    if (ctx.path === '/api/capabilities') {
-      ctx.body = {}
-      return
-    }
-    // The user of the session and of the account settings:
-    if (ctx.path === '/api/self' && ctx.method === 'GET') {
-      ctx.body = user
-      return
-    }
-    await next()
-  })
+type Adapter = ReturnType<typeof createObjectionAdapter>
+
+interface ServeTestAppOptions {
+  host?: string
+  port?: number
+  /** The users of the API, who log in through one of the controllers. Without
+   * them, the admin gets a stubbed user. */
+  users?: (adapter: Adapter) => Users
+  /** The controllers of `/api`, defined once the app is set up, as they read
+   * its models. */
+  controllers?: (context: {
+    app: TestApp
+    users?: Users
+  }) => ControllerDefinition[]
+  /** Routes of the test itself, before the API and the admin. */
+  routes?: (hono: Hono) => void
+  admin?: {
+    /** Name of the scenario, used for its Vite cache directory. */
+    name: string
+    /** Path to the scenario's views module, aliased as `#views`. */
+    views: string
+    /** Merged into the admin's api config. */
+    api?: Record<string, unknown>
+  }
 }
 
-export function getAppUrl(app: TestApp): string {
-  const address = app.server?.address?.()
-  if (address && typeof address === 'object') {
-    return `http://${app.config.server!.host}:${address.port}`
+// The user of the stubbed session and of the account settings:
+const stubbedUser = { id: 1, username: 'test', name: 'Test' }
+
+/**
+ * Sets up `app` and serves its API and admin until `close()`.
+ */
+export async function serveTestApp(
+  app: TestApp,
+  options: ServeTestAppOptions = {}
+) {
+  await app.setup()
+  const adapter = createObjectionAdapter(app)
+  const users = options.users?.(adapter)
+  // Without the secure headers, as their content security policy blocks the
+  // admin's vite client, e.g. its websocket.
+  const hono = createHono({ secureHeaders: false })
+  options.routes?.(hono)
+  if (!users) {
+    hono.get('/api/capabilities', c => c.json({}))
+    hono.get('/api/self', c => c.json(stubbedUser))
   }
-  throw new Error('Server not listening')
+  hono.route(
+    '/api',
+    createApi({
+      controllers: options.controllers?.({ app, users }) ?? [],
+      users,
+      adapter
+    })
+  )
+  const admin = options.admin && (await createTestAdmin(options.admin))
+  if (admin) {
+    hono.route('/admin', admin)
+  }
+  const { host: hostname = host, port = 0 } = options
+  const { server, close } = await serve(hono, {
+    host: hostname,
+    port,
+    services: admin ? [app, admin] : [app]
+  })
+  const address = server.address() as AddressInfo
+  return {
+    url: `http://${hostname}:${address.port}`,
+    async close() {
+      // Don't wait for the connections that browsers keep alive:
+      ;(server as Server).closeAllConnections()
+      await close()
+    }
+  }
+}
+
+async function createTestAdmin({
+  name,
+  views,
+  api
+}: NonNullable<ServeTestAppOptions['admin']>) {
+  return createAdmin({
+    base: '/admin',
+    api: { url: '/api/', normalizePaths: true, ...api },
+    authorize: true,
+    vite: await defineAdminViteConfig({
+      // All scenarios share one admin entry, which imports `#views`.
+      root: adminRoot,
+      base: '/admin',
+      mode: 'development',
+      resolve: {
+        alias: [
+          {
+            find: '#views',
+            replacement: views
+          }
+        ]
+      },
+      css: {
+        preprocessorOptions: {
+          scss: {
+            silenceDeprecations: ['import']
+          }
+        }
+      },
+      // Skip the depsOptimizer discovery scan so vite doesn't dispatch
+      // background `resolveId`/`load`/`transform` calls during startup.  The
+      // scan's in-flight promises aren't canceled by `discover.cancel()` at
+      // teardown (vite 8) and stay stuck in `pluginContainer._processesing`,
+      // making `pluginContainer.close()` hang indefinitely on workers that
+      // never visit /admin/ (e.g. programmatic-only playwright workers).
+      // Same workaround vitest applies for tests, see vitest commit e379f64.
+      optimizeDeps: { noDiscovery: true, include: [] },
+      // Give each checkout, scenario and worker its own cache, as their
+      // vite servers optimize dependencies concurrently, and they share the
+      // admin root:
+      cacheDir: path.resolve(
+        import.meta.dirname,
+        '../node_modules/.vite-e2e',
+        name,
+        process.env.TEST_PARALLEL_INDEX ?? '0'
+      )
+    })
+  })
 }

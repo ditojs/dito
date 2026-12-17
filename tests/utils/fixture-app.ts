@@ -1,68 +1,19 @@
 import path from 'path'
 import type { Browser, Page } from '@playwright/test'
 import { test as base } from './browser-errors.js'
+import type { ControllerDefinition } from '@ditojs/next'
 import {
-  AdminController,
-  ModelController,
-  type ApplicationControllers,
-  type Model,
-  type ModelControllerActions,
-  type ModelControllerMemberActions,
-  type Services
-} from '@ditojs/server'
-import {
-  createTestApp,
-  getAppUrl,
-  stubSession
-} from './app.js'
+  defineModelController,
+  type ModelControllerDefinition
+} from '@ditojs/objection'
+import type { Model } from '@ditojs/server'
+import { hyphenate } from '@ditojs/utils'
+import { createTestApp, serveTestApp } from './app.js'
 import { createTestDatabase } from './database.js'
 import { waitForUrl } from './net.js'
 
 type TestApp = ReturnType<typeof createTestApp>
-
-interface StartTestAppOptions {
-  /** The scenario's directory, containing its `views.ts`. */
-  dirname: string
-  models: Record<string, typeof Model>
-  controllers: Record<string, unknown>
-  services?: Services
-  config?: Record<string, unknown>
-  /** Merged into the admin's api config. */
-  api?: Record<string, unknown>
-}
-
-/** Create the embedded app + auth stub. Returns the unstarted app. */
-export function startTestApp(opts: StartTestAppOptions): TestApp {
-  const app = createTestApp({
-    models: opts.models,
-    controllers: opts.controllers,
-    services: opts.services,
-    admin: {
-      name: path.basename(opts.dirname),
-      views: path.join(opts.dirname, 'views.ts'),
-      api: { url: '/api/', ...opts.api }
-    },
-    config: opts.config
-  })
-  // Scenarios with users of their own log in through their controller:
-  if (!opts.api?.users) {
-    stubSession(app)
-  }
-  return app
-}
-
-/** Initialise the in-process PGlite schema from the app's models. */
-export async function bootTestDb(app: TestApp): Promise<void> {
-  await createTestDatabase(app)
-}
-
-/** Start the HTTP server and wait for /admin/ to respond. Returns the url. */
-export async function startAndWaitForAdmin(app: TestApp): Promise<string> {
-  await app.start()
-  const url = getAppUrl(app)
-  await waitForUrl(`${url}/admin/`)
-  return url
-}
+type ServeOptions = NonNullable<Parameters<typeof serveTestApp>[1]>
 
 /** Visit the admin once to warm its Vite dev server, so the first test
  * doesn't pay the cold-compile cost (avoids timeouts in CI). */
@@ -75,29 +26,25 @@ export async function warmAdmin(browser: Browser, url: string): Promise<void> {
   }
 }
 
-/** Stop the server and release knex/connection resources. */
-export async function teardownTestApp(app: TestApp): Promise<void> {
-  // Suppress errors during teardown — closing connections triggers
-  // expected "Premature close" errors from in-flight responses.
-  app.off('error', app.logError)
-  app.server?.closeAllConnections()
-  await app.stop()
-  await app.knex?.destroy()
-}
-
 /**
- * Base class for scenario controllers, allowing the usual CRUD actions.
- * Scenarios extend it to configure scopes, graphs, relations, etc.
+ * Defines a model controller that allows the usual CRUD actions to everyone.
+ * Scenarios pass scopes, graphs, relations, etc., and actions of their own.
  */
-export class ScenarioController extends ModelController {
-  // Typed as actions, so that scenarios can add actions of their own.
-  override collection: ModelControllerActions<this> = {
-    allow: ['get', 'post']
-  }
-
-  override member: ModelControllerMemberActions<this> = {
-    allow: ['get', 'patch', 'delete']
-  }
+export function defineScenarioController(
+  definition: ModelControllerDefinition
+) {
+  return defineModelController({
+    authorize: true,
+    ...definition,
+    actions: {
+      'get': true,
+      'post': true,
+      'get :id': true,
+      'patch :id': true,
+      'delete :id': true,
+      ...definition.actions
+    }
+  })
 }
 
 export interface ScenarioOptions {
@@ -106,18 +53,25 @@ export interface ScenarioOptions {
   /** Models to register. Rows are deleted before each test, in reverse
    * order, so list related models after the ones they depend on. */
   models: Record<string, typeof Model>
-  /** Controllers, keyed by name. Models without a controller named after
-   * their plural (e.g. `Widgets` for `Widget`) get a `ScenarioController`. */
-  controllers?: ApplicationControllers
-  /** Services, e.g. `PasskeyService`. */
-  services?: Services
+  /** The users who log in through one of the controllers, instead of the
+   * stubbed session. */
+  users?: ServeOptions['users']
+  /** Controllers, defined once the app is set up. Models without a controller
+   * at the path of their plural (e.g. `widgets` for `Widget`) get one from
+   * `defineScenarioController()`. */
+  controllers?: ServeOptions['controllers']
+  /** Routes of the scenario itself, before the API and the admin. */
+  routes?: ServeOptions['routes']
   /** Extra tables to clear before the models, e.g. join tables. */
   tables?: string[]
   /** Extra config merged into the app config. */
   config?: Record<string, unknown>
-  /** Merged into the admin's api config, e.g. `users` to log in through a
-   * `UsersController` instead of the stubbed session. */
+  /** Merged into the admin's api config, e.g. `users` with the path of the
+   * users' controller. */
   api?: Record<string, unknown>
+  /** By default a loopback address and a free port. */
+  host?: string
+  port?: number
   /** Runs once after the database is created, before the app starts, e.g.
    * to create join tables that `createTestDatabase()` doesn't derive. */
   setup?: (app: TestApp) => Promise<void>
@@ -133,53 +87,65 @@ export interface ScenarioOptions {
 export async function startScenario({
   dirname,
   models,
-  controllers = {},
-  services,
+  users,
+  controllers,
+  routes,
   tables = [],
   config,
-  api: adminApi,
+  api,
+  host,
+  port,
   setup,
   beforeEach
 }: ScenarioOptions) {
-  const api: Record<string, unknown> = { ...controllers }
-  for (const modelClass of Object.values(models)) {
-    const name = `${modelClass.name}s`
-    if (!api[name]) {
-      // Name the class, as Dito derives the controller's path from it.
-      api[name] = Object.defineProperty(
-        class extends ScenarioController {
-          override modelClass = modelClass
-        },
-        'name',
-        { value: name }
-      )
-    }
-  }
-  const modelClasses = Object.values(models).reverse()
-
-  const app = startTestApp({
-    dirname,
-    models,
-    controllers: { admin: AdminController, api },
-    services,
-    config,
-    api: adminApi
-  })
-  await bootTestDb(app)
+  const modelClasses = Object.values(models)
+  const app = createTestApp({ models, config })
+  await createTestDatabase(app)
   await setup?.(app)
-  const url = await startAndWaitForAdmin(app)
+  const { url, close } = await serveTestApp(app, {
+    host,
+    port,
+    users,
+    controllers(context) {
+      const definitions: ControllerDefinition[] = controllers?.(context) ?? []
+      const paths = definitions.map(({ path }) => path)
+      return [
+        ...definitions,
+        ...modelClasses
+          .map(model => ({ model, path: `${hyphenate(model.name)}s` }))
+          .filter(({ path }) => !paths.includes(path))
+          .map(defineScenarioController)
+      ]
+    },
+    routes,
+    admin: {
+      name: path.basename(dirname),
+      views: path.join(dirname, 'views.ts'),
+      api
+    }
+  })
+  await waitForUrl(`${url}/admin/`)
 
   const reset = async () => {
     for (const table of tables) {
       await app.knex.table(table).delete()
     }
-    for (const modelClass of modelClasses) {
+    for (const modelClass of modelClasses.toReversed()) {
       await modelClass.query().delete()
     }
     await beforeEach?.()
   }
 
-  return { app, url, reset }
+  /** Stops the server and releases the knex connection. */
+  const stop = async () => {
+    // Suppress errors during teardown — closing connections triggers
+    // expected "Premature close" errors from in-flight responses.
+    app.off('error', app.logError)
+    await close()
+    await app.knex.destroy()
+  }
+
+  return { app, url, reset, stop }
 }
 
 /**
@@ -200,7 +166,7 @@ export function defineScenario(options: ScenarioOptions) {
         try {
           await use(scenario.url)
         } finally {
-          await teardownTestApp(scenario.app)
+          await scenario.stop()
         }
       },
       // Starting the app and compiling its admin takes as long as it takes,

@@ -1,5 +1,4 @@
 import { isObject, isFunction, asArray } from '@ditojs/utils'
-import { getInheritanceChain } from './object.ts'
 import type { PlainObject } from '../types.ts'
 
 /**
@@ -71,43 +70,3 @@ export function parseHandlerDefinition(definition: PlainObject) {
     extra
   }
 }
-
-// Parse the handler definitions on all levels of `values` once, as levels are
-// shared, and replace object-form ones with their handlers, so `super` finds
-// functions, and let `super` in `handler()` reach the parent level:
-export function convertHandlerDefinitions(values: PlainObject) {
-  for (const level of getInheritanceChain(values)) {
-    const definitions = definitionsByLevel.get(level) ?? {}
-    for (const [key, value] of Object.entries(level)) {
-      definitions[key] ??= parseHandlerDefinition(value)
-      if (isObject(value) && definitions[key]) {
-        level[key] = definitions[key].handler
-        Object.setPrototypeOf(value, Object.getPrototypeOf(level))
-      }
-    }
-    definitionsByLevel.set(level, definitions)
-  }
-}
-
-// Get the definition of `values[key]` as given on the level that defines it:
-export function getHandlerDefinition(values: PlainObject, key: string) {
-  const level = getInheritanceChain(values).find(
-    object => Object.hasOwn(object, key)
-  )
-  // `convertHandlerDefinitions()` parsed all levels of `values`:
-  return definitionsByLevel.get(level!)![key]
-}
-
-// Collect the `authorize` settings of the handlers that `level` defines:
-export function getOwnHandlerAuthorize(level: PlainObject) {
-  // `convertHandlerDefinitions()` parsed all levels of the values:
-  const definitions = definitionsByLevel.get(level)!
-  const entries = Object.keys(level).map(
-    key => [key, definitions[key]?.authorize]
-  )
-  return Object.fromEntries(
-    entries.filter(([, authorize]) => authorize != null)
-  )
-}
-
-const definitionsByLevel = new WeakMap<object, PlainObject>()

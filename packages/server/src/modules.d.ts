@@ -26,11 +26,3 @@ declare module 'leather' {
     height: number
   }
 }
-
-declare module 'passthrough-counter' {
-  import { Transform } from 'stream'
-
-  export default class Counter extends Transform {
-    length: number
-  }
-}

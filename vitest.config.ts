@@ -6,10 +6,10 @@ import createVuePlugin from '@vitejs/plugin-vue'
 const componentTests = [
   'packages/ui/src/**/*.test.*',
   'packages/admin/src/*.test.*',
-  'packages/admin/src/!(server|vite)/**/*.test.*',
-  // The admin's tests against servers:
-  'tests/admin/**/*.test.*'
+  'packages/admin/src/!(server|vite)/**/*.test.*'
 ]
+// The admin's tests against servers:
+const adminServerTests = ['tests/admin/**/*.test.*']
 const excludedDirectories = [
   '**/node_modules/**',
   '**/e2e/**',
@@ -41,7 +41,11 @@ export default defineConfig({
           // collecting pglite's dead wasm code, and crashes the worker:
           // https://github.com/nodejs/node/issues/66366
           execArgv: ['--no-wasm-code-gc'],
-          exclude: [...excludedDirectories, ...componentTests]
+          exclude: [
+            ...excludedDirectories,
+            ...componentTests,
+            ...adminServerTests
+          ]
         }
       },
       {
@@ -51,6 +55,15 @@ export default defineConfig({
           name: 'components',
           include: componentTests,
           environment: 'happy-dom'
+        }
+      },
+      {
+        extends: true,
+        plugins: [createVuePlugin()],
+        test: {
+          name: 'admin-server',
+          include: adminServerTests,
+          environment: './tests/admin/environment.ts'
         }
       }
     ],

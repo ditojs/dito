@@ -6,10 +6,9 @@ import { PassThrough, Readable } from 'stream'
 import { Application } from '../app/Application.ts'
 import { Storage } from './Storage.ts'
 import { AssetFile } from './AssetFile.ts'
-import type multer from '@koa/multer'
-import type { IncomingMessage } from 'http'
+import type multer from 'multer'
 import type { PlainObject } from '../types.ts'
-import type { StorageFile } from './Storage.ts'
+import type { StorageFile, UploadRequest } from './Storage.ts'
 
 function createApp(app: PlainObject = { keys: ['test-secret'] }) {
   return new Application({
@@ -223,7 +222,6 @@ function createUploadEngine(): multer.StorageEngine {
       })
     },
     _removeFile(req, file, callback) {
-      // @ts-expect-error The types of @koa/multer lack `null` for no error.
       callback(null)
     }
   }
@@ -622,16 +620,9 @@ describe('Storage: signatures', () => {
 })
 
 describe('Storage: uploads', () => {
-  it('returns no upload storage and handler without a multer storage', () => {
+  it('returns no upload storage without a multer storage', () => {
     const storage = createMemoryStorage()
     expect(storage.getUploadStorage({})).toBe(null)
-    expect(storage.getUploadHandler({})).toBe(null)
-  })
-
-  it('returns an upload handler middleware with a multer storage', () => {
-    const storage = createMemoryStorage()
-    storage.storage = createUploadEngine()
-    expect(storage.getUploadHandler({})).toBeTypeOf('function')
   })
 
   it('creates upload storages that inherit from the multer storage', () => {
@@ -648,7 +639,7 @@ describe('Storage: uploads', () => {
     const uploadStorage = storage.getUploadStorage({})
     const result = await new Promise<UploadedFile>((resolve, reject) => {
       uploadStorage!._handleFile(
-        {} as IncomingMessage,
+        {} as UploadRequest,
         createUpload([Buffer.from('text')], 'text/plain'),
         (err, result) => (err ? reject(err) : resolve(result as UploadedFile))
       )
@@ -666,7 +657,7 @@ describe('Storage: uploads', () => {
     const uploadStorage = storage.getUploadStorage({})
     const error = await new Promise<Error>(resolve => {
       uploadStorage!._handleFile(
-        {} as IncomingMessage,
+        {} as UploadRequest,
         createUpload([]),
         resolve
       )
@@ -685,7 +676,7 @@ describe('Storage: uploads', () => {
       header.subarray(10),
       rest
     ])
-    const result = (await storage._handleUpload({} as IncomingMessage, file, {
+    const result = (await storage._handleUpload({} as UploadRequest, file, {
       readDimensions: true
     })) as UploadedFile
     expect(file.width).toBe(320)
@@ -699,7 +690,7 @@ describe('Storage: uploads', () => {
     const storage = createMemoryStorage()
     storage.storage = createUploadEngine()
     const file = createUpload([Buffer.from('not an image')], 'video/mp4')
-    const result = (await storage._handleUpload({} as IncomingMessage, file, {
+    const result = (await storage._handleUpload({} as UploadRequest, file, {
       readDimensions: true
     })) as UploadedFile
     expect(file.width).toBeUndefined()
@@ -719,7 +710,7 @@ describe('Storage: uploads', () => {
       mimetype: 'video/mp4',
       stream: stream as Readable
     } as StorageFile
-    const promise = storage._handleUpload({} as IncomingMessage, file, {
+    const promise = storage._handleUpload({} as UploadRequest, file, {
       readDimensions: true
     })
     const head = Buffer.alloc(9 * 1024 * 1024)
@@ -746,7 +737,7 @@ describe('Storage: uploads', () => {
       mimetype: 'image/png',
       stream: stream as Readable
     } as StorageFile
-    const promise = storage._handleUpload({} as IncomingMessage, file, {
+    const promise = storage._handleUpload({} as UploadRequest, file, {
       readDimensions: true
     })
     // Emit `end` directly, so a thrown error surfaces here and not as an
@@ -766,7 +757,7 @@ describe('Storage: uploads', () => {
       chunks.push(data.subarray(offset, offset + 16))
     }
     const file = createUpload(chunks)
-    const result = (await storage._handleUpload({} as IncomingMessage, file, {
+    const result = (await storage._handleUpload({} as UploadRequest, file, {
       readDimensions: true,
       readColorProfile: true
     })) as UploadedFile
@@ -779,7 +770,7 @@ describe('Storage: uploads', () => {
     const storage = createMemoryStorage()
     storage.storage = createUploadEngine()
     const file = createUpload([Buffer.from('not an image')])
-    const result = (await storage._handleUpload({} as IncomingMessage, file, {
+    const result = (await storage._handleUpload({} as UploadRequest, file, {
       readColorProfile: true
     })) as UploadedFile
     expect(file.profile).toBeUndefined()
@@ -791,7 +782,7 @@ describe('Storage: uploads', () => {
     const storage = createMemoryStorage()
     storage.storage = createUploadEngine()
     const file = createUpload([createPngHeader(10, 10)], 'application/pdf')
-    await storage._handleUpload({} as IncomingMessage, file, {
+    await storage._handleUpload({} as UploadRequest, file, {
       readDimensions: true
     })
     expect(file.width).toBeUndefined()
@@ -801,7 +792,7 @@ describe('Storage: uploads', () => {
     const storage = createMemoryStorage()
     storage.storage = createUploadEngine()
     const file = createUpload([createPngHeader(10, 10)])
-    await storage._handleUpload({} as IncomingMessage, file, {})
+    await storage._handleUpload({} as UploadRequest, file, {})
     expect(file.width).toBeUndefined()
   })
 })

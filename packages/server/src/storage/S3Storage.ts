@@ -5,10 +5,13 @@ import { PassThrough, Readable } from 'stream'
 import { fileTypeFromBuffer } from 'file-type'
 import { readMediaAttributes } from 'leather'
 import { isString } from '@ditojs/utils'
-import { Storage, type StorageFile } from './Storage.ts'
+import {
+  Storage,
+  type StorageFile,
+  type UploadRequest
+} from './Storage.ts'
 import { importPeer } from '../utils/module.ts'
-import type multer from '@koa/multer'
-import type { IncomingMessage } from 'http'
+import type multer from 'multer'
 import type { PlainObject } from '../types.ts'
 
 export class S3Storage extends Storage {
@@ -70,7 +73,7 @@ export class S3Storage extends Storage {
     // types of multer's callbacks:
     this.storage = {
       _handleFile: callbackify(
-        async (req: IncomingMessage, file: StorageFile) => {
+        async (req: UploadRequest, file: StorageFile) => {
           const key = this.getUniqueKey(file.originalname)
           const { type, stream } = await getContentType(file)
           // Store the determined width and height as meta-data on the s3 object
@@ -88,7 +91,7 @@ export class S3Storage extends Storage {
         }
       ),
 
-      _removeFile: callbackify((req: IncomingMessage, file: StorageFile) =>
+      _removeFile: callbackify((req: UploadRequest, file: StorageFile) =>
         this._removeFile(file)
       )
     } as unknown as multer.StorageEngine
