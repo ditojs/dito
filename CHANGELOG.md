@@ -3,6 +3,33 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 7.3.0 (2026-12-17)
+
+### Behaviour changes
+
+- **admin:** Only the response of a list's own `resource` can hold the list as
+  `{ results, total }`, also as part of the whole data of its view. Lists in the
+  data of forms and further lists of views have to be arrays.
+
+### New
+
+- **server:** `readColorProfile` in a model's or controller's `assets` reads the
+  color space of the ICC profile that uploaded JPEG and PNG images embed into
+  the new `profile` of their file objects, e.g. `'gray'` or `'rgb'`, see
+  [File objects](docs/guide/server/storages.md#file-objects).
+- **server:** `storage.readFileAttributes(file, config)` reads `width`,
+  `height` and `profile` of files that are already stored, see
+  [`readFileAttributes()`](docs/api/server/storage.md#readfileattributes).
+- **admin:** `defineView()`, `defineForm()` and `defineField()` let editors check
+  and complete the options of schemas, also in JavaScript, see
+  [Defining schemas](docs/api/admin/types.md#defining-schemas).
+
+### Fixes
+
+- **admin:** In views that load their whole data through the resource of a
+  paginated list, `computeValue()` no longer sees the list as
+  `{ results, total }` before it is unwrapped.
+
 ## 7.2.0 (2026-12-16)
 
 ### Behaviour changes
