@@ -12,7 +12,6 @@ introductions and examples, see the guides in the [docs](../index.md).
 | [@ditojs/admin](./admin/index.md)                          | The admin interface: `DitoAdmin`, view and form schemas, contexts, events and custom types.                  |
 | [@ditojs/ui](./ui.md)                                      | The public Vue 3 components, helpers and styles that the admin is built with.                                |
 | [@ditojs/utils](./utils.md)                                | Helpers for type checks, objects, strings, dates, data paths, timers and promises, for Node.js and browsers. |
-| [@ditojs/router](./router.md)                              | A standalone HTTP router.                                                                                    |
 | [@ditojs/schema](./server/validator.md#shared-definitions) | The validation definitions that the server and the admin share: formats, keywords and messages.              |
 
 All packages are ES modules. Their entry points are listed on each package's

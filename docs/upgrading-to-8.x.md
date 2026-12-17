@@ -41,6 +41,7 @@ unchanged imports of `Application`, `Model` and the others fail in
 | `autoprefixer`                                           | New peer of `@ditojs/admin`, along with `vite`                                                 |
 | `@simplewebauthn/server`, `aaguids`, `otpauth`           | No longer peers: `@ditojs/auth` depends on them                                                |
 | `@ditojs/build`                                          | No longer a peer                                                                               |
+| `@ditojs/router`                                         | No longer released, as the server routes with Hono: apps that use it stay on 7.x               |
 | `koa` and its middleware, e.g. `koa-mount`, `koa-static` | No longer used: remove them, unless the app uses them itself                                   |
 
 ## Starting the server
