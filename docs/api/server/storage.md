@@ -7,7 +7,7 @@ import { Storage, AssetFile } from '@ditojs/app'
 Storages keep the files of asset properties and controller uploads. They are
 configured in [`config.storages`](application.md#applicationconfig), keyed by
 name, referenced by that name from model [`assets`](model.md#static-assets) and
-controller [`assets`](controllers.md#assets), and available as
+the uploads of [controllers](controllers.md), and available as
 `app.getStorage(name)`. See [Storages and
 assets](../../guide/server/storages.md).
 
@@ -342,17 +342,17 @@ Converts a multer upload file to an [`AssetFileObject`](#assetfileobject), with
 `url` and `signature`. `convertStorageFiles(storageFiles)` converts an array.
 Returns [`AssetFileObject`](#assetfileobject).
 
-### getUploadHandler()
+### getUploadStorage()
 
 ```js
-const middleware = storage.getUploadHandler(config)
+const engine = storage.getUploadStorage(config)
 ```
 
-Returns Koa middleware that receives multipart uploads into the storage, with
-the multer options in `config` (plus `readDimensions` and `readColorProfile`).
-Used by controller asset routes. `getUploadStorage(config)` returns the multer
-storage engine it uses.
-Returns `Koa.Middleware | null`: `null` before `setup()`.
+Returns the [multer](https://github.com/expressjs/multer) storage engine that
+receives multipart uploads into the storage, with the multer options in
+`config` (plus `readDimensions` and `readColorProfile`). `defineUploads()` of `@ditojs/objection` uses
+it for the upload actions of controllers. Returns `multer.StorageEngine | null`:
+`null` before `setup()`.
 
 ## Custom storages
 

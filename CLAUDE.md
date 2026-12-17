@@ -4,11 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Architecture Overview
 
-Dito.js is a declarative web framework with two main components: **Dito.js Server** (API-driven development with Koa.js/Objection.js) and **Dito.js Admin** (Vue.js admin interface). This is a monorepo managed by Lerna and pnpm workspaces.
+Dito.js is a declarative web framework with two main components: **Dito.js Server** (API-driven development with Hono/Objection.js) and **Dito.js Admin** (Vue.js admin interface). This is a monorepo managed by Lerna and pnpm workspaces.
 
 ## Package Structure
 
 - **packages/app/**: Application with models, storages, services and CLI
+- **packages/server/**: HTTP server on Hono, with controllers and actions
+- **packages/objection/**: Model controllers and uploads, on Objection.js
+- **packages/auth/**: Users, sessions, passkeys and TOTP
 - **packages/admin/**: Vue.js admin interface with forms, types, and schema components
 - **packages/ui/**: Shared Vue.js UI components and styles
 - **packages/utils/**: Utility functions for arrays, objects, strings, dates, etc.
@@ -94,7 +97,7 @@ pnpm run clean
 
 ## Key Technologies
 
-- **Server**: Koa.js, Objection.js, Knex.js, AJV schema validation
+- **Server**: Hono, Objection.js, Knex.js, AJV and Zod schema validation
 - **Admin/UI**: Vue 3, Vite, TipTap (rich text), Vue Router
 - **Database**: Objection.js ORM with Knex.js query builder
 - **Build**: Vite for frontend packages, ESLint + Stylelint + Prettier (with prettier-plugin-penere)

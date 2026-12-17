@@ -45,7 +45,7 @@ export * from './MailService.js'
 // src/server/app.js
 import * as services from './services/index.js'
 
-const app = new Application({ config, models, controllers, services })
+const app = new Application({ config, models, services })
 ```
 
 ```js
@@ -95,16 +95,15 @@ Code that uses a service that may be turned off checks for it:
 
 When the application is set up, it stores `config.services[name]` as
 `this.config` and awaits `initialize()`, for asynchronous setup. `start()` is
-called when the application starts, before it listens, and `stop()` once it
-has stopped. See the [`Service` API](../../api/server/service.md#methods).
+called when the application starts, and `stop()` once it has stopped. See the [`Service` API](../../api/server/service.md#methods).
 
 All of them are optional. The application sets up storages first, then
-services, then models and controllers, so services can use storages in
-`initialize()`, and models can use services in their own `initialize()`.
+services, then models, so services can use storages in `initialize()`, and
+models can use services in their own `initialize()`.
 
 `initialize()` also runs when the application is only set up, e.g. by
 `dito console` or scripts that call `app.setup()`. Work that should only happen
-in a running server, such as timers, belongs in `start()`:
+in a started application, such as timers, belongs in `start()`:
 
 ```js
 export class RatesService extends Service {
@@ -124,16 +123,23 @@ Models, controllers and other services reach a service through the
 application:
 
 ```js
-export class Orders extends ModelController {
-  modelClass = Order
+import { defineModelController } from '@ditojs/objection'
+import app from '../app.js'
+import { Order } from '../models/index.js'
 
-  static hooks = {
-    async 'after:collection:post'(ctx, order) {
-      const customer = await order.$customer.query().first()
-      await this.app.services.mail.sendOrderConfirmation(order, customer)
+export const orders = defineModelController({
+  model: Order,
+  path: 'orders',
+  authorize: 'sales',
+  actions: {
+    async 'post'({ em, next }) {
+      const order = await next()
+      const customer = await order.$relatedQuery('customer', em)
+      await app.services.mail.sendOrderConfirmation(order, customer)
+      return order
     }
   }
-}
+})
 ```
 
 `this.logger` is a logger named after the service.

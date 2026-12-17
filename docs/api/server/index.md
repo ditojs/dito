@@ -1,19 +1,29 @@
 # @ditojs/app
 
 ```js
-import { Application, Model, ModelController } from '@ditojs/app'
+import { Application, Model } from '@ditojs/app'
 ```
 
-The server framework: a [Koa](https://koajs.com/) application with
-[Objection.js](https://vincit.github.io/objection.js/) models, REST
-controllers derived from them, services, file storages and JSON schema
-validation. The package has one entry point, `@ditojs/app`, with its
-TypeScript types; deep imports aren't supported.
+The application of a Dito.js server, with
+[Objection.js](https://vincit.github.io/objection.js/) models, services, file
+storages and JSON schema validation. The package has one entry point,
+`@ditojs/app`, with its TypeScript types; deep imports aren't supported.
 
 Everything not listed here is internal. Members marked _Hook_ are meant to be
 overridden in subclasses; _Hook, call `super`_ means that overrides have to
 call the inherited method. The [server guide](../../guide/server/index.md)
 explains the concepts; these pages list the members.
+
+## Server packages
+
+`@ditojs/app` is one of the four packages of the server:
+
+| Package             | Description                                                                                                    |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `@ditojs/app`       | The application, models, queries, validation, services and storages, listed on this page.                      |
+| `@ditojs/server`    | Controllers, actions and the HTTP server, on [Hono](https://hono.dev/), see [Controllers](controllers.md).     |
+| `@ditojs/objection` | Model controllers, uploads and the adapter for the models of `@ditojs/app`, see [Controllers](controllers.md). |
+| `@ditojs/auth`      | Users, sessions and logins, see [Auth](auth.md).                                                               |
 
 ## Pages
 
@@ -22,30 +32,25 @@ explains the concepts; these pages list the members.
 - [Model](model.md): model definitions, static and instance members, and
   the mixins for timestamps, users, sessions and asset records.
 - [QueryBuilder](query-builder.md): scopes, filters, `find()`, graphs.
-- [Controllers](controllers.md): actions, parameters, authorization, and the
-  model, relation, users and admin controllers.
+- [Controllers](controllers.md): the API of `@ditojs/server` and
+  `@ditojs/objection`.
+- [Auth](auth.md): the API of `@ditojs/auth`.
 - [Service](service.md): application services.
 - [Storage](storage.md): file storages and asset files.
 - [Validator](validator.md): schemas, keywords, formats and types.
-- [Errors](errors.md): the errors sent as responses.
+- [Errors](errors.md): the errors of `@ditojs/app`.
 
 ## Classes
 
-| Export                                                                                 | Description                                                                             |
-| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| [`Application`](application.md)                                                        | The server application and its configuration.                                           |
-| [`Model`](model.md)                                                                    | The base class of models.                                                               |
-| [`QueryBuilder`](query-builder.md)                                                     | The query builder of models.                                                            |
-| [`Controller`](controllers.md)                                                         | The base class of controllers.                                                          |
-| [`CollectionController`](controllers.md#collectioncontroller)                          | The base of model and relation controllers.                                             |
-| [`ModelController`](controllers.md#modelcontroller)                                    | REST controller of a model's collection, members and relations.                         |
-| [`RelationController`](controllers.md#relationcontroller)                              | The controllers of a model controller's relations.                                      |
-| [`UsersController`](controllers.md#userscontroller)                                    | Model controller with login, logout, session, passkey, TOTP and password reset actions. |
-| [`AdminController`](controllers.md#admincontroller)                                    | Serves the Dito.js Admin.                                                               |
-| [`Service`](service.md)                                                                | The base class of services.                                                             |
-| [`PasskeyService`](service.md#passkeyservice), [`TotpService`](service.md#totpservice) | The services of passkeys and TOTP for `UsersController`.                                |
-| [`Storage`](storage.md), [`AssetFile`](storage.md#assetfile)                           | File storages and their files.                                                          |
-| [`Validator`](validator.md)                                                            | The JSON schema validator.                                                              |
+| Export                                                       | Description                             |
+| ------------------------------------------------------------ | --------------------------------------- |
+| [`Application`](application.md)                              | The application and its configuration.  |
+| [`useApp()`](application.md#useapp)                          | Returns the application of the process. |
+| [`Model`](model.md)                                          | The base class of models.               |
+| [`QueryBuilder`](query-builder.md)                           | The query builder of models.            |
+| [`Service`](service.md)                                      | The base class of services.             |
+| [`Storage`](storage.md), [`AssetFile`](storage.md#assetfile) | File storages and their files.          |
+| [`Validator`](validator.md)                                  | The JSON schema validator.              |
 
 ## Mixins and models
 
@@ -77,26 +82,22 @@ migrations from models, and starts an interactive console.
 ## Errors
 
 [`ResponseError`](errors.md) and its subclasses `AssetError`,
-`AuthenticationError`, `AuthorizationError`, `ControllerError`,
-`DatabaseError`, `GraphError`, `ModelError`, `NotFoundError`,
-`NotImplementedError`, `QueryBuilderError`, `RelationError` and
-`ValidationError`.
+`AuthenticationError`, `AuthorizationError`, `DatabaseError`, `GraphError`,
+`ModelError`, `NotFoundError`, `NotImplementedError`, `QueryBuilderError`,
+`RelationError` and `ValidationError`.
 
 ## Types
 
 Main TypeScript types, besides the classes above:
 
-| Type                                                                                                                                                        | Description                                                                                      |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `ApplicationConfig`, `AdminConfig`, `ApiConfig`                                                                                                             | [Configuration](application.md#applicationconfig).                                               |
-| `ApplicationServices`, `ApplicationStorages`, `KoaContextState`                                                                                             | Interfaces to augment for typed `app.services`, `app.storages` and `ctx.state`.                  |
-| `ModelProperty`, `ModelProperties`, `ModelRelation`, `ModelRelations`, `ModelScope(s)`, `ModelFilter(s)`, `ModelModifier(s)`, `ModelHooks`, `ModelAsset(s)` | [Model definitions](model.md#definitions).                                                       |
-| `QueryFilterTypes`                                                                                                                                          | Interface to augment with custom filter types.                                                   |
-| `GraphWriteOptions`, `QueryParameterOptions`                                                                                                                | [Query builder](query-builder.md) options.                                                       |
-| `ControllerAction(s)`, `ModelControllerAction(s)`, `Authorize`, `ControllerAsset(s)`                                                                        | [Controller](controllers.md) definitions.                                                        |
-| `StorageConfig`, `DiskStorageConfig`, `S3StorageConfig`                                                                                                     | [Storage](storage.md) configurations.                                                            |
-| `Schema`, `ParameterSchema`, `Keyword`, `Format`                                                                                                            | [Schemas](validator.md).                                                                         |
-| `KoaContext`, `KoaSession`                                                                                                                                  | The Koa context of requests.                                                                     |
-| `HttpMethod`                                                                                                                                                | `'get' \| 'head' \| 'post' \| 'put' \| 'delete' \| 'patch' \| 'options' \| 'trace' \| 'connect'` |
-| `Id`, `Page`, `SerializedModel`                                                                                                                             | Ids, `range` results, and the JSON of models.                                                    |
-| `FromModel`                                                                                                                                                 | [Instance types derived from definitions](../../guide/server/models.md#deriving-types).          |
+| Type                                                                                                                                                        | Description                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `ApplicationConfig`                                                                                                                                         | [Configuration](application.md#applicationconfig).                                      |
+| `ApplicationServices`, `ApplicationStorages`                                                                                                                | Interfaces to augment for typed `app.services` and `app.storages`.                      |
+| `ModelProperty`, `ModelProperties`, `ModelRelation`, `ModelRelations`, `ModelScope(s)`, `ModelFilter(s)`, `ModelModifier(s)`, `ModelHooks`, `ModelAsset(s)` | [Model definitions](model.md#definitions).                                              |
+| `QueryFilterTypes`                                                                                                                                          | Interface to augment with custom filter types.                                          |
+| `GraphWriteOptions`, `QueryParameterOptions`                                                                                                                | [Query builder](query-builder.md) options.                                              |
+| `StorageConfig`, `DiskStorageConfig`, `S3StorageConfig`                                                                                                     | [Storage](storage.md) configurations.                                                   |
+| `Schema`, `ParameterSchema`, `Keyword`, `Format`                                                                                                            | [Schemas](validator.md).                                                                |
+| `Id`, `Page`, `SerializedModel`                                                                                                                             | Ids, `range` results, and the JSON of models.                                           |
+| `FromModel`                                                                                                                                                 | [Instance types derived from definitions](../../guide/server/models.md#deriving-types). |

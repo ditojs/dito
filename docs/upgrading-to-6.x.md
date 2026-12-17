@@ -155,7 +155,7 @@ the fields inside it.
 
 Hook keys that name actions by their keys no longer match any action, so
 their hooks don't run: use the identifiers that the 5.x deprecation warnings
-name, see [Hooks](api/server/controllers.md#hooks).
+name.
 
 ### Behaviour changes
 

@@ -198,9 +198,10 @@ exportJob: {
   them. Give their fields `exclude: true`, so that saves don't send them back
   over newer ones, see [Dirty State](./dirty-state.md#what-counts-as-an-edit).
 - Save responses replace the form's data, so the server needs to return these
-  values in them too, not only on `get`, e.g. through `after:member:patch`
-  [hooks](../server/controllers.md#hooks) when they aren't columns of the
-  model.
+  values in them too, not only on `get`, e.g. in a `patch :id` action that
+  wraps the default one, see
+  [Custom actions](../server/controllers.md#custom-actions), when they aren't
+  columns of the model.
 
 ## Fields that depend on the data
 

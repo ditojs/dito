@@ -10,8 +10,8 @@ option and member.
 
 ## How the pieces fit
 
-- The server hosts the admin through an `AdminController`, and serves the
-  global `dito` object with the `api` and `settings` of `config.admin`.
+- The server hosts the admin through `createAdmin()`, and serves the global
+  `dito` object with its `api` and `settings`.
 - The admin's entry module creates a `DitoAdmin` with your views.
 - Views hold fields, e.g. a list of books. Lists open forms to edit their
   items, and forms hold fields.
@@ -20,67 +20,91 @@ option and member.
 
 ## Server setup
 
-Add an `AdminController` at the top level of the app's controllers, next to
-the API namespace. Its name gives its path: `Admin` is served at `/admin` with
-`app.normalizePaths`, see [Controllers](../server/controllers.md#paths):
+The admin is a package of its own. Install `@ditojs/admin` with the peer
+dependencies that your package manager reports, e.g. Vue. Building the admin,
+and serving it in development, needs build tools. Install them as dev
+dependencies, so production installs leave them out:
 
-```js
-// src/server/controllers/index.js
-import { AdminController } from '@ditojs/app'
-
-export class Admin extends AdminController {
-  authorize = ['editor', 'sales', 'admin']
-}
-
-export * as api from './api/index.js'
+```sh
+pnpm add @ditojs/admin
+pnpm add -D vite @vitejs/plugin-vue autoprefixer
 ```
 
-The admin's users log in through a `UsersController`, e.g. at `/api/users`,
-see [Controllers](../server/controllers.md).
-
-Configure the admin in `config.admin`:
+`createAdmin()` of `@ditojs/admin/server` returns the admin as a Hono app.
+Route it in the app of `createHono()`, next to the API, see
+[A first application](../server/index.md#a-first-application):
 
 ```js
-// config/index.js
-export default {
-  admin: {
-    // The folder with the admin's sources, `index.html` and `index.js`:
-    root: './src/admin',
-    // Where the production build of the admin goes:
-    dist: './dist/admin',
-    // Passed to the admin as `dito.api`:
-    api: {
-      url: '/api',
-      locale: 'en-US'
-    },
-    // Passed to the admin as `dito.settings`:
-    settings: {
-      rootClass: 'bookshop-admin'
-    }
-  }
-}
+// src/server/index.js
+import { createAdmin } from '@ditojs/admin/server'
+
+const admin = createAdmin({
+  // The path the admin is served at:
+  base: '/admin',
+  // Passed to the admin as `dito.api`:
+  api: {
+    url: '/api',
+    locale: 'en-US'
+  },
+  // Passed to the admin as `dito.settings`:
+  settings: {
+    rootClass: 'bookshop-admin'
+  },
+  // Who may load the views:
+  users,
+  authorize: ['editor', 'sales', 'admin'],
+  ...(app.config.env === 'development'
+    ? { vite: 'admin.vite.config.js' }
+    : { dist: 'dist/admin' })
+})
+
+hono.route('/admin', admin)
+
+await serve(hono, { port: 8080, services: [app, admin] })
 ```
+
+`authorize` protects the files of the admin's `views` folder: `true` lets
+anyone load them, a role or a list of roles needs a user with one of them, and
+a function decides itself. `users` are the users that it checks, as passed to
+`createApi()`: the admin's users log in through their actions, e.g. at
+`/api/users`, see [Users](../server/users.md). The rest of the admin, e.g. its
+login, is public.
 
 `settings` holds `rootClass`, a class for the admin's root element, and
 `forceDragFallback`, see
 [AdminContext](../../api/admin/admin.md#settings).
 
-In development (`config.env === 'development'`), the controller serves the
-admin's sources through Vite with hot reloading. Otherwise it serves the build
-in `dist`. Both need the build tools, see
-[Installation](../server/index.md#installation). To build, add
-`admin.vite.config.js` to the app's root folder and run
-`vite build --config admin.vite.config.js`:
+With `vite`, a Vite configuration or the path of its file, the admin serves
+its sources through Vite with hot reloading. Only use it in development, as
+Vite's own URLs aren't protected. As one of the `services` of `serve()`, the
+admin stops Vite along with the server. Without `vite`, it serves the build in
+`dist`.
+
+`defineAdminViteConfig()` of `@ditojs/admin/vite` defines the Vite
+configuration, for development and for the build. Add `admin.vite.config.js`
+to the app's root folder:
 
 ```js
 // admin.vite.config.js
-import app from './src/server/app.js'
+import path from 'node:path'
+import { defineAdminViteConfig } from '@ditojs/admin/vite'
 
-export default app.defineAdminViteConfig()
+export default ({ mode }) =>
+  defineAdminViteConfig({
+    // The folder with the admin's sources, `index.html` and `index.js`:
+    root: 'src/admin',
+    // The path the admin is served at, as in `createAdmin()`:
+    base: '/admin',
+    mode,
+    // Where the production build of the admin goes:
+    build: { outDir: path.resolve('dist/admin') }
+  })
 ```
 
-`defineAdminViteConfig(config)` takes Vite options to merge, e.g. `resolve`
-aliases. The controller reads the same file in development.
+It takes `root`, `base` and `mode`, and Vite options to merge, e.g. `resolve`
+aliases. To build the admin, run `vite build --config admin.vite.config.js`.
+The build puts the views into a file of their own below `views`, which
+`authorize` protects, so keep the views in the `views` folder of `root`.
 
 ## The admin entry
 
@@ -101,10 +125,11 @@ aliases. The controller reads the same file in development.
 </html>
 ```
 
-`index.js` creates the admin. The controller injects the global `dito` object
-into `index.html`, which is the default of the `dito` option of `DitoAdmin`.
-The `api` option is merged over `dito.api`, so settings that belong to code,
-like functions, go here. `api.users` could live in `config.admin.api` too:
+`index.js` creates the admin. The Vite configuration adds a script to
+`index.html` that loads the global `dito` object before it, which is the
+default of the `dito` option of `DitoAdmin`. The `api` option is merged over
+`dito.api`, so settings that belong to code, like functions, go here.
+`api.users` could live in the `api` of `createAdmin()` too:
 
 ```js
 // src/admin/index.js

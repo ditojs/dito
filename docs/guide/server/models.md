@@ -343,7 +343,7 @@ export class Order extends TimestampedMixin(Model) {
 - `UserMixin` and `SessionMixin` are for users who log in, see
   [Controllers: users and sessions](controllers.md#users-and-sessions), and
   `CredentialMixin` for their passkeys and TOTP, see
-  [Passkeys](controllers.md#passkeys).
+  [Passkeys](users.md#passkeys).
 - `AssetMixin` is for the records of uploaded files, see
   [Storages and assets](storages.md#the-asset-model).
 

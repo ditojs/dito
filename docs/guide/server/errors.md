@@ -1,15 +1,17 @@
 # Errors
 
-When a request fails, Dito.js responds with the error's status and, to clients
-that accept JSON, with the error as JSON:
+When a request fails, Dito.js responds with the error's status, and with the
+error as JSON:
 
 ```json
-{ "message": "'Book' model with id 42 not found" }
+{ "message": "'Book' model with id 42 not found", "status": 404 }
 ```
 
-Dito.js' own errors extend `ResponseError`, which carries the status and the
-data to send. The [Errors API](../../api/server/errors.md) lists all error
-classes.
+The errors of `@ditojs/app` extend `ResponseError`, which carries the status
+and the data to send. The [Errors API](../../api/server/errors.md) lists all
+error classes. The adapter of `createObjectionAdapter(app)` turns them into
+the responses of an API. Controllers can also throw the `HttpError` of
+`@ditojs/server`, see [Controllers](controllers.md#errors).
 
 ## Throwing errors
 
@@ -19,25 +21,20 @@ your choice:
 ```js
 import { NotFoundError, ResponseError } from '@ditojs/app'
 
-'post checkout': {
-  parameters: {
-    bookId: { type: 'integer', required: true }
-  },
-  async handler(ctx, { bookId }) {
-    const book = await Book.findById(bookId)
-    if (!book) {
-      throw new NotFoundError(`Book ${bookId} not found`)
-    }
-    if (book.stock === 0) {
-      throw new ResponseError({
-        message: 'The book is sold out',
-        status: 409,
-        code: 'sold_out',
-        bookId
-      })
-    }
-    // …
+'post checkout': async ({ em, body: { bookId } }) => {
+  const book = await Book.query(em).findById(bookId)
+  if (!book) {
+    throw new NotFoundError(`Book ${bookId} not found`)
   }
+  if (book.stock === 0) {
+    throw new ResponseError({
+      message: 'The book is sold out',
+      status: 409,
+      code: 'sold_out',
+      bookId
+    })
+  }
+  // …
 }
 ```
 
@@ -46,7 +43,12 @@ further data. Everything besides `message`, `status` and `cause` is sent to
 the client along with the message:
 
 ```json
-{ "message": "The book is sold out", "code": "sold_out", "bookId": 7 }
+{
+  "bookId": 7,
+  "message": "The book is sold out",
+  "status": 409,
+  "code": "sold_out"
+}
 ```
 
 Errors of your own extend `ResponseError` with their defaults:
@@ -65,43 +67,40 @@ export class SoldOutError extends ResponseError {
 
 Other errors, e.g. a plain `Error` or an error of a library, respond with
 status 500, unless they have a `status` of their own. Their message may contain
-internals such as hosts, paths or SQL, so it only goes to the log and the app's
-`'error'` events, and the client receives a generic message:
+internals such as hosts, paths or SQL, so it only goes to the log, and the
+client receives a generic message:
 
 ```js
 throw new Error('Stock service timed out')
-// Responds 500 with { "message": "An error has occurred." }
+// Responds 500 with { "message": "Internal Server Error", "status": 500 }
 ```
 
-So throw a `ResponseError` for messages meant for clients. Errors with a
-status below 500 describe the request and send their message too, e.g. those
-of invalid JSON bodies. The `expose` flag decides otherwise: errors with
-`expose: true`, e.g. from Koa's `ctx.throw()`, send their message, and errors
-with `expose: false` send the generic message, as `DatabaseError`s with status
-500 do. With `config.env` set to `'development'`, all errors send their
-message.
+So throw a `ResponseError` for messages meant for clients. Other errors with a
+`status` below 500 describe the request and send their message too. The
+`expose` flag decides otherwise: errors with `expose: true` send their
+message, and errors with `expose: false` send the generic message of their
+status, as `DatabaseError`s with status 500 do.
 
 ## Error classes
 
 Dito.js throws its own errors for invalid data (`ValidationError`, 400),
 database errors (`DatabaseError`), missing models (`NotFoundError`, 404),
-failed logins (`AuthenticationError`) and denied requests
-(`AuthorizationError`, both 401), invalid query parameters, graphs and
-relations (`QueryBuilderError`, `GraphError`, `RelationError`, 400), and
-invalid files (`AssetError`, 400). The
-[Errors API](../../api/server/errors.md) lists all classes with their status.
+invalid query parameters, graphs and relations (`QueryBuilderError`,
+`GraphError`, `RelationError`, 400), and invalid files (`AssetError`, 400).
+The [Errors API](../../api/server/errors.md) lists all classes with their
+status.
 
 ## Validation errors
 
 `ValidationError`s hold the errors of each invalid value, keyed by the data
 path of the value, and a `type` that tells what was validated, e.g.
-`'ModelValidation'`, `'ParameterValidation'`, `'ResultValidation'` or
-`'FilterValidation'`:
+`'ModelValidation'` or `'FilterValidation'`:
 
 ```json
 {
-  "message": "The provided action parameters are not valid",
-  "type": "ParameterValidation",
+  "type": "ModelValidation",
+  "message": "The provided data for the Order model is not valid",
+  "status": 400,
   "errors": {
     "quantity": [
       {
@@ -113,6 +112,9 @@ path of the value, and a `type` that tells what was validated, e.g.
   }
 }
 ```
+
+The errors of the query and the body of actions have the same form, see
+[Controllers](controllers.md#parameters).
 
 The admin shows these errors next to the fields they belong to. See
 [Validation](validation.md).
@@ -144,8 +146,9 @@ and `DataError`, 409 for constraint violations such as
 
 ```json
 {
+  "type": "UniqueViolationError",
   "message": "duplicate key value violates unique constraint …",
-  "type": "UniqueViolationError"
+  "status": 409
 }
 ```
 
@@ -154,10 +157,24 @@ The SQL query isn't sent, unless `log.errors.sql` is set in the
 
 ## Logging
 
-The application emits every error of a request as an `'error'` event, and logs
-it: errors with a status below 500 at level `info`, others at `error`.
-`log.errors` in the [configuration](configuration.md#keys) controls this.
+Errors of requests with a status of 500 or above go to the `onError` option
+of `createApi()` and `createHono()`, which logs them with `console.error()`
+by default, see [Controllers](controllers.md#errors). To log them with the
+application's logger, pass its `logError()`:
 
-To report errors elsewhere, listen to the event, or override
+```js
+createApi({
+  controllers,
+  adapter: createObjectionAdapter(app),
+  onError: ({ error }) => app.logError(error)
+})
+```
+
+The application emits the errors of its background work, e.g. failed file
+removals, as `'error'` events, and logs them with `logError()`: errors with a
+status below 500 at level `info`, others at `error`. `log.errors` in the
+[configuration](configuration.md#keys) controls this.
+
+To report these errors elsewhere, listen to the event, or override
 `logError()` in a subclass of the application, see
 [Application](application.md#events).

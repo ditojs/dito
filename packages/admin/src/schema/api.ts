@@ -120,7 +120,7 @@ export interface ApiResource {
 /**
  * Configuration for the admin's API layer. Merged from three
  * sources in order of priority: the constructor `api` parameter,
- * `dito.api` (passed from `AdminController` on the server), and
+ * `dito.api` (passed from `createAdmin()` on the server), and
  * built-in defaults.
  */
 export interface ApiConfig {
@@ -198,9 +198,7 @@ export interface ApiConfig {
    * camelCase). Used for automatic path conversion between JS
    * naming conventions and URL paths.
    *
-   * @defaultValue Inherits from
-   * `Application.config.app.normalizePaths`, falling back
-   * to `false`.
+   * @defaultValue `false`
    */
   normalizePaths?: boolean
   /**
@@ -223,7 +221,7 @@ export interface ApiConfig {
    * user collection endpoint, and `login`, `logout`, and `session`
    * are nested as child resources under it (e.g. `users/login`). The
    * password changes, password resets, passkeys and TOTP use the action
-   * names of `UsersController` under it (e.g. `users/passkey-login`). A
+   * names of `defineActions()` under it (e.g. `users/passkey-login`). A
    * string is short for `{ path }`.
    */
   users?:

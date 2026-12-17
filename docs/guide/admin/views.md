@@ -246,7 +246,7 @@ export const users = {
 
 `if` only hides the admin's interface. Protect the data on the server, with
 the `authorize` settings of the controllers, see
-[Controllers](../server/controllers.md).
+[Controllers](../server/controllers.md#authorization).
 
 The admin resolves its views again for each login: a `views` function is
 called again, e.g. to load schemas that depend on the API.
@@ -285,33 +285,43 @@ export default {
 ```
 
 The Security dialog of the account menu changes the password through
-`'post password'` of the `UsersController`, which needs no `patch`, see
-[Confirmed access](../server/controllers.md#confirmed-access).
+`'post password'` of the users' actions, which needs no `patch`, see
+[Confirmed access](../server/users.md#confirmed-access).
 
-On the server, `PATCH /users/self` goes through the `patch` member action of
-the `UsersController`, so the users need to be allowed to patch themselves:
-`member = { allow: ['get', 'patch'] }`, which only allows users to patch
-themselves (`'$self'`) by default. To keep users from changing some of their
-fields, e.g. their roles, override the member's `patch` action, which applies
-to both routes:
+On the server, both requests go through the `get :id` and `patch :id` actions
+of the users' controller, which resolves `self` to the id of the logged-in
+user with `resolveId`, and only allows users to read and patch themselves. To
+keep users from changing some of their fields, e.g. their roles, give
+`patch :id` a handler of its own, which removes them before the default
+handler runs:
 
 ```js
-export class Users extends UsersController {
-  modelClass = User
+import { defineModelController } from '@ditojs/objection'
 
-  member = {
-    allow: ['get', 'patch'],
-    authorize: ['$self', 'admin'],
+const isSelf = ({ user, params: { id } }) =>
+  !!user && (id === 'self' || id === `${user.id}`)
 
-    patch(ctx) {
-      if (!ctx.state.user.$hasRole('admin')) {
-        delete ctx.request.body.roles
+export const usersController = defineModelController({
+  model: User,
+  path: 'users',
+  resolveId: ({ user, id }) => (id === 'self' ? user?.id : id),
+  mixins: [users.defineActions()],
+  actions: {
+    'get :id': { authorize: isSelf },
+    'patch :id': {
+      authorize: isSelf,
+      handler({ user, body, next }) {
+        if (!user.roles?.includes('admin')) {
+          delete body.roles
+        }
+        return next()
       }
-      return super.patch(ctx)
     }
   }
-}
+})
 ```
+
+`users` are the users of `createUsers()`, see [Users](../server/users.md).
 
 ## Panels and tabs
 

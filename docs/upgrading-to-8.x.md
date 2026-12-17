@@ -1,0 +1,572 @@
+# Upgrading to Dito.js 8.x
+
+This guide describes how to upgrade an app from Dito.js 7.x to 8.x.
+[`CHANGELOG.md`](../CHANGELOG.md) lists all changes.
+
+8.0 replaces the Koa server with one built on [Hono](https://hono.dev).
+`Application` keeps the models, services and storages, but serves no requests:
+controllers are plain objects, and the app creates and starts its server
+itself. Models, queries, validation and the admin's schemas stay as they are.
+
+## Packages
+
+`@ditojs/server` 7.x is renamed to `@ditojs/app`, and `@ditojs/server` 8.x is
+the new HTTP server. Install `@ditojs/app` and change the imports first:
+unchanged imports of `Application`, `Model` and the others fail in
+`@ditojs/server` as missing exports.
+
+| Package                | 8.x                                                                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `@ditojs/app`          | `Application`, `Model`, `QueryBuilder`, `Validator`, `Storage`, `Service`, the errors, the mixins and the `dito` CLI |
+| `@ditojs/server`       | `createHono()`, `createApi()`, `defineController()`, `defineAction()`, `defineMixin()`, `HttpError`                  |
+| `@ditojs/server/node`  | `serve()`, `getClientAddress()`                                                                                      |
+| `@ditojs/objection`    | `createObjectionAdapter()`, `defineModelController()`, `defineUploads()`                                             |
+| `@ditojs/auth`         | `createUsers()`, `useSession()`                                                                                      |
+| `@ditojs/admin/server` | `createAdmin()`                                                                                                      |
+| `@ditojs/admin/vite`   | `defineAdminViteConfig()`                                                                                            |
+
+### Dependencies
+
+| Package                                                  | 8.x                                                                                            |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `@ditojs/app`                                            | Replaces `@ditojs/server` 7.x                                                                  |
+| `@ditojs/server`, `@ditojs/objection`                    | New, for the server and its model controllers                                                  |
+| `@ditojs/auth`                                           | New, for apps with users                                                                       |
+| `@ditojs/admin`                                          | No longer a dependency of the server package: install it in apps with an admin                 |
+| `hono`                                                   | New peer of `@ditojs/server`, `/objection` and `/auth`, and of `@ditojs/admin/server`          |
+| `zod`                                                    | New peer of `@ditojs/server` and `/auth`                                                       |
+| `@hono/node-server`                                      | New peer, for `@ditojs/server/node`, `defineUploads()` and `createAdmin()`                     |
+| `knex`, `objection`                                      | Peers of `@ditojs/app`, as before                                                              |
+| `vite`, `@vitejs/plugin-vue`                             | Peers of `@ditojs/admin` instead of the server, to build the admin and to serve it with `vite` |
+| `autoprefixer`                                           | New peer of `@ditojs/admin`, along with `vite`                                                 |
+| `@simplewebauthn/server`, `aaguids`, `otpauth`           | No longer peers: `@ditojs/auth` depends on them                                                |
+| `@ditojs/build`                                          | No longer a peer                                                                               |
+| `koa` and its middleware, e.g. `koa-mount`, `koa-static` | No longer used: remove them, unless the app uses them itself                                   |
+
+## Starting the server
+
+`Application` no longer extends Koa. The app sets up its models, creates the
+Hono app, routes its APIs and the admin in it, and serves it:
+
+```js
+// 7.x
+const app = new Application({ config, models, controllers, services })
+await app.execute()
+```
+
+```js
+// 8.x
+import { Application } from '@ditojs/app'
+import { createApi, createHono } from '@ditojs/server'
+import { serve } from '@ditojs/server/node'
+import { createObjectionAdapter } from '@ditojs/objection'
+
+const app = new Application({ config, models, services })
+await app.setup()
+
+const hono = createHono()
+hono.route(
+  '/api',
+  createApi({
+    controllers,
+    adapter: createObjectionAdapter(app),
+    onError: ({ error }) => app.logError(error)
+  })
+)
+await serve(hono, { host: '0.0.0.0', port: 8080, services: [app] })
+```
+
+| 7.x                                                 | 8.x                                                                                      |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `new Application({ controllers })`                  | `createApi({ controllers })`, routed with `hono.route()`                                 |
+| Namespaces, e.g. `controllers: { api: { Books } }`  | The path of `hono.route('/api', …)`, one `createApi()` per namespace                     |
+| `config.server`                                     | `host` and `port` of `serve()`                                                           |
+| `app.start()`, `app.stop()`                         | `serve()` and its `close()`. `start()` and `stop()` only start and stop the services     |
+| `app.execute()`                                     | `serve()`, which also stops on `SIGINT` and `SIGTERM`. `execute()` only starts the app   |
+| `app.listen()`, `app.callback()`, `app.server`      | `serve()` and its `server`, or `hono.fetch` in a server of your own                      |
+| `new Application({ middleware })`, `app.use()`      | `hono.use()`, or `middleware` of `createHono()`, controllers and actions                 |
+| `koa-mount` with `koa-static`                       | `hono.use()` with `serveStatic()` of `@hono/node-server/serve-static`                    |
+| `app.addRoute()`, `app.router`                      | Routes of Hono, e.g. `hono.get()`                                                        |
+| `app.controllers`, `getController()` and the others | Removed                                                                                  |
+| The `'error'` event of failed requests              | `onError` of `createApi()` and `createHono()`, for errors with a status of 500 and above |
+| `app.logError(error, ctx)`                          | `app.logError(error)`                                                                    |
+
+`serve()` starts the `services` before it listens and stops them after it has
+closed, so `services: [app]` runs `app.start()` and `app.stop()`.
+
+### Middleware and configuration
+
+`createHono()` takes over the middleware that `config.app` set up:
+
+| 7.x                                            | 8.x                                                                |
+| ---------------------------------------------- | ------------------------------------------------------------------ |
+| `app.helmet`                                   | `secureHeaders` of `createHono()`, on by default                   |
+| `app.cors`, on by default                      | `cors`, off by default                                             |
+| `app.etag`, on by default                      | `etag`, off by default                                             |
+| `app.bodyParser`                               | `bodyLimit`, 1 MB by default                                       |
+| `app.proxy`                                    | `proxy`, the number of trusted proxies                             |
+| `ctx.ip`                                       | `getClientAddress(c)` of `@ditojs/server/node`                     |
+| `app.compress`, `app.responseTime`             | Removed: add Hono's `compress()` or `timing()` with `hono.use()`   |
+| `log.requests`, `log.routes`                   | Removed: add a logger with `hono.use()`, e.g. Hono's `logger()`    |
+| `app.keys` for cookies and password resets     | `secrets` of `createUsers()`. `app.keys` still sign uploaded files |
+| `app.session`, the options of koa-session      | `session` of `createUsers()`: `expiresAfter` and `cookieName`      |
+| `app.name`, `app.authentication.passwordReset` | `name` and `passwordReset` of `users.defineActions()`              |
+| `app.authentication.reconfirmAccessAfter`      | `reconfirmAfter` of `users.defineActions()`                        |
+| `config.admin`                                 | The options of [`createAdmin()`](#admin)                           |
+
+Of `config.app`, only `normalizePaths`, `deleteExpiredRecordsEvery`,
+`session.modelClass`, `authentication.credentials` and `keys` remain.
+
+- `csrf` is new and on by default, for requests with an `Origin` header:
+  admins on another origin than the API set its `origin` option.
+- `cors` no longer exposes `Dito-Record-Version` and `Dito-Record-Graph` by
+  itself: list them in its `exposeHeaders` for admins on another origin.
+- `normalizePaths` only hyphenates the paths of relations and uploads.
+  Controllers state their `path` as it is routed.
+
+## Controllers
+
+The controller classes `Controller`, `ModelController`, `CollectionController`
+and `RelationController` are gone. A controller is a plain object with one
+`actions` map, defined with `defineController()`, or with
+`defineModelController()` for the routes of a model, see
+[Controllers](guide/server/controllers.md) and their
+[API](api/server/controllers.md).
+
+```js
+// 7.x
+export class Books extends ModelController {
+  modelClass = Book
+  graph = true
+  scope = 'published'
+  authorize = 'editor'
+
+  collection = {
+    allow: ['get', 'post'],
+    'get in-stock'(ctx) {
+      return this.query().withScope('inStock').limit(10)
+    }
+  }
+
+  member = {
+    allow: ['get', 'patch'],
+    authorize: { get: true },
+    async patch(ctx, modify) {
+      const book = await super.patch(ctx, modify)
+      await Change.query(ctx.transaction).insert({ bookId: book.id })
+      return book
+    }
+  }
+}
+```
+
+```js
+// 8.x
+export const books = defineModelController({
+  model: Book,
+  path: 'books',
+  graph: true,
+  scope: 'published',
+  authorize: 'editor',
+  actions: {
+    'get': true,
+    'post': true,
+    'get in-stock': ({ em }) =>
+      Book.query(em).withScope('published', 'inStock').limit(10),
+    'get :id': { authorize: true },
+    'patch :id': async ({ em, next }) => {
+      const book = await next()
+      await Change.query(em).insert({ bookId: book.id })
+      return book
+    }
+  }
+})
+```
+
+| 7.x                                                   | 8.x                                                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `class Books extends Controller`                      | `defineController({ path: 'books', actions })`                                              |
+| `class Books extends ModelController`                 | `defineModelController({ model: Book, path: 'books', actions })`                            |
+| `modelClass`, also looked up by the class name        | `model`, required                                                                           |
+| `path`, by default the class name                     | `path`, required, see [Paths](guide/server/controllers.md#paths)                            |
+| `actions`, `collection`                               | `actions` with the same keys: `'get'`, `'post'`, `'get in-stock'`                           |
+| `member`                                              | `actions` with keys that start with `:id`: `'get :id'`, `'patch :id'`, `'post :id/publish'` |
+| `allow: ['get', 'post']`                              | `'get': true, 'post': true`                                                                 |
+| `allow: ['*']`, an inherited action set to `false`    | Removed: list each action                                                                   |
+| The path `.`, the `path` option of actions            | The key of the action                                                                       |
+| `scope`, `allowScope`, `allowFilter`, `allowParam`    | The same settings                                                                           |
+| `graph`, `delta`, `transacted`                        | The same settings                                                                           |
+| `relations: { books: { relation, member } }`          | `relations: { books: { actions } }`, see [Relations](guide/server/controllers.md#relations) |
+| `assets`                                              | `mixins: [defineUploads()]`, see [Uploads](#uploads)                                        |
+| `static hooks`, `before` and `after` of actions       | Handlers that call `next()`, or `middleware`                                                |
+| A shared base class                                   | `defineMixin()` and `mixins`                                                                |
+| `super.patch(ctx, modify)`                            | `next()`, without arguments                                                                 |
+| `this.query()`                                        | `Book.query(em)`, with the scopes that the query needs                                      |
+| `this.app`, `this.controller`, `this.logger`          | The app of the module, e.g. `useApp()`                                                      |
+| `getMember()`, `from: 'member'`                       | `getRecord()` of the context                                                                |
+| `execute()`, `executeAndFetch()` and the others       | Removed: query the model with `em`                                                          |
+| `configure()`, `setup()`, `initialize()`, `compose()` | Removed                                                                                     |
+
+### Actions
+
+| 7.x                                                  | 8.x                                                                       |
+| ---------------------------------------------------- | ------------------------------------------------------------------------- |
+| `handler(ctx, ...args)`                              | `handler({ query, body, params, user, em, action, c, next })`             |
+| `parameters`, as JSON schemas                        | `query` and `body` of `defineAction()`, as [Zod](https://zod.dev) schemas |
+| `parameters` with `from: 'path'`                     | `params`, as strings                                                      |
+| `parameters` with the name of a model as `type`      | Removed: create the model in the handler, e.g. `Book.fromJson(body)`      |
+| `response`, `options`                                | Removed                                                                   |
+| Own options of actions, read from `ctx.action`       | `middleware` of the action                                                |
+| `authorize`, `transacted`, `scope`, `delta`          | The same settings                                                         |
+| The methods `head`, `options`, `trace` and `connect` | Removed: `HEAD` requests get the response of `get` without its body       |
+
+```js
+// 7.x
+'get search': {
+  parameters: {
+    text: { type: 'string', required: true },
+    limit: { type: 'integer', default: 20 }
+  },
+  handler(ctx, { text, limit }) {
+    return Book.query().applyFilter('search', text).limit(limit)
+  }
+}
+```
+
+```js
+// 8.x
+'get search': defineAction({
+  query: z.object({ text: z.string(), limit: z.number().int().default(20) }),
+  handler: ({ em, query: { text, limit } }) =>
+    Book.query(em).applyFilter('search', text).limit(limit)
+})
+```
+
+### Context
+
+Handlers get one object instead of Koa's `ctx`. `c` is
+[Hono's context](https://hono.dev/docs/api/context), and Hono middleware reads
+the same values from `c.var`.
+
+| 7.x                                      | 8.x                                           |
+| ---------------------------------------- | --------------------------------------------- |
+| `ctx.query`, `ctx.filteredQuery`         | `query`                                       |
+| `ctx.request.body`                       | `body`                                        |
+| `ctx.params`                             | `params`                                      |
+| `ctx.memberId`                           | `id`, and `parentId` in relations             |
+| `ctx.state.user`                         | `user`                                        |
+| `ctx.transaction`                        | `em`: the knex of the app, or the transaction |
+| `ctx.action`                             | `action`, the key of the action               |
+| `ctx.session`                            | `session.value`, or `useSession().value`      |
+| `ctx.login(user)`, `ctx.logout()`        | `users.login(user)`, `useSession().logout()`  |
+| `ctx.isAuthenticated()`                  | `!!user`                                      |
+| `ctx.set()`, `ctx.status = 201`          | `c.header()`, `c.status(201)`                 |
+| `ctx.body = stream`, `ctx.attachment()`  | `return sendFile(c, stream, { filename })`    |
+| `ctx.redirect(url)`                      | `return c.redirect(url)`                      |
+| `ctx.logger`                             | `app.logger`                                  |
+| `ctx.app`, `ctx.controller`, `ctx.route` | Removed                                       |
+
+Handlers return data, which is sent as JSON, or a `Response`. Returning nothing
+answers 204.
+
+### Authorization
+
+See [Authorization](guide/server/controllers.md#authorization).
+
+| 7.x                                           | 8.x                                                               |
+| --------------------------------------------- | ----------------------------------------------------------------- |
+| No `authorize`: open to everyone              | `createApi()` throws: every action needs `authorize`, e.g. `true` |
+| `authorize: false`                            | `authorize: () => false`                                          |
+| `authorize: { get: true, patch: 'admin' }`    | `authorize` of each action: `'patch :id': { authorize: 'admin' }` |
+| `'$self'`, `'$owner'`                         | A function                                                        |
+| `authorize(ctx, member)`, returning any value | `authorize({ user, params, em, c })`, returning `true` to let in  |
+| Roles through `user.$hasRole(role)`           | Roles through `user.roles`                                        |
+
+```js
+// 7.x
+member = {
+  allow: ['patch'],
+  authorize: ['admin', '$owner']
+}
+```
+
+```js
+// 8.x
+'patch :id': {
+  async authorize({ user, params, em }) {
+    const note = await Note.query(em).findById(params.id)
+    return !!user && (user.roles?.includes('admin') || note?.userId === user.id)
+  }
+}
+```
+
+### Behaviour changes
+
+- Writes run in a transaction by default, also without `graph`, uploads or a
+  version, and reads with `transacted: true`. Queries only take part with
+  `em`: `Book.query(em)`. See
+  [Transactions](guide/server/controllers.md#transactions).
+- Model controllers have default handlers for `'get'`, `'post'`, `'get :id'`,
+  `'patch :id'` and `'delete :id'` only. The `put` actions, and `patch` and
+  `delete` of the collection, need handlers of the app.
+- `'post'` takes one record: arrays answer 400.
+- `scope` applies to the default handlers and to `getRecord()`, not to the
+  queries of the app's own handlers.
+- A handler that changes the query of a default action runs its own query,
+  as `next()` takes no `modify` function.
+- `relations` only routes to-many relations, and throws for relations that
+  hold a single record. Their route parameters are `parentId` and `id`
+  instead of `id` and `id1`.
+- Controllers with `relations` read the relations of their model: define them
+  after `app.setup()`.
+- Functions of `authorize` run before the record is loaded, and get no
+  member: they read its id from `params.id`.
+
+## Users
+
+`UsersController`, `PasskeyService` and `TotpService` are gone.
+`createUsers()` of `@ditojs/auth` sets up the sessions of one user model, and
+its `defineActions()` returns the login and security actions as a mixin, see
+[Users](guide/server/users.md) and the [API](api/server/auth.md).
+
+```js
+// 7.x
+export class Users extends UsersController {
+  modelClass = User
+
+  member = {
+    allow: ['get', 'patch']
+  }
+
+  async sendPasswordReset(ctx, user, url) {
+    await sendEmail(user.email, url)
+  }
+}
+```
+
+```js
+// 8.x
+const adapter = createObjectionAdapter(app)
+const users = createUsers(User, {
+  adapter,
+  secrets: [process.env.APP_KEY],
+  session: { expiresAfter: '24h' }
+})
+
+const isSelf = ({ user, params }) =>
+  !!user && (params.id === 'self' || params.id === `${user.id}`)
+
+const usersController = defineModelController({
+  model: User,
+  path: 'users',
+  resolveId: ({ user, id }) => (id === 'self' ? user?.id : id),
+  mixins: [
+    users.defineActions({
+      name: 'Example',
+      passkeys: true,
+      totp: { secret: process.env.TOTP_SECRET },
+      passwordReset: {
+        confirmUrl: 'https://example.com/admin/#password-reset={token}',
+        send: ({ user, url }) => sendEmail(user.email, url)
+      }
+    })
+  ],
+  actions: {
+    'get :id': { authorize: isSelf },
+    'patch :id': { authorize: isSelf }
+  }
+})
+
+hono.route(
+  '/api',
+  createApi({ controllers: [usersController, ...controllers], adapter, users })
+)
+```
+
+| 7.x                                                 | 8.x                                                                                                    |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `class Users extends UsersController`               | A controller with `users.defineActions()` in its `mixins`                                              |
+| Sessions through `config.app.session`               | `users` of `createApi()`, which loads the session and the user                                         |
+| `collection.allow` with the names of the actions    | Removed: all actions of the enabled features are routed                                                |
+| `UsersController.actionNames`                       | Removed                                                                                                |
+| `PasskeyService`, `services.passkeys`               | `passkeys` of `defineActions()`, see [Passkeys](guide/server/users.md#passkeys)                        |
+| `TotpService`, `services.totp.secret`               | `totp: { secret }` of `defineActions()`                                                                |
+| `sendPasswordReset(ctx, user, url)`                 | `passwordReset.send({ c, user, url })`, see [Password reset](guide/server/users.md#password-reset)     |
+| `getPasswordResetTokenValues()`                     | Removed                                                                                                |
+| `checkConfirmedAccess(ctx)`                         | `await session.checkConfirmedAccess()`, see [Confirmed access](guide/server/users.md#confirmed-access) |
+| `isAuthenticated(ctx)`, `hasConfirmedAccess(ctx)`   | `user` of the context. `hasConfirmedAccess()` is removed                                               |
+| `getAuthenticationFeatures()`                       | The action `'get capabilities'`                                                                        |
+| `self` as the id of member routes                   | `resolveId` of `defineModelController()`                                                               |
+| The default `authorize: ['$self']` of member routes | Removed: set `authorize` on the record actions                                                         |
+| `User.authenticate(ctx)`                            | `users.verifyLogin(username, password)`                                                                |
+| `user.$isLoggedIn(ctx)`                             | `user.$is(context.user)`                                                                               |
+| The events `before:login`, `after:login` of users   | `afterLogin` of `defineActions()`                                                                      |
+| The events `before:logout`, `after:logout`          | Removed                                                                                                |
+
+### Behaviour changes
+
+- Sessions need a model: set `app.session.modelClass`. Sessions stored in the
+  cookie are gone, and so are the other options of koa-session.
+- The session cookie is named after the user model, e.g. `user.sess`, and is
+  signed differently, so the sessions of 7.x end: users log in again.
+- Passkeys and TOTP need `app.authentication.credentials.modelClass`, as
+  before. Stored credentials stay valid with the same TOTP `secret`.
+- `'post login'` and `'post password-reset'` read the username from `username`
+  and the password from `password`, also for models with another
+  `usernameProperty` or `passwordProperty`.
+- The actions answer without `success` and `authenticated`:
+
+  | Action                                                      | 7.x                                         | 8.x                              |
+  | ----------------------------------------------------------- | ------------------------------------------- | -------------------------------- |
+  | `'post login'`, `'post login-code'`, `'post passkey-login'` | `{ success, authenticated, user, error }`   | `{ user }`                       |
+  | `'post login'` of users with TOTP                           | `{ success: false, codeRequired: true, … }` | `{ codeRequired: true }`         |
+  | `'post logout'`                                             | `{ success, authenticated }`                | 204                              |
+  | `'get session'`                                             | `{ authenticated, user }`                   | Removed: `'get self'`            |
+  | `'get self'` without a login                                | `null`                                      | 204                              |
+  | `'post confirm-access'`                                     | `{ success }`                               | 204, or `{ codeRequired: true }` |
+  | `'post password'`, the password reset actions               | `{ success }`                               | 204                              |
+  | `'delete passkeys/:id'`, `'delete totp'`                    | `{ success }`                               | 204                              |
+
+- `'get capabilities'` is new, and answers the enabled features:
+  `hasPasskeys`, `hasTotp`, `hasPasswordChange` and `hasPasswordReset`.
+- Failed password reset emails go to `onError` instead of the `'error'` event.
+
+## Admin
+
+`AdminController` and `config.admin` are gone. `createAdmin()` of
+`@ditojs/admin/server` returns the admin as a Hono app, see the
+[admin guide](guide/admin/index.md):
+
+```js
+// 7.x
+export class Admin extends AdminController {
+  authorize = ['editor', 'admin']
+}
+```
+
+```js
+// 8.x
+import { createAdmin } from '@ditojs/admin/server'
+
+const admin = createAdmin({
+  base: '/admin',
+  api: { url: '/api/', normalizePaths: true, users: 'users' },
+  users,
+  authorize: ['editor', 'admin'],
+  ...(config.env === 'development'
+    ? { vite: './admin.vite.config.js' }
+    : { dist: './dist/admin' })
+})
+hono.route('/admin', admin)
+await serve(hono, { port: 8080, services: [app, admin] })
+```
+
+```js
+// admin.vite.config.js
+import { defineAdminViteConfig } from '@ditojs/admin/vite'
+
+export default defineAdminViteConfig({
+  root: './src/admin',
+  base: '/admin',
+  build: { outDir: './dist/admin' }
+})
+```
+
+| 7.x                                         | 8.x                                                   |
+| ------------------------------------------- | ----------------------------------------------------- |
+| The path of the controller                  | `base`, and the path of `hono.route()`                |
+| `config.admin.root`                         | `root` of `defineAdminViteConfig()`                   |
+| `config.admin.dist`                         | `dist`, and `build.outDir` of the Vite config         |
+| `config.admin.mode`, `config.env`           | `vite` serves the sources, `dist` the build           |
+| `config.admin.api`, `config.admin.settings` | `api`, `settings`                                     |
+| `authorize`, open by default                | `authorize`, required, with `users` for roles         |
+| `app.defineAdminViteConfig()`               | `defineAdminViteConfig()`, which doesn't load the app |
+| `app.loadAdminViteConfig()`                 | `vite`: a Vite config, or the path of its file        |
+| `getGlobalConfig()`                         | Removed: `api` and `settings` are sent as they are    |
+
+- The admin loads the logged-in user from `api.users.self` and the
+  authentication features from `api.users.capabilities`, instead of
+  `api.users.session` and `authentication` of the `dito` object.
+  `session.logout()` resolves to `true` whenever the request succeeds.
+- `api.normalizePaths` no longer follows `config.app.normalizePaths`: set it
+  in `api`.
+- Requests of views that `authorize` denies answer 403 for logged-in users,
+  and 401 without a login.
+- Only the response of a list's own `resource` can hold the list as
+  `{ results, total }`, also as part of the whole data of its view. Lists in
+  the data of forms and further lists of views have to be arrays.
+
+## Uploads
+
+`assets` of controllers and `Storage#getUploadHandler()` are gone.
+`defineUploads()` of `@ditojs/objection` returns the upload actions as a
+mixin, at the same paths, see [Uploads](guide/server/storages.md#uploads):
+
+| 7.x                                         | 8.x                                                              |
+| ------------------------------------------- | ---------------------------------------------------------------- |
+| `assets = true`                             | `mixins: [defineUploads(app, Book.definition.assets)]`           |
+| `assets = { cover: { storage: 'covers' } }` | `mixins: [defineUploads(app, { cover: { storage: 'covers' } })]` |
+| `assets.authorize`, also by data path       | `authorize` of each upload, by default the controller's          |
+| `assets.allow`, `transacted` of uploads     | Removed: uploads run without a transaction                       |
+| `storage.getUploadHandler()`                | Removed                                                          |
+
+- Uploads need the Node server of `@hono/node-server`, as `serve()` starts it.
+- Uploads that aren't `multipart/form-data` answer 415.
+- `readFile()`, `listKeys()` and `listFiles()` of a storage that doesn't
+  implement them throw an `AssetError`, instead of resolving to `undefined`.
+
+## Errors
+
+`ControllerError` is gone. Handlers and middleware throw the errors of
+`@ditojs/app` as before, or `HttpError` of `@ditojs/server`:
+
+| 7.x                                         | 8.x                                                           |
+| ------------------------------------------- | ------------------------------------------------------------- |
+| `new ControllerError(controller, message)`  | `new HttpError(400, message)`                                 |
+| `ctx.throw(404)`                            | `throw new HttpError(404)`                                    |
+| A `ValidationError` of the app's own checks | `createValidationError(issues)`, or `ValidationError`         |
+| `handleError()` of the app's own middleware | The errors of `createHono()` and `createApi()` answer as JSON |
+
+- Error bodies also hold the `status`: `{ message, status }`, with the data of
+  the error, e.g. `type`, `code` and `errors`.
+- Requests that `authorize` denies answer 403 with `Forbidden` for logged-in
+  users, and 401 with `Unauthorized` without a login, instead of 401 with
+  `Unauthorized Access` for both.
+- Invalid queries answer 400 with the type `ParameterValidation` and the
+  message `The query is not valid.`, invalid bodies with `BodyValidation` and
+  `The body is not valid.`. Their `errors` hold the `message` and Zod's code as
+  `keyword`, without `params`.
+- Other errors answer `{ message: 'Internal Server Error', status: 500 }`
+  instead of `{ message: 'An error has occurred.' }`, also in development,
+  where 7.x sent their messages.
+- Errors answer as JSON whatever the request accepts, also unknown paths, with
+  404 and `Not Found`.
+- Bodies that aren't valid JSON answer 400.
+- Only errors with a status of 500 and above are reported, to `onError`. 7.x
+  emitted all of them as `'error'` on the app.
+
+## Types
+
+The published types of `@ditojs/app` are generated from its sources instead of
+written by hand. Where the two disagreed, the types changed:
+
+- `Model.definition` holds the merged definitions: `hooks` are arrays of
+  handlers, `assets` is `null` without assets, and `properties` and
+  `relations` are plain objects. `getRelations()` and `getRelation()` return
+  dito's relations, `static schema` takes a partial schema, and
+  `getReference()` also takes id arrays and objects.
+- `Storage` takes the type of its config as `Storage<$Config>`, its file
+  methods need only `{ key }`, `convertAssetFile()` takes partial file
+  objects, and `AssetFileObject.url` is optional.
+- The options of `new Application()` are optional, and `app.config` has the
+  type of the resolved config.
+- The types `ModelDefinition`, `Relation` and `UserModelClass` are exported.
+
+| 7.x                                                                | 8.x                                                            |
+| ------------------------------------------------------------------ | -------------------------------------------------------------- |
+| `KoaContext`, `KoaContextState`                                    | `HandlerContext`, `RequestContext`, `DitoContext`              |
+| `KoaSession`                                                       | `Session` of `@ditojs/auth`                                    |
+| `AdminConfig`                                                      | `CreateAdminOptions` of `@ditojs/admin/server`                 |
+| `ApiConfig`, `ApiResource`, `HttpMethod`                           | The types of the same names of `@ditojs/admin`                 |
+| The types of the controller classes, e.g. `ModelControllerActions` | `ControllerDefinition`, `ModelControllerDefinition`, `Actions` |
+| `OrArrayOf`, `ModelDataProperties`, `JSONSchemaType` and the like  | Removed                                                        |

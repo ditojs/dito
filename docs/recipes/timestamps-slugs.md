@@ -41,7 +41,7 @@ instead of replacing them. `inputItems` are the models that the query writes.
 
 Hooks run for all writes through the model, from controllers, services or
 seeds alike. For values that depend on the request, e.g. the user who changed
-a book, use controller hooks such as `'before:member:patch'` instead.
+a book, set them in the handlers of the controller's actions instead.
 
 See also: [`static hooks`](../api/server/model.md#static-hooks),
 [`TimestampedMixin`](../api/server/model.md#timestampedmixin),

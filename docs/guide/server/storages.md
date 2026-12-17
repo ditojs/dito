@@ -6,7 +6,7 @@ storages, and keeps track of them in the models that use them:
 - A **storage** keeps files, on disk or in Amazon S3.
 - An **asset property** of a model holds file objects that describe stored
   files.
-- **Upload routes** of controllers receive files and store them.
+- **Upload actions** of controllers receive files and store them.
 - An **asset model** records every file, counts its references, and removes
   files that are no longer used.
 
@@ -63,20 +63,21 @@ samplePages: {
 }
 ```
 
-Dito.js doesn't serve the files of disk storages. Serve them with Koa
-middleware at the storage's `url`, e.g. with `koa-mount` and `koa-static`
-(`pnpm add koa-mount koa-static`) in the application's `middleware` option:
+Dito.js doesn't serve the files of disk storages. Serve them with Hono
+middleware at the storage's `url`, e.g. with `serveStatic()` of
+`@hono/node-server`, in the app of `createHono()`:
 
 ```js
-import mount from 'koa-mount'
-import serve from 'koa-static'
+import { serveStatic } from '@hono/node-server/serve-static'
 
-const app = new Application({
-  config,
-  models,
-  controllers,
-  middleware: mount('/covers', serve('storage/covers'))
-})
+const hono = createHono()
+hono.use(
+  '/covers/*',
+  serveStatic({
+    root: 'storage/covers',
+    rewriteRequestPath: path => path.slice('/covers'.length)
+  })
+)
 ```
 
 `app.getStorage(name)` returns a storage. The
@@ -146,19 +147,27 @@ replaced or removed.
 
 ## Uploads
 
-Controllers set up upload routes with their `assets` setting. Model
-controllers can use `assets = true` for the asset properties of their model:
+`defineUploads()` of `@ditojs/objection` defines the upload actions of a
+controller, as one of its `mixins`. It takes the application and the uploads
+by data path, e.g. the `assets` of a model:
 
 ```js
-import { ModelController } from '@ditojs/app'
+import { defineModelController, defineUploads } from '@ditojs/objection'
+import app from '../app.js'
+import { Book } from '../models/index.js'
 
-export class Books extends ModelController {
-  modelClass = Book
-  assets = true
-
-  collection = { allow: ['get', 'post'] }
-  member = { allow: ['get', 'patch'] }
-}
+export const books = defineModelController({
+  model: Book,
+  path: 'books',
+  authorize: 'editor',
+  mixins: [defineUploads(app, Book.definition.assets)],
+  actions: {
+    'get': true,
+    'post': true,
+    'get :id': true,
+    'patch :id': true
+  }
+})
 ```
 
 This adds `POST /api/books/upload/cover` and
@@ -168,22 +177,8 @@ respond with an array of file objects. The client puts these into the model's
 data and saves it. The admin's `upload` type does all of this, see the
 [admin guide](../admin/fields.md).
 
-An `assets` object configures the routes itself, by data path, with the
-`storage` and [multer](https://github.com/expressjs/multer#multeropts)
-options such as `limits`, and `allow` and `authorize` like actions objects.
-Any controller can have one; in model controllers, its entries replace those
-of the model's `assets`:
-
-```js
-assets = {
-  authorize: 'editor',
-  cover: {
-    storage: 'covers',
-    readDimensions: true,
-    limits: { fileSize: 5 * 1024 * 1024 }
-  }
-}
-```
+Uploads can have their own `authorize` and limits, and any controller can
+have them, see [Controllers](controllers.md#uploads).
 
 ### Signatures
 
@@ -194,7 +189,7 @@ with their key and metadata unchanged; files without a valid signature are
 rejected with an [`AssetError`](errors.md). The signature isn't stored.
 
 Configure `app.keys`: without them, a random key is used, and signatures
-don't survive restarts of the server.
+don't survive restarts of the process.
 
 ## The asset model
 

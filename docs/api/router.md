@@ -4,11 +4,8 @@
 import Router from '@ditojs/router'
 ```
 
-A fast, tree-based HTTP router, independent of any framework. The
-[`Application`](./server/application.md) of `@ditojs/app` routes its
-controllers with it, and takes another router with the same `add()` and
-`find()` methods through its `router` option. The package has one entry
-point, an ES module with TypeScript types.
+A fast, tree-based HTTP router, independent of any framework. The package has
+one entry point, an ES module with TypeScript types.
 
 ```js
 const router = new Router()
@@ -114,17 +111,18 @@ are found through the `GET` route, and `HEAD` is allowed wherever `GET` is.
 | Methods without any routes                    | `501`    |
 
 ```js
-app.use(async (ctx, next) => {
-  const result = router.find(ctx.method, ctx.path)
+async function handle(request) {
+  const { pathname } = new URL(request.url)
+  const result = router.find(request.method, pathname)
   if (result.handler) {
-    ctx.params = result.params
-    return result.handler(ctx, next)
+    return result.handler(request, result.params)
   }
-  ctx.status = result.status
+  const headers = new Headers()
   if (result.status !== 404) {
-    ctx.set('Allow', result.allowed.join(', '))
+    headers.set('Allow', result.allowed.join(', '))
   }
-})
+  return new Response(null, { status: result.status, headers })
+}
 ```
 
 ### getAllowedMethods()

@@ -37,13 +37,20 @@ export class Book extends Model {
   }
 }
 
-export class Books extends ModelController {
-  modelClass = Book
-  graph = true
-  scope = ['withChapters', 'withFeaturedChapter']
-  collection = { allow: ['get', 'post'] }
-  member = { allow: ['get', 'patch', 'delete'] }
-}
+export const books = defineModelController({
+  model: Book,
+  path: 'books',
+  authorize: ['editor', 'admin'],
+  graph: true,
+  scope: ['withChapters', 'withFeaturedChapter'],
+  actions: {
+    'get': true,
+    'post': true,
+    'get :id': true,
+    'patch :id': true,
+    'delete :id': true
+  }
+})
 ```
 
 In the admin, the select takes its options from the edited chapters:
