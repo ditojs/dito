@@ -34,6 +34,7 @@ function createApp() {
 
 async function createDiskStorage(config: PlainObject = {}) {
   const storage = new DiskStorage(createApp(), 'covers', {
+    type: 'disk',
     path: 'covers',
     url: 'https://library.example.com/covers/',
     ...config
@@ -89,7 +90,8 @@ describe('DiskStorage', () => {
   })
 
   it('throws on setup without a configured path', async () => {
-    const storage = new DiskStorage(createApp(), 'covers', {})
+    // @ts-expect-error Invalid on purpose.
+    const storage = new DiskStorage(createApp(), 'covers', { type: 'disk' })
     await expect(storage.setup()).rejects.toThrow(
       'Missing configuration (path) for storage covers'
     )
@@ -214,6 +216,7 @@ describe('DiskStorage', () => {
 
   it('keeps the paths of files of storages at the filesystem root', async () => {
     const storage = new DiskStorage(createApp(), 'root', {
+      type: 'disk',
       path: '/'
     })
     await storage.setup()

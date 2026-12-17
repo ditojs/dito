@@ -7,18 +7,17 @@
   "author": "Jürg Lehni <juerg@scratchdisk.com> (http://scratchdisk.com)",
   "license": "MIT",
   "main": "./dist/index.js",
-  "types": "./types/index.d.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./types/index.d.ts",
+      "types": "./dist/index.d.ts",
       "@ditojs/source": "./src/index.ts",
       "import": "./dist/index.js"
     },
     "./package.json": "./package.json"
   },
   "files": [
-    "dist/",
-    "types/"
+    "dist/"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -87,7 +86,7 @@
     },
     "exports": {
       ".": {
-        "types": "./types/index.d.ts",
+        "types": "./dist/index.d.ts",
         "import": "./dist/index.js"
       },
       "./package.json": "./package.json"

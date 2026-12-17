@@ -1,3 +1,4 @@
+import type { Constructor } from 'type-fest'
 import { mixin } from '@ditojs/utils'
 import type { ModelClass } from '../models/Model.ts'
 import type { PlainObject, SchemaObject } from '../types.ts'
@@ -60,4 +61,20 @@ export const CredentialMixin = mixin<ModelClass>(
         }
       }
     }
-)
+) as <T extends Constructor<{}>>(
+  target: T
+) => T &
+  Constructor<{
+    /** `'passkey'` or `'totp'` */
+    type: string
+    /** The name of the user's model class. */
+    userModel: string
+    userId: string
+    /** The credential id of passkeys. */
+    key: string | null
+    /** The label that the user gave the credential. */
+    name: string | null
+    data: Record<string, unknown>
+    createdAt: Date
+    lastUsedAt: Date | null
+  }>

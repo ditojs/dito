@@ -6,13 +6,93 @@ import picomatch from 'picomatch'
 import { PassThrough } from 'stream'
 import { readMediaAttributes } from 'leather'
 import { hyphenate, isString, toPromiseCallback } from '@ditojs/utils'
-import { AssetFile } from './AssetFile.ts'
+import { AssetFile, type AssetFileObject } from './AssetFile.ts'
 import { readColorProfile } from './colorProfile.ts'
 import { AssetError } from '../errors/AssetError.ts'
 import { resolveFileUrl } from '../utils/asset.ts'
 import type { Readable } from 'stream'
+import type { Class } from 'type-fest'
 import type { Application } from '../app/Application.ts'
 import type { PlainObject } from '../types.ts'
+
+export type StorageConfigs = { [key: string]: StorageConfig }
+
+export interface CommonStorageConfig {
+  /**
+   * The concurrency at which assets are added to storage.
+   *
+   * @defaultValue `8`
+   */
+  concurrency?: number
+  /**
+   * The base URL at which assets are accessible.
+   */
+  url?: string
+  /**
+   * The path at which assets are stored, resolved against the base path of
+   * the application.
+   */
+  path?: string
+  /**
+   * Whether the files are public, with a `url` resolved against `url` each
+   * time they are read.
+   *
+   * @defaultValue `true` with `url`, else `false`
+   */
+  public?: boolean
+  allowedImports?: string[]
+}
+
+export interface S3StorageConfig extends CommonStorageConfig {
+  type: 's3'
+  bucket: string
+  /** The configuration of the aws-lite S3 client. */
+  s3: {
+    /**
+     * The URL of the S3 service.
+     *
+     * @defaultValue `https://s3.${region}.amazonaws.com`
+     */
+    endpoint?: string
+    region: string
+    credentials: {
+      accessKeyId: string
+      secretAccessKey: string
+      sessionToken?: string
+    }
+  }
+  /** The canned ACL of stored objects, e.g. `'public-read'`. */
+  acl?: string
+  cacheControl?: string
+  contentDisposition?: string
+  contentEncoding?: string
+  storageClass?: string
+  serverSideEncryption?: string
+  sseKmsKeyId?: string
+}
+
+export interface DiskStorageConfig extends CommonStorageConfig {
+  type: 'disk'
+  /**
+   * The path to the directory where assets are stored on.
+   */
+  path: string
+  /**
+   * Whether to store files in a two-level nested folder structure using the
+   * first two characters of the file key.
+   *
+   * @defaultValue `true`
+   */
+  nestedFolders?: boolean
+}
+
+export type StorageConfig = S3StorageConfig | DiskStorageConfig
+
+/** A file as `Storage#listFiles()` lists it. */
+export interface ListedFile {
+  key: string
+  lastModified: Date
+}
 
 // The request that multer passes to storage engines:
 export type UploadRequest = Parameters<
@@ -29,19 +109,23 @@ export type StorageFile = Express.Multer.File & {
   profile?: string
 }
 
+type StorageClass = Class<Storage> & { type?: string }
+
 type MediaAttributes = Pick<StorageFile, 'width' | 'height' | 'profile'>
 
-const storageClasses: Record<string, typeof Storage> = {}
+const storageClasses: Record<string, StorageClass> = {}
 
 // NOTE: Videos with their index at the end, which isn't optimized for the web,
 // need more than the head, and are stored without dimensions when larger.
 // Profiles of images come before their image data, well within the head.
 const headLength = 8 * 1024 * 1024
 
-export class Storage {
+export class Storage<
+  $Config extends CommonStorageConfig = CommonStorageConfig
+> {
   declare app: Application
   declare name: string
-  declare config: PlainObject
+  declare config: $Config
   declare url?: string
   declare path?: string
   declare isPublic: boolean
@@ -54,7 +138,7 @@ export class Storage {
 
   isInitialized = false
 
-  constructor(app: Application, name: string, config: PlainObject) {
+  constructor(app: Application, name: string, config: $Config) {
     this.app = app
     this.name = name
     this.config = config
@@ -80,7 +164,7 @@ export class Storage {
   // @overridable
   async initialize() {}
 
-  static register(storageClass: typeof Storage) {
+  static register(storageClass: StorageClass) {
     const type = (
       storageClass.type ||
       hyphenate(storageClass.name.match(/^(.*?)(?:Storage|)$/)![1])
@@ -89,11 +173,11 @@ export class Storage {
     storageClasses[type] = storageClass
   }
 
-  static get(type: string) {
+  static get(type: string): StorageClass | null {
     return storageClasses[type] || null
   }
 
-  getUploadStorage(config: PlainObject): multer.StorageEngine | null {
+  getUploadStorage(config: multer.Options): multer.StorageEngine | null {
     // Returns a storage that inherits from this.storage but overrides
     // _handleFile to pass on `config` to the call of `handleUpload()`
     return this.storage
@@ -132,7 +216,7 @@ export class Storage {
     )
   }
 
-  convertAssetFile(file: PlainObject, { trusted = false } = {}) {
+  convertAssetFile(file: Partial<AssetFileObject>, { trusted = false } = {}) {
     const isInstance = file instanceof AssetFile
     // Files from allowed sources keep their `url`, as imports fetch their data
     // from it. `AssetFile` instances that are converted again keep theirs, as
@@ -165,14 +249,14 @@ export class Storage {
       }
       // Signatures don't cover data, and imports load their data from `url`,
       // so never take file data from clients:
-      delete file.data
+      Reflect.deleteProperty(file, 'data')
     }
     // Remove signature once the data made it to here.
     delete file.signature
     // All other files get the url of this storage, as stored urls can differ
     // from it.
     if (!shouldKeepUrl && isString(file.key)) {
-      const url = this.getFileUrl(file)
+      const url = this.getFileUrl(file as AssetFileObject)
       if (url) {
         file.url = url
       } else {
@@ -182,9 +266,9 @@ export class Storage {
     AssetFile.convert(file, this)
   }
 
-  convertStorageFile(storageFile: StorageFile) {
+  convertStorageFile(storageFile: StorageFile): AssetFileObject {
     // Convert multer file object to our own file object format:
-    const file: PlainObject = {
+    const file: AssetFileObject = {
       key: storageFile.key,
       name: storageFile.originalname,
       type: storageFile.mimetype,
@@ -204,24 +288,31 @@ export class Storage {
     return storageFiles.map(storageFile => this.convertStorageFile(storageFile))
   }
 
-  async addFile(file: PlainObject, data: Buffer | string) {
+  async addFile(
+    file: Partial<AssetFileObject> & Pick<AssetFileObject, 'key'>,
+    data: Buffer | string
+  ) {
     await this._addFile(file, data)
     file.size = Buffer.byteLength(data)
     // TODO: Support `config.readDimensions`, but this can only be done once
     // there are separate storage instances per model assets config!
     this.convertAssetFile(file, { trusted: true })
-    return file
+    // The file is an `AssetFile` once it is converted:
+    return file as AssetFile
   }
 
-  async removeFile(file: PlainObject) {
+  async removeFile(file: Pick<AssetFileObject, 'key'>) {
     await this._removeFile(file)
   }
 
-  async readFile(file: PlainObject) {
+  async readFile(file: Pick<AssetFileObject, 'key'>) {
     return this._readFile(file)
   }
 
-  async readFileAttributes(file: PlainObject, config: PlainObject) {
+  async readFileAttributes<$File extends Pick<AssetFileObject, 'key'>>(
+    file: $File,
+    config: PlainObject
+  ) {
     // The storage classes implement `_readFile()`:
     const data = (await this.readFile(file))!
     return Object.assign(file, readAttributes(data, config).attributes)
@@ -235,26 +326,26 @@ export class Storage {
     return this._listFiles()
   }
 
-  getFilePath(file: PlainObject) {
+  getFilePath(file: Pick<AssetFileObject, 'key'>) {
     return this._getFilePath(file)
   }
 
-  getFileUrl(file: PlainObject) {
+  getFileUrl(file: Pick<AssetFileObject, 'key'>) {
     return this.isPublic ? this._getFileUrl(file) : undefined
   }
 
-  signAssetFile(file: PlainObject) {
+  signAssetFile(file: Partial<AssetFileObject>) {
     file.signature = this._signAssetFile(file)
   }
 
-  verifyAssetFile(file: PlainObject) {
+  verifyAssetFile(file: Partial<AssetFileObject>) {
     // Files without a string key can't carry a valid signature.
     if (isString(file?.key)) {
       const expected = this._signAssetFile(file)
       try {
         return crypto.timingSafeEqual(
           Buffer.from(expected, 'hex'),
-          Buffer.from(file.signature, 'hex')
+          Buffer.from(file.signature!, 'hex')
         )
       } catch {
         // Catches missing or malformed signatures.
@@ -264,7 +355,7 @@ export class Storage {
     return false
   }
 
-  _signAssetFile(file: PlainObject) {
+  _signAssetFile(file: Partial<AssetFileObject>) {
     const secret = (
       this.app.keys?.[0] ??
       (Storage._fallbackSecret ??= this._createFallbackSecret())
@@ -307,23 +398,28 @@ export class Storage {
   }
 
   // @overridable
-  _getFilePath(_file: PlainObject): string | undefined {
+  _getFilePath(_file: Pick<AssetFileObject, 'key'>): string | undefined {
     return undefined
   }
 
   // @overridable
-  _getFileUrl(_file: PlainObject): string | undefined {
+  _getFileUrl(_file: Pick<AssetFileObject, 'key'>): string | undefined {
     return undefined
   }
 
   // @overridable
-  async _addFile(_file: PlainObject, _data: Buffer | string) {}
+  async _addFile(
+    _file: Pick<AssetFile, 'key' | 'type'>,
+    _data: Buffer | string
+  ) {}
 
   // @overridable
-  async _removeFile(_file: PlainObject) {}
+  async _removeFile(_file: Pick<AssetFileObject, 'key'>) {}
 
   // @overridable
-  async _readFile(_file: PlainObject): Promise<Buffer | undefined> {
+  async _readFile(
+    _file: Pick<AssetFileObject, 'key'>
+  ): Promise<Buffer | undefined> {
     return undefined
   }
 
@@ -333,9 +429,7 @@ export class Storage {
   }
 
   // @overridable
-  async _listFiles(): Promise<
-    { key: string; lastModified: Date }[] | undefined
-  > {
+  async _listFiles(): Promise<ListedFile[] | undefined> {
     return undefined
   }
 

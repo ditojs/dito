@@ -1,7 +1,9 @@
+import type { Constructor } from 'type-fest'
 import { mixin } from '@ditojs/utils'
 import { TimestampedMixin } from './TimestampedMixin.ts'
 import { formatDatabaseFile } from '../utils/asset.ts'
 import type { ModelClass, ModelOptions } from '../models/Model.ts'
+import type { AssetFileObject } from '../storage/AssetFile.ts'
 import type { PlainObject, SchemaObject } from '../types.ts'
 
 // Asset models are always to be time-stamped:
@@ -100,4 +102,18 @@ export const AssetMixin = mixin<ModelClass>(
         return super.$parseJson(json, options)
       }
     }
-)
+) as <T extends Constructor<{}>>(
+  target: T
+) => T &
+  Constructor<{
+    key: string
+    file: AssetFileObject
+    storage: string
+    count: number
+    createdAt: Date
+    updatedAt: Date
+    $parseJson(
+      json: object,
+      options?: ModelOptions & { trusted?: boolean }
+    ): object
+  }>

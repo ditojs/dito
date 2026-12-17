@@ -110,10 +110,12 @@ describe('Storage: asset key signature verification', () => {
     for (const key of [undefined, null, 42, { length: 2 }]) {
       const file = { key, name: 'x.txt', url: 'https://example.com/x.txt' }
       expect(() => {
+        // @ts-expect-error Invalid on purpose.
         storage.convertAssetFile(file, { trusted: false })
       }).toThrow(`Invalid asset key for file 'x.txt'`)
       const other = { key, name: 'x.txt', url: 'https://other.com/x.txt' }
       expect(() => {
+        // @ts-expect-error Invalid on purpose.
         storage.convertAssetFile(other, { trusted: false })
       }).toThrow(`Invalid asset signature for file 'x.txt'`)
     }

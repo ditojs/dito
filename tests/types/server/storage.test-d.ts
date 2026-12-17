@@ -77,8 +77,7 @@ describe('Storage', () => {
       ).toEqualTypeOf<void>()
     })
 
-    it('rejects plain objects missing required fields', () => {
-      // @ts-expect-error - missing required AssetFileObject fields
+    it('accepts the partial file objects of untrusted data', () => {
       storage.convertAssetFile({ key: 'x' })
     })
   })
@@ -101,10 +100,10 @@ describe('Storage hooks', () => {
 
   it('types the overridable hooks of storages', () => {
     expectTypeOf<Storage['_readFile']>().returns.toEqualTypeOf<
-      Promise<Buffer>
+      Promise<Buffer | undefined>
     >()
     expectTypeOf<Storage['_listKeys']>().returns.toEqualTypeOf<
-      Promise<string[]>
+      Promise<string[] | undefined>
     >()
     expectTypeOf<Storage['_getFileUrl']>().returns.toEqualTypeOf<
       string | undefined

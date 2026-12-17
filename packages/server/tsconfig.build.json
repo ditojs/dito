@@ -2,6 +2,8 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
+    "declaration": true,
+    "stripInternal": true,
     // Resolve the dependencies by their published types:
     "customConditions": [],
     "rewriteRelativeImportExtensions": true,

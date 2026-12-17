@@ -14,7 +14,7 @@ import {
 } from '@ditojs/next'
 import { serve } from '@ditojs/next/node'
 import { createObjectionAdapter } from '@ditojs/objection'
-import { Application } from '@ditojs/server'
+import { Application, type Validator } from '@ditojs/server'
 import { createTestKnex } from './test-knex.js'
 
 type TestApp = Application & { knex: Knex }
@@ -23,7 +23,7 @@ interface TestAppOptions {
   services?: Record<string, any>
   models?: Record<string, any>
   config?: Record<string, any>
-  validator?: ConstructorParameters<typeof Application>[0]['validator']
+  validator?: Validator
 }
 
 const adminRoot = path.resolve(import.meta.dirname, 'admin-app')

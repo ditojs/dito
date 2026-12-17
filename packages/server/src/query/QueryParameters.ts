@@ -2,6 +2,23 @@ import { isString, asArray } from '@ditojs/utils'
 import Registry from './Registry.ts'
 import { ResponseError, QueryBuilderError } from '../errors/index.ts'
 import type { QueryBuilder } from './QueryBuilder.ts'
+import type { OrArrayOf } from '../types.ts'
+
+export type QueryParameterOptions = {
+  scope?: OrArrayOf<string>
+  filter?: OrArrayOf<string>
+  /**
+   * A range between two numbers. When expressed as a string, the value is split
+   * at the ',' character ignoring any spaces on either side. i.e. `'1,2'` and
+   * `'1 , 2'`
+   */
+  range?: [number | string, number | string] | string
+  limit?: number
+  offset?: number
+  order?: OrArrayOf<string>
+}
+
+export type QueryParameterOptionKey = keyof QueryParameterOptions
 
 // The values of query parameters are strings, arrays of them, or what clients
 // send otherwise, see `QueryBuilder.find()`:

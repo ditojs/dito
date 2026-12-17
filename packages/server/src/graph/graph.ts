@@ -10,6 +10,7 @@ import { collectExpressionPaths, expressionPathToString } from './expression.ts'
 import { GraphError } from '../errors/index.ts'
 import type * as objection from 'objection'
 import type {
+  Id,
   Model,
   ModelClass,
   ModelOptions,
@@ -18,6 +19,7 @@ import type {
 import type { OrArrayOf, PlainObject } from '../types.ts'
 
 // objection's private API to parse relation expressions:
+/** @internal */
 declare module 'objection' {
   namespace QueryBuilder {
     function parseRelationExpression(expr: unknown): PlainObject
@@ -253,7 +255,7 @@ export async function populateGraph(
       relation: string | undefined
       expr: string | undefined
       targets: { item: Model; isReference: boolean }[]
-      ids: unknown[]
+      ids: Id[]
       modelsById: Record<string, Model>
     }
   > = {}
@@ -355,7 +357,7 @@ export async function populateGraph(
     await mapConcurrently(
       groups,
       async ({ modelClass, modify, expr, ids, modelsById }) => {
-        const query = modelClass.query(trx).findByIds(ids).modify(modify)
+        const query = modelClass.query(trx).findByIds(ids).modify(modify!)
         if (expr) {
           // TODO: Make algorithm configurable through options.
           query.withGraph(expr)

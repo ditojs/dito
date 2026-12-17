@@ -67,7 +67,7 @@ describe('defineUploads()', () => {
             path: 'stories',
             model: Story,
             authorize: true,
-            mixins: [defineUploads(app, Story.definition.assets)],
+            mixins: [defineUploads(app, Story.definition.assets!)],
             actions: { 'post': true, 'patch :id': true }
           }),
           defineController({

@@ -5,7 +5,7 @@ import {
   HasManyRelation,
   ManyToManyRelation
 } from 'objection'
-import { Model } from '../models/index.ts'
+import { Model, type ModelRelations } from '../models/index.ts'
 import { Application } from '../app/Application.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import {
@@ -14,6 +14,7 @@ import {
   convertRelations,
   addRelationSchemas
 } from './relations.ts'
+import type { PlainObject } from '../types.ts'
 
 describe('getRelationClass()', () => {
   it('returns the corresponding relation classes', () => {
@@ -132,7 +133,7 @@ describe('convertRelation()', () => {
 
 describe('addRelationSchemas()', () => {
   class ModelOne extends Model {
-    static relations = {
+    static relations: PlainObject = {
       modelTwo: {
         relation: 'belongs-to',
         from: 'ModelOne.modelTwoId',
@@ -142,7 +143,7 @@ describe('addRelationSchemas()', () => {
   }
 
   class ModelTwo extends Model {
-    static relations = {
+    static relations: PlainObject = {
       modelOnes: {
         relation: 'has-many',
         from: 'ModelTwo.id',
@@ -639,7 +640,7 @@ describe('addRelationSchemas(): one-to-one owner relations', () => {
   class Profile extends Model {}
 
   class Member extends Model {
-    static relations = {
+    static relations: ModelRelations = {
       profile: {
         relation: 'hasOne',
         from: 'Member.id',

@@ -66,7 +66,7 @@ describe('recountAssets()', () => {
   // that skip the model hooks do:
   async function insertWithoutHooks(name: string) {
     const file = AssetFile.create({ name, data: name })
-    const storage = app.getStorage('memory')
+    const storage = app.getStorage('memory')!
     await storage.addFile(file, Buffer.from(name))
     // Sign a copy like an upload, as `createAssets()` expects:
     const upload = { ...file }
@@ -84,7 +84,7 @@ describe('recountAssets()', () => {
       'Would change 1 counts, would create 0 missing assets, ' +
       'found 0 lost files.'
     ])
-    expect((await Asset.query().findOne('key', file.key)).count).toBe(0)
+    expect((await Asset.query().findOne('key', file.key))!.count).toBe(0)
   })
 
   it('changes the counts and prints them', async () => {
@@ -94,7 +94,7 @@ describe('recountAssets()', () => {
       `Asset 'wet.jpg' (${file.key}): count 0 → 1`,
       'Changed 1 counts, created 0 missing assets, found 0 lost files.'
     ])
-    expect((await Asset.query().findOne('key', file.key)).count).toBe(1)
+    expect((await Asset.query().findOne('key', file.key))!.count).toBe(1)
   })
 
   it('prints the missing assets that it creates', async () => {

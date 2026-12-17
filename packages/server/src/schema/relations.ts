@@ -22,6 +22,7 @@ import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import type { PlainObject, SchemaObject, OrArrayOf } from '../types.ts'
 
 // objection's relation classes, which its types only declare on `Model`:
+/** @internal */
 declare module 'objection' {
   export const Relation: RelationType
   export const BelongsToOneRelation: BelongsToOneRelationType

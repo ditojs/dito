@@ -3,6 +3,47 @@ import Registry from './Registry.ts'
 import type { QueryBuilder } from './QueryBuilder.ts'
 import type { PlainObject, SchemaObject } from '../types.ts'
 
+/**
+ * Registry of known filter type names for use with
+ * `{ filter: '...', properties: [...] }` in model filter definitions.
+ *
+ * Filter types are reusable query filters registered via
+ * `QueryFilters.register()`. Dito.js ships with three built-in types:
+ * - `'text'` — text search with operators (contains, equals, etc.)
+ * - `'equals'` — comparison with one value, or with a list of values
+ * - `'date-range'` — date range filtering with from/to parameters
+ *
+ * Register custom filter types at runtime with
+ * `QueryFilters.register()`, then declare them for type safety
+ * via module augmentation:
+ *
+ * ```ts
+ * // Register at runtime:
+ * QueryFilters.register({
+ *   'country': {
+ *     parameters: { code: { type: 'string' } },
+ *     handler(query, property, { code }) {
+ *       query.where(property, code)
+ *     }
+ *   }
+ * })
+ *
+ * // Declare for type safety:
+ * declare module '@ditojs/server' {
+ *   interface QueryFilterTypes {
+ *     'country': true
+ *   }
+ * }
+ * ```
+ *
+ * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/queries.md#filters|Filters}
+ */
+export interface QueryFilterTypes {
+  'text': true
+  'equals': true
+  'date-range': true
+}
+
 type QueryFilter = {
   parameters: SchemaObject
   handler(query: QueryBuilder, property: string, values: PlainObject): void

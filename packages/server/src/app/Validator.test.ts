@@ -505,7 +505,7 @@ describe('Validator model validation', () => {
   it('keeps the json schema when `$beforeValidate()` returns nothing', () => {
     const beforeValidate = vi.fn()
     class Poem extends Book {
-      $beforeValidate() {
+      $beforeValidate(): any {
         beforeValidate()
       }
     }

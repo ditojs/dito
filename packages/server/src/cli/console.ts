@@ -11,6 +11,7 @@ import type { Application } from '../app/Application.ts'
 type ConsoleConfig = ReplOptions & { quiet?: boolean; historySize?: number }
 
 // The REPL keeps the history of its readline interface, missing in its types:
+/** @internal */
 declare module 'repl' {
   interface REPLServer {
     history: string[]

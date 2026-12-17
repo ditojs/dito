@@ -44,7 +44,7 @@ test.describe('model hooks', () => {
     const id = widget.$id()
 
     // Read original file content from storage
-    const storage = AssetWidget.app!.getStorage('test')
+    const storage = AssetWidget.app!.getStorage('test')!
     const originalData = await storage.readFile(fileObj)
 
     // Server code modifies the loaded files, as the data of files sent by
@@ -65,8 +65,8 @@ test.describe('model hooks', () => {
     // by handleModifiedAssets (the data URI
     // string itself), so it won't equal the
     // original PNG binary.
-    expect(updatedData.length).not.toBe(
-      originalData.length
+    expect(updatedData!.length).not.toBe(
+      originalData!.length
     )
   })
 })

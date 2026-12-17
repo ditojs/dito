@@ -81,7 +81,7 @@ test.describe('interchange', () => {
         [targetFile, 'tiny.png'],
         [target.file!, 'tiny.jpg']
       ] as const) {
-        const response = await fetch(stored.url)
+        const response = await fetch(stored.url!)
         expect(Buffer.from(await response.arrayBuffer())).toEqual(
           await fs.readFile(path.resolve(fixturesDir, fixture))
         )

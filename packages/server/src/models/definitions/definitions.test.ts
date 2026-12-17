@@ -1,6 +1,13 @@
 import { Application } from '../../app/Application.ts'
 import { ModelError, ValidationError } from '../../errors/index.ts'
-import { Model, type ModelClass } from '../Model.ts'
+import {
+  Model,
+  type ModelClass,
+  type ModelFilters,
+  type ModelHooks,
+  type ModelRelations,
+  type ModelScopes
+} from '../Model.ts'
 import type { QueryBuilder } from '../../query/QueryBuilder.ts'
 import type { PlainObject, SchemaObject } from '../../types.ts'
 
@@ -37,7 +44,7 @@ describe('definition.scopes', () => {
   }
 
   class Book extends Item {
-    static scopes = {
+    static scopes: ModelScopes = {
       // Extend the inherited scope by applying it first.
       default: (
         query: QueryBuilder,
@@ -53,7 +60,7 @@ describe('definition.scopes', () => {
       title: { type: 'string' }
     }
 
-    static scopes = {
+    static scopes: ModelScopes = {
       default: (
         query: QueryBuilder,
         applyParentScope: (query: QueryBuilder) => QueryBuilder
@@ -113,7 +120,7 @@ describe('definition.scopes', () => {
 
   it('throws for scopes that are neither functions nor objects', () => {
     class Shelf extends Model {
-      static scopes = {
+      static scopes: PlainObject = {
         broken: 'title'
       }
     }
@@ -189,7 +196,7 @@ describe('definition.filters', () => {
   ]
 
   class Novel extends Book {
-    static filters = {
+    static filters: ModelFilters = {
       between
     }
   }
@@ -227,8 +234,10 @@ describe('definition.filters', () => {
     expect(error.message).toBe(
       `The provided data for query filter 'publishedAfter' is not valid`
     )
-    expect(error.data.type).toBe('FilterValidation')
-    expect(Object.keys(error.data.errors)).toEqual(['publishedAfter/year'])
+    expect(error.data?.type).toBe('FilterValidation')
+    expect(Object.keys(error.data?.errors as PlainObject)).toEqual([
+      'publishedAfter/year'
+    ])
   })
 
   it('applies text query filters to all listed properties', () => {
@@ -410,7 +419,7 @@ describe('definition.filters', () => {
 
   it('throws for unknown query filter types', () => {
     class Shelf extends Model {
-      static filters = {
+      static filters: PlainObject = {
         label: { filter: 'fuzzy' }
       }
     }
@@ -422,7 +431,7 @@ describe('definition.filters', () => {
 
   it('throws for filter definitions without a handler', () => {
     class Shelf extends Model {
-      static filters = {
+      static filters: PlainObject = {
         label: 'title'
       }
     }
@@ -439,7 +448,7 @@ describe('definition.properties', () => {
       name: { type: 'string' }
     }
 
-    static relations = {
+    static relations: ModelRelations = {
       books: {
         relation: 'hasMany',
         from: 'Author.id',
@@ -455,7 +464,7 @@ describe('definition.properties', () => {
       editorId: { type: 'string', foreign: true }
     }
 
-    static relations = {
+    static relations: ModelRelations = {
       publisher: {
         relation: 'belongsTo',
         from: 'Book.publisherId',
@@ -559,7 +568,7 @@ describe('definition inheritance', () => {
   // An abstract base class providing relations through a getter, so that they
   // can be defined in terms of the concrete sub-class.
   class Versioned extends Model {
-    static get relations() {
+    static get relations(): ModelRelations {
       return {
         previous: {
           relation: 'belongsTo',
@@ -688,7 +697,7 @@ describe('definition.hooks', () => {
   }
 
   class Article extends Entry {
-    static hooks = {
+    static hooks: PlainObject = {
       'before:insert'() {
         calls.push(['Article'])
       },
@@ -735,7 +744,7 @@ describe('definition.hooks', () => {
 
   it('registers arrays of hooks', async () => {
     class Log extends Entry {
-      static hooks = {
+      static hooks: ModelHooks = {
         'before:insert': [
           () => calls.push(['Log', 1]),
           () => calls.push(['Log', 2])
@@ -756,7 +765,7 @@ describe('definition.hooks', () => {
 
   it('passes replaced results on to subsequent hooks', async () => {
     class Digest extends Note {
-      static hooks = {
+      static hooks: PlainObject = {
         'after:find'({ result }: { result: PlainObject[] }) {
           return result.filter(item => item.seen && item.title)
         }

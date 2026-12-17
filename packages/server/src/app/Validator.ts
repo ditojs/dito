@@ -1,5 +1,5 @@
 import * as objection from 'objection'
-import Ajv from 'ajv/dist/2020.js'
+import { Ajv2020 as Ajv } from 'ajv/dist/2020.js'
 import addFormats from 'ajv-formats'
 import {
   isArray,
@@ -18,13 +18,39 @@ import {
   types as defaultTypes,
   convertSchema
 } from '../schema/index.ts'
-import type { ErrorObject, FormatDefinition, Options as AjvOptions } from 'ajv'
+import type {
+  CodeKeywordDefinition,
+  ErrorObject,
+  FormatDefinition,
+  FuncKeywordDefinition,
+  MacroKeywordDefinition,
+  Options as AjvOptions
+} from 'ajv'
+import type { SetOptional } from 'type-fest'
 import type { Application } from './Application.ts'
 import type { Model, ModelOptions } from '../models/Model.ts'
 import type { PlainObject, SchemaObject, OrPromiseOf } from '../types.ts'
 
+export type Keyword = (
+  | SetOptional<MacroKeywordDefinition, 'keyword'>
+  | SetOptional<CodeKeywordDefinition, 'keyword'>
+  | SetOptional<FuncKeywordDefinition, 'keyword'>
+) & {
+  /** Custom error message shown when validation fails. */
+  message?: string
+  /** When true, validation errors for this keyword are suppressed. */
+  silent?: boolean
+}
+
+export type Format = FormatDefinition<string> & {
+  /** Custom error message shown when validation fails. */
+  message?: string
+  /** When true, validation errors for this format are suppressed. */
+  silent?: boolean
+}
+
 // Ajv's options, and dito's additions:
-type ValidatorOptions = AjvOptions & {
+export type ValidatorOptions = AjvOptions & {
   async?: boolean
   patch?: boolean
   throw?: boolean
@@ -44,7 +70,7 @@ type ValidationErrorObject = Omit<ErrorObject, 'schemaPath'> & {
 }
 
 type ValidatorArgs = Omit<objection.ValidatorArgs, 'model' | 'options'> & {
-  model: objection.Model & Model
+  model: Model
   options: ModelOptions
 }
 
@@ -72,8 +98,8 @@ export class Validator extends objection.Validator {
     types
   }: {
     options?: ValidatorOptions
-    keywords?: Record<string, PlainObject>
-    formats?: Record<string, FormatDefinition<string> & PlainObject>
+    keywords?: Record<string, Keyword>
+    formats?: Record<string, Format>
     types?: Record<string, SchemaObject>
   } = {}) {
     super()

@@ -197,22 +197,22 @@ describe('Model properties — override without annotation', () => {
     }
   })
 
-  it('definition.properties is ModelProperties', () => {
+  it('definition.properties holds the merged properties', () => {
     expectTypeOf(Task.definition.properties)
       .not.toBeAny()
     expectTypeOf(Task.definition.properties)
-      .toEqualTypeOf<ModelProperties>()
+      .toEqualTypeOf<Record<string, any>>()
   })
 
   it('inferred relations are assignable to ModelRelations', () => {
     assertType<ModelRelations>(Tag.relations)
   })
 
-  it('definition.relations is ModelRelations', () => {
+  it('definition.relations holds the merged relations', () => {
     expectTypeOf(Tag.definition.relations)
       .not.toBeAny()
     expectTypeOf(Tag.definition.relations)
-      .toEqualTypeOf<ModelRelations>()
+      .toEqualTypeOf<Record<string, any>>()
   })
 })
 

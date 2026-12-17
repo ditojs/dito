@@ -24,9 +24,11 @@ import {
 } from '@ditojs/utils'
 import { Validator } from './Validator.ts'
 import { EventEmitter } from '../lib/index.ts'
-import { Service } from '../services/index.ts'
+import { Service, type Services } from '../services/index.ts'
 import { Storage } from '../storage/index.ts'
 import { generatedKeyRegExp } from '../storage/Storage.ts'
+import type { AssetFile } from '../storage/AssetFile.ts'
+import type { StorageConfig, StorageConfigs } from '../storage/Storage.ts'
 import { drivers } from '../drivers/index.ts'
 import { convertSchema } from '../schema/index.ts'
 import {
@@ -37,46 +39,265 @@ import {
 import { resolveFileUrl } from '../utils/asset.ts'
 import { ValidationError, DatabaseError, AssetError } from '../errors/index.ts'
 import { AsyncLocalStorage } from 'async_hooks'
+import type { Class } from 'type-fest'
 import type { IncomingMessage } from 'http'
-import type { Logger } from 'pino'
+import type { Logger, LoggerOptions } from 'pino'
+import type { PrettyOptions } from 'pino-pretty'
 import type { EventCallbacks } from '../lib/EventEmitter.ts'
-import type { Model as DitoModel, ModelClass } from '../models/Model.ts'
+import type {
+  Id,
+  Model as DitoModel,
+  ModelAsset,
+  ModelClass
+} from '../models/Model.ts'
+import type { AssetModel } from '../models/AssetModel.ts'
 import type { QueryBuilder } from '../query/index.ts'
-import type { PlainObject, SchemaObject } from '../types.ts'
+import type {
+  LiteralUnion,
+  OrArrayOf,
+  PlainObject,
+  SchemaObject
+} from '../types.ts'
 
-type Models = Record<string, ModelClass> | ModelClass[]
+/**
+ * Registry of application service instances by name.
+ *
+ * Extend via module augmentation for typed `app.services` access:
+ *
+ * ```ts
+ * declare module '@ditojs/server' {
+ *   interface ApplicationServices {
+ *     mail: MailService
+ *     jobs: JobService
+ *   }
+ * }
+ * ```
+ */
+export interface ApplicationServices {}
+
+/**
+ * Registry of application storage instances by name.
+ *
+ * Extend via module augmentation for typed `app.storages` access:
+ *
+ * ```ts
+ * declare module '@ditojs/server' {
+ *   interface ApplicationStorages {
+ *     s3: Storage
+ *     local: Storage
+ *   }
+ * }
+ * ```
+ */
+export interface ApplicationStorages {}
+
+/**
+ * Application configuration passed to the Application constructor.
+ *
+ * Extend via module augmentation for project-specific config:
+ *
+ * ```ts
+ * declare module '@ditojs/server' {
+ *   interface ApplicationConfig {
+ *     externalUrls?: {
+ *       frontend: string
+ *       backend: string
+ *     }
+ *   }
+ * }
+ * ```
+ */
+export interface ApplicationConfig {
+  /** @defaultValue `production` */
+  env?: LiteralUnion<'production' | 'development'>
+  /** Logging options, or `false` to turn off all logging. */
+  log?:
+    | false
+    | {
+        /**
+         * Whether to log relation mappings, of all models or of the models with
+         * the given names
+         *
+         * @defaultValue `false`
+         */
+        relations?: boolean | OrArrayOf<string>
+        /**
+         * Whether to log the json schema generated out of the model property
+         * definitions, of all models or of the models with the given names
+         *
+         * @defaultValue `false`
+         */
+        schema?: boolean | OrArrayOf<string>
+        /**
+         * Whether to log sql queries
+         *
+         * @defaultValue `false`
+         */
+        sql?: boolean
+        /** Whether to turn off all logging */
+        silent?: boolean
+        errors?:
+          | boolean
+          | {
+              /** Whether to log sql errors */
+              sql?: boolean
+              /** Whether to log the error stack */
+              stack?: boolean
+              json?: boolean
+            }
+      }
+  app?: {
+    /**
+     * Whether to normalize paths from camel case to kebab case.
+     *
+     * @defaultValue `false`
+     * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/controllers.md#paths|Paths}
+     */
+    normalizePaths?: boolean
+    /**
+     * How often `app.deleteExpiredRecords()` runs while the application is
+     * started, at most 24 days, or `false` to never run it.
+     *
+     * @defaultValue `'1h'`
+     * @see https://www.npmjs.com/package/parse-duration
+     */
+    deleteExpiredRecordsEvery?: string | number | false
+    session?: {
+      /**
+       * The model class to store sessions with, or the name it was
+       * registered with, e.g. `SessionModel`.
+       */
+      modelClass?: string | ModelClass
+    }
+    authentication?: {
+      /**
+       * The model that stores the credentials of all user models, e.g. their
+       * passkeys.
+       */
+      credentials?: {
+        /**
+         * The model class, or the name it was registered with, e.g.
+         * `Credential`. Its model uses `CredentialMixin`.
+         */
+        modelClass: string | ModelClass
+      }
+    }
+    /** The secrets that sign the uploads of the storages. */
+    keys?: string[]
+  }
+  knex?: Omit<Knex.Knex.Config<any>, 'connection'> & {
+    /** Knex connection config, or a custom adapter object (e.g. PGlite). */
+    connection?: Knex.Knex.Config<any>['connection'] | Record<string, unknown>
+    /** @defaultValue `false` */
+    normalizeDbNames?:
+      | boolean
+      | Parameters<typeof knexSnakeCaseMappers>
+    // See https://github.com/brianc/node-pg-types/blob/master/index.d.ts#L67
+    typeParsers?: Record<number, (value: any) => any>
+  }
+  /**
+   * Service configurations keyed by service name. Pass `true` to use the
+   * defaults of a service, and `false` to disable it.
+   */
+  services?: Record<string, Record<string, unknown> | boolean>
+  storages?: StorageConfigs
+  /** Logger configuration at the application level. */
+  logger?: {
+    prettyPrint?: PrettyOptions | false
+  } & LoggerOptions
+  assets?: {
+    /**
+     * The minimum age after which unused assets without changes are deleted,
+     * at the next run of `app.deleteExpiredRecords()`, or `false` to keep
+     * them.
+     *
+     * @example '1 hr 20 mins'
+     * @defaultValue `'24h'`
+     * @see https://www.npmjs.com/package/parse-duration
+     */
+    deleteUnusedAfter?: string | number | false
+    /**
+     * The minimum age after which unsaved assets (uploaded but never stored in
+     * a model) are deleted, or `false` to keep them. Must not be `0`, or
+     * uploads would be deleted before their form is saved.
+     *
+     * @defaultValue `'24h'`
+     * @see https://www.npmjs.com/package/parse-duration
+     */
+    deleteUnsavedAfter?: string | number | false
+  }
+}
+
+export type Models = Record<string, ModelClass>
 
 type ValidatorOptions = Parameters<Validator['compile']>[1]
 
-// File objects as stored in the JSON data of models:
-type AssetFile = Record<string, any>
+type Asset = InstanceType<typeof AssetModel>
 
-type AssetReference = {
+/** Result of compiling action parameter definitions. */
+export type CompiledParametersValidator = {
+  list: Array<{ name: string | null } & SchemaObject>
+  schema: SchemaObject | null
+  asObject: boolean
+  dataName: string
+  validate: ((data: unknown) => boolean | PromiseLike<boolean>) | null
+  hasModelRefs: boolean
+}
+
+export interface AssetReference {
   key: string
   file: AssetFile
   model: string
-  id: unknown
+  id: Id | Id[]
   dataPath: string
   storage: string
-  config: PlainObject
+  config: ModelAsset
 }
 
-export class Application extends EventEmitter {
+// The values of a request, which `requestStorage` keeps while it is handled:
+interface AsyncRequestLocals {
+  transaction: Knex.Knex.Transaction
+  logger: Logger
+  session: Record<string, any> | null
+}
+
+// The configuration as the application keeps it, with its options resolved:
+type ResolvedConfig = Omit<
+  ApplicationConfig,
+  'app' | 'log' | 'assets' | 'logger'
+> & {
+  app: Omit<NonNullable<ApplicationConfig['app']>, 'keys'>
+  log: Exclude<NonNullable<ApplicationConfig['log']>, false>
+  assets: Required<NonNullable<ApplicationConfig['assets']>>
+  logger: NonNullable<ApplicationConfig['logger']>
+}
+
+type ResolvedServices = keyof ApplicationServices extends never
+  ? Record<string, Service>
+  : ApplicationServices
+
+type ResolvedStorages = keyof ApplicationStorages extends never
+  ? Record<string, Storage>
+  : ApplicationStorages
+
+export class Application<
+  $Models extends Models = Models
+> extends EventEmitter {
   #logger!: Logger
   #deleteExpiredRecordsEvery: number | false
   #deleteExpiredRecordsInterval?: NodeJS.Timeout
 
   declare basePath: string
   // The configuration, which apps extend with their own keys:
-  declare config: PlainObject
+  declare config: ResolvedConfig
   // The secrets that sign the uploads of the storages:
   declare keys: string[] | undefined
   declare validator: Validator
-  declare storages: Record<string, Storage>
-  declare services: Record<string, Service>
-  declare models: Record<string, ModelClass>
+  declare storages: ResolvedStorages
+  declare services: ResolvedServices
+  declare models: $Models
   declare isRunning: boolean
-  declare requestStorage: AsyncLocalStorage<PlainObject>
+  declare requestStorage: AsyncLocalStorage<Partial<AsyncRequestLocals>>
   declare knex: Knex.Knex
 
   constructor({
@@ -88,11 +309,11 @@ export class Application extends EventEmitter {
     models
   }: {
     basePath?: string
-    config?: PlainObject
+    config?: ApplicationConfig
     validator?: Validator
     events?: EventCallbacks
-    services?: Record<string, Service | typeof Service>
-    models?: Models
+    services?: Services
+    models?: $Models | ModelClass[]
   } = {}) {
     super()
     this.basePath = basePath
@@ -207,26 +428,32 @@ export class Application extends EventEmitter {
     }
   }
 
+  getStorage<K extends keyof ApplicationStorages>(
+    name: K
+  ): ApplicationStorages[K]
+
+  getStorage(name: string): Storage | null
   getStorage(name: string) {
     return this.storages[name] || null
   }
 
-  addStorage(config: PlainObject | Storage, name?: string) {
+  addStorage(config: StorageConfig | Storage, name: string): Storage
+  addStorage(storage: Storage, name?: string): Storage
+  addStorage(config: StorageConfig | Storage, name?: string) {
     let storage: Storage | null = null
-    if (isPlainObject(config)) {
-      // `isPlainObject()` narrows to values of unknown type:
-      const storageClass = Storage.get(config.type as string)
+    if (config instanceof Storage) {
+      storage = config
+      if (name) {
+        storage.name = name
+      }
+    } else if (isPlainObject(config)) {
+      const storageClass = Storage.get(config.type)
       if (!storageClass) {
         throw new Error(`Unsupported storage: '${config.type}'`)
       }
       // The name is checked below:
       // eslint-disable-next-line new-cap
       storage = new storageClass(this, name!, config)
-    } else if (config instanceof Storage) {
-      storage = config
-      if (name) {
-        storage.name = name
-      }
     }
     if (storage) {
       if (!storage.name) {
@@ -237,7 +464,7 @@ export class Application extends EventEmitter {
     return storage
   }
 
-  addStorages(storages: Record<string, PlainObject | Storage>) {
+  addStorages(storages: Record<string, StorageConfig | Storage>) {
     this.fixModuleClassNames(storages)
     for (const [key, config] of Object.entries(storages)) {
       this.addStorage(config, key)
@@ -256,6 +483,11 @@ export class Application extends EventEmitter {
     )
   }
 
+  getService<K extends keyof ApplicationServices>(
+    name: K
+  ): ApplicationServices[K]
+
+  getService(name: string): Service | null
   getService(name: string) {
     return this.services[name] || null
   }
@@ -271,11 +503,11 @@ export class Application extends EventEmitter {
     return Object.values(this.services).find(callback) || null
   }
 
-  addService(service: Service | typeof Service, name?: string) {
+  addService(service: Service | Class<Service>, name?: string) {
     // Auto-instantiate controller classes:
     if (Service.isPrototypeOf(service)) {
       // `isPrototypeOf()` doesn't narrow the type:
-      service = new (service as typeof Service)(this, name)
+      service = new (service as Class<Service>)(this, name)
     }
     if (!(service instanceof Service)) {
       throw new Error(`Invalid service: ${service}`)
@@ -283,7 +515,7 @@ export class Application extends EventEmitter {
     this.services[service.name] = service
   }
 
-  addServices(services: Record<string, Service | typeof Service>) {
+  addServices(services: Services) {
     this.fixModuleClassNames(services)
     for (const [key, service] of Object.entries(services)) {
       this.addService(service, key)
@@ -296,7 +528,7 @@ export class Application extends EventEmitter {
         .filter(service => !service.isInitialized)
         .map(async service => {
           const { name } = service
-          const config = this.config.services[name]
+          const config = this.config.services?.[name]
           if (config === undefined) {
             throw new Error(`Configuration missing for service '${name}'`)
           }
@@ -332,14 +564,15 @@ export class Application extends EventEmitter {
     this.addModels([modelClass])
   }
 
-  addModels(models: Models) {
+  addModels(models: Models | ModelClass[]) {
     this.fixModuleClassNames(models)
     models = Object.values(models)
+    const registry: Models = this.models
     // First, add all models to the application, so that they can be referenced
     // by other models, e.g. in `jsonSchema` and  `relationMappings`:
     for (const modelClass of models) {
       if (Model.isPrototypeOf(modelClass)) {
-        this.models[modelClass.name] = modelClass
+        registry[modelClass.name] = modelClass
       } else {
         throw new Error(`Invalid model class: ${modelClass}`)
       }
@@ -412,7 +645,7 @@ export class Application extends EventEmitter {
 
   getAssetConfig({
     models = Object.keys(this.models),
-    normalizeDbNames = this.config.knex.normalizeDbNames
+    normalizeDbNames = !!this.config.knex?.normalizeDbNames
   }: { models?: string[]; normalizeDbNames?: boolean } = {}) {
     const assetConfig: PlainObject = {}
     for (const modelName of models) {
@@ -565,7 +798,7 @@ export class Application extends EventEmitter {
       message,
       errors: this.validator.parseErrors(errors, options),
       // Only include the JSON data in the error if `log.errors.json`is set.
-      json: this.config.log.errors?.json ? json : undefined
+      json: getOptions(this.config.log.errors).json ? json : undefined
     })
   }
 
@@ -580,7 +813,7 @@ export class Application extends EventEmitter {
     return new DatabaseError(error, {
       message,
       // Only include the SQL query in the error if `log.errors.sql`is set.
-      sql: this.config.log.errors?.sql ? sql : undefined
+      sql: getOptions(this.config.log.errors).sql ? sql : undefined
     })
   }
 
@@ -678,7 +911,7 @@ export class Application extends EventEmitter {
     const copy = clone(error, { shallow: true, enumerable: false })
     // Remove headers added by the CORS middleware.
     delete copy.headers
-    if (this.config.log.errors?.stack === false) {
+    if (getOptions(this.config.log.errors).stack === false) {
       delete copy.stack
       delete copy.cause
     } else {
@@ -800,10 +1033,10 @@ export class Application extends EventEmitter {
 
   async createAssets(
     storage: Storage,
-    files: AssetFile[],
+    files: Pick<AssetFile, 'key'>[],
     count = 0,
     transaction: Knex.Knex.Transaction | null = null
-  ) {
+  ): Promise<DitoModel[]> {
     const AssetModel = this.getModel('Asset')
     if (AssetModel) {
       // Shallow-clone file objects to avoid mutating the originals, since
@@ -816,7 +1049,11 @@ export class Application extends EventEmitter {
         storage: storage.name,
         count
       }))
-      return AssetModel.query(transaction).insert(assets)
+      // NOTE: With the index signature that models have inside dito, the
+      // types of `insert()` take the array for a single model:
+      return AssetModel.query(transaction).insert(
+        assets
+      ) as unknown as Promise<DitoModel[]>
     }
     return []
   }
@@ -917,7 +1154,8 @@ export class Application extends EventEmitter {
             } else if (file.data || file.url) {
               let { data } = file
               if (!data) {
-                const { url } = file
+                // Files without data have a url here:
+                const url = file.url!
                 if (!storage.isImportSourceAllowed(url)) {
                   throw new AssetError(
                     `Unable to import asset from foreign source: '${
@@ -1114,7 +1352,7 @@ export class Application extends EventEmitter {
     dryRun?: boolean
     transaction?: Knex.Knex.Transaction | null
   } = {}) {
-    const changed: { asset: DitoModel; count: number }[] = []
+    const changed: { asset: Asset; count: number }[] = []
     const missing: { key: string; references: AssetReference[] }[] = []
     const lost: { key: string; references: AssetReference[] }[] = []
     const AssetModel = this.getModel('Asset')
@@ -1122,8 +1360,8 @@ export class Application extends EventEmitter {
       await AssetModel.transaction(transaction, async trx => {
         // Lock the assets before counting, so that concurrent writes either
         // are counted or change the counts after the recount:
-        const query = AssetModel.query(trx)
-        const assets: DitoModel[] = await (dryRun ? query : query.forUpdate())
+        const query = AssetModel.query(trx) as QueryBuilder<Asset>
+        const assets = await (dryRun ? query : query.forUpdate())
         const referencesByKey = groupBy(
           await this.getAssetReferences({ transaction: trx }),
           'key'
@@ -1361,14 +1599,14 @@ export class Application extends EventEmitter {
 let appInstance: Application | null = null
 let hasMultipleApps = false
 
-export function useApp() {
+export function useApp<$Models extends Models = Models>() {
   if (!appInstance) {
     throw new Error('Unable to use the application: none was created yet.')
   }
   if (hasMultipleApps) {
     throw new Error('Unable to use the application: multiple were created.')
   }
-  return appInstance
+  return appInstance as Application<$Models>
 }
 
 function getOptions(options: unknown): PlainObject {
