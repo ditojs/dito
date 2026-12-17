@@ -317,6 +317,8 @@ member = {
   clients in both directions. `'patch :id'` also leaves out the id, where a
   changed one answered 404. Handlers of the app write such properties
   themselves.
+- Updates and patches of models with `TimestampedMixin` leave out a passed
+  `createdAt`. Code that has to set it writes it with knex.
 - Requests only use the scopes that a controller lists in `allowScope`, where
   all scopes of the model were allowed. Add the scopes of the admin's `scopes`
   buttons and of `scope` in options to each controller, also the name of a
@@ -456,6 +458,9 @@ hono.route(
 - `'get capabilities'` is new, and answers the enabled features:
   `hasPasskeys`, `hasTotp`, `hasPasswordChange` and `hasPasswordReset`.
 - Failed password reset emails go to `onError` instead of the `'error'` event.
+- New passwords need at least 8 characters. Existing passwords still log in,
+  and `minLength` of the password property sets another length.
+- User models that define `hash` again need `hidden: true` on it.
 
 ## Admin
 
@@ -514,6 +519,9 @@ export default defineAdminViteConfig({
   authentication features from `api.users.capabilities`, instead of
   `api.users.session` and `authentication` of the `dito` object.
   `session.logout()` resolves to `true` whenever the request succeeds.
+- In development, the HMR websocket listens on a port of its own again,
+  `server.port` of the Vite config, by default a free one. Browsers connect to
+  it directly, also behind a proxy.
 - `api.normalizePaths` no longer follows `config.app.normalizePaths`: set it
   in `api`.
 - Requests of views that `authorize` denies answer 403 for logged-in users,
