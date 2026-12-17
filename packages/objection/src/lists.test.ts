@@ -309,6 +309,9 @@ describe('lists of model controllers', () => {
     expect(await getStatus('range=1,4', 3)).toBe(400)
     expect(await getStatus('limit=3', 3)).toBe(200)
     expect(await getStatus('limit=4', 3)).toBe(400)
+    // Whichever of the two comes last applies:
+    expect(await getStatus('range=0,1&limit=4', 3)).toBe(400)
+    expect(await getStatus('limit=4&range=0,1', 3)).toBe(400)
     expect(await getStatus('range=0,3', Infinity)).toBe(200)
     expect(await getStatus('', Infinity)).toBe(200)
     // 1000 by default:

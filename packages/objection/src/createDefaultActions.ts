@@ -202,15 +202,18 @@ function getWritableData(
   )
 }
 
-// The number of rows that a request asks for with `range` or `limit`, which
-// `find()` has validated:
+// The most rows that a request asks for with `range` and `limit`, which
+// `find()` has validated. It applies the one that comes last:
 function getRequestedCount({ range, limit }: Record<string, unknown>) {
+  const counts: number[] = []
   if (range) {
     const [start, end] = isString(range) ? range.split(',') : asArray(range)
-    return Number(end) - Number(start) + 1
-  } else if (limit !== undefined) {
-    return Number(limit)
+    counts.push(Number(end) - Number(start) + 1)
   }
+  if (limit !== undefined) {
+    counts.push(Number(limit))
+  }
+  return counts.length > 0 ? Math.max(...counts) : undefined
 }
 
 // Other JSON values, such as `null`, fail inside of Objection instead of in the

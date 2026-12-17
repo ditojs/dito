@@ -594,9 +594,10 @@ These settings apply to the queries of the default handlers:
   [hidden](models.md) properties and versions in the body, also in the
   related records of graphs, and `patch :id` the id, which the path gives.
 - `maxRows` is the most rows that `get` lists, 1000 by default. Longer lists
-  answer 400 and need a `range` or `limit` within it, which the admin sends
-  for lists that [paginate](../admin/views.md). Set a higher number, or
-  `Infinity` for no limit.
+  answer 400 and need a `range` or `limit` within it, both if a request sends
+  both. The admin sends a `range` for lists that
+  [paginate](../admin/views.md). Set a higher number, or `Infinity` for no
+  limit.
 - `modify` changes all queries by the request, such as to only find the
   records of the user. Actions can have their own, in place of the
   controller's.
