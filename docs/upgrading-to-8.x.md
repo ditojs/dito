@@ -193,13 +193,14 @@ export const books = defineModelController({
 | `allow: ['get', 'post']`                              | `'get': true, 'post': true`                                                                 |
 | `allow: ['*']`, an inherited action set to `false`    | Removed: list each action                                                                   |
 | The path `.`, the `path` option of actions            | The key of the action                                                                       |
-| `scope`, `allowScope`, `allowFilter`, `allowParam`    | The same settings                                                                           |
+| `scope`, `allowScope`, `allowParam`                   | The same settings                                                                           |
+| `allowFilter`                                         | `filters`, see [Filters](guide/server/controllers.md#filters)                               |
 | `graph`, `delta`, `transacted`                        | The same settings                                                                           |
 | `relations: { books: { relation, member } }`          | `relations: { books: { actions } }`, see [Relations](guide/server/controllers.md#relations) |
 | `assets`                                              | `mixins: [defineUploads()]`, see [Uploads](#uploads)                                        |
 | `static hooks`, `before` and `after` of actions       | Handlers that call `next()`, or `middleware`                                                |
 | A shared base class                                   | `defineMixin()` and `mixins`                                                                |
-| `super.patch(ctx, modify)`                            | `next()`, without arguments                                                                 |
+| `super.patch(ctx, modify)`                            | `next()`, with `modify` as a setting of the controller or the action                        |
 | `this.query()`                                        | `Book.query(em)`, with the scopes that the query needs                                      |
 | `this.app`, `this.controller`, `this.logger`          | The app of the module, e.g. `useApp()`                                                      |
 | `getMember()`, `from: 'member'`                       | `getRecord()` of the context                                                                |
@@ -277,7 +278,7 @@ See [Authorization](guide/server/controllers.md#authorization).
 | No `authorize`: open to everyone              | `createApi()` throws: every action needs `authorize`, e.g. `true` |
 | `authorize: false`                            | `authorize: () => false`                                          |
 | `authorize: { get: true, patch: 'admin' }`    | `authorize` of each action: `'patch :id': { authorize: 'admin' }` |
-| `'$self'`, `'$owner'`                         | A function                                                        |
+| `'$self'`, `'$owner'`                         | A function, with `getRecord()` in model controllers               |
 | `authorize(ctx, member)`, returning any value | `authorize({ user, params, em, c })`, returning `true` to let in  |
 | Roles through `user.$hasRole(role)`           | Roles through `user.roles`                                        |
 
@@ -292,10 +293,11 @@ member = {
 ```js
 // 8.x
 'patch :id': {
-  async authorize({ user, params, em }) {
-    const note = await Note.query(em).findById(params.id)
-    return !!user && (user.roles?.includes('admin') || note?.userId === user.id)
-  }
+  authorize: async ({ user, getRecord }) =>
+    !!user && (
+      user.roles?.includes('admin') ||
+      (await getRecord()).userId === user.id
+    )
 }
 ```
 
@@ -309,10 +311,30 @@ member = {
   `'patch :id'` and `'delete :id'` only. The `put` actions, and `patch` and
   `delete` of the collection, need handlers of the app.
 - `'post'` takes one record: arrays answer 400.
+- `'post'` and `'patch :id'` leave out the hidden properties in the body,
+  also in the related records of graphs: `hidden` keeps a property from
+  clients in both directions. `'patch :id'` also leaves out the id, where a
+  changed one answered 404. Handlers of the app write such properties
+  themselves.
+- Requests only use the scopes that a controller lists in `allowScope`, where
+  all scopes of the model were allowed. Add the scopes of the admin's `scopes`
+  buttons and of `scope` in options to each controller, also the name of a
+  button for all records: `allowScope: ['all', 'published']`. `true` allows
+  all again.
+- Requests only use the filters that a controller declares in `filters`,
+  where all filters of the model were allowed, and `allowFilter` is removed.
+  Declare the filters of the admin's filter panels on each controller, see
+  [Filters](guide/server/controllers.md#filters):
+  `filters: { title: defineTextFilter() }`. The `filters` of models stay for
+  `applyFilter()` in the code of the server.
+- `'get'` lists at most 1000 rows, and answers 400 for longer lists without
+  a `range` or `limit`. Lists that have more rows paginate, or set `maxRows`
+  on their controller: a higher number, or `Infinity`.
 - `scope` applies to the default handlers and to `getRecord()`, not to the
   queries of the app's own handlers.
-- A handler that changes the query of a default action runs its own query,
-  as `next()` takes no `modify` function.
+- `next()` takes no `modify` function. The `modify` setting changes the
+  queries of the default handlers and of `getRecord()` instead, for all
+  actions of the controller or for one.
 - `relations` only routes to-many relations, and throws for relations that
   hold a single record. Their route parameters are `parentId` and `id`
   instead of `id` and `id1`.

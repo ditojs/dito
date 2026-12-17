@@ -3,16 +3,28 @@ import {
   defineController,
   type ActionSettings,
   type Actions,
+  type Authorize,
   type Handler,
   type HandlerContext,
-  type Middleware
+  type Middleware,
+  type RequestContext
 } from '@ditojs/server'
-import { getLayers, resolveController } from '@ditojs/server/internal'
-import { asArray, isObject, mapValues, pickBy } from '@ditojs/utils'
+import {
+  createRequestContext,
+  getLayers,
+  resolveController
+} from '@ditojs/server/internal'
+import {
+  asArray,
+  isFunction,
+  isObject,
+  mapValues,
+  pickBy
+} from '@ditojs/utils'
 import { createDefaultActions } from './createDefaultActions.ts'
 import type { ModelControllerDefinition } from './defineModelController.ts'
 import { checkDelta, getRelationGraph, recordGraphHeader } from './delta.ts'
-import { getRecordId } from './getRecordId.ts'
+import { resolveRecordId } from './getRecordId.ts'
 import type { RelationOptions } from './createRelationController.ts'
 import { checkUserChanges } from './userChanges.ts'
 import {
@@ -35,15 +47,13 @@ export function createModelController(
 ) {
   const {
     model,
-    allowScope = true,
-    allowFilter = true,
+    allowScope = false,
     allowParam,
     graph = false,
-    resolveId = ({ id }) => id,
     relations,
     ...layer
   } = definition
-  const { path, authorize, transacted, scope, delta } = layer
+  const { path, authorize, transacted, scope, delta, modify } = layer
   const keys = getLayers(layer).flatMap(({ actions = {} }) =>
     Object.keys(actions)
   )
@@ -51,16 +61,21 @@ export function createModelController(
     throw new Error(`Invalid action: '${recordVersionKey}' is reserved.`)
   }
 
+  // The records that the actions may find:
+  const createBaseQuery = (context: RequestContext, key = context.action) => {
+    const query = relation?.createQuery(context) ?? model.query(context.em)
+    getSetting(key, 'modify')?.(query, context)
+    return query
+  }
+
   const createQuery = (
-    { em, c }: Pick<HandlerContext, 'em' | 'c'>,
-    query = relation?.createQuery({ em, c }) ?? model.query(em)
+    context: RequestContext,
+    query = createBaseQuery(context),
+    key = context.action
   ) => {
-    const scopes = asArray(getSetting(c.var.action, 'scope'))
+    const scopes = asArray(getSetting(key, 'scope'))
     if (allowScope !== true) {
       query.allowScope(...asArray(allowScope || []), ...scopes)
-    }
-    if (allowFilter !== true) {
-      query.allowFilter(...asArray(allowFilter || []))
     }
     return query.withScope(...scopes)
   }
@@ -70,26 +85,20 @@ export function createModelController(
     (action, key) => keys.includes(key)
   )
 
+  // Other actions can have an `:id` further on in their path:
+  const isRecordAction = (key: string) => / :id\b/.test(key)
+
   const setupRecord: Middleware = async (c, next) => {
-    // Other actions can have an `:id` further on in their path:
-    if (/ :id\b/.test(c.var.action)) {
-      const id = getRecordId(
-        model,
-        await resolveId({
-          ...c.var,
-          params: c.req.param(),
-          c,
-          id: c.req.param('id')!
-        })
-      )
-      // Also custom actions only find the records of the parent:
-      await relation
-        ?.createQuery({ em: c.var.em, c })
-        .findById(id)
-        .throwIfNotFound()
+    if (isRecordAction(c.var.action)) {
+      const context = createRequestContext(c)
+      const id = await resolveRecordId(definition, context, context.params.id)
+      // Also custom actions and saves of graphs only find these records:
+      if (relation || getSetting(c.var.action, 'modify')) {
+        await createBaseQuery(context).findById(id).throwIfNotFound()
+      }
       c.set('id', id)
       c.set('getRecord', async () =>
-        createQuery({ em: c.var.em, c }).findById(id).throwIfNotFound()
+        createQuery(createRequestContext(c)).findById(id).throwIfNotFound()
       )
     }
     await next()
@@ -131,6 +140,7 @@ export function createModelController(
     transacted,
     scope,
     delta,
+    modify,
     mixins: [
       {
         middleware: [...asArray(relation?.middleware), setupRecord],
@@ -142,18 +152,61 @@ export function createModelController(
   })
 
   const actions = resolveController(controller)
+  // The version of a record is part of its `get :id`:
   const getSetting = <K extends keyof ActionSettings>(key: string, name: K) =>
-    actions.find(action => action.key === key)?.getSetting(name)
+    actions
+      .find(
+        action => action.key === (key === recordVersionKey ? 'get :id' : key)
+      )
+      ?.getSetting(name)
+
+  // The functions that authorize record actions run before `setupRecord`, and
+  // also for the relations of the record, so they get the record of their
+  // own context and action:
+  const authorizations = Object.fromEntries(
+    actions.flatMap(({ key, authorize }) =>
+      isRecordAction(key) && isFunction(authorize)
+        ? [[key, createAuthorize(key, authorize)]]
+        : []
+    )
+  )
+
+  function createAuthorize(
+    key: string,
+    authorize: (context: RequestContext) => boolean | Promise<boolean>
+  ): Authorize {
+    return async context => {
+      const id = await resolveRecordId(definition, context, context.params.id)
+      return authorize({
+        ...context,
+        id,
+        getRecord: async () =>
+          createQuery(context, createBaseQuery(context, key), key)
+            .findById(id)
+            .throwIfNotFound()
+      })
+    }
+  }
+
+  const controllerActions: Actions = {
+    ...controller.actions,
+    ...mapValues(authorizations, (authorize, key) => {
+      const handler = controller.actions?.[key as keyof Actions]
+      return { ...(isFunction(handler) && { handler }), authorize }
+    })
+  }
 
   // Forms check through this action whether a save would be refused. It shows
   // when records change, so it needs the authorization of `get :id`:
-  return actions.some(({ key }) => key === 'get :id')
-    ? {
-        ...controller,
-        actions: {
-          ...controller.actions,
+  return {
+    ...controller,
+    actions: actions.some(({ key }) => key === 'get :id')
+      ? ({
+          ...controllerActions,
           [recordVersionKey]: {
-            authorize: getSetting('get :id', 'authorize'),
+            authorize: (
+              authorizations['get :id'] ?? getSetting('get :id', 'authorize')
+            ),
             async handler({ em, id, c }) {
               if (!model.versionProperty) throw new HttpError(404)
               c.header(
@@ -162,7 +215,7 @@ export function createModelController(
               )
             }
           }
-        } satisfies Actions
-      }
-    : controller
+        } satisfies Actions)
+      : controllerActions
+  }
 }

@@ -1,6 +1,7 @@
 import {
   defineMixin,
-  type HandlerContext
+  type HandlerContext,
+  type RequestContext
 } from '@ditojs/server'
 import { Model, type ModelProperties } from '@ditojs/app'
 import {
@@ -59,16 +60,21 @@ describe('defineModelController()', () => {
   afterAll(() => destroyTestApp(app))
 
   function createAuthorsRequest(
-    definition: Partial<ModelControllerDefinition> = { actions: allActions }
+    definition: Partial<ModelControllerDefinition> = { actions: allActions },
+    user: { id: number } | null = null
   ) {
-    return createRequest(app, [
-      defineModelController({
-        model: Author,
-        path: 'authors',
-        authorize: true,
-        ...definition
-      })
-    ])
+    return createRequest(
+      app,
+      [
+        defineModelController({
+          model: Author,
+          path: 'authors',
+          authorize: true,
+          ...definition
+        })
+      ],
+      { users: { getUser: () => user } }
+    )
   }
 
   const getNames = async () => {
@@ -109,6 +115,23 @@ describe('defineModelController()', () => {
     })
     expect((await request('GET', 'authors/1')).data.name).toBe('Ada')
     expect((await request('GET', 'authors/other')).status).toBe(400)
+  })
+
+  it('responds with 401 or 404 if `resolveId` finds no id', async () => {
+    const getStatus = async (path: string, user: { id: number } | null) =>
+      (
+        await createAuthorsRequest(
+          {
+            resolveId: ({ user, id }) => (id === 'self' ? user?.id : undefined),
+            authorize: ({ user, id }) => user?.id === id,
+            actions: { 'get :id': true }
+          },
+          user
+        )('GET', path)
+      ).status
+    expect(await getStatus('authors/self', null)).toBe(401)
+    expect(await getStatus('authors/self', { id: 1 })).toBe(200)
+    expect(await getStatus('authors/latest', { id: 1 })).toBe(404)
   })
 
   it('creates a record', async () => {
@@ -153,6 +176,14 @@ describe('defineModelController()', () => {
     expect((await request('GET', 'authors/1')).status).toBe(200)
     expect((await request('POST', 'authors', { name: 'x' })).status).toBe(404)
     expect((await request('DELETE', 'authors/1')).status).toBe(404)
+  })
+
+  it('throws for the reserved action of the record version', () => {
+    expect(() =>
+      createAuthorsRequest({
+        actions: { 'get :id/record-version': () => null }
+      })
+    ).toThrow(`Invalid action: 'get :id/record-version' is reserved.`)
   })
 
   it('runs the default handler as `next()` of own ones', async () => {
@@ -261,6 +292,112 @@ describe('defineModelController()', () => {
       expect(data).toEqual({ id: 1, name: 'Ada L.' })
       expect((await request('POST', 'authors/9/rename')).status).toBe(404)
     })
+  })
+
+  describe('with `modify`', () => {
+    // Only find the authors whose name starts with the one of the request:
+    const definition: Partial<ModelControllerDefinition> = {
+      modify: (query, { c }) =>
+        query.where('name', 'like', `${c.req.header('Name')}%`),
+      actions: {
+        ...allActions,
+        'get :id/record': ({ getRecord }) => getRecord()
+      }
+    }
+    const headers = { Name: 'Ada' }
+
+    it('restricts the list by the request', async () => {
+      const request = createAuthorsRequest(definition)
+      const { data } = await request('GET', 'authors', undefined, headers)
+      expect(data).toEqual([{ id: 1, name: 'Ada' }])
+    })
+
+    it.each([false, true])(
+      'only finds its records in record actions, with graph: %s',
+      async graph => {
+        const request = createAuthorsRequest({ ...definition, graph })
+        for (const [method, path, body] of [
+          ['GET', 'authors/2'],
+          ['GET', 'authors/2/record'],
+          ['PATCH', 'authors/2', { name: 'Grace H.' }],
+          ['DELETE', 'authors/2']
+        ] as const) {
+          expect((await request(method, path, body, headers)).status).toBe(404)
+        }
+        expect(await getNames()).toEqual(['Ada', 'Grace'])
+        const patch = { name: 'Ada L.' }
+        const { status } = await request('PATCH', 'authors/1', patch, headers)
+        expect(status).toBe(200)
+        expect(await getNames()).toEqual(['Ada L.', 'Grace'])
+      }
+    )
+
+    it('creates records', async () => {
+      const request = createAuthorsRequest(definition)
+      const { status, data } = await request(
+        'POST',
+        'authors',
+        { name: 'Edsger' },
+        { Name: 'Edsger' }
+      )
+      expect(status).toBe(201)
+      expect(data).toEqual({ id: 3, name: 'Edsger' })
+    })
+
+    it.each([false, true])(
+      'refuses saves that leave its records, with graph: %s',
+      async graph => {
+        const request = createAuthorsRequest({ ...definition, graph })
+        const patch = { name: 'Grace H.' }
+        const patched = await request('PATCH', 'authors/1', patch, headers)
+        expect(patched.status).toBe(404)
+        const post = { name: 'Edsger' }
+        const posted = await request('POST', 'authors', post, headers)
+        expect(posted.status).toBe(404)
+        expect(await getNames()).toEqual(['Ada', 'Grace'])
+      }
+    )
+
+    it('replaces that of the controller for an action', async () => {
+      const request = createAuthorsRequest({
+        ...definition,
+        actions: {
+          get: { modify: query => query.where('name', 'Grace') }
+        }
+      })
+      const { data } = await request('GET', 'authors', undefined, headers)
+      expect(data).toEqual([{ id: 2, name: 'Grace' }])
+    })
+  })
+
+  it('gives `authorize` the id and the record of record actions', async () => {
+    const isAda = async ({ id, getRecord }: RequestContext) => {
+      const { name } = await getRecord()
+      return id === 1 && name === 'Ada'
+    }
+    const request = createRequest(
+      app,
+      [
+        defineModelController({
+          model: Author,
+          path: 'authors',
+          authorize: true,
+          scope: 'grace',
+          actions: {
+            'get :id': true,
+            'patch :id': { authorize: isAda, scope: 'ada' },
+            'post :id/rename': { authorize: isAda, handler: () => ({}) }
+          }
+        })
+      ],
+      { users: { getUser: () => ({ id: 1 }) } }
+    )
+    expect((await request('PATCH', 'authors/1', {})).status).toBe(200)
+    // The record is found through the scope of the action:
+    expect((await request('PATCH', 'authors/2', {})).status).toBe(404)
+    expect((await request('POST', 'authors/2/rename')).status).toBe(403)
+    expect((await request('POST', 'authors/1/rename')).status).toBe(404)
+    expect((await request('POST', 'authors/x/rename')).status).toBe(400)
   })
 
   it('replaces the scope of the controller for an action', async () => {

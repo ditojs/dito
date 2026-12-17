@@ -582,10 +582,25 @@ These settings apply to the queries of the default handlers:
 
 - `scope` adds [scopes](queries.md#scopes) to all queries. Actions can have
   their own `scope`, in place of the controller's.
-- `allowScope`, `allowFilter` and `allowParam` restrict what the query
-  parameters of requests may use, by default everything. They take a name or
-  a list, and the first two also `false` for none. The scopes of `scope` are
-  always allowed.
+- `allowScope` lists the scopes that requests may use with the `scope`
+  parameter: none by default, as scopes are written for the code of the
+  server. It takes a name, a list, or `true` for all. The scopes of `scope`
+  are always allowed.
+- `filters` declares the filters that requests may use with the `filter`
+  parameter, see [Filters](#filters).
+- `allowParam` restricts the query parameters that requests may use, by
+  default all of them. It takes a name or a list.
+- `post` and `patch :id` only write what clients may: they leave out
+  [hidden](models.md) properties and versions in the body, also in the
+  related records of graphs, and `patch :id` the id, which the path gives.
+- `maxRows` is the most rows that `get` lists, 1000 by default. Longer lists
+  answer 400 and need a `range` or `limit` within it, both if a request sends
+  both. The admin sends a `range` for lists that
+  [paginate](../admin/views.md). Set a higher number, or `Infinity` for no
+  limit.
+- `modify` changes all queries by the request, such as to only find the
+  records of the user. Actions can have their own, in place of the
+  controller's.
 - `graph: true` saves with the [graph methods](queries.md#graphs), so that
   `post` and `patch :id` also save the related records in the body.
 
@@ -596,7 +611,7 @@ export const books = defineModelController({
   authorize: true,
   scope: 'published',
   allowScope: ['inStock', 'withChapters'],
-  allowFilter: ['title', 'search', 'price'],
+  filters: { title: defineTextFilter() },
   allowParam: ['scope', 'filter', 'order', 'range'],
   actions: {
     'get': true,
@@ -607,6 +622,94 @@ export const books = defineModelController({
 
 `delete :id` finds its record without the scopes of the controller, but with
 those of the request.
+
+### Filters
+
+`filters` maps each name of `filter=name:arguments` to a schema, which
+validates the value, and a `where`, which turns it into a condition. The
+arguments are JSON values separated by commas, and several filters are
+combined with AND:
+
+```js
+import { z } from 'zod'
+import {
+  defineDateRangeFilter,
+  defineFilter,
+  defineModelController,
+  defineTextFilter
+} from '@ditojs/objection'
+
+export const books = defineModelController({
+  model: Book,
+  path: 'books',
+  authorize: true,
+  filters: {
+    // A schema alone filters by the property of the name:
+    genre: z.string(),
+    price: defineFilter({
+      schema: z.tuple([z.coerce.number(), z.coerce.number()]),
+      where: ({ value }) => query => query.whereBetween('price', value)
+    }),
+    // A `where` gets the context of the request too:
+    mine: defineFilter({
+      schema: z.boolean(),
+      where: ({ value, user }) => (value ? { authorId: user.id } : undefined)
+    }),
+    // The filters of the admin's filter panels:
+    title: defineTextFilter(),
+    search: defineTextFilter(['title', 'summary']),
+    publishedAt: defineDateRangeFilter()
+  },
+  actions: { get: true }
+})
+```
+
+```text
+GET /api/books?filter=title:"contains","garden"&filter=price:5,20
+```
+
+- A `where` returns the values of properties, or a function that adds
+  conditions to the query. It can only add conditions: to filter by related
+  models, use a `whereExists()` subquery. Without a result, the filter is
+  skipped.
+- The string of one argument is converted to the number or boolean that the
+  schema expects. Several arguments arrive as an array of strings, with `''`
+  for `null`, for a tuple that coerces them.
+- A `!` before the name negates a filter: `filter=!genre:"poetry"`.
+- Filters that the controller doesn't declare respond with 400, and so do
+  values that the schema doesn't accept, with their
+  [validation errors](errors.md#validation-errors).
+- `defineTextFilter()` and `defineDateRangeFilter()` take what the admin's
+  `text` and `date-range` [filters](../admin/lists.md) send, and filter by
+  the property of their name, or by those they are given.
+
+With `modify`, customers only find their own orders, in the list, by id, and
+in `getRecord()` of their own actions. Record actions respond with 404 for the
+others:
+
+```js
+export const orders = defineModelController({
+  model: Order,
+  path: 'orders',
+  authorize: 'customer',
+  modify: (query, { user }) => query.where('customerId', user.id),
+  actions: { 'get': true, 'get :id': true, 'patch :id': true }
+})
+```
+
+Saves have to leave their records where `modify` finds them: `post` and
+`patch :id` respond with 404 and roll back when the saved record falls outside
+of it, such as an order that a customer moves to another customer. Saves in
+[relations](#relations) also keep their records in the parent. With
+`transacted: false`, there is nothing to roll back, and the save stays.
+
+`modify` doesn't set what `post` inserts: set such values in its handler, see
+[Custom actions](#custom-actions). In relations, the `modify` of the parent's
+`get :id` also decides which parents are found, and that of its `patch :id`
+which ones the relation changes.
+
+`modify` says which records exist for a user, not who may run an action: that
+stays with `authorize`, see [Authorization](#authorization).
 
 ### Stale saves
 
@@ -784,8 +887,22 @@ context has two more keys:
 
 Middleware reads them as `c.var.id` and `c.var.getRecord`.
 
+Functions of `authorize` get both too, to decide by the record. Here admins
+and the author of a note may change it, and others get a 403:
+
+```js
+'patch :id': {
+  authorize: async ({ user, getRecord }) =>
+    !!user && (
+      user.roles?.includes('admin') ||
+      (await getRecord()).userId === user.id
+    )
+}
+```
+
 `resolveId` resolves the id of the path before it is validated, for aliases
-such as `self`:
+such as `self`. It also resolves the id of the parent in the routes of
+[relations](#relations):
 
 ```js
 export const users = defineModelController({
@@ -802,7 +919,8 @@ export const users = defineModelController({
 ```
 
 Functions of `authorize` get the resolved id as `id`, and read it as sent
-from `params.id`.
+from `params.id`. If `resolveId` returns no id, as for `self` without a login,
+the action responds with 401, or with 404 to logged-in users.
 
 ## Relations
 
@@ -910,7 +1028,10 @@ For the assets `cover` and `samplePages`, this adds
 and respond with.
 
 Each upload can set its own `authorize`, and `limits` for the size and number
-of files. Any controller can have uploads:
+of files. Without a size in `limits`, the `maxSize` of the asset is the limit.
+Uploads take files only: other fields answer 400, unless `limits` sets a
+number of `fields`.
+Any controller can have uploads:
 
 ```js
 export const imports = defineController({

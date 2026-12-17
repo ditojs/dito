@@ -18,10 +18,4 @@ export class Widget extends Model {
     unpublished: (query: QueryBuilder<Widget>) =>
       query.where('published', false)
   }
-
-  static override filters = {
-    search(query: QueryBuilder<Widget>, search: string) {
-      query.whereILike('name', `%${search}%`)
-    }
-  }
 }

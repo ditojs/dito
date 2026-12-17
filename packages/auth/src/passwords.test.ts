@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs'
-import { login, verifyLogin } from './passwords.ts'
+import { login, setPassword, verifyLogin } from './passwords.ts'
 import {
   createSource,
   createStore,
@@ -43,6 +43,14 @@ describe('verifyLogin()', () => {
   it('resolves to null for users without a password', async () => {
     ada.hash = null
     expect(await verifyLogin(admins, 'ada', 'secret')).toBe(null)
+  })
+})
+
+describe('setPassword()', () => {
+  it('sets the password outside of a request', async () => {
+    await setPassword(admins, ada, 'new secret')
+    expect(await verifyLogin(admins, 'ada', 'secret')).toBe(null)
+    expect(await verifyLogin(admins, 'ada', 'new secret')).toBe(ada)
   })
 })
 

@@ -471,6 +471,31 @@ describe('routing', () => {
       ).toThrow(`Invalid action: '${key}' in 'fonts'.`)
     }
   })
+
+  it('throws for actions without a handler in any layer', () => {
+    expect(() =>
+      setup([
+        {
+          path: 'fonts',
+          authorize: true,
+          mixins: [defineMixin({ actions: { get: true } })],
+          actions: { get: { transacted: true } }
+        }
+      ])
+    ).toThrow(`Invalid action without a handler: 'get' in 'fonts'.`)
+  })
+
+  it('leaves out the actions that are undefined', async () => {
+    const api = setup([
+      {
+        path: 'fonts',
+        authorize: true,
+        actions: { 'get': () => 'fonts', 'get drafts': undefined }
+      }
+    ])
+    expect(await json(api, 'GET', '/api/fonts')).toBe('fonts')
+    expect((await request(api, 'GET', '/api/fonts/drafts')).status).toBe(404)
+  })
 })
 
 describe('composition', () => {
@@ -535,6 +560,21 @@ describe('composition', () => {
     expect(await json(api, 'POST', '/api/fonts', { from: 'client' })).toEqual({
       beneath: { from: 'mixin' },
       own: { from: 'client' }
+    })
+  })
+
+  it('resolves `next()` to undefined beneath the first handler', async () => {
+    const api = setup([
+      {
+        path: 'fonts',
+        authorize: true,
+        actions: {
+          get: async ({ next }) => ({ beneath: typeof (await next()) })
+        }
+      }
+    ])
+    expect(await json(api, 'GET', '/api/fonts')).toEqual({
+      beneath: 'undefined'
     })
   })
 
@@ -1329,14 +1369,16 @@ describe('query values', () => {
       z.object({
         page: z.number().int().default(1),
         size: z.number().nullable().optional(),
-        draft: z.boolean().default(false)
+        draft: z.boolean().default(false),
+        id: z.array(z.number().int()).nullable().optional()
       })
     )
     expect(await get(api, '')).toEqual({ page: 1, draft: false })
-    expect(await get(api, 'page=3&size=2&draft=1')).toEqual({
+    expect(await get(api, 'page=3&size=2&draft=1&id=1&id=2')).toEqual({
       page: 3,
       size: 2,
-      draft: true
+      draft: true,
+      id: [1, 2]
     })
   })
 
@@ -1348,9 +1390,37 @@ describe('query values', () => {
 
   it('leaves the strings of unions as they are', async () => {
     const api = setupQuery(
-      z.object({ value: z.union([z.number(), z.string()]) })
+      z.object({
+        value: z.union([z.number(), z.string()]),
+        names: z.union([z.array(z.string()), z.string()]).optional()
+      })
     )
     expect(await get(api, 'value=12')).toEqual({ value: '12' })
+    expect(await get(api, 'value=12&names=1')).toEqual({
+      value: '12',
+      names: '1'
+    })
+    expect(await get(api, 'value=12&names=1&names=2')).toEqual({
+      value: '12',
+      names: ['1', '2']
+    })
+  })
+
+  it('leaves the strings of schemas without a JSON Schema', async () => {
+    const api = setupQuery(
+      z.object({ code: z.custom<string>(value => /^\d+$/.test(`${value}`)) })
+    )
+    expect(await get(api, 'code=12')).toEqual({ code: '12' })
+    expect(await get(api, 'code=abc')).toMatchObject({ status: 400 })
+  })
+
+  it('leaves the strings of keys that the schema leaves open', async () => {
+    const api = setupQuery(z.looseObject({ page: z.number().int() }))
+    expect(await get(api, 'page=2&order=name&tag=a&tag=b')).toEqual({
+      page: 2,
+      order: 'name',
+      tag: ['a', 'b']
+    })
   })
 })
 
@@ -1845,6 +1915,9 @@ describe('errors', () => {
             res: new Response('Too large', { status: 413 })
           })
         },
+        'get forbidden': () => {
+          throw new HTTPException(403)
+        },
         'get login': () => {
           throw new HTTPException(401, {
             res: new Response('Unauthorized', {
@@ -1918,6 +1991,9 @@ describe('errors', () => {
       message: 'Content Too Large',
       status: 413
     })
+    const forbidden = await request(api, 'GET', '/api/fonts/forbidden')
+    expect(forbidden.status).toBe(403)
+    expect(forbidden.data).toEqual({ message: 'Forbidden', status: 403 })
   })
 
   it(`keeps the headers of an HTTPException's response`, async () => {

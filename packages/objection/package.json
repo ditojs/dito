@@ -36,7 +36,8 @@
     "@ditojs/server": "workspace:^",
     "@ditojs/app": "workspace:^",
     "objection": "^4.4.5",
-    "hono": "^4.13.14"
+    "hono": "^4.13.14",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@ditojs/auth": "workspace:^",
@@ -46,7 +47,8 @@
     "knex": "^3.3.0",
     "objection": "^4.4.5",
     "otpauth": "^9.6.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "zod": "^4.6.7"
   },
   "publishConfig": {
     "access": "public",

@@ -164,9 +164,8 @@ static filters = {
 
 Named, parametrized query conditions (see
 [Filters](../../guide/server/queries.md#filters)), applied with
-[`applyFilter()`](query-builder.md#applyfilter) or the `filter` query parameter
-(`?filter=name:arg1,arg2`, with JSON arguments). Several filters combine with
-`AND`. A filter is one of:
+[`applyFilter()`](query-builder.md#applyfilter) in the code of the server.
+Several filters combine with `AND`. A filter is one of:
 
 - A function `(query, ...args) => void`, optionally with a `parameters`
   property.

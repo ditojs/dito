@@ -11,7 +11,9 @@ import {
 // The `adapter` of `createApi()` and `createUsers()` for the models of `app`.
 // `em` is the app's knex, or the transaction in transacted actions, for
 // `Model.query(em)`.
-export function createObjectionAdapter(app: Application) {
+export function createObjectionAdapter(
+  app: Application
+): Adapter & UsersAdapter {
   return {
     connect: () => app.knex,
 
@@ -57,5 +59,5 @@ export function createObjectionAdapter(app: Application) {
     createSessionStore: () => createSessionStore(app),
     createUserSource: model => createUserSource(app, model),
     createCredentials: model => createCredentials(app, model)
-  } satisfies Adapter & UsersAdapter
+  }
 }

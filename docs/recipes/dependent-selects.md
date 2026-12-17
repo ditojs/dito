@@ -28,25 +28,36 @@ export const genres = defineModelController({
 Controllers with `relations` read the relations of their model, so define
 them once the application is set up.
 
-The `Book` model filters by a genre, or by one of its subgenres, through its
-`genres` relation:
+The controller of the books filters by a genre, or by one of its subgenres,
+through the `genres` relation. Empty selects arrive as `''`, which coerces
+to 0:
 
 ```js
-export class Book extends Model {
-  static filters = {
+const id = z.coerce.number()
+
+export const books = defineModelController({
+  model: Book,
+  path: 'books',
+  authorize: true,
+  filters: {
     // Books of the genre or of one of its subgenres:
-    genre(query, genreId, subgenreId) {
-      const id = subgenreId ?? genreId
-      if (id) {
-        query.whereExists(
-          Book.relatedQuery('genres').where(genres =>
-            genres.where('genres.id', id).orWhere('genres.parentId', id)
-          )
-        )
+    genre: defineFilter({
+      schema: z.tuple([id, id]),
+      where: ({ value: [genreId, subgenreId] }) => {
+        const id = subgenreId || genreId
+        return id
+          ? query =>
+              query.whereExists(
+                Book.relatedQuery('genres').where(genres =>
+                  genres.where('genres.id', id).orWhere('genres.parentId', id)
+                )
+              )
+          : undefined
       }
-    }
-  }
-}
+    })
+  },
+  actions: { get: true }
+})
 ```
 
 In the admin, the list's filter of the same name has two selects, and the
@@ -114,7 +125,7 @@ changes. Selects keep values that their options lack and show them as
 unavailable, which is why `onChange()` of the genre clears the subgenre.
 
 A filter with `fields` sends their values in their order as arguments to
-the model filter of its name, `null` for empty ones, e.g.
+the controller's filter of its name, `null` for empty ones, e.g.
 `filter=genre:3,null`.
 
 See also:

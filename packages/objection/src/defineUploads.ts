@@ -11,13 +11,20 @@ import type {
   ModelAsset,
   StorageFile
 } from '@ditojs/app'
-import { mapKeys, mapValues, parseDataPath } from '@ditojs/utils'
+import {
+  mapKeys,
+  mapValues,
+  parseDataPath,
+  parseFileSize
+} from '@ditojs/utils'
 import type { Context } from 'hono'
 import multer, { MulterError } from 'multer'
 
 export interface UploadDefinition extends ModelAsset {
   // By default, the setting of the controller.
   authorize?: Authorize
+  // The limits of multer. By default, `maxSize` is the `fileSize`, and uploads
+  // take no fields other than files.
   limits?: multer.Options['limits']
 }
 
@@ -49,6 +56,11 @@ function createUploadHandler(
   const storage = app.getStorage(name)
   if (!storage) throw new Error(`Unknown storage: '${name}'.`)
   const fieldName = getFieldNamePattern(dataPath)
+  // The `maxSize` of the asset also limits its uploads, unless they have
+  // their own limit. Other fields aren't read, and multer would keep them in
+  // memory:
+  const { maxSize, limits } = settings
+  const fileSize = maxSize == null ? undefined : parseFileSize(maxSize)
 
   return async ({ c }) => {
     if (!c.req.header('Content-Type')?.startsWith('multipart/form-data')) {
@@ -57,6 +69,7 @@ function createUploadHandler(
     // Storages set up their engines along with the application:
     const receive = multer({
       ...settings,
+      limits: { fileSize, fields: 0, ...limits },
       storage: storage.getUploadStorage(settings)!,
       fileFilter: (request, file, callback) =>
         callback(null, fieldName.test(file.fieldname))

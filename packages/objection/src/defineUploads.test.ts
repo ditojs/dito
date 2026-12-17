@@ -80,7 +80,13 @@ describe('defineUploads()', () => {
                   authorize: true,
                   limits: { fileSize: 10 }
                 },
-                'private': { storage: 'files' }
+                'private': { storage: 'files' },
+                'sized': { storage: 'files', authorize: true, maxSize: 10 },
+                'pages/*': {
+                  storage: 'files',
+                  authorize: true,
+                  limits: { files: 1 }
+                }
               })
             ]
           })
@@ -177,6 +183,35 @@ describe('defineUploads()', () => {
     expect(status).toBe(413)
     expect(await fs.readdir(directory)).toEqual([])
     expect(await Asset.query()).toEqual([])
+  })
+
+  it('limits the size of files to `maxSize`', async () => {
+    const route = 'imports/upload/sized'
+    expect((await upload(route, { sized: 'small' })).status).toBe(200)
+    const { status } = await upload(route, { sized: 'larger than the limit' })
+    expect(status).toBe(413)
+  })
+
+  it('answers uploads over the other limits with 400', async () => {
+    const { status, data } = await upload('imports/upload/pages/0', {
+      'pages/0': 'first',
+      'pages/1': 'second'
+    })
+    expect(status).toBe(400)
+    expect(data.message).toBe('Too many files')
+    expect(await fs.readdir(directory)).toEqual([])
+  })
+
+  it('takes files only, no other fields', async () => {
+    const body = new FormData()
+    body.append('any', new Blob(['content']), 'file.txt')
+    body.append('note', 'x'.repeat(1000))
+    const response = await fetch(`${url}/imports/upload/any`, {
+      method: 'POST',
+      body
+    })
+    expect(response.status).toBe(400)
+    expect((await response.json()).message).toBe('Too many fields')
   })
 
   it('authorizes as the controller, unless the upload does', async () => {

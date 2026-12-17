@@ -116,8 +116,8 @@ genres: {
 }
 ```
 
-The controller has to allow the scope, if it restricts them with `allowScope`,
-see [Controllers](../server/controllers.md) and
+The controller has to allow the scope with `allowScope`, see
+[Controllers](../server/controllers.md) and
 [Queries](../server/queries.md). `url` is resolved against the API's URL,
 unlike `resource`, which resolves relative to the nearest form or list, see
 [Buttons](./buttons.md#click-handlers). `cache: 'global'` keeps the response

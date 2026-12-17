@@ -434,30 +434,25 @@ const books = await Book.query()
   .applyFilter('inStock')
 ```
 
-Requests apply filters through the `filter` query parameter of model
-controllers, as `name:arguments`, with the arguments as JSON values separated
-by commas. Several filters are combined with AND:
+These filters are for the code of the server. Requests use the filters that
+model controllers declare, see
+[Filters](controllers.md#filters).
 
-```text
-GET /api/books?filter=title:"contains","garden"&filter=price:5,20
-```
-
-A `!` before the name negates a filter: `filter=!genre:"poetry"` returns the
-books that the `genre` filter leaves out, as `NOT (...)`. Where the filter
+A `!` before the name negates a filter: `applyFilter('!genre', 'poetry')`
+returns the books that the `genre` filter leaves out, as `NOT (...)`. Where the filter
 compares a column with a value, rows where that column is `NULL` are left out
-as well, as SQL doesn't match `NULL` either way. `applyFilter('!genre', 'poetry')` does the same in code. A filter
+as well, as SQL doesn't match `NULL` either way. A filter
 and its negation can be applied together, and `allowFilter` treats both as the
 same filter.
 
 Filters are applied immediately, unlike scopes, which are applied when the
 query runs. Applying a filter that isn't defined throws a
-[`QueryBuilderError`](errors.md). The admin uses filters for the filter panels
-of its lists, see the [admin guide](../admin/lists.md).
+[`QueryBuilderError`](errors.md).
 
 Each filter runs inside a where group, so it can only add conditions: joins
 that it adds, e.g. with `joinRelated()`, are dropped. To filter by related
 models, use a `whereExists()` subquery of the relation. A filter of
-`Author`, applied as `filter=wrote:"Emma"`:
+`Author`, applied as `applyFilter('wrote', 'Emma')`:
 
 ```js
 wrote: {
@@ -470,8 +465,8 @@ wrote: {
 }
 ```
 
-Model controllers accept all filters of their model by default; their
-`allowFilter` setting restricts them, and so does `allowFilter()` on queries.
+`allowFilter()` restricts the filters that `find()` applies from its
+`filter` parameter.
 
 ### Parameters
 
