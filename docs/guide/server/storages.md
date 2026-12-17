@@ -103,14 +103,15 @@ Files are described by plain objects, stored as JSON in the models:
 
 `key` is the file's unique name in the storage, `name` its original name.
 `url` is only there in public storages, and is added on each read rather than
-stored. `width` and `height` are only there for images and videos uploaded with
-`readDimensions`. `profile` is only there for JPEG and PNG images that embed an
-ICC profile and were uploaded with `readColorProfile`: it is the color space of
+stored. `width` and `height` are only there for images and videos of assets
+with `readDimensions`. `profile` is only there for JPEG and PNG images that
+embed an ICC profile, of assets with `readColorProfile`: it is the color space of
 that profile, e.g. `'gray'`, `'rgb'` or `'cmyk'`, which tells apps how image
 services will treat the file. An image without a profile has none, whatever
 its colors are.
 
-Uploads read these attributes. For files that are already stored,
+Uploads read these attributes, and so do writes that import, copy, create or
+replace the files of these assets. For files that are already stored,
 [`storage.readFileAttributes()`](../../api/server/storage.md#readfileattributes)
 reads them.
 

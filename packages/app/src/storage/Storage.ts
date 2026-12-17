@@ -290,12 +290,15 @@ export class Storage<
 
   async addFile(
     file: Partial<AssetFileObject> & Pick<AssetFileObject, 'key'>,
-    data: Buffer | string
+    data: Buffer | string,
+    config: PlainObject = {}
   ) {
     await this._addFile(file, data)
     file.size = Buffer.byteLength(data)
-    // TODO: Support `config.readDimensions`, but this can only be done once
-    // there are separate storage instances per model assets config!
+    // Read the attributes that uploads of the asset would read:
+    if (isMediaType(file.type)) {
+      Object.assign(file, readAttributes(Buffer.from(data), config).attributes)
+    }
     this.convertAssetFile(file, { trusted: true })
     // The file is an `AssetFile` once it is converted:
     return file as AssetFile
@@ -417,20 +420,18 @@ export class Storage<
   async _removeFile(_file: Pick<AssetFileObject, 'key'>) {}
 
   // @overridable
-  async _readFile(
-    _file: Pick<AssetFileObject, 'key'>
-  ): Promise<Buffer | undefined> {
-    return undefined
+  async _readFile(_file: Pick<AssetFileObject, 'key'>): Promise<Buffer> {
+    throw new AssetError(`Unable to read the files of storage '${this.name}'.`)
   }
 
   // @overridable
-  async _listKeys(): Promise<string[] | undefined> {
-    return undefined
+  async _listKeys(): Promise<string[]> {
+    throw new AssetError(`Unable to list the keys of storage '${this.name}'.`)
   }
 
   // @overridable
-  async _listFiles(): Promise<ListedFile[] | undefined> {
-    return undefined
+  async _listFiles(): Promise<ListedFile[]> {
+    throw new AssetError(`Unable to list the files of storage '${this.name}'.`)
   }
 
   async _handleUpload(
@@ -440,7 +441,7 @@ export class Storage<
   ) {
     if (
       (config.readDimensions || config.readColorProfile) &&
-      /^(image|video)\//.test(file.mimetype)
+      isMediaType(file.mimetype)
     ) {
       return this._handleMediaFile(req, file, config)
     } else {
@@ -533,7 +534,12 @@ export class Storage<
 // path or URL delimiters, `%`, whitespace or control characters.
 export const generatedKeyRegExp = /^[\w-]{2,}(\.[^\s\p{Cc}./\\:%?#]*)?$/u
 
+function isMediaType(type: string | undefined) {
+  return /^(image|video)\//.test(type ?? '')
+}
+
 // Reads the attributes that `config` asks for from the head of a media file.
+// Files without a profile get an `undefined` one, which replaces old ones.
 // The result is only complete once the data reaches far enough for all of them.
 function readAttributes(data: Buffer, config: PlainObject) {
   const attributes: MediaAttributes = {}
@@ -556,10 +562,7 @@ function readAttributes(data: Buffer, config: PlainObject) {
   }
   if (config.readColorProfile) {
     try {
-      const profile = readColorProfile(data)
-      if (profile) {
-        attributes.profile = profile
-      }
+      attributes.profile = readColorProfile(data) ?? undefined
     } catch {
       // Ignore errors in `readColorProfile()` on partial data.
       isComplete = false

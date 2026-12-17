@@ -65,8 +65,8 @@ test.describe('model hooks', () => {
     // by handleModifiedAssets (the data URI
     // string itself), so it won't equal the
     // original PNG binary.
-    expect(updatedData!.length).not.toBe(
-      originalData!.length
+    expect(updatedData.length).not.toBe(
+      originalData.length
     )
   })
 })

@@ -274,10 +274,9 @@ static assets = {
 Properties that hold uploaded files (`AssetFile` objects, `type: 'asset'`), by
 data path, `*` and `**` wildcards included. Each names the
 [storage](storage.md) that keeps the files; `readDimensions` reads the width
-and height of images and videos uploaded through the
-[uploads](../../guide/server/storages.md#uploads) of controllers, and
-`readColorProfile` the color space of the ICC profile that uploaded JPEG and
-PNG images embed, see
+and height of images and videos, and `readColorProfile` the color space of the
+ICC profile that JPEG and PNG images embed, for uploads and for the files that
+writes import, copy, create or replace, see
 [File objects](../../guide/server/storages.md#file-objects). `maxSize`, in
 bytes or as a string like `'10MB'`, limits the files that writes import from
 the storage's `allowedImports` URLs or copy from other storages, but not
@@ -935,7 +934,8 @@ Adds two properties, both `type: 'timestamp'` with `default: 'now()'`:
 | `updatedAt` | On insert, update and patch. |
 
 The values are set by `before:insert` and `before:update`
-[hooks](#static-hooks). The mixin also adds the scope `timestamped`,
+[hooks](#static-hooks), which replace or leave out the ones that are passed,
+so that clients can't change them. The mixin also adds the scope `timestamped`,
 which selects both columns:
 
 ```js
@@ -974,12 +974,12 @@ Set as `static options` on the model:
 
 #### Properties
 
-| Property             | Description                                                                                                                                                                      |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[usernameProperty]` | `string`, required.                                                                                                                                                              |
-| `[passwordProperty]` | `string`, computed: not stored. Once the application is set up, setting it stores its bcrypt hash in `hash`; reading it returns `undefined`.                                     |
-| `hash`               | `string`, hidden: never sent to clients. Input that isn't [`trusted`](#parsejson) can't set it and throws a `ValidationError` with status 400: set `[passwordProperty]` instead. |
-| `lastLogin`          | `timestamp`, nullable. Set on each login.                                                                                                                                        |
+| Property             | Description                                                                                                                                                                                                                                              |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[usernameProperty]` | `string`, required.                                                                                                                                                                                                                                      |
+| `[passwordProperty]` | `string`, computed: not stored, with a `minLength` of 8. Once the application is set up, setting it stores its bcrypt hash in `hash`; reading it returns `undefined`.                                                                                    |
+| `hash`               | `string`, hidden: never sent to clients. Models that define it again need `hidden: true`, or their setup throws. Input that isn't [`trusted`](#parsejson) can't set it and throws a `ValidationError` with status 400: set `[passwordProperty]` instead. |
+| `lastLogin`          | `timestamp`, nullable. Set on each login.                                                                                                                                                                                                                |
 
 #### `static` setup()
 
@@ -999,24 +999,12 @@ const isValid = await user.$verifyPassword(password)
 Returns `Promise<boolean>`: whether `password` matches the stored hash, `false`
 for users without a password and for passwords that aren't strings.
 
-#### $hasRole()
+#### roles
 
-```js
-user.$hasRole('admin', 'editor') // 'editor'
-```
-
-Returns `string | false`: the first entry of the user's `roles` array that is
-one of `roles`, or `false`. The roles of
-[`authorize`](../../guide/server/controllers.md#authorization) are checked
-against the `roles` array itself.
-
-#### $hasOwner()
-
-```js
-user.$hasOwner(owner)
-```
-
-Returns `boolean`: whether `owner` is this user.
+The roles of the user, `string[]`, which
+[`authorize`](../../guide/server/controllers.md#authorization) checks. The
+mixin doesn't define them: the model does, as a property or as a getter, see
+[Users](../../guide/server/users.md#the-logged-in-user).
 
 #### Sessions
 

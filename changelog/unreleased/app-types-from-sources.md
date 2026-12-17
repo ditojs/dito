@@ -10,8 +10,7 @@
     `getReference()` also takes id arrays and objects.
   - `Storage` takes the type of its config as `Storage<$Config>`, its file
     methods need only `{ key }`, `convertAssetFile()` takes partial file
-    objects, `AssetFileObject.url` is optional, and `_readFile()`,
-    `_listKeys()` and `_listFiles()` can resolve to `undefined`.
+    objects, and `AssetFileObject.url` is optional.
   - The options of `new Application()` are optional, and `app.config` has the
     type of the resolved config.
   - The helper types that the types file exposed without exporting them, like

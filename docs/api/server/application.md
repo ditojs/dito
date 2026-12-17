@@ -728,38 +728,42 @@ await app.handleAddedAndRemovedAssets(
   removedFiles,
   changedFiles,
   transaction?,
-  { maxSize? }?
+  config?
 )
 ```
 
 Imports foreign files among the added and changed ones, and adjusts the
 reference counts. Returns `Promise<AssetFile[]>`: the imported files. Each
 occurrence of a file in `addedFiles` and `removedFiles` adds or removes one
-reference. `maxSize` is passed on to
+reference. `config` is passed on to
 [`addForeignAssets()`](#addforeignassets). Throws an `AssetError` when an added file's asset was released in the
 meantime.
 
 ### addForeignAssets()
 
 ```js
-await app.addForeignAssets(storage, files, transaction?, { maxSize? }?)
+await app.addForeignAssets(storage, files, transaction?, config?)
 ```
 
 Imports files without asset records from their `data`, or their `url` if the
 storage's `allowedImports` allow it (`file://` and HTTP URLs), and creates their
 records. Files of assets in another storage are copied to `storage` under a new
-key. Returns `Promise<AssetFile[]>`: the imported and copied files. With
-`maxSize`, in bytes or as a string like `'10MB'`, imports from URLs and copies
-of larger files fail with an `AssetError`.
+key. Returns `Promise<AssetFile[]>`: the imported and copied files. `config` is
+the entry of the model's [`assets`](model.md#static-assets): with `maxSize`, in
+bytes or as a string like `'10MB'`, imports from URLs and copies of larger files
+fail with an `AssetError`, and `readDimensions` and `readColorProfile` read the
+attributes of the files, see [`storage.addFile()`](storage.md#addfile).
 
 ### handleModifiedAssets()
 
 ```js
-await app.handleModifiedAssets(storage, files, transaction?)
+await app.handleModifiedAssets(storage, files, transaction?, config?)
 ```
 
 Replaces the stored content of existing assets whose files carry new `data`.
-Returns `Promise<AssetFile[]>`: the modified files.
+With `readDimensions` or `readColorProfile` in `config`, it reads the
+attributes of the new content, also into the asset records. Returns
+`Promise<AssetFile[]>`: the modified files.
 
 ### getAssetConfig()
 

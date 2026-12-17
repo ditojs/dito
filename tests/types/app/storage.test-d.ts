@@ -100,10 +100,10 @@ describe('Storage hooks', () => {
 
   it('types the overridable hooks of storages', () => {
     expectTypeOf<Storage['_readFile']>().returns.toEqualTypeOf<
-      Promise<Buffer | undefined>
+      Promise<Buffer>
     >()
     expectTypeOf<Storage['_listKeys']>().returns.toEqualTypeOf<
-      Promise<string[] | undefined>
+      Promise<string[]>
     >()
     expectTypeOf<Storage['_getFileUrl']>().returns.toEqualTypeOf<
       string | undefined

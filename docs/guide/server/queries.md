@@ -422,7 +422,7 @@ export class Book extends Model {
 
 The built-in types are `'text'` (with an operator: `'contains'`, `'equals'`,
 `'starts-with'` or `'ends-with'`, and `'contains'` when the operator is left
-out or empty), `'equals'` (one value, or a list of values that the property
+out or empty; `%` and `_` in the text match literally), `'equals'` (one value, or a list of values that the property
 matches any of, where `null` matches `NULL`) and `'date-range'` (`from` and `to`, either `null` for an open
 range), see [`filters`](../../api/server/model.md#static-filters).
 

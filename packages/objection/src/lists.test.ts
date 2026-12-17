@@ -215,8 +215,10 @@ describe('lists of model controllers', () => {
       expect(await getTexts('"equals","dune"')).toEqual(['Dune'])
       expect(await getTexts('""')).toHaveLength(4)
       expect(await getStatus('filter=title:"sounds-like","e"')).toBe(400)
-      // In any of several properties:
-      expect(await getFiltered('filter=search:"100"')).toEqual(['Ulysses'])
+      // In any of several properties, and without wildcards of its own:
+      expect(await getFiltered('filter=search:"100%"')).toEqual(['Ulysses'])
+      expect(await getFiltered('filter=search:"%"')).toEqual(['Ulysses'])
+      expect(await getFiltered('filter=search:"_"')).toEqual([])
       expect(await getFiltered('filter=search:"u"')).toEqual([
         'Ulysses',
         'Dune',

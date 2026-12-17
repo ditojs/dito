@@ -85,6 +85,16 @@ export default async function ({ User }) {
 }
 ```
 
+New passwords need at least 8 characters. The model sets another length on
+its password property, which also counts when users change or reset their
+password:
+
+```js
+static properties = {
+  password: { type: 'string', computed: true, minLength: 12 }
+}
+```
+
 ## Creating users
 
 `createUsers()` takes the user model, and the adapter that stores its users,
@@ -151,7 +161,8 @@ See [Controllers](controllers.md) for `defineController()`, mixins and
   see [Confirmed access](#confirmed-access).
 - `POST /api/users/password` changes the password of the logged-in user to the
   `password` in the body. It needs confirmed access, and the user model
-  validates the new password, e.g. its `minLength`. The user stays logged in
+  validates the new password: by default it needs 8 characters, see
+  [Models](#models). The user stays logged in
   in the session of the request, and their other sessions end.
 
 The options of `defineActions()` add the actions of
@@ -232,6 +243,29 @@ them. Requests without access respond with status 401 without a login, and with
 403 with one. A session whose user no longer exists, or whose password changed
 since the login, has no user. See
 [Controllers: authorization](controllers.md#authorization).
+
+The model defines `roles`. For roles that depend on other values, make them a
+[computed property](models.md#computed-properties) with a getter, and add
+helpers of your own where your code asks for roles:
+
+```js
+export class User extends UserMixin(Model) {
+  static properties = {
+    isOwner: { type: 'boolean', default: false },
+    staffRoles: { type: 'array', items: { type: 'string' }, default: [] },
+    roles: { type: 'array', items: { type: 'string' }, computed: true }
+  }
+
+  // Owners have every role:
+  get roles() {
+    return this.isOwner ? ['admin', 'editor', 'sales'] : this.staffRoles
+  }
+
+  hasRole(...roles) {
+    return roles.some(role => this.roles.includes(role))
+  }
+}
+```
 
 The admin's server takes the same `users` to protect its views, see
 [the admin guide](../admin/index.md).

@@ -438,7 +438,11 @@ describe('QueryBuilder', () => {
       [['ends-with', 'CAKE'], ['Pineapple cake']],
       [['equals', 'plum crumble'], ['Plum crumble']],
       [['unknown', 'apple'], ['Apple pie', 'Pineapple cake', 'Plum crumble']],
-      [['contains', ''], ['Apple pie', 'Pineapple cake', 'Plum crumble']]
+      [['contains', ''], ['Apple pie', 'Pineapple cake', 'Plum crumble']],
+      // Without wildcards of its own:
+      [['contains', '%'], []],
+      [['contains', 'p_e'], []],
+      [['starts-with', 'a%'], []]
     ])('applies text filter arguments %j', async (args, expected) => {
       const recipes = await Recipe.query().applyFilter('name', ...args)
       expect(getNames(recipes)).toEqual(expected)

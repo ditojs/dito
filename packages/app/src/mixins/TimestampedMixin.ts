@@ -37,6 +37,8 @@ export const TimestampedMixin = mixin<ModelClass>(
         'before:update'({ inputItems }: { inputItems: PlainObject[] }) {
           const now = new Date()
           for (const item of inputItems) {
+            // The time of creation stays, as on insert whatever is passed:
+            delete item.createdAt
             item.updatedAt = now
           }
         }

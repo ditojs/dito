@@ -1064,7 +1064,7 @@ export class Application<
     removedFiles: AssetFile[],
     changedFiles: AssetFile[],
     transaction: Knex.Knex.Transaction | null = null,
-    { maxSize }: { maxSize?: number | string } = {}
+    config: Partial<ModelAsset> = {}
   ) {
     let importedFiles: AssetFile[] = []
     const AssetModel = this.getModel('Asset')
@@ -1073,7 +1073,7 @@ export class Application<
         storage,
         [...addedFiles, ...changedFiles],
         transaction,
-        { maxSize }
+        config
       )
       if (addedFiles.length > 0 || removedFiles.length > 0) {
         // Files occur once for each reference that they gain or lose:
@@ -1109,8 +1109,9 @@ export class Application<
     storage: Storage,
     files: AssetFile[],
     transaction: Knex.Knex.Transaction | null = null,
-    { maxSize }: { maxSize?: number | string } = {}
+    config: Partial<ModelAsset> = {}
   ) {
+    const { maxSize } = config
     const importedFiles: AssetFile[] = []
     const AssetModel = this.getModel('Asset')
     if (AssetModel) {
@@ -1146,10 +1147,10 @@ export class Application<
               const data = await this.getStorage(asset.storage)!.readFile(
                 asset.file
               )
-              // The storage classes implement `_readFile()`:
               importedFile = await storage.addFile(
                 { ...asset.file, key: storage.getUniqueKey(asset.file.name) },
-                data!
+                data,
+                config
               )
             } else if (file.data || file.url) {
               let { data } = file
@@ -1185,7 +1186,7 @@ export class Application<
                   data = await fetchImport(url, maxBytes)
                 }
               }
-              importedFile = await storage.addFile(file, data)
+              importedFile = await storage.addFile(file, data, config)
             } else {
               throw new AssetError(
                 `Unable to import asset from foreign source: '${
@@ -1228,7 +1229,8 @@ export class Application<
   async handleModifiedAssets(
     storage: Storage,
     files: AssetFile[],
-    transaction: Knex.Knex.Transaction | null = null
+    transaction: Knex.Knex.Transaction | null = null,
+    config: Partial<ModelAsset> = {}
   ) {
     const modifiedFiles: AssetFile[] = []
     const AssetModel = this.getModel('Asset')
@@ -1242,7 +1244,18 @@ export class Application<
               file.key
             )
             if (asset) {
-              const changedFile = await storage.addFile(file, file.data)
+              const changedFile = await storage.addFile(
+                file,
+                file.data,
+                config
+              )
+              // The asset holds a copy of the file, which reused files take
+              // their attributes from:
+              if (config.readDimensions || config.readColorProfile) {
+                await AssetModel.query(transaction)
+                  .where('key', file.key)
+                  .patch({ file: { ...changedFile } })
+              }
               // Merge back the changed file properties into the actual files
               // object, so that the data from the static model hook can be used
               // directly for the actual running query.
@@ -1382,8 +1395,9 @@ export class Application<
         for (const [key, references] of Object.entries(referencesByKey)) {
           if (!assetKeys.has(key)) {
             const storage = this.getStorage(references[0].storage)!
-            const storedKeys = (storedKeysByStorage[storage.name] ||=
-              await getStoredKeys(storage))
+            const storedKeys = (storedKeysByStorage[storage.name] ||= new Set(
+              await storage.listKeys()
+            ))
             if (storedKeys.has(key)) {
               missing.push({ key, references })
               if (!dryRun) {
@@ -1542,11 +1556,7 @@ export class Application<
         if (!storage) {
           throw new AssetError(`Unknown storage: '${name}'.`)
         }
-        const files = await storage.listFiles()
-        if (!files) {
-          throw new AssetError(`Unable to list the files of storage '${name}'.`)
-        }
-        filesByStorage[name] = files
+        filesByStorage[name] = await storage.listFiles()
       }
       const assets = await AssetModel.query().ignoreScope().select('key')
       const assetKeys = new Set(assets.map((asset: DitoModel) => asset.key))
@@ -1689,14 +1699,4 @@ function checkImportSize(message: string, size: number, maxBytes: number) {
   if (size > maxBytes) {
     throw new AssetError(`${message}: larger than ${formatFileSize(maxBytes)}`)
   }
-}
-
-async function getStoredKeys(storage: Storage) {
-  const keys = await storage.listKeys()
-  if (!keys) {
-    throw new AssetError(
-      `Unable to list the keys of storage '${storage.name}'.`
-    )
-  }
-  return new Set(keys)
 }

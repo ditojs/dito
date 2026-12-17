@@ -44,7 +44,7 @@ test.describe('account settings', () => {
   })
 
   test('edit the logged-in user', async ({ page, url }) => {
-    await login(page, url, ['ada', 'secret'])
+    await login(page, url, ['ada', 'open sesame'])
     await expect(getAccountButton(page)).toHaveText('ada')
 
     // Open the settings from the account menu:
@@ -77,7 +77,7 @@ test.describe('account settings', () => {
   })
 
   test('cancel the settings for the root', async ({ page, url }) => {
-    await login(page, url, ['ada', 'secret'])
+    await login(page, url, ['ada', 'open sesame'])
     await getAccountButton(page).click()
     await page.getByRole('menuitem', { name: 'Settings' }).click()
     await expect(page).toHaveURL(`${url}/admin/account/settings`)

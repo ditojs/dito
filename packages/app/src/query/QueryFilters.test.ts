@@ -33,7 +33,15 @@ describe('QueryFilters.text', () => {
     const query = createQueryRecorder({ isPostgreSQL: false })
     handler(query, 'title', { operator: 'starts-with', text: 'Dune' })
     expect(query.calls).toEqual([
-      ['whereRaw', 'LOWER(??) LIKE ?', ['title', 'dune%']]
+      ['whereRaw', 'LOWER(??) LIKE ? ESCAPE ?', ['title', 'dune%', '\\']]
+    ])
+  })
+
+  it('escapes the wildcards of the text', () => {
+    const query = createQueryRecorder()
+    handler(query, 'title', { operator: 'contains', text: '100%_\\' })
+    expect(query.calls).toEqual([
+      ['where', 'title', 'ILIKE', '%100\\%\\_\\\\%']
     ])
   })
 

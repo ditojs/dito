@@ -1785,3 +1785,171 @@ describe('Application.findOrphanedFiles()', () => {
     ).rejects.toThrow(`Unknown storage: 'unknown'.`)
   })
 })
+
+describe('attributes of files that are not uploaded', () => {
+  class Photo extends Model {
+    declare id: number
+    declare image: AssetFile | null
+    declare plain: AssetFile | null
+
+    static override properties: ModelProperties = {
+      image: { type: 'object', nullable: true },
+      plain: { type: 'object', nullable: true }
+    }
+
+    static override assets = {
+      image: {
+        storage: 'memory',
+        readDimensions: true,
+        readColorProfile: true
+      },
+      plain: { storage: 'memory' }
+    }
+  }
+  class Asset extends AssetMixin(Model) {}
+  const app = createTestApp({ models: { Photo, Asset } })
+  const fixtures = path.join(
+    import.meta.dirname,
+    '../../packages/app/src/storage/__fixtures__'
+  )
+  const storage = new MemoryStorage(app, 'memory', {
+    allowedImports: [`file://${fixtures}/**`]
+  } as unknown as StorageConfig)
+  const archive = new MemoryStorage(app, 'archive', {} as StorageConfig)
+  app.addStorage(storage)
+  app.addStorage(archive)
+
+  // Images of 8 by 8 pixels:
+  const images: [name: string, profile: string | undefined][] = [
+    ['gray-profile.jpg', 'gray'],
+    ['no-profile.jpg', undefined]
+  ]
+  const readImage = (name: string) => fs.readFile(path.join(fixtures, name))
+
+  beforeAll(async () => {
+    await createTestDatabase(app)
+  })
+
+  beforeEach(() => {
+    vi.spyOn(app.logger, 'info').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  afterAll(async () => {
+    await destroyTestApp(app)
+  })
+
+  // Reads the file of the record and of its asset again from the database.
+  async function getStoredFiles(id: number, name: 'image' | 'plain' = 'image') {
+    const file = (await Photo.query().findById(id))![name]!
+    const asset = await Asset.query().findOne('key', file.key)
+    return [file, asset!.file]
+  }
+
+  async function expectAttributes(
+    id: number,
+    size: number | undefined,
+    profile: string | undefined
+  ) {
+    for (const file of await getStoredFiles(id)) {
+      expect(file.width).toBe(size)
+      expect(file.height).toBe(size)
+      expect(file.profile).toBe(profile)
+    }
+  }
+
+  function createImport(name: string, attributes: object = {}) {
+    return {
+      key: AssetFile.getUniqueKey(name),
+      name,
+      type: 'image/jpeg',
+      url: `file://${path.join(fixtures, name)}`,
+      ...attributes
+    } as AssetFile
+  }
+
+  it.each(images)('reads them from the imported %s', async (name, profile) => {
+    const { id } = await Photo.query().insert({ image: createImport(name) })
+    await expectAttributes(id, 8, profile)
+  })
+
+  it('replaces the attributes that imports claim', async () => {
+    const { id } = await Photo.query().insert({
+      image: createImport('no-profile.jpg', { width: 100, profile: 'rgb' })
+    })
+    await expectAttributes(id, 8, undefined)
+  })
+
+  it.each(images)(
+    'reads them from %s copied between storages',
+    async (name, profile) => {
+      const data = await readImage(name)
+      const file = AssetFile.create({ name, data })
+      await archive.addFile(file, data)
+      archive.signAssetFile(file)
+      await app.createAssets(archive, [file])
+      storage.signAssetFile(file)
+      const { id } = await Photo.query().insert({ image: file })
+      await expectAttributes(id, 8, profile)
+    }
+  )
+
+  it.each(images)(
+    'reads them from %s created in code',
+    async (name, profile) => {
+      const data = await readImage(name)
+      const { id } = await Photo.query().insert({
+        image: AssetFile.create({ name, data })
+      })
+      await expectAttributes(id, 8, profile)
+    }
+  )
+
+  it.each([
+    ['gray-profile.jpg', 'no-profile.jpg', undefined],
+    ['no-profile.jpg', 'gray-profile.jpg', 'gray']
+  ])(
+    'reads them again when %s is replaced with %s',
+    async (before, after, profile) => {
+      const image = AssetFile.create({
+        name: before,
+        data: await readImage(before)
+      })
+      const { id } = await Photo.query().insert({ image })
+      const replaced = AssetFile.create({
+        name: after,
+        data: await readImage(after)
+      })
+      replaced.key = image.key
+      await Photo.query().patchById(id, { image: replaced })
+      await expectAttributes(id, 8, profile)
+    }
+  )
+
+  it('stores files without attributes as they are', async () => {
+    for (const [name, data] of [
+      ['notes.txt', 'Chapter one'],
+      ['broken.jpg', 'Chapter one']
+    ]) {
+      const { id } = await Photo.query().insert({
+        image: AssetFile.create({ name, data })
+      })
+      await expectAttributes(id, undefined, undefined)
+      const [file] = await getStoredFiles(id)
+      expect(file).toMatchObject({ name, size: 11 })
+    }
+  })
+
+  it('reads none without the options', async () => {
+    const name = 'gray-profile.jpg'
+    const { id } = await Photo.query().insert({ plain: createImport(name) })
+    for (const file of await getStoredFiles(id, 'plain')) {
+      expect(file.name).toBe(name)
+      expect(file).not.toHaveProperty('width')
+      expect(file).not.toHaveProperty('profile')
+    }
+  })
+})

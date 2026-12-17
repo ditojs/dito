@@ -53,7 +53,7 @@ export const test = defineScenario({
     await User.query().insert({
       username: 'ada',
       email: 'ada@example.com',
-      password: 'secret'
+      password: 'open sesame'
     } as any)
   }
 })
