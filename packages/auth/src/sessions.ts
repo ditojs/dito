@@ -82,6 +82,7 @@ export type Session = Pick<
   | 'login'
   | 'logout'
   | 'getUser'
+  | 'refreshFingerprint'
   | 'checkConfirmedAccess'
 >
 
@@ -159,10 +160,15 @@ export class RequestSession {
   }
 
   // Keep the session of the request after the user changed the password,
-  // while the user's other sessions end.
-  refreshFingerprint(user: AuthUser) {
+  // while the user's other sessions end. Users of other sources have their
+  // own sessions.
+  refreshFingerprint(sourceName: string, user: AuthUser) {
+    const { source } = this
     const { passport } = this.value
-    if (passport?.user === getUserIdentifier(this.source, user)) {
+    if (
+      sourceName === source.name &&
+      passport?.user === getUserIdentifier(source, user)
+    ) {
       passport.passwordFingerprint = getPasswordFingerprint(user.hash)
     }
   }

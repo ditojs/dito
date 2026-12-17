@@ -47,8 +47,5 @@ export async function setPassword<U extends AuthUser>(
   password: string
 ) {
   await source.setPassword(user, password)
-  const session = findSession()
-  if (session?.source.name === source.name) {
-    session.refreshFingerprint(user)
-  }
+  findSession()?.refreshFingerprint(source.name, user)
 }

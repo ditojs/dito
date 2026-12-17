@@ -258,7 +258,8 @@ export interface AssetReference {
 interface AsyncRequestLocals {
   transaction: Knex.Knex.Transaction
   logger: Logger
-  session: Record<string, any> | null
+  // Keeps the session of the request after its user changed the password:
+  refreshSession: ((user: DitoModel, hash: string) => void) | null
 }
 
 // The configuration as the application keeps it, with its options resolved:

@@ -78,10 +78,10 @@ describe('Application', () => {
     >().toEqualTypeOf<AssetReference[]>()
   })
 
-  it('carries the session in the request locals', () => {
+  it('carries the refresh of the session in the request locals', () => {
     const application = {} as Application
-    expectTypeOf(application.requestLocals.session).toEqualTypeOf<
-      Record<string, any> | null | undefined
+    expectTypeOf(application.requestLocals.refreshSession).toEqualTypeOf<
+      ((user: Model, hash: string) => void) | null | undefined
     >()
   })
 })

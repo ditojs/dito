@@ -1,7 +1,7 @@
 import { DBError, wrapError } from 'objection'
 import type { UsersAdapter } from '@ditojs/auth'
 import { HttpError, type Adapter } from '@ditojs/server'
-import { ResponseError, type Application } from '@ditojs/app'
+import { ResponseError, type Application, type Model } from '@ditojs/app'
 import {
   createCredentials,
   createSessionStore,
@@ -18,7 +18,7 @@ export function createObjectionAdapter(
     connect: () => app.knex,
 
     async transact(c, fn) {
-      const { em } = c.var
+      const { em, session } = c.var
       try {
         return await app.knex.transaction(transaction => {
           c.set('em', transaction)
@@ -28,8 +28,15 @@ export function createObjectionAdapter(
               transaction,
               logger: app.logger,
               // User models keep the session of users who change their own
-              // password, and only read its value:
-              session: c.var.session?.value ?? null
+              // password:
+              refreshSession: (
+                session &&
+                ((user: Model, hash: string) =>
+                  session.refreshFingerprint(user.constructor.name, {
+                    id: user.$id(),
+                    hash
+                  }))
+              )
             },
             fn
           )

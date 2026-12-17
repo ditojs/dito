@@ -1,10 +1,6 @@
 import bcrypt from 'bcryptjs'
 import { mixin, asArray, isString } from '@ditojs/utils'
 import { AuthenticationError, ValidationError } from '../errors/index.ts'
-import {
-  getPasswordFingerprint,
-  getUserIdentifier
-} from '../utils/authentication.ts'
 import type * as objection from 'objection'
 import type { Knex } from 'knex'
 import type { Constructor } from 'type-fest'
@@ -108,10 +104,10 @@ export const UserMixin = mixin<ModelClass>(
         const hash = this.#passwordHash
         if (hash) {
           this.#passwordHash = null
-          const { passport } = this.constructor.app.requestLocals.session ?? {}
-          if (passport?.user === getUserIdentifier(opt.old ?? this)) {
-            passport.passwordFingerprint = getPasswordFingerprint(hash)
-          }
+          this.constructor.app.requestLocals.refreshSession?.(
+            opt.old ?? this,
+            hash
+          )
         }
       }
 
