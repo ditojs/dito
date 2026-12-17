@@ -295,9 +295,10 @@ describe('defineModelController()', () => {
   })
 
   describe('with `modify`', () => {
-    // Only find the authors of the name that the request sends:
+    // Only find the authors whose name starts with the one of the request:
     const definition: Partial<ModelControllerDefinition> = {
-      modify: (query, { c }) => query.where('name', c.req.header('Name')!),
+      modify: (query, { c }) =>
+        query.where('name', 'like', `${c.req.header('Name')}%`),
       actions: {
         ...allActions,
         'get :id/record': ({ getRecord }) => getRecord()
@@ -337,11 +338,25 @@ describe('defineModelController()', () => {
         'POST',
         'authors',
         { name: 'Edsger' },
-        headers
+        { Name: 'Edsger' }
       )
       expect(status).toBe(201)
       expect(data).toEqual({ id: 3, name: 'Edsger' })
     })
+
+    it.each([false, true])(
+      'refuses saves that leave its records, with graph: %s',
+      async graph => {
+        const request = createAuthorsRequest({ ...definition, graph })
+        const patch = { name: 'Grace H.' }
+        const patched = await request('PATCH', 'authors/1', patch, headers)
+        expect(patched.status).toBe(404)
+        const post = { name: 'Edsger' }
+        const posted = await request('POST', 'authors', post, headers)
+        expect(posted.status).toBe(404)
+        expect(await getNames()).toEqual(['Ada', 'Grace'])
+      }
+    )
 
     it('replaces that of the controller for an action', async () => {
       const request = createAuthorsRequest({

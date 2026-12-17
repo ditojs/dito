@@ -272,6 +272,20 @@ describe('relations of model controllers', () => {
     })
   })
 
+  it.each([false, true])(
+    'keeps the records in the parent, with graph: %s',
+    async graph => {
+      const request = createOrdersRequest({ lines: { actions } }, { graph })
+      const { status } = await request(
+        'PATCH',
+        `orders/${first.id}/lines/${line.id}`,
+        { orderId: second.id }
+      )
+      expect(status).toBe(404)
+      expect((await Line.query().findById(line.id))!.orderId).toBe(first.id)
+    }
+  )
+
   it('saves graphs of records of the parent', async () => {
     const request = createOrdersRequest(
       { lines: { actions, scope: 'parts' } },
@@ -542,6 +556,30 @@ describe('relations of model controllers', () => {
     )
     expect((await request('GET', `orders/${first.id}/lines`)).status).toBe(200)
     expect((await request('GET', `orders/${second.id}/lines`)).status).toBe(404)
+  })
+
+  it("only changes parents that `modify` of the parent's `patch :id` finds", async () => {
+    const request = createOrdersRequest(
+      { lines: { actions } },
+      {
+        actions: {
+          'get :id': true,
+          'patch :id': { modify: query => query.where('name', 'Closed') }
+        }
+      }
+    )
+    const url = `orders/${first.id}/lines`
+    expect((await request('GET', url)).status).toBe(200)
+    for (const [method, path, body] of [
+      ['POST', url, { title: 'New' }],
+      ['PATCH', `${url}/${line.id}`, { title: 'Changed' }],
+      ['DELETE', `${url}/${line.id}`]
+    ] as const) {
+      expect((await request(method, path, body)).status).toBe(404)
+    }
+    expect(await Line.query().where('orderId', first.id)).toMatchObject([
+      { title: 'One' }
+    ])
   })
 
   it('uses the graph scopes of the parent, or its own scope', async () => {

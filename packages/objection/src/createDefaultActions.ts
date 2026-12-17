@@ -59,6 +59,13 @@ export function createDefaultActions(
     await applyFilters(query, context, filters, values)
   }
 
+  // Saves have to leave their records where the action finds them, or fail
+  // and roll back with the transaction of the action:
+  const checkSaved = async (context: RequestContext, record: Model) => {
+    await createQuery(context).findById(record.$id()).throwIfNotFound()
+    return record
+  }
+
   return {
     async 'get'(context) {
       const parameters = getQueryParameters(context.c)
@@ -100,6 +107,7 @@ export function createDefaultActions(
             ? query.insertGraphAndFetch(data)
             : query.insertAndFetch(data)
       )
+      await checkSaved(context, record)
       const path = new URL(c.req.url).pathname.replace(/\/$/, '')
       c.status(201)
       c.header('Location', `${path}/${record.$id()}`)
@@ -112,7 +120,7 @@ export function createDefaultActions(
       return query.throwIfNotFound()
     },
 
-    'patch :id'(context) {
+    async 'patch :id'(context) {
       const { em, id, body, c } = context
       checkBody(body)
       const { [deltaProp]: delta, ...rest } = body
@@ -136,7 +144,7 @@ export function createDefaultActions(
               { delta }
             )
           : createQuery(context).patchAndFetchById(id, data)
-        return save.throwIfNotFound()
+        return checkSaved(context, await save.throwIfNotFound())
       }
     },
 

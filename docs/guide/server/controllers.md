@@ -696,9 +696,16 @@ export const orders = defineModelController({
 })
 ```
 
-`modify` doesn't change what `post` inserts: set such values in its handler,
-see [Custom actions](#custom-actions). In [relations](#relations), the
-`modify` of the parent's `get :id` also decides which parents are found.
+Saves have to leave their records where `modify` finds them: `post` and
+`patch :id` respond with 404 and roll back when the saved record falls outside
+of it, such as an order that a customer moves to another customer. Saves in
+[relations](#relations) also keep their records in the parent. With
+`transacted: false`, there is nothing to roll back, and the save stays.
+
+`modify` doesn't set what `post` inserts: set such values in its handler, see
+[Custom actions](#custom-actions). In relations, the `modify` of the parent's
+`get :id` also decides which parents are found, and that of its `patch :id`
+which ones the relation changes.
 
 `modify` says which records exist for a user, not who may run an action: that
 stays with `authorize`, see [Authorization](#authorization).

@@ -81,9 +81,12 @@ export function createRelationController(
     )
   }
 
-  // Relations are part of their parent, which its `get :id` has to find:
+  // Relations are part of their parent, which its `get :id` has to find, and
+  // its `patch :id` for changes:
   const setupParent: Middleware = async (c, next) => {
-    const { getSetting } = getParentAction('get :id')
+    const { getSetting } = getParentAction(
+      c.var.action.startsWith('get') ? 'get :id' : 'patch :id'
+    )
     const id = c.var.parentId
     const query = model.query(c.var.em)
     getSetting('modify')?.(query, {
