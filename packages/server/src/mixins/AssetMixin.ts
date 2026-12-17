@@ -52,6 +52,11 @@ export const AssetMixin = mixin<ModelClass>(
             },
             height: {
               type: 'integer'
+            },
+            // The color space of the image's embedded ICC profile, only used
+            // when the storage defines `config.readColorProfile`:
+            profile: {
+              type: 'string'
             }
           }
         },

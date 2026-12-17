@@ -1,6 +1,8 @@
+import { vi } from 'vitest'
 import fs from 'fs/promises'
 import os from 'os'
 import path from 'path'
+import zlib from 'zlib'
 import { Readable } from 'stream'
 import { Application } from '../app/Application.ts'
 import { DiskStorage } from './DiskStorage.ts'
@@ -40,6 +42,20 @@ async function createDiskStorage(config: PlainObject = {}) {
   await storage.setup()
   return storage
 }
+
+function readImage(name: string) {
+  return fs.readFile(new URL(`./__fixtures__/${name}`, import.meta.url))
+}
+
+// Images of 8 by 8 pixels, with the color space of their embedded profile:
+const images: [string, string, string | undefined][] = [
+  ['gray-profile.jpg', 'image/jpeg', 'gray'],
+  ['rgb-profile.jpg', 'image/jpeg', 'rgb'],
+  ['no-profile.jpg', 'image/jpeg', undefined],
+  ['gray-profile.png', 'image/png', 'gray'],
+  ['rgb-profile.png', 'image/png', 'rgb'],
+  ['no-profile.png', 'image/png', undefined]
+]
 
 function getStoragePath(...parts: string[]) {
   return path.join(basePath, 'covers', ...parts)
@@ -279,6 +295,114 @@ describe('DiskStorage', () => {
       size: 33
     })
     expect(await fs.readFile(uploaded.path)).toEqual(header)
+  })
+
+  it.each(images)(
+    'reads the profile of uploaded %s with `readColorProfile`',
+    async (name, mimetype, profile) => {
+      const storage = await createDiskStorage()
+      const data = await readImage(name)
+      const uploaded = await uploadFile(
+        storage,
+        { originalname: name, mimetype, data },
+        { readDimensions: true, readColorProfile: true }
+      )
+      const file = storage.convertStorageFile(uploaded)
+      expect(file).toMatchObject({ width: 8, height: 8, size: data.length })
+      expect(file.profile).toBe(profile)
+      expect(await fs.readFile(uploaded.path)).toEqual(data)
+    }
+  )
+
+  it('reads no profile of uploads without `readColorProfile`', async () => {
+    const storage = await createDiskStorage()
+    const uploaded = await uploadFile(
+      storage,
+      {
+        originalname: 'gray-profile.jpg',
+        mimetype: 'image/jpeg',
+        data: await readImage('gray-profile.jpg')
+      },
+      { readDimensions: true }
+    )
+    expect(storage.convertStorageFile(uploaded).profile).toBeUndefined()
+  })
+
+  describe('readFileAttributes()', () => {
+    it.each(images)(
+      'reads the dimensions and profile of stored %s',
+      async (name, mimetype, profile) => {
+        const storage = await createDiskStorage()
+        const data = await readImage(name)
+        const file = await storage.addFile(
+          AssetFile.create({ name, data, type: mimetype }),
+          data
+        )
+        expect(
+          await storage.readFileAttributes(file, {
+            readDimensions: true,
+            readColorProfile: true
+          })
+        ).toBe(file)
+        expect(file).toMatchObject({ width: 8, height: 8 })
+        expect(file.profile).toBe(profile)
+      }
+    )
+
+    it('only reads the attributes that are asked for', async () => {
+      const storage = await createDiskStorage()
+      const data = await readImage('gray-profile.png')
+      const file = await storage.addFile(
+        AssetFile.create({ name: 'gray-profile.png', data }),
+        data
+      )
+      await storage.readFileAttributes(file, { readColorProfile: true })
+      expect(file.profile).toBe('gray')
+      expect(file.width).toBeUndefined()
+    })
+
+    it('only inflates the start of compressed profiles', async () => {
+      const storage = await createDiskStorage()
+      // A PNG with a profile of 16 MB that compresses to a few kilobytes:
+      const profile = Buffer.alloc(16 * 1024 * 1024)
+      profile.write('GRAY', 16)
+      const chunk = Buffer.concat([
+        Buffer.from('iCCPname\0\0'),
+        zlib.deflateSync(profile)
+      ])
+      const length = Buffer.alloc(4)
+      length.writeUInt32BE(chunk.length - 4)
+      const data = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        length,
+        chunk
+      ])
+      const file = await storage.addFile(
+        AssetFile.create({ name: 'profile.png', data }),
+        data
+      )
+      // Spy on the inflating, as its amount can't be seen from the result:
+      const inflateSync = vi.spyOn(zlib, 'inflateSync')
+      await storage.readFileAttributes(file, { readColorProfile: true })
+      expect(file.profile).toBe('gray')
+      const [{ value }] = inflateSync.mock.results
+      expect(value.length).toBeLessThan(2 * 1024 * 1024)
+      inflateSync.mockRestore()
+    })
+
+    it('sets nothing on files that are not media', async () => {
+      const storage = await createDiskStorage()
+      const file = await storage.addFile(
+        AssetFile.create({ name: 'notes.txt', data: 'Chapter one' }),
+        'Chapter one'
+      )
+      await storage.readFileAttributes(file, {
+        readDimensions: true,
+        readColorProfile: true
+      })
+      expect(file.width).toBeUndefined()
+      expect(file.profile).toBeUndefined()
+    })
   })
 
   it('passes errors when the upload folder cannot be created', async () => {

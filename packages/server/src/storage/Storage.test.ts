@@ -1,4 +1,6 @@
 import { vi } from 'vitest'
+import crypto from 'crypto'
+import fs from 'fs/promises'
 import path from 'path'
 import { PassThrough, Readable } from 'stream'
 import { Application } from '../app/Application.ts'
@@ -396,7 +398,8 @@ describe('Storage: conversion of files', () => {
         mimetype: 'image/png',
         size: 100,
         width: 320,
-        height: 200
+        height: 200,
+        profile: 'gray'
       } as StorageFile
     ])
     expect(file).toEqual({
@@ -407,6 +410,7 @@ describe('Storage: conversion of files', () => {
       url: 'https://cdn.example.com/abc.png',
       width: 320,
       height: 200,
+      profile: 'gray',
       signature: expect.stringMatching(/^[0-9a-f]{64}$/)
     })
     expect(storage.verifyAssetFile(file)).toBe(true)
@@ -499,6 +503,40 @@ describe('Storage: signatures', () => {
     expect(storage.verifyAssetFile(file)).toBe(true)
   })
 
+  it('keeps the signatures of files without profile', () => {
+    const storage = createMemoryStorage()
+    const file = {
+      key: 'abc.png',
+      name: 'cover.png',
+      type: 'image/png',
+      size: 100,
+      url: 'https://cdn.example.com/abc.png',
+      width: 320,
+      height: 200
+    }
+    // The signature as it was made before profiles were read:
+    const signature = crypto
+      .createHmac('sha256', 'test-secret')
+      .update(JSON.stringify(Object.values(file)))
+      .digest('hex')
+    expect(storage.verifyAssetFile({ ...file, signature })).toBe(true)
+  })
+
+  it('rejects signed files with added or removed profiles', () => {
+    const storage = createMemoryStorage()
+    const file: PlainObject = { key: 'abc.jpg', name: 'cover.jpg' }
+    storage.signAssetFile(file)
+    expect(storage.verifyAssetFile({ ...file, profile: 'gray' })).toBe(false)
+    const fileWithProfile: PlainObject = { ...file, profile: 'gray' }
+    storage.signAssetFile(fileWithProfile)
+    expect(storage.verifyAssetFile(fileWithProfile)).toBe(true)
+    expect(storage.verifyAssetFile({ ...fileWithProfile, profile: null })).toBe(
+      false
+    )
+    const { profile, ...fileWithoutProfile } = fileWithProfile
+    expect(storage.verifyAssetFile(fileWithoutProfile)).toBe(false)
+  })
+
   it('accepts signed files sent back unchanged', () => {
     const storage = createMemoryStorage({ url: 'https://cdn.example.com/' })
     const uploaded = storage.convertStorageFile({
@@ -522,7 +560,8 @@ describe('Storage: signatures', () => {
       mimetype: 'image/png',
       size: 100,
       width: 320,
-      height: 200
+      height: 200,
+      profile: 'rgb'
     } as StorageFile)
     for (const [key, value] of Object.entries({
       url: 'javascript:alert(1)',
@@ -530,7 +569,8 @@ describe('Storage: signatures', () => {
       type: 'text/html',
       size: 101,
       width: 321,
-      height: 201
+      height: 201,
+      profile: 'gray'
     })) {
       expect(() =>
         storage.convertAssetFile({ ...uploaded, [key]: value })
@@ -713,6 +753,38 @@ describe('Storage: uploads', () => {
     // uncaught exception.
     expect(() => stream.emit('end')).not.toThrow()
     await promise
+  })
+
+  it('reads profiles that follow the dimensions in later chunks', async () => {
+    const storage = createMemoryStorage()
+    storage.storage = createUploadEngine()
+    const data = await fs.readFile(
+      new URL('./__fixtures__/rgb-profile.png', import.meta.url)
+    )
+    const chunks = []
+    for (let offset = 0; offset < data.length; offset += 16) {
+      chunks.push(data.subarray(offset, offset + 16))
+    }
+    const file = createUpload(chunks)
+    const result = (await storage._handleUpload({} as IncomingMessage, file, {
+      readDimensions: true,
+      readColorProfile: true
+    })) as UploadedFile
+    expect(file).toMatchObject({ width: 8, height: 8, profile: 'rgb' })
+    expect(result.data).toEqual(data)
+    expect(storage.app.emit).not.toHaveBeenCalled()
+  })
+
+  it('reports no missing dimensions with only `readColorProfile`', async () => {
+    const storage = createMemoryStorage()
+    storage.storage = createUploadEngine()
+    const file = createUpload([Buffer.from('not an image')])
+    const result = (await storage._handleUpload({} as IncomingMessage, file, {
+      readColorProfile: true
+    })) as UploadedFile
+    expect(file.profile).toBeUndefined()
+    expect(result.data.toString()).toBe('not an image')
+    expect(storage.app.emit).not.toHaveBeenCalled()
   })
 
   it('does not read dimensions of other file types', async () => {

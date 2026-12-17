@@ -349,7 +349,7 @@ exported with a leading `_`, e.g. `_enum`.
 | Type    | Schema                                                                                                                                    |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `color` | `{ type: 'string', format: 'color' }`: hex colors only, no color names. Colors in object formats (`rgb`, `hsl`, …) need `type: 'object'`. |
-| `asset` | An asset file object: `key`, `name`, `type`, `size` (required), `url`, `width`, `height`.                                                 |
+| `asset` | An asset file object: `key`, `name`, `type`, `size` (required), `url`, `width`, `height`, `profile`.                                      |
 
 ## Schema extensions
 
