@@ -56,7 +56,17 @@ export async function serve(
 export async function startServices(services: Service[]) {
   const started: Service[] = []
   const stopServices = async () => {
-    for (const service of started.toReversed()) await service.stop?.()
+    const errors: unknown[] = []
+    for (const service of started.toReversed()) {
+      try {
+        await service.stop?.()
+      } catch (error) {
+        errors.push(error)
+      }
+    }
+    if (errors.length > 0) {
+      throw new AggregateError(errors, 'Unable to stop all services.')
+    }
   }
   try {
     for (const service of services) {

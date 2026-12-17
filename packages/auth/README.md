@@ -1,26 +1,31 @@
 # Dito.js Auth
 
 Dito.js is a declarative web framework with a focus on API driven development,
-built on web standards, MikroORM and Vue.js.
+built on web standards and Vue.js.
 
 Released in 2018 under the MIT license, with support by https://lineto.com/
 
 `@ditojs/auth` adds sessions and users to Dito.js apps.
 
-- `createUsers()` sets up one kind of users on an entity, with sessions in
-  signed cookies and a `session` table.
+- `createUsers()` sets up one kind of users on a model, with stored sessions and
+  their ids in signed cookies.
 - Its actions have login, logout, confirmed access, password change and reset,
   passkeys and TOTP.
+- The adapter of the ORM stores the users, sessions and credentials. It
+  implements `UsersAdapter`, as `createObjectionAdapter()` of
+  `@ditojs/objection` does.
 
 ```js
-import { createApi, createHono, defineController } from '@ditojs/server'
+import { createApi, createHono, defineController } from '@ditojs/next'
+import { createObjectionAdapter } from '@ditojs/objection'
 import { createUsers } from '@ditojs/auth'
+
+const adapter = createObjectionAdapter(app)
 
 const admins = createUsers(Admin, {
   adapter,
   secrets,
-  session: { expiresAfter: '24h' },
-  serialize: ['id', 'username']
+  session: { expiresAfter: '24h' }
 })
 
 const users = defineController({
@@ -28,17 +33,9 @@ const users = defineController({
   mixins: [admins.defineActions()]
 })
 
-const api = createApi({
-  controllers: [users, ...controllers],
-  adapter,
-  users: admins
-})
-
-const app = createHono()
-app.route('/api/admin', api)
+const hono = createHono()
+hono.route(
+  '/api/admin',
+  createApi({ controllers: [users, ...controllers], adapter, users: admins })
+)
 ```
-
-See
-[Users and sessions](https://github.com/ditojs/dito/blob/main/docs/guide/server/auth.md)
-and the
-[API reference](https://github.com/ditojs/dito/blob/main/docs/api/server/auth.md).

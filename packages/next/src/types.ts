@@ -65,6 +65,8 @@ export interface RequestContext<Query = any, Body = any>
   extends ContextVariableMap, DitoVariables {
   // Hono's context.
   c: DitoContext<Query, Body>
+  // The parameters of the path, such as `id`.
+  params: Record<string, string>
 }
 
 // The context of a handler, built for each request and each layer.
@@ -74,7 +76,6 @@ export interface HandlerContext<Query = Record<string, any>, Body = any>
   // parameter.
   query: Query
   body: Body
-  params: Record<string, string>
   // Runs the handler of the same key in the layer beneath, and returns its
   // result. That handler sees the changes that this one makes to its context.
   next: () => Promise<unknown>
@@ -85,7 +86,7 @@ export interface HandlerContext<Query = Record<string, any>, Body = any>
 export type Middleware = MiddlewareHandler<DitoEnv>
 
 // `true` lets anyone in. Roles grant access if the user has any of them. A
-// function reads the id of a record action with `c.req.param('id')`.
+// function reads the id of a record action from `params.id`.
 export type Authorize =
   | true
   | string
@@ -146,6 +147,9 @@ export interface ControllerDefinition extends MixinDefinition {
   // The path below the API, such as `book-categories`. It may hold
   // parameters, such as `pages/:pageId/child-pages`, but not `:id`.
   path: string
+  // Controllers below this one's path, such as `:orderId/lines`. They share
+  // nothing else with it.
+  controllers?: ControllerDefinition[]
 }
 
 // Runs `fn` in a transaction, with the transaction's handle as `c.var.em`,

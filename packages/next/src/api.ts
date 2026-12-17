@@ -26,6 +26,7 @@ import type {
   DitoEnv,
   HandlerContext,
   Middleware,
+  RequestContext,
   Transact
 } from './types.ts'
 
@@ -67,9 +68,13 @@ export function createApi({
     }
   ]
   const routeShapes = new Set<string>()
-  const definitions = isArray(controllers)
-    ? controllers
-    : Object.values(controllers).filter(hasPath)
+  const definitions = (
+
+      isArray(controllers)
+        ? controllers
+        : Object.values(controllers).filter(hasPath)
+
+  ).flatMap(definition => flattenControllers(definition))
   // Every action needs `authorize`, so that no route is public by omission.
   // Collect the actions without it to name them all in one error:
   const unauthorized: string[] = []
@@ -140,7 +145,7 @@ function getMiddleware(
   const middleware: Middleware[] = []
   if (authorize !== true) {
     middleware.push(async (c, next) => {
-      if (!(await isAuthorized(c, authorize))) {
+      if (!(await isAuthorized(createRequestContext(c), authorize))) {
         throw new HttpError(c.var.user ? 403 : 401)
       }
       await next()
@@ -193,10 +198,13 @@ export async function afterCommit(fn: Callback): Promise<void> {
 
 // Shared with `createAdmin()`. A function lets the user in only by returning
 // `true`.
-export async function isAuthorized(c: DitoContext, authorize: Authorize) {
-  const { user } = c.var
+export async function isAuthorized(
+  context: RequestContext,
+  authorize: Authorize
+) {
+  const { user } = context
   return isFunction(authorize)
-    ? (await authorize({ ...c.var, c })) === true
+    ? (await authorize(context)) === true
     : authorize === true ||
       (!!user && asArray(authorize).some(role => user.roles?.includes(role)))
 }
@@ -219,13 +227,15 @@ function validate(target: 'query' | 'json', schema: z.ZodType): Middleware {
   }
 }
 
+function createRequestContext(c: DitoContext): RequestContext {
+  // The variables of Dito and of the app, such as a session's.
+  return { ...c.var, params: c.req.param(), c }
+}
+
 async function respond(c: DitoContext, action: ResolvedAction) {
   const context: Omit<HandlerContext, 'next'> = {
-    // The variables of Dito and of the app, such as a session's.
-    ...c.var,
-    query: action.query ? c.req.valid('query') : c.req.query(),
-    params: c.req.param(),
-    c
+    ...createRequestContext(c),
+    query: action.query ? c.req.valid('query') : c.req.query()
   }
   const result = await action.run(context)
   if (result instanceof Response) {
@@ -271,6 +281,18 @@ async function readBody(c: Context) {
   } catch {
     throw new HttpError(400, 'The body is invalid JSON.')
   }
+}
+
+// The controller and those below it, with their whole paths:
+function flattenControllers(
+  { controllers = [], ...definition }: ControllerDefinition,
+  parentPath?: string
+): ControllerDefinition[] {
+  const path = parentPath ? `${parentPath}/${definition.path}` : definition.path
+  return [
+    { ...definition, path },
+    ...controllers.flatMap(controller => flattenControllers(controller, path))
+  ]
 }
 
 // Tell controllers from the other exports of a module.

@@ -1,18 +1,17 @@
-import type { Kysely } from 'kysely'
 import type { Mock } from 'vitest'
 import { createPasswordReset } from './passwordReset.ts'
 import {
   createSource,
+  createStore,
   createUser,
   secrets,
   setup,
-  type TestUser,
-  useTestDatabase
+  type TestStore,
+  type TestUser
 } from './test/helpers.ts'
-import { createClient } from '../../../tests/utils/client.ts'
+import { createClient } from '../../next/src/test/client.ts'
 
-const getDb = useTestDatabase()
-let db: Kysely<any>
+let store: TestStore
 let ada: TestUser
 let customers: ReturnType<typeof createSource>
 let send: Mock<
@@ -29,13 +28,13 @@ const getToken = () => {
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
-  db = getDb()
+  store = createStore()
   ada = await createUser(1, 'ada@example.com', 'secret', [])
   customers = createSource('Customer', [ada])
   send = vi.fn()
   onError = vi.fn()
   const { api } = setup({
-    db,
+    store,
     cookieName: 'customer.sess',
     source: customers,
     passwordReset: {
@@ -126,14 +125,6 @@ describe('passwordReset()', () => {
       status: 400,
       data: { errors: { password: [{ keyword: 'too_small' }] } }
     })
-    expect(
-      (
-        await client.post('/admins/password-reset-confirm', {
-          token,
-          password: 'short'
-        })
-      ).status
-    ).toBe(400)
     expect(
       await client.post('/admins/password-reset-confirm', {
         token,

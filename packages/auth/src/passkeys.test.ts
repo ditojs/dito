@@ -1,14 +1,13 @@
-import type { Kysely } from 'kysely'
 import * as webAuthn from '@simplewebauthn/server'
-import { createCredentials, type Credentials } from './credentials.ts'
 import {
   createSource,
+  createStore,
   createUser,
   setup,
-  type TestUser,
-  useTestDatabase
+  type TestStore,
+  type TestUser
 } from './test/helpers.ts'
-import { createClient } from '../../../tests/utils/client.ts'
+import { createClient } from '../../next/src/test/client.ts'
 
 // A real authenticator can't sign in tests, so the verifications are mocked
 // at the boundary of `@simplewebauthn/server`. The options are real.
@@ -24,9 +23,7 @@ const verifyAuthentication = vi.mocked(webAuthn.verifyAuthenticationResponse)
 // 1Password's AAGUID, which `aaguids` names.
 const aaguid = 'bada5566-a7aa-401f-bd96-45619a55120d'
 
-const getDb = useTestDatabase()
-let db: Kysely<any>
-let credentials: Credentials
+let store: TestStore
 let ada: TestUser
 let bob: TestUser
 let client: ReturnType<typeof createClient>
@@ -44,18 +41,13 @@ const answer = (id: string, origin = 'https://example.com') => ({
 beforeEach(async () => {
   verifyRegistration.mockReset()
   verifyAuthentication.mockReset()
-  db = getDb()
+  store = createStore()
   ada = await createUser(1, 'ada', 'secret')
   bob = await createUser(2, 'bob', 'secret')
   const source = createSource('Admin', [ada, bob])
-  credentials = createCredentials({
-    adapter: { getKysely: () => db, getPoolKysely: () => db },
-    source
-  })
   const { api } = setup({
-    db,
+    store,
     source,
-    credentials,
     name: 'Dito',
     passkeys: true
   })
@@ -145,9 +137,8 @@ describe('passkeys()', () => {
 
   it('expects the origins of the options', async () => {
     const { api } = setup({
-      db,
+      store,
       source: createSource('Admin', [ada]),
-      credentials,
       name: 'Dito',
       passkeys: { origins: ['https://admin.example.com'] }
     })
@@ -178,12 +169,9 @@ describe('passkeys()', () => {
       expectedChallenge: options.challenge,
       credential: { id: 'key-1', counter: 0, transports: ['internal'] }
     })
-    const row = await db
-      .selectFrom('credential')
-      .selectAll()
-      .executeTakeFirstOrThrow()
-    expect(row.data.counter).toBe(5)
-    expect(row.last_used_at).not.toBe(null)
+    const [{ data, lastUsedAt }] = store.credentials
+    expect(data.counter).toBe(5)
+    expect(lastUsedAt).not.toBe(null)
   })
 
   it('rejects unknown and failing passkeys', async () => {

@@ -32,6 +32,10 @@ export interface ResolvedAction {
   // Undefined when no layer sets it, which `createApi()` rejects.
   authorize: Authorize | undefined
   transacted: boolean | undefined
+  // Reads any setting, also those that other packages add.
+  getSetting: <K extends keyof ActionSettings>(
+    name: K
+  ) => ActionSettings[K] | undefined
   middleware: Middleware[]
   run: ActionRun
 }
@@ -114,6 +118,7 @@ function resolveActions(controllerPath: string, layers: MixinDefinition[]) {
       body: findLast(definitions.map(definition => definition.body)),
       authorize: getSetting('authorize'),
       transacted: getSetting('transacted'),
+      getSetting,
       middleware: [
         ...layers.flatMap(layer => asArray(layer.middleware)),
         ...definitions.flatMap(definition => asArray(definition.middleware))

@@ -1,8 +1,10 @@
 export {
   createUsers,
   type CreateUsersOptions,
-  type Users
+  type Users,
+  type UsersAdapter
 } from './createUsers.ts'
+export type { Credential, Credentials } from './credentials.ts'
+export { useSession, type Session, type SessionStore } from './sessions.ts'
 export type { DefineUserActionsOptions } from './userActions.ts'
-export { hashPassword } from './passwords.ts'
-export { useSession, type Session } from './sessions.ts'
+export type { AuthUser, UserSource } from './users.ts'
