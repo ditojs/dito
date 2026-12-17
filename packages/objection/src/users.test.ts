@@ -266,6 +266,25 @@ describe('users of Objection models', () => {
       expect(await isLoggedIn(other)).toBe(false)
     })
 
+    it('keeps the session when users of another model change it', async () => {
+      const client = createTestClient({ reconfirmAfter: 0 })
+      // A guest with the id of the logged-in member:
+      await Guest.query().insert({
+        id: ada.id,
+        username: 'gil',
+        password: 'open sesame'
+      })
+      await login(client)
+      expect(
+        (
+          await client.request('PATCH', `/guests/${ada.id}`, {
+            password: 'new sesame'
+          })
+        ).status
+      ).toBe(200)
+      expect(await isLoggedIn(client)).toBe(true)
+    })
+
     it('keeps the session when the change fails', async () => {
       const client = createTestClient({
         controllers: [
