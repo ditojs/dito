@@ -12,7 +12,7 @@ import {
 // settings, which differ by validator:
 export type Validations = Record<string, any>
 
-// The validators extend the keywords of `@ditojs/schema` with the field's other
+// The validators extend the keywords of `definitions.ts` with the field's other
 // validations, and may fail with their own message:
 export interface Validator<Setting = any> {
   // Values of any type reach the validators:

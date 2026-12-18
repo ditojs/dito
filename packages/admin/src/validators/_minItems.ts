@@ -1,4 +1,4 @@
-import { keywords } from '@ditojs/schema'
+import { keywords } from './definitions.ts'
 import type { Validator } from '../utils/schema/validation.ts'
 
 export const minItems: Validator<number> = {

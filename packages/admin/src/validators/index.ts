@@ -1,4 +1,4 @@
-import { keywords } from '@ditojs/schema'
+import { keywords } from './definitions.ts'
 
 export * from './_creditcard.ts'
 export * from './_date.ts'

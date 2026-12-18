@@ -1,4 +1,4 @@
-import { formats, keywords } from './index.ts'
+import { formats, keywords } from './definitions.ts'
 import * as cases from './cases.ts'
 import type { Keyword } from './types.ts'
 

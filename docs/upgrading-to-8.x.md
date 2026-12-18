@@ -757,7 +757,8 @@ These are removed: `Validator`, `adapter.validator`,
 `adapter.createValidationError()`, `Model.createValidator()`,
 `Model.getValidator()`, `convertSchema()`, `addRelationSchemas()`, the exports
 `keywords` and `formats`, and the dependency of `@ditojs/objection` on
-`@ditojs/schema`.
+`@ditojs/schema`. The package `@ditojs/schema` is gone: its definitions are
+part of the admin.
 
 ## Errors
 

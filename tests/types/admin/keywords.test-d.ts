@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from 'vitest'
-import type { keywords } from '@ditojs/schema'
+import type { keywords } from '../../../packages/admin/src/validators/definitions.ts'
 
 describe('keywords', () => {
   const { type, _enum, decimals, minItems } = {} as typeof keywords
