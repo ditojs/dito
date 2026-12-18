@@ -26,10 +26,6 @@ class Author extends Model {
     name: { type: 'string', required: true, unique: 'name' },
     secret: { type: 'string', nullable: true, hidden: true }
   }
-
-  static override scopes = {
-    grace: (query: any) => query.where('name', 'Grace')
-  }
 }
 
 const allActions = {
@@ -309,11 +305,12 @@ describe('defineModelController()', () => {
       expect((await request('GET', url)).data).toEqual(['Ada'])
     })
 
-    it('creates a new query on each call, open to other scopes', async () => {
+    it('creates a new query on each call, open to other finds', async () => {
       const request = createAuthorsRequest({
         actions: {
           'get names': async ({ createQuery }) => ({
-            grace: (await createQuery().withScope('grace')).length,
+            grace: (await createQuery().find({ where: { name: 'Grace' } }))
+              .length,
             all: (await createQuery()).length
           })
         }

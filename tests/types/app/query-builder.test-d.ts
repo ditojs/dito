@@ -28,14 +28,6 @@ describe('QueryBuilder', () => {
     assertType<QB>(query.upsertAndFetch([{}]))
   })
 
-  it('scope methods return this for chaining', () => {
-    const query = {} as QB
-    assertType<QB>(query.withScope('active'))
-    assertType<QB>(query.clearWithScope())
-    assertType<QB>(query.ignoreScope('default'))
-    assertType<QB>(query.applyScope('active'))
-  })
-
   it('withGraph returns this for chaining', () => {
     const query = {} as QB
     assertType<QB>(query.withGraph('[items]'))
@@ -69,7 +61,7 @@ describe('QueryBuilder', () => {
     type Result = NonNullable<Awaited<typeof result>>
     expectTypeOf<Result['pets']>().toExtend<Pet[]>()
     expectTypeOf<Result['parent']>().toEqualTypeOf<Person | null>()
-    expectTypeOf(result.withScope('active')).toEqualTypeOf(result)
+    expectTypeOf(result.find({})).toEqualTypeOf(result)
   })
 
   it('withGraph does not narrow non-literal expressions', () => {
@@ -115,8 +107,10 @@ describe('QueryBuilder', () => {
     const query = {} as QB
     assertType<QB>(query.find({}))
     assertType<QB>(
-      query.find({}, { scope: true, filter: false })
+      query.find({ where: { name: 'Ada' }, orderBy: { name: 'asc' } })
     )
+    // @ts-expect-error - shapes have no query parameters
+    query.find({ order: 'name' })
   })
 
   it('graph methods return query builders for their data', () => {

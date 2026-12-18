@@ -29,7 +29,7 @@ export async function warmAdmin(browser: Browser, url: string): Promise<void> {
 
 /**
  * Defines a model controller that allows the usual CRUD actions to everyone.
- * Scenarios pass scopes, graphs, relations, etc., and actions of their own.
+ * Scenarios pass finds, graphs, relations, etc., and actions of their own.
  */
 export function defineScenarioController(
   definition: ModelControllerDefinition

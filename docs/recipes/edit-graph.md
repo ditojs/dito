@@ -6,8 +6,8 @@ book, insert, update and delete its chapters, and relate the selected author.
 
 ## Solution
 
-On the server, the relations say which models the book owns, scopes load
-them, and the controller saves graphs:
+On the server, the relations say which models the book owns, the `find` of the
+controller loads them, and the controller saves graphs:
 
 ```js
 import { Model } from '@ditojs/objection'
@@ -29,8 +29,7 @@ export class Book extends Model {
       relation: 'hasMany',
       from: 'Book.id',
       to: 'Chapter.bookId',
-      owner: true,
-      scope: 'ordered' // A scope of `Chapter`, see "Ordering by drag"
+      owner: true
     }
   }
 }
@@ -40,7 +39,12 @@ export const books = defineModelController({
   path: 'books',
   authorize: ['editor', 'admin'],
   graph: true,
-  find: { with: { author: {}, chapters: {} } },
+  find: {
+    with: {
+      author: {},
+      chapters: { orderBy: { position: 'asc' } }
+    }
+  },
   actions: {
     'get': true,
     'post': true,
@@ -96,7 +100,7 @@ models of `owner: true` relations, here the chapters, are inserted, updated or
 deleted to match the data. The inlined list has no `resource`, so its chapters
 are part of the book's data and saved with it.
 
-The scopes also apply to the list of books, which then loads the authors and
+The `find` also applies to the list of books, which then loads the authors and
 chapters as well: keep what it loads small.
 
 See also: [Relations](../guide/server/relations.md),

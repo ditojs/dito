@@ -14,15 +14,12 @@
   their actions are removed, in favour of `find`. Actions can't replace the
   `find` of their controller, only narrow it down.
 - **objection:** Requests can't ask for scopes: the `scope` query parameter
-  and `allowScope` are removed, with `allowScope()`, `clearAllowScope()` and
-  the trailing boolean of `withScope()` and `applyScope()` of the query
-  builder.
+  and `allowScope` are removed.
 - **objection:** Lists take the query parameters `filter`, `order` and
   `range` only. `limit`, `offset` and `allowParam` are removed, and
   `get :id` and `delete :id` read no query parameters.
 - **objection:** Record actions respond with 404 for records that `find`
   leaves out, also `delete :id`.
-- **objection:** Relations of controllers don't use the graph scopes of
-  their parent.
+- **objection:** Relations of controllers set their own `find`.
 - **admin:** The scopes of lists send no `scope` to the server: those with
   `filter` send their filters, the others nothing.

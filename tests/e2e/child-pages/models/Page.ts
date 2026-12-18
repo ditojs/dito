@@ -1,8 +1,4 @@
-import type {
-  ModelProperties,
-  ModelRelations,
-  QueryBuilder
-} from '@ditojs/objection'
+import type { ModelProperties, ModelRelations } from '@ditojs/objection'
 import { Model } from '@ditojs/objection'
 
 export interface Page {
@@ -25,12 +21,7 @@ export class Page extends Model {
       relation: 'hasMany',
       from: 'Page.id',
       to: 'Page.parentPageId',
-      owner: true,
-      scope: 'ordered'
+      owner: true
     }
-  }
-
-  static override scopes = {
-    ordered: (query: QueryBuilder<Page>) => query.orderBy('order')
   }
 }

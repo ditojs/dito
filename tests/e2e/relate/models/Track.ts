@@ -1,8 +1,4 @@
-import type {
-  ModelProperties,
-  ModelRelations,
-  QueryBuilder
-} from '@ditojs/objection'
+import type { ModelProperties, ModelRelations } from '@ditojs/objection'
 import { Model } from '@ditojs/objection'
 
 export interface Track {
@@ -30,12 +26,5 @@ export class Track extends Model {
       from: 'Track.nextTrackId',
       to: 'Track.id'
     }
-  }
-
-  static override scopes = {
-    ordered: (query: QueryBuilder<Track>) =>
-      query.orderBy('order').orderBy('id'),
-    // Only selects the id, so that related tracks are fetched as references.
-    relate: (query: QueryBuilder<Track>) => query.select('id')
   }
 }

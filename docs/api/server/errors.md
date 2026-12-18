@@ -225,7 +225,7 @@ new QueryBuilderError(error?)
 ```
 
 400. Invalid queries, e.g. invalid `range`, `order` or `filter` query
-     parameters, or scopes, filters and parameters that aren't allowed.
+     parameters, or filters and parameters that aren't allowed.
 
 ## RelationError
 

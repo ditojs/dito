@@ -34,7 +34,7 @@ class Shelf extends TimestampedModel {
   }
 }
 
-// Users that log in with their email, and only when they are active.
+// Users that log in with their email.
 class Librarian extends UserMixin(TimestampedModel) {
   declare id: number
   declare email: string
@@ -43,8 +43,7 @@ class Librarian extends UserMixin(TimestampedModel) {
   declare roles: string[]
 
   static override options = {
-    usernameProperty: 'email',
-    sessionScope: 'active'
+    usernameProperty: 'email'
   }
 
   static override properties: ModelProperties = {
@@ -61,10 +60,6 @@ class Librarian extends UserMixin(TimestampedModel) {
       items: { type: 'string' },
       default: []
     }
-  }
-
-  static override scopes = {
-    active: (query: any) => query.where('isActive', true)
   }
 }
 
@@ -165,12 +160,6 @@ describe('TimestampedMixin', () => {
     } as any)
     expect(patched.label).toBe('Prose')
     expect(patched.createdAt).toEqual(shelf.createdAt)
-  })
-
-  it('provides a `timestamped` scope selecting the time stamps', async () => {
-    await Shelf.query().insert({ label: 'Poetry' })
-    const [shelf] = await Shelf.query().withScope('timestamped')
-    expect(Object.keys(shelf).sort()).toEqual(['createdAt', 'updatedAt'])
   })
 })
 

@@ -32,7 +32,7 @@ explains the concepts; these pages list the members.
   lifecycle, and the `dito` command.
 - [Model](model.md): model definitions, static and instance members, and
   the mixins for timestamps, users, sessions and asset records.
-- [QueryBuilder](query-builder.md): scopes, filters, `find()`, graphs.
+- [QueryBuilder](query-builder.md): shapes with `find()`, graphs.
 - [Controllers](controllers.md): the API of `@ditojs/server` and
   `@ditojs/objection`.
 - [Auth](auth.md): the API of `@ditojs/auth`.
@@ -67,7 +67,6 @@ explains the concepts; these pages list the members.
 
 | Export                                                                        | Description                                                     |
 | ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| [`QueryParameters`](query-builder.md#queryparameters)                         | Handlers of the query parameters of `find()`.                   |
 | [`keywords`, `formats`, `types`](validator.md)                                | The built-in schema keywords, formats and types.                |
 | [`convertSchema()`](validator.md#convertschema)                               | Converts a Dito.js schema to a JSON schema.                     |
 | [`convertRelations()`, `convertRelation()`](model.md#relation-helpers)        | Convert relation definitions to Objection.js relation mappings. |
@@ -90,13 +89,13 @@ migrations from models, and starts an interactive console.
 
 Main TypeScript types, besides the classes above:
 
-| Type                                                                                                                                       | Description                                                                             |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| `ApplicationConfig`                                                                                                                        | [Configuration](application.md#applicationconfig).                                      |
-| `ApplicationServices`, `ApplicationStorages`                                                                                               | Interfaces to augment for typed `app.services` and `app.storages`.                      |
-| `ModelProperty`, `ModelProperties`, `ModelRelation`, `ModelRelations`, `ModelScope(s)`, `ModelModifier(s)` , `ModelHooks`, `ModelAsset(s)` | [Model definitions](model.md#definitions).                                              |
-| `GraphWriteOptions`, `QueryParameterOptions`                                                                                               | [Query builder](query-builder.md) options.                                              |
-| `StorageConfig`, `DiskStorageConfig`, `S3StorageConfig`                                                                                    | [Storage](storage.md) configurations.                                                   |
-| `Schema`, `Keyword`, `Format`                                                                                                              | [Schemas](validator.md).                                                                |
-| `Id`, `Page`, `SerializedModel`                                                                                                            | Ids, `range` results, and the JSON of models.                                           |
-| `FromModel`                                                                                                                                | [Instance types derived from definitions](../../guide/server/models.md#deriving-types). |
+| Type                                                                                                 | Description                                                                             |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `ApplicationConfig`                                                                                  | [Configuration](application.md#applicationconfig).                                      |
+| `ApplicationServices`, `ApplicationStorages`                                                         | Interfaces to augment for typed `app.services` and `app.storages`.                      |
+| `ModelProperty`, `ModelProperties`, `ModelRelation`, `ModelRelations`, `ModelHooks`, `ModelAsset(s)` | [Model definitions](model.md#definitions).                                              |
+| `GraphWriteOptions`                                                                                  | [Query builder](query-builder.md) options.                                              |
+| `StorageConfig`, `DiskStorageConfig`, `S3StorageConfig`                                              | [Storage](storage.md) configurations.                                                   |
+| `Schema`, `Keyword`, `Format`                                                                        | [Schemas](validator.md).                                                                |
+| `Id`, `Page`, `SerializedModel`                                                                      | Ids, `range` results, and the JSON of models.                                           |
+| `FromModel`                                                                                          | [Instance types derived from definitions](../../guide/server/models.md#deriving-types). |

@@ -3,9 +3,6 @@ import { Model } from '@ditojs/objection'
 import type {
   QueryBuilder,
   SerializedModel,
-  ModelScopes,
-  ModelModifiers,
-  ModelModifier,
   ModelHooks,
   ModelProperty,
   ModelRelation
@@ -79,29 +76,6 @@ describe('Model', () => {
       .toBeCallableWith()
     expectTypeOf<typeof Model.transaction>()
       .toBeCallableWith(async (trx: any) => {})
-  })
-
-  it('scopes handler receives query and applyParentScope', () => {
-    const scopes: ModelScopes<Model> = {
-      active(query, applyParentScope) {
-        expectTypeOf(query).not.toBeAny()
-        expectTypeOf(query)
-          .toMatchTypeOf<QueryBuilder<Model>>()
-        expectTypeOf(applyParentScope)
-          .not.toBeAny()
-        expectTypeOf(applyParentScope).toEqualTypeOf<
-          (
-            query: QueryBuilder<Model>
-          ) => QueryBuilder<Model>
-        >()
-        return applyParentScope(query)
-      }
-    }
-    assertType<ModelScopes<Model>>(scopes)
-  })
-
-  it('accepts find-filter objects as scopes', () => {
-    assertType<ModelScopes<Model>>({ published: { published: true } })
   })
 
   it('accepts hook arrays and comma-separated hook keys', () => {
@@ -180,35 +154,6 @@ describe('Model', () => {
       }
     }
     assertType<ModelHooks<Item>>(hooks)
-  })
-
-  it('modifiers receive typed query builder', () => {
-    const modifiers: ModelModifiers<Model> = {
-      sharedSelects(query) {
-        expectTypeOf(query).not.toBeAny()
-        expectTypeOf(query).toMatchTypeOf<QueryBuilder<Model>>()
-        return query.select('id', 'name')
-      },
-      ordered(query) {
-        expectTypeOf(query).not.toBeAny()
-        return query.orderBy('order')
-      }
-    }
-    assertType<ModelModifiers<Model>>(modifiers)
-  })
-
-  it('modifier with extra args', () => {
-    const modifier: ModelModifier<Model> = (query, limit) => {
-      expectTypeOf(query).not.toBeAny()
-      expectTypeOf(query).toMatchTypeOf<QueryBuilder<Model>>()
-      query.limit(limit)
-    }
-    assertType<ModelModifier<Model>>(modifier)
-  })
-
-  it('static modifiers is typed', () => {
-    expectTypeOf<typeof Model.modifiers>()
-      .toMatchTypeOf<ModelModifiers<Model>>()
   })
 
   it('QueryBuilderType uses Dito QueryBuilder', () => {

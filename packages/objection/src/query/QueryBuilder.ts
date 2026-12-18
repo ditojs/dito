@@ -5,17 +5,14 @@ import {
   isObject,
   isPlainObject,
   asArray,
-  clone,
   mapKeys,
   pickBy,
   parseDataPath
 } from '@ditojs/utils'
-import { QueryParameters } from './QueryParameters.ts'
 import { KnexHelper } from '../lib/KnexHelper.ts'
 import { GraphProcessor, rejectGraphControlProps } from '../graph/index.ts'
-import { QueryBuilderError, RelationError } from '../errors/index.ts'
-import { createLookup } from '../utils/object.ts'
-import { getScope } from '../utils/scope.ts'
+import { applyShape, type Shape } from '../shapes.ts'
+import { QueryBuilderError } from '../errors/index.ts'
 import type { Knex } from 'knex'
 import type { Id, Model, ModelClass } from '../models/Model.ts'
 import type { QueryBuilder as PublicQueryBuilder } from './QueryBuilder.types.ts'
@@ -46,13 +43,6 @@ declare module 'objection' {
   }
 }
 
-const SYMBOL_ALL = Symbol('all')
-
-// The scopes, and whether they apply to the graph:
-type Scopes = Record<string, boolean>
-type Lookup = Record<string, boolean>
-// Scope names, where falsy values are skipped:
-type ScopeArguments = (string | null | undefined)[]
 type GraphMethod =
   | 'insertGraph'
   | 'insertGraphAndFetch'
@@ -67,7 +57,6 @@ interface QueryBuilderBase extends PromiseLike<any>, KnexHelper {
   knex(): Knex
   clone(): this
   execute(): Promise<any>
-  childQueryOf(query: QueryBuilderBase, options?: PlainObject): this
   context(): objection.QueryContext
   context(context: PlainObject): this
   transacting(trx: Knex.Transaction): this
@@ -78,14 +67,10 @@ interface QueryBuilderBase extends PromiseLike<any>, KnexHelper {
   isFind(): boolean
   isDelete(): boolean
   isUnrelate(): boolean
-  isInternal(): boolean
-  isJoinChildQuery(): boolean
   hasSelects(): boolean
-  graphExpressionObject(): PlainObject | null
   toKnexQuery(): Knex.QueryBuilder
   tableRefFor(modelClass: ModelClass): string
   resultSize(): Promise<number>
-  modifiers(modifiers: PlainObject): this
   withGraph(expr: unknown, options?: objection.WithGraphOptions): this
   truncate(): PromiseLike<unknown>
   insert(data?: unknown): this
@@ -146,22 +131,12 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
     KnexHelper.mixin(this.prototype)
   }
 
-  #ignoreGraph = false
-  #scopes: Scopes = { default: true } // Eager-apply the default scope
-  #ignoreScopes: Lookup & { [SYMBOL_ALL]?: boolean } = {}
-  #appliedScopes: Scopes = {}
   #omits: string[] = []
   #transacted = false
 
   // @override
   clone() {
     const copy = super.clone()
-    copy.#ignoreGraph = this.#ignoreGraph
-    copy.#appliedScopes = { ...this.#appliedScopes }
-    // Unlike `#copyScopesFromParent()` for child queries, a clone keeps all
-    // scopes, graph and non-graph:
-    copy.#scopes = { ...this.#scopes }
-    copy.#ignoreScopes = { ...this.#ignoreScopes }
     copy.#transacted = this.#transacted
     return copy
   }
@@ -186,7 +161,6 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
         )
       }
     }
-    this.#applyScopes()
     // Execute a clone in the transaction, so that the query itself isn't bound
     // to it and can be executed again:
     return this.#transacted && !this.knex().isTransaction
@@ -207,194 +181,15 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
     return this.hasSelects() && !this.hasNormalSelects()
   }
 
-  // @override
-  childQueryOf(query: QueryBuilder, options?: PlainObject) {
-    super.childQueryOf(query, options)
-    if (this.isInternal()) {
-      // Internal queries shouldn't apply or inherit any scopes, not even the
-      // default scope.
-      this.#clearScopes(false)
-    } else {
-      // Inherit the graph scopes from the parent query.
-      this.#ignoreGraph = query.#ignoreGraph
-      this.#copyScopesFromParent(query)
-    }
-    return this
-  }
-
   omit(...properties: string[]) {
     this.#omits.push(...properties)
     return this
   }
 
-  withScope(...scopes: ScopeArguments) {
-    for (const expr of scopes) {
-      if (expr) {
-        const { scope, graph } = getScope(expr)
-        this.#scopes[scope] ||= graph
-      }
-    }
-    return this
-  }
-
-  // Clear all scopes defined with `withScope()` statements, preserving the
-  // default scope.
-  clearWithScope() {
-    return this.#clearScopes(true)
-  }
-
-  ignoreScope(...scopes: string[]) {
-    if (!this.#ignoreScopes[SYMBOL_ALL]) {
-      this.#ignoreScopes =
-        scopes.length > 0
-          ? {
-              ...this.#ignoreScopes,
-              ...createLookup(scopes)
-            }
-          : // Empty arguments = ignore all scopes
-            {
-              [SYMBOL_ALL]: true
-            }
-    }
-    return this
-  }
-
-  applyScope(...scopes: ScopeArguments) {
-    // When directly applying a scope, still use `withScope()` to merge it into
-    // `this.#scopes`, so it can still be passed on to forked child queries.
-    this.withScope(...scopes)
-    for (const expr of scopes) {
-      if (expr) {
-        const { scope, graph } = getScope(expr)
-        this.#applyScope(scope, graph)
-      }
-    }
-    return this
-  }
-
-  #clearScopes(addDefault: boolean) {
-    // `_scopes` is an object where the keys are the scopes and the values
-    // indicate if the scope should be eager-applied or not:
-    this.#scopes = addDefault
-      ? { default: true } // Eager-apply the default scope
-      : {}
-    return this
-  }
-
-  #copyScopesFromParent(query: QueryBuilder) {
-    const isSameModelClass = this.modelClass() === query.modelClass()
-    // Only copy `_ignoreScopes` if it's for the same model.
-    if (isSameModelClass) {
-      this.#ignoreScopes = { ...query.#ignoreScopes }
-    }
-    // When copying scopes for child-queries, we also need to take the
-    // already applied scopes into account and copy those too.
-    const scopes = { ...query.#appliedScopes, ...query.#scopes }
-    // If the target is a child query of a graph query, copy all scopes, graph
-    // and non-graph. If it is a child query of a related or eager query,
-    // copy only the graph scopes.
-    const shouldCopyAllScopes = isSameModelClass && query.has(/GraphAndFetch$/)
-    this.#scopes = shouldCopyAllScopes
-      ? scopes
-      : filterScopes(scopes, (scope, graph) => graph) // copy graph-scopes only.
-  }
-
-  #applyScopes() {
-    if (!this.#ignoreScopes[SYMBOL_ALL]) {
-      // Objection's `isFind()` is also true for `upsertGraph()`, which rejects
-      // `where` conditions on its root query, and for `truncate()`, which
-      // can't have any, so check for them separately:
-      const isUpsertGraph = this.has(/^upsertGraph/)
-      // Only apply default scopes if this is a normal find query, meaning it
-      // does not define any write operations or special selects, e.g. `count`:
-      const isNormalFind = (
-        this.isFind() &&
-        !isUpsertGraph &&
-        !this.has('truncate') &&
-        !this.hasSpecialSelects()
-      )
-      // If this isn't a normal find query, ignore all graph operations,
-      // to not mess with special selects such as `count`, etc:
-      this.#ignoreGraph = !isNormalFind
-      const collectedScopes: Scopes = {}
-      // Scopes can themselves request more scopes by calling `withScope()`
-      // In order to prevent that from causing problems while looping over
-      // `_scopes`, create a local copy of the entries, set `_scopes` to an
-      // empty object during iteration and check if there are new entries after
-      // one full loop. Keep doing this until there's nothing left, but keep
-      // track of all the applied scopes, so `_scopes` can be set to the the
-      // that in the end. This is needed for child queries, see `childQueryOf()`
-      let scopes = Object.entries(this.#scopes)
-      while (scopes.length > 0) {
-        this.#scopes = {}
-        for (const [scope, graph] of scopes) {
-          // Don't apply `default` scopes on anything else than a normal find
-          // query:
-          if (isNormalFind || scope !== 'default') {
-            this.#applyScope(scope, graph)
-            collectedScopes[scope] ||= graph
-          } else if (isUpsertGraph) {
-            // Keep the `default` scope for the child queries of upserts, e.g.
-            // the refetch of `upsertGraphAndFetch()`:
-            collectedScopes[scope] ||= graph
-          }
-        }
-        scopes = Object.entries(this.#scopes)
-      }
-      this.#scopes = collectedScopes
-      this.#ignoreGraph = false
-    }
-  }
-
-  #applyScope(scope: string, graph: boolean) {
-    if (!this.#ignoreScopes[SYMBOL_ALL] && !this.#ignoreScopes[scope]) {
-      // Prevent multiple application of scopes. This can easily occur
-      // with the nesting and eager-application of graph-scopes, see below.
-      // NOTE: The boolean values indicate the `graph` settings, not whether the
-      // scopes were applied or not.
-      if (!(scope in this.#appliedScopes)) {
-        // Only apply graph-scopes that are actually defined on the model:
-        const func = this.modelClass().getScope(scope)
-        if (func) {
-          const query = this as unknown as PublicQueryBuilder<Model>
-          func.call(query, query)
-        }
-        this.#appliedScopes[scope] = graph
-      }
-      if (graph) {
-        // Also bake the scope into any graph expression that may have been
-        // set already using `withGraph()` & co.
-        const expr = this.graphExpressionObject()
-        if (expr) {
-          // Add a new modifier to the existing graph expression that
-          // recursively adds the graph-scope to the resulting queries. This
-          // even works if nested scopes expand the graph expression, because it
-          // re-applies itself to the result.
-          const name = `^${scope}`
-          const modifiers = {
-            [name]: (query: QueryBuilder) => {
-              query.withScope(name)
-              if (query.isJoinChildQuery()) {
-                // Join child queries are never executed, and need to apply
-                // their scopes manually. Note that it's OK to call this
-                // repeatedly, because `_appliedScopes` prevents multiple
-                // application of the same scope.
-                query.#applyScopes()
-              }
-            }
-          }
-          this.withGraph(
-            addGraphScope(this.modelClass(), expr, [name], modifiers, true)
-          ).modifiers(modifiers)
-        }
-      }
-    }
-  }
-
   // @override
   // Objection's algorithm-agnostic `withGraph()` keeps the algorithms of the
   // relations that are already loaded, and uses the last used one for new
-  // ones. Additionally, this handles `#ignoreGraph`:
+  // ones:
   withGraph(expr: unknown, options: objection.WithGraphOptions = {}) {
     const { algorithm } = options
     if (algorithm !== undefined && !['fetch', 'join'].includes(algorithm)) {
@@ -402,10 +197,7 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
         `Graph algorithm '${algorithm}' is unsupported.`
       )
     }
-    if (!this.#ignoreGraph) {
-      super.withGraph(expr, options)
-    }
-    return this
+    return super.withGraph(expr, options)
   }
 
   // @override
@@ -522,31 +314,8 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
     return super[method](data)
   }
 
-  find(
-    query?: Record<string, unknown> | null,
-    allowParam?: OrArrayOf<string> | Lookup
-  ) {
-    if (!query) return this
-    const allowed = !allowParam
-      ? QueryParameters.getAllowed()
-      : // If it's already a lookup object just use it, otherwise convert it:
-        isPlainObject(allowParam)
-        ? allowParam
-        : createLookup(allowParam)
-    for (const [key, value] of Object.entries(query)) {
-      // Support array notation for multiple parameters, as sent by axios:
-      const param = key.endsWith('[]') ? key.slice(0, -2) : key
-      if (!allowed[param]) {
-        throw new QueryBuilderError(`Query parameter '${key}' is not allowed.`)
-      }
-      const paramHandler = QueryParameters.get(param)
-      if (!paramHandler) {
-        throw new QueryBuilderError(
-          `Invalid query parameter '${param}' in '${key}=${value}'.`
-        )
-      }
-      paramHandler(this as unknown as PublicQueryBuilder<Model>, key, value)
-    }
+  find(shape: Shape) {
+    applyShape(this as unknown as PublicQueryBuilder<Model>, shape)
     return this
   }
 
@@ -615,10 +384,8 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
     ) {
       throw new QueryBuilderError(`Unable to ${action} models without ids.`)
     }
-    // Only save the models, not their relations, and fetch them regardless of
-    // the default scope, like `insertAndFetch()`. Objection.js' strict graphs
+    // Only save the models, not their relations. Objection.js' strict graphs
     // run in a transaction of their own, unless the query already is in one:
-    this.ignoreScope('default')
     return super[graphMethod](
       omitRelations(modelClass, data),
       {
@@ -881,17 +648,6 @@ function omitRelations(modelClass: ModelClass, data: OrArrayOf<PlainObject>) {
   return isArray(data) ? data.map(omit) : omit(data)
 }
 
-function filterScopes(
-  scopes: Scopes,
-  callback: (scope: string, graph: boolean) => boolean
-) {
-  return Object.fromEntries(
-    Object.entries(scopes).filter(
-      ([scope, graph]) => callback(scope, graph)
-    )
-  )
-}
-
 // The defaults of insertGraph(), upsertGraph(), patchGraph() and
 // updateGraph(): the operation and options of their strict graph, and the
 // settings of relations that own their models, and of the others, which relate
@@ -945,44 +701,6 @@ const updateGraphDefaults = {
   owner: { ...patchGraphDefaults.owner, kept: 'update' }
 }
 
-function addGraphScope(
-  modelClass: ModelClass,
-  expr: PlainObject,
-  scopes: string[],
-  modifiers: PlainObject,
-  isRoot = false
-): PlainObject {
-  if (isRoot) {
-    expr = clone(expr)
-  } else {
-    // Only add the scope if it's not already defined by the graph expression
-    // and if it's actually available in the model's list of modifiers.
-    for (const scope of scopes) {
-      if (
-        !expr.$modify.includes(scope) && (
-          modelClass.hasScope(scope) ||
-          modifiers[scope]
-        )
-      ) {
-        expr.$modify.push(scope)
-      }
-    }
-  }
-  const relations = modelClass.getRelations()
-  for (const key in expr) {
-    // All enumerable properties that don't start with '$' are child nodes.
-    if (key[0] !== '$') {
-      const childExpr = expr[key]
-      const relation = relations[childExpr.$relation || key]
-      if (!relation) {
-        throw new RelationError(`Invalid child expression: '${key}'`)
-      }
-      addGraphScope(relation.relatedModelClass, childExpr, scopes, modifiers)
-    }
-  }
-  return expr
-}
-
 // List of all `QueryBuilder` methods to be mixed into `Model` as a short-cut
 // for `model.query().METHOD()`
 //
@@ -1010,10 +728,6 @@ const mixinMethods = [
   'withGraphFetched',
   'withGraphJoined',
   'clearWithGraph',
-
-  'withScope',
-  'applyScope',
-  'clearWithScope',
 
   'clear',
   'select',

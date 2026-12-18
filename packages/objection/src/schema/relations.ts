@@ -7,7 +7,6 @@ import {
   ManyToManyRelation
 } from 'objection'
 import {
-  isObject,
   isArray,
   isString,
   isFunction,
@@ -18,7 +17,6 @@ import {
 import { RelationError } from '../errors/index.ts'
 import type { RelationType } from 'objection'
 import type { ModelClass } from '../models/Model.ts'
-import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import type { PlainObject, SchemaObject, OrArrayOf } from '../types.ts'
 
 // objection's relation classes, which its types only declare on `Model`:
@@ -182,7 +180,6 @@ export function convertRelation(schema: PlainObject, models: Models) {
     through,
     inverse,
     modify,
-    scope,
     filter,
     // Objection.js-style relation description (`modify` is shared)
     join,
@@ -202,8 +199,7 @@ export function convertRelation(schema: PlainObject, models: Models) {
     // {
     //   relation: 'hasMany',
     //   from: 'FromModel.primaryKeyPropertyName',
-    //   to: 'ToModel.foreignKeyPropertyName',
-    //   scope: 'latest'
+    //   to: 'ToModel.foreignKeyPropertyName'
     // }
     from = new ModelReference(from, models, false)
     to = new ModelReference(to, models, false)
@@ -245,22 +241,6 @@ export function convertRelation(schema: PlainObject, models: Models) {
     }
     // Objection.js takes `filter` as another name of `modify`:
     modify ||= filter
-    if (isObject(modify)) {
-      // Convert a find-filter object to a filter function, same as in the
-      // handling of definition.scopes, see Model.js
-      const findFilter = modify
-      modify = (query: QueryBuilder) => query.find(findFilter)
-    }
-    if (scope) {
-      // Create a new modify function that merges scope and modify:
-      const origModify = modify
-      modify = (query: QueryBuilder) => {
-        query.applyScope(...asArray(scope))
-        if (origModify) {
-          query.modify(origModify)
-        }
-      }
-    }
     if (isString(modelClass)) {
       const modelName = modelClass
       // `isString()` also admits `String` objects, which definitions don't use:

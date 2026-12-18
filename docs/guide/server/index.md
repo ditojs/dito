@@ -82,7 +82,7 @@ database.
   application.
 - [Models](models.md): properties, mixins, methods and hooks.
 - [Relations](relations.md): how models relate to each other.
-- [Queries](queries.md): reading and writing data, scopes and filters.
+- [Queries](queries.md): reading and writing data, shapes and filters.
 - [Controllers](controllers.md): routes, actions, authorization and
   middleware.
 - [Users](users.md): users, sessions and logging in.

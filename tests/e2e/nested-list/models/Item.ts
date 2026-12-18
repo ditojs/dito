@@ -1,4 +1,4 @@
-import type { ModelProperties, QueryBuilder } from '@ditojs/objection'
+import type { ModelProperties } from '@ditojs/objection'
 import { Model } from '@ditojs/objection'
 
 export interface Item {
@@ -16,9 +16,5 @@ export class Item extends Model {
     widgetId: { type: 'integer', index: true, nullable: true },
     label: { type: 'string', required: true },
     order: { type: 'integer', nullable: true }
-  }
-
-  static override scopes = {
-    ordered: (query: QueryBuilder<Item>) => query.orderBy('order').orderBy('id')
   }
 }

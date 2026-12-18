@@ -1,7 +1,6 @@
 import type { Constructor } from 'type-fest'
 import { mixin } from '@ditojs/utils'
 import type { ModelClass } from '../models/Model.ts'
-import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import type { PlainObject, SchemaObject } from '../types.ts'
 
 export const TimestampedMixin = mixin<ModelClass>(
@@ -17,12 +16,6 @@ export const TimestampedMixin = mixin<ModelClass>(
           type: 'timestamp',
           default: 'now()'
         }
-      }
-
-      static scopes: PlainObject = {
-        timestamped: (query: QueryBuilder) =>
-          query
-            .select('createdAt', 'updatedAt')
       }
 
       static hooks: PlainObject = {

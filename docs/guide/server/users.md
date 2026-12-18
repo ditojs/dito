@@ -219,7 +219,7 @@ The actions rely on the protection against cross-site request forgery that
 With `users` passed to `createApi()`, the handlers of all its controllers
 receive the logged-in user as `user`, or `null` without a login. Middleware
 reads it from `c.var.user`. It is the model of the user, loaded for each
-request through the `sessionScope` of
+request through the `sessionQuery()` of
 [`UserMixin`](../../api/server/model.md#usermixin):
 
 ```js

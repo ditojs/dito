@@ -23,7 +23,7 @@ chapters: {
 }
 ```
 
-On the server, the relation loads them in that order:
+On the server, the `find` of the book's controller loads them in that order:
 
 ```js
 export class Chapter extends Model {
@@ -31,20 +31,10 @@ export class Chapter extends Model {
     title: { type: 'string' },
     position: { type: 'integer', nullable: true }
   }
-
-  static scopes = {
-    ordered: query => query.orderBy('position')
-  }
 }
 
-// In `Book.relations`:
-chapters: {
-  relation: 'hasMany',
-  from: 'Book.id',
-  to: 'Chapter.bookId',
-  owner: true,
-  scope: 'ordered'
-}
+// In the book's `defineModelController()`:
+find: { with: { chapters: { orderBy: { position: 'asc' } } } }
 ```
 
 ## A list with its own resource
@@ -80,7 +70,7 @@ export const genres = {
 }
 ```
 
-On the server, the `default` scope of `Genre` loads the genres in their order,
+On the server, the `find` of the controller loads the genres in their order,
 and an action of the controller stores it:
 
 ```js
@@ -94,16 +84,13 @@ export class Genre extends Model {
     name: { type: 'string', required: true },
     position: { type: 'integer', nullable: true }
   }
-
-  static scopes = {
-    default: query => query.orderBy('position')
-  }
 }
 
 export const genres = defineModelController({
   model: Genre,
   path: 'genres',
   authorize: ['editor', 'admin'],
+  find: { orderBy: { position: 'asc' } },
   actions: {
     'get': true,
     'post': true,

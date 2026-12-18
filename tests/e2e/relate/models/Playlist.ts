@@ -18,8 +18,7 @@ export class Playlist extends Model {
       relation: 'hasMany',
       from: 'Playlist.id',
       to: 'Track.playlistId',
-      owner: true,
-      scope: 'ordered'
+      owner: true
     }
   }
 }

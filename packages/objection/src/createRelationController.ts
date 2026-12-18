@@ -106,7 +106,7 @@ export function createRelationController(
     },
     {
       middleware: setupParent,
-      // The scopes of the related model expect its table without the alias of
+      // Shapes name the table of the related model, not the alias of
       // `relatedQuery()`:
       createQuery: ({ database, parentId }) =>
         model

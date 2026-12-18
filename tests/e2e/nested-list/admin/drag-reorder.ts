@@ -42,18 +42,17 @@ test.describe('drag reorder', () => {
     await form.save()
 
     // Reload via the list and confirm the order persisted through the
-    // controller's `find`, whose items the relation orders by its scope.
+    // controller's `find`, which orders its items.
     await list.navigate('/widgets')
     await list.list.edit('Widget')
     await expect(items.rows.nth(0).getByLabel('Label')).toHaveValue('B')
     await expect(items.rows.nth(1).getByLabel('Label')).toHaveValue('A')
 
     // DB shape: SortableMixin reassigns `order` to match array index, so
-    // labels in `order` ASC must be [B, A]. The `ordered` scope is auto-
-    // applied because Widget.relations.items declares it.
+    // labels in `order` ASC must be [B, A].
     const persisted = await Widget.query()
       .findById(widget.$id() as number)
-      .withGraphFetched('items')
+      .find({ with: { items: { orderBy: { order: 'asc', id: 'asc' } } } })
     expect((persisted?.items ?? []).map(i => i.label)).toEqual(['B', 'A'])
   })
 })

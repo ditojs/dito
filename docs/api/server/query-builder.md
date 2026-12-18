@@ -26,120 +26,29 @@ Differences to Objection.js that apply to all queries:
   [`GraphError`](errors.md), thrown when the method is called, as such graphs
   often come from clients.
 
-## Scopes
-
-Scopes are defined in [`Model.scopes`](model.md#static-scopes). Names starting
-with `^` are graph scopes: they also apply to all relations loaded in the
-query's graph. Scopes are applied when the query executes, except with
-`applyScope()`. The `default` scope is applied to normal find queries only:
-not to writes, counts or other special selects.
-
-### withScope()
-
-```js
-query.withScope(...scopes)
-```
-
-Adds scopes to apply when the query executes. Falsy names are skipped.
-
-#### Parameters
-
-| Name     | Type       | Description                            |
-| -------- | ---------- | -------------------------------------- |
-| `scopes` | `string[]` | Scope names, `^name` for graph scopes. |
-
-Returns `this`.
-
-```js
-const books = await Book.query().withScope('published', 'withChapters')
-```
-
-### applyScope()
-
-```js
-query.applyScope(...scopes)
-```
-
-Like [`withScope()`](#withscope), but applies the scopes right away, so that
-they can override earlier statements. Returns `this`.
-
-### clearWithScope()
-
-```js
-query.clearWithScope()
-```
-
-Removes the scopes added through `withScope()`, keeping the `default` scope.
-Returns `this`.
-
-### ignoreScope()
-
-```js
-query.ignoreScope(...scopes)
-```
-
-Ignores the given scopes, or all scopes, the `default` scope included, when
-called without arguments. Returns `this`.
-
-```js
-const all = await Book.query().ignoreScope('default')
-```
-
-A scope can ignore other scopes too, e.g. to load all books in the admin. As
-the `default` scope is applied when the query executes, such a scope has to be
-applied with `applyScope()` to take effect; through `withScope()` it comes too
-late.
-
-```js
-static scopes = {
-  default: query => query.whereNotNull('publishedAt'),
-  unfiltered: query => query.ignoreScope('default')
-}
-
-const all = await Book.query().applyScope('unfiltered')
-```
-
-## Query parameters
+## Shapes
 
 ### find()
 
 ```js
-query.find(params, allowParam?)
+query.find(shape)
 ```
 
-Applies parameters by their names. Model controllers apply the `order` and
-`range` of requests with it. Keys ending in `[]` are handled like their name
-without it. Each parameter is handled by
-the handler registered under its name in [`QueryParameters`](#queryparameters).
-Does nothing without `params`.
-
-| Parameter | Value                     | Effect                                                              |
-| --------- | ------------------------- | ------------------------------------------------------------------- |
-| `scope`   | `string \| string[]`      | [`applyScope()`](#applyscope).                                      |
-| `range`   | `[from, to] \| 'from,to'` | Objection.js' `range(from, to)`, resolving to `{ total, results }`. |
-| `limit`   | `number`                  | `limit()`.                                                          |
-| `offset`  | `number`                  | `offset()`.                                                         |
-| `order`   | `string \| string[]`      | `orderBy()`, each as `'property [asc\|desc] [first\|last]'`.        |
-
-`order` takes properties of the queried model only; ordering by columns of
-joined relations isn't supported.
-
-#### Parameters
-
-| Name         | Type                              | Description                                            |
-| ------------ | --------------------------------- | ------------------------------------------------------ |
-| `params`     | `object \| null`                  | The parameters.                                        |
-| `allowParam` | `string[] \| { [name]: boolean }` | The parameters to allow. Default: all registered ones. |
-
-Returns `this`. Throws a [`QueryBuilderError`](errors.md) for parameters that
-aren't allowed or registered, and for invalid values.
+Applies a [shape](controllers.md#shapes) to the query: the properties and
+relations it loads, the records it finds and their order. Each call adds to the
+query, so that it also chains with `findById()`, on related queries and on
+writes such as `patch()`. Also available as
+[`Model.find()`](model.md#query-short-cuts). Returns `this`. Throws for keys
+and values that shapes don't support.
 
 ```js
-const page = await Book.query().find({
-  scope: 'published',
-  order: ['publishedAt desc', 'title'],
-  range: '0,19'
-})
+const book = await Book.query()
+  .find({ columns: { id: true, title: true }, with: { author: {} } })
+  .findById(1)
+
+await Book.query()
+  .find({ where: { isArchived: false } })
+  .patch({ isAvailable: false })
 ```
 
 ## Selects
@@ -258,8 +167,7 @@ query.withGraph(expr, options?)
 Objection.js' `withGraph()`. Relations that are already loaded keep their
 algorithm; new ones use the last one used (`'fetch'` by default). Only `'fetch'`
 and `'join'` are supported, other algorithms throw a
-[`QueryBuilderError`](errors.md). Scopes don't load graphs on queries that
-aren't normal finds, e.g. counts. Returns `this`.
+[`QueryBuilderError`](errors.md). Returns `this`.
 
 ### withGraphFetched() / withGraphJoined()
 
@@ -309,8 +217,7 @@ without ids or with ids that don't exist yet, in one transaction. Like
 `patch()`, they leave relations untouched; use
 [`upsertGraph()`](#graph-methods) for graphs. `upsert()` resolves
 to the models as passed, `upsertAndFetch()` refetches them; like other finds,
-the refetch applies the `default` scope, so models outside it are missing from
-the result. Models are found by their ids only: the query rejects when it also
+the refetch reads the models by their ids. Models are found by their ids only: the query rejects when it also
 has `where()` conditions.
 
 #### Parameters
@@ -338,8 +245,7 @@ const books = await Book.query().patchAndFetch([
 Objection.js' methods, also accepting arrays of models, each patched or updated
 by its id, in one transaction, without their relations. Models without ids throw
 a [`QueryBuilderError`](errors.md) (status 400), ids that don't exist reject
-with a [`NotFoundError`](errors.md). As with `upsertAndFetch()`, the refetch
-applies the `default` scope. Returns `QueryBuilder` resolving to the model(s).
+with a [`NotFoundError`](errors.md). Returns `QueryBuilder` resolving to the model(s).
 
 ### truncate()
 
@@ -456,9 +362,7 @@ Hooks of the models that run queries need to run them in
 
 ## Overrides
 
-These Objection.js methods are overridden to carry Dito.js' scope, filter and
-graph state: `clone()` copies all of it; `childQueryOf()` makes child queries
-inherit the graph scopes (internal queries inherit none).
+`clone()` is overridden to keep the transaction of array writes.
 
 ## Dialect
 
@@ -491,25 +395,3 @@ QueryBuilder.mixin(target)
 Defines the [query short-cuts](model.md#query-short-cuts) on `target`, each
 calling `this.query()[method](…)`. Applied to `Model`; methods that `target`
 already has are skipped with a warning.
-
-## QueryParameters
-
-```js
-import { QueryParameters } from '@ditojs/objection'
-```
-
-The registry of the parameter handlers of [`find()`](#find).
-
-| Method                          | Description                                        |
-| ------------------------------- | -------------------------------------------------- |
-| `register(name, handler)`       | Registers a handler `(query, key, value) => void`. |
-| `register({ [name]: handler })` | Registers several.                                 |
-| `get(name)`                     | The handler, or `undefined`.                       |
-| `has(name)`                     | Whether a handler is registered.                   |
-| `getAllowed()`                  | `{ [name]: true }` for all registered parameters.  |
-
-```js
-QueryParameters.register('author', (query, key, value) => {
-  query.where('authorId', value)
-})
-```

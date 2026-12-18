@@ -83,10 +83,8 @@ export function createDefaultActions(
       }
     },
 
-    // Scopes are for reading records, so delete without them:
     async 'delete :id'(context) {
       const query = createQuery(context)
-        .clearWithScope()
         .findById(context.id)
         .throwIfNotFound()
       return { count: await (relate ? query.unrelate() : query.delete()) }

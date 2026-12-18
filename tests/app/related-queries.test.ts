@@ -364,12 +364,12 @@ describe('Related queries', () => {
       expect(getNames(authors)).toEqual(['Linus'])
     })
 
-    it('applies find() parameters to joined relations', async () => {
+    it('applies find() shapes to joined relations', async () => {
       await insertLibrary()
       const authors = await Author.query()
         .joinRelated('books')
         .where('books.title', 'like', '%e%')
-        .find({ order: 'name desc' })
+        .find({ orderBy: { name: 'desc' } })
       expect(getNames(authors)).toEqual(['Grace', 'Ada'])
     })
   })

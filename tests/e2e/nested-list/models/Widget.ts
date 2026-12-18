@@ -25,11 +25,7 @@ export class Widget extends Model {
       // graph save inserts/updates/deletes child rows with their data
       // (label, etc.) rather than treating incoming items as relate-by-id
       // references.
-      owner: true,
-      // Dito-specific: auto-applies `Item.scopes.ordered` whenever this
-      // relation is fetched, so eager loads come back in `order` ASC
-      // without callers having to remember the modifier name.
-      scope: 'ordered'
+      owner: true
     }
   }
 }

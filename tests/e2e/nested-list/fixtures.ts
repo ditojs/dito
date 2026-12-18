@@ -14,12 +14,14 @@ export const test = defineScenario({
     defineScenarioController({
       model: Widget,
       path: 'widgets',
-      // Load the items with every query, so GET /api/widgets/:id re-hydrates
-      // the items relation. `graph: true`
+      // Load the items in order with every query, so GET /api/widgets/:id
+      // re-hydrates the items relation. `graph: true`
       // switches PATCH/POST to the graph variants so `items: [...]` in the
       // body inserts/updates Item rows (combined with `owner: true` on the
       // relation).
-      find: { with: { items: {} } },
+      find: {
+        with: { items: { orderBy: { order: 'asc', id: 'asc' } } }
+      },
       graph: true,
       // Forms save only their delta against the loaded widget:
       delta: true
