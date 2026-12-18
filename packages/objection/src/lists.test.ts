@@ -1,11 +1,11 @@
 import { defineAction } from '@ditojs/server'
-import { Model, type ModelProperties } from '@ditojs/app'
+import { Model, type ModelProperties } from './index.ts'
 import { z } from 'zod'
 import {
   createTestApp,
   createTestDatabase,
   destroyTestApp
-} from '../../../tests/app/setup.ts'
+} from './test/createTestApp.ts'
 import {
   defineDateRangeFilter,
   defineFilter,

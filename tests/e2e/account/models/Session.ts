@@ -1,3 +1,3 @@
-import { SessionModel } from '@ditojs/app'
+import { SessionModel } from '@ditojs/objection'
 
 export class Session extends SessionModel {}

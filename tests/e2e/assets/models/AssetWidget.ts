@@ -1,5 +1,6 @@
-import type { AssetFileObject, ModelProperties } from '@ditojs/app'
-import { Model } from '@ditojs/app'
+import type { AssetFileObject } from '@ditojs/app'
+import type { ModelProperties } from '@ditojs/objection'
+import { Model } from '@ditojs/objection'
 
 export interface AssetWidget {
   id: number

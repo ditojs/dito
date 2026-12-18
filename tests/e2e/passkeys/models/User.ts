@@ -1,5 +1,5 @@
-import type { ModelProperties } from '@ditojs/app'
-import { UserModel } from '@ditojs/app'
+import type { ModelProperties } from '@ditojs/objection'
+import { UserModel } from '@ditojs/objection'
 
 export class User extends UserModel {
   declare id: number

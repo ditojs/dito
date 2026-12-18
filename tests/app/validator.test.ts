@@ -1,5 +1,6 @@
-import type { ModelProperties } from '@ditojs/app'
-import { Model, ValidationError, Validator } from '@ditojs/app'
+import type { ModelProperties } from '@ditojs/objection'
+import { ValidationError } from '@ditojs/app'
+import { Model, Validator } from '@ditojs/objection'
 import { createTestApp } from '../utils/app.js'
 import { createTestDatabase } from '../utils/database.js'
 
@@ -15,7 +16,7 @@ async function withApp(
   try {
     await callback()
   } finally {
-    await app.knex.destroy()
+    await app.adapter.knex.destroy()
   }
 }
 

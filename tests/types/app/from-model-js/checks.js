@@ -21,6 +21,6 @@ book.title = 1
 const author = new Author()
 /** @type {string | undefined} */
 export const password = author.password
-/** @type {import('@ditojs/app').SerializedModel<Author>} */
+/** @type {import('@ditojs/objection').SerializedModel<Author>} */
 // @ts-expect-error - hidden properties aren't serialized
 export const json = { name: 'Jane', password: 'secret' }

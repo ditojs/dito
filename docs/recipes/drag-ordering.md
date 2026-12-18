@@ -85,7 +85,7 @@ and an action of the controller stores it:
 
 ```js
 import { z } from 'zod'
-import { Model } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 import { defineAction } from '@ditojs/server'
 import { defineModelController } from '@ditojs/objection'
 

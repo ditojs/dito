@@ -1,3 +1,3 @@
-import { CredentialModel } from '@ditojs/app'
+import { CredentialModel } from '@ditojs/objection'
 
 export class Credential extends CredentialModel {}

@@ -5,14 +5,14 @@ import type {
   SessionStore,
   UserSource
 } from '@ditojs/auth'
+import type { ObjectionAdapter } from './ObjectionAdapter.ts'
 import type {
-  Application,
   CredentialModel,
   Model,
-  QueryBuilder,
   SessionModel,
   UserModel
-} from '@ditojs/app'
+} from './models/index.ts'
+import type { QueryBuilder } from './query/index.ts'
 import { isObject } from '@ditojs/utils'
 import type { Knex } from 'knex'
 import { getRecordId } from './getRecordId.ts'
@@ -20,14 +20,14 @@ import { getRecordId } from './getRecordId.ts'
 type UserRecord = InstanceType<typeof UserModel> & AuthUser
 type CredentialRecord = InstanceType<typeof CredentialModel> & Credential
 // The type of model classes in the application's configuration:
-type ModelClass = NonNullable<ReturnType<Application['getModel']>>
+type ModelClass = NonNullable<ReturnType<ObjectionAdapter['getModel']>>
 
-// Store sessions with the model class of `app.session`:
-export function createSessionStore(app: Application): SessionStore {
-  const { session } = app.config.app ?? {}
+// Store sessions with the model class of the adapter's `session`:
+export function createSessionStore(adapter: ObjectionAdapter): SessionStore {
+  const { session } = adapter.config
   const model = getModelClass<typeof SessionModel>(
-    app,
-    'app.session',
+    adapter,
+    'session',
     isObject(session) ? session.modelClass : undefined
   )
 
@@ -56,12 +56,12 @@ export function createSessionStore(app: Application): SessionStore {
 }
 
 export function createUserSource(
-  app: Application,
+  adapter: ObjectionAdapter,
   model: typeof UserModel
 ): UserSource<UserRecord> {
   const { usernameProperty, passwordProperty } = model.definition.options
   // Actions can change users along with other records:
-  const getTransaction = () => app.requestLocals.transaction
+  const getTransaction = () => adapter.app.requestLocals.transaction
   const createQuery = () =>
     model.sessionQuery(getTransaction()) as QueryBuilder<UserRecord>
 
@@ -100,15 +100,15 @@ export function createUserSource(
   }
 }
 
-// Store credentials with the model class of `app.authentication.credentials`:
+// Store credentials with the model class of `authentication.credentials`:
 export function createCredentials(
-  app: Application,
+  adapter: ObjectionAdapter,
   { name: userModel }: typeof UserModel
 ): Credentials {
   const model = getModelClass(
-    app,
-    'app.authentication.credentials',
-    app.config.app?.authentication?.credentials?.modelClass
+    adapter,
+    'authentication.credentials',
+    adapter.config.authentication?.credentials?.modelClass
   )
   const createQuery = (transaction?: Knex.Transaction) =>
     model.query(transaction) as QueryBuilder<CredentialRecord>
@@ -147,7 +147,7 @@ export function createCredentials(
     },
 
     lockFirst: (user, type, callback) =>
-      app.knex.transaction(async transaction => {
+      adapter.knex.transaction(async transaction => {
         const credential = await findByUser(user, type, transaction)
           .first()
           .forUpdate()
@@ -165,12 +165,12 @@ export function createCredentials(
 }
 
 function getModelClass<T = typeof Model>(
-  app: Application,
+  adapter: ObjectionAdapter,
   setting: string,
   modelClass: string | ModelClass | undefined
 ) {
   const model =
-    typeof modelClass === 'string' ? app.getModel(modelClass) : modelClass
+    typeof modelClass === 'string' ? adapter.getModel(modelClass) : modelClass
   if (!model) {
     throw new Error(`Unable to store users without a model in '${setting}'.`)
   }

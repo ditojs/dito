@@ -30,7 +30,7 @@ test.describe('model hooks', () => {
     })
 
     // `deleteUnusedAfter` is 0, so the next run releases file1:
-    await AssetWidget.app!.deleteExpiredRecords()
+    await AssetWidget.adapter.deleteExpiredRecords()
     const asset1 = await Asset.query().findOne({ key: file1.key })
     const asset2 = await Asset.query().findOne({ key: file2.key })
     expect(asset1).toBeUndefined()

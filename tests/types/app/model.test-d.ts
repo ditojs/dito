@@ -1,5 +1,5 @@
 import { expectTypeOf, assertType, describe, it } from 'vitest'
-import { Model } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 import type {
   QueryBuilder,
   SerializedModel,
@@ -11,7 +11,7 @@ import type {
   ModelFilterFunction,
   ModelProperty,
   ModelRelation
-} from '@ditojs/app'
+} from '@ditojs/objection'
 import type { View } from '@ditojs/admin'
 import type { Transaction } from 'objection'
 import type { Item } from './fixtures.ts'

@@ -19,7 +19,7 @@ import {
   Model,
   SessionMixin,
   UserMixin
-} from '@ditojs/app'
+} from '@ditojs/objection'
 
 export class User extends UserMixin(Model) {
   static properties = {

@@ -1,6 +1,6 @@
 import { describe, expectTypeOf, it } from 'vitest'
-import type { FromModel, SerializedModel } from '@ditojs/app'
-import { Model } from '@ditojs/app'
+import type { FromModel, SerializedModel } from '@ditojs/objection'
+import { Model } from '@ditojs/objection'
 import type * as models from './from-model-models'
 import type { Author, Book, Chapter, Novel, Tag } from './from-model-models'
 

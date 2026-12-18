@@ -4,23 +4,23 @@ import {
   describe,
   it
 } from 'vitest'
+import type { Application, ApplicationConfig, Storage } from '@ditojs/app'
 import type {
-  Application,
-  ApplicationConfig,
   ModelProperties,
   ModelProperty,
   ModelRelations,
   ModelRelation,
   ModelFilter,
   ModelFilters,
+  ObjectionAdapterOptions,
   QueryFilterTypes,
-  Storage,
   Keyword,
   Format,
   Validator,
   Schema
-} from '@ditojs/app'
-import { Model, Service, UserModel } from '@ditojs/app'
+} from '@ditojs/objection'
+import { Service } from '@ditojs/app'
+import { Model, UserModel } from '@ditojs/objection'
 import type { RelationMapping, ValidatorContext } from 'objection'
 import type * as ModelsType from '../../app/models'
 import { Task, Tag } from '../../app/models'
@@ -36,10 +36,13 @@ class MailService extends Service<MailConfig> {
   }
 }
 
-declare module '@ditojs/app' {
+declare module '@ditojs/objection' {
   interface QueryFilterTypes {
     country: true
   }
+}
+
+declare module '@ditojs/app' {
   interface ApplicationServices {
     mail: MailService
   }
@@ -1103,7 +1106,7 @@ describe('ApplicationConfig — extensible via augmentation', () => {
 
   it('built-in config keys still work', () => {
     const app = {} as Application
-    expectTypeOf(app.config.knex).not.toBeAny()
+    expectTypeOf(app.config.storages).not.toBeAny()
   })
 
   it('turns off logging or logs the schemas of named models', () => {
@@ -1114,8 +1117,8 @@ describe('ApplicationConfig — extensible via augmentation', () => {
   })
 
   it('stores sessions through model classes or their names', () => {
-    assertType<ApplicationConfig>({ app: { session: { modelClass: Task } } })
-    assertType<ApplicationConfig>({ app: { session: { modelClass: 'Task' } } })
+    assertType<ObjectionAdapterOptions>({ session: { modelClass: Task } })
+    assertType<ObjectionAdapterOptions>({ session: { modelClass: 'Task' } })
   })
 
   it('has no config that the application ignores', () => {

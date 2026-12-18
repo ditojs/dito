@@ -7,7 +7,8 @@ import {
   type Middleware
 } from '@ditojs/server'
 import { resolveController, type ResolvedAction } from '@ditojs/server/internal'
-import type { Model, QueryBuilder } from '@ditojs/app'
+import type { Model } from './models/index.ts'
+import type { QueryBuilder } from './query/index.ts'
 import { asArray, pick } from '@ditojs/utils'
 import { createModelController } from './createModelController.ts'
 import type {

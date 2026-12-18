@@ -1,5 +1,5 @@
-import type { ModelProperties } from '@ditojs/app'
-import { Model } from '@ditojs/app'
+import type { ModelProperties } from '@ditojs/objection'
+import { Model } from '@ditojs/objection'
 import {
   createTestApp,
   createTestDatabase,
@@ -76,7 +76,7 @@ describe('Related queries', () => {
 
   beforeAll(async () => {
     await createTestDatabase(app)
-    await app.knex.schema.createTable('BookGenre', table => {
+    await app.adapter.knex.schema.createTable('BookGenre', table => {
       table.increments('id').primary()
       table.integer('bookId')
       table.integer('genreId')
@@ -91,7 +91,7 @@ describe('Related queries', () => {
 
   afterEach(async () => {
     for (const table of ['BookGenre', 'Book', 'Genre', 'Author']) {
-      await app.knex(table).del()
+      await app.adapter.knex(table).del()
     }
   })
 
@@ -111,7 +111,7 @@ describe('Related queries', () => {
       { name: 'Fantasy' },
       { name: 'Drama' }
     ])
-    await app.knex('BookGenre').insert([
+    await app.adapter.knex('BookGenre').insert([
       { bookId: atlas.id, genreId: fantasy.id, rank: 1 },
       { bookId: atlas.id, genreId: drama.id, rank: 2 },
       { bookId: codex.id, genreId: drama.id, rank: 1 }
@@ -120,11 +120,11 @@ describe('Related queries', () => {
   }
 
   function getBooks() {
-    return app.knex('Book').select('title', 'authorId').orderBy('id')
+    return app.adapter.knex('Book').select('title', 'authorId').orderBy('id')
   }
 
   function getBookGenres() {
-    return app
+    return app.adapter
       .knex('BookGenre')
       .select('bookId', 'genreId', 'rank')
       .orderBy('id')

@@ -9,9 +9,9 @@ interface PropertyDefinition {
   unique?: boolean | string
 }
 
-// Only what is used here, as the server's own tests pass the application of
+// Only what is used here, as the server's own tests pass the adapter of
 // the sources, not the one that the package declares:
-type TestApp = { models: Record<string, any>; knex: Knex }
+type TestApp = { adapter: { models: Record<string, any>; knex: Knex } }
 
 export async function createTestDatabase(
   app: TestApp,
@@ -19,11 +19,11 @@ export async function createTestDatabase(
 ) {
   const models = modelClasses.length
     ? modelClasses
-    : Object.values(app.models)
+    : Object.values(app.adapter.models)
   for (const modelClass of models) {
     const { properties } = modelClass.definition
     const { jsonAttributes } = modelClass
-    await app.knex.schema.createTable(
+    await app.adapter.knex.schema.createTable(
       modelClass.tableName,
       (table: Knex.CreateTableBuilder) => {
         // Properties with the same string in `unique` share one constraint,

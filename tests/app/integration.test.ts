@@ -1,5 +1,5 @@
-import type { ModelProperties } from '@ditojs/app'
-import { Model } from '@ditojs/app'
+import type { ModelProperties } from '@ditojs/objection'
+import { Model } from '@ditojs/objection'
 import {
   createTestApp,
   createTestDatabase,
@@ -50,7 +50,7 @@ describe('PGlite integration', () => {
 
   beforeAll(async () => {
     await createTestDatabase(app)
-    await app.knex.schema.createTable(
+    await app.adapter.knex.schema.createTable(
       'TagTask',
       table => {
         table.increments('id').primary()
@@ -74,9 +74,9 @@ describe('PGlite integration', () => {
   })
 
   afterEach(async () => {
-    await app.knex('TagTask').del()
-    await app.knex('Tag').del()
-    await app.knex('Task').del()
+    await app.adapter.knex('TagTask').del()
+    await app.adapter.knex('Tag').del()
+    await app.adapter.knex('Task').del()
   })
 
   it('should insert and query a model', async () => {
@@ -119,7 +119,7 @@ describe('PGlite integration', () => {
     const tag = await Tag.query().insert({
       label: 'urgent'
     })
-    await app.knex('TagTask').insert({
+    await app.adapter.knex('TagTask').insert({
       tagId: tag.id,
       taskId: task.id
     })
@@ -133,7 +133,7 @@ describe('PGlite integration', () => {
   })
 
   it('should support transactions', async () => {
-    const trx = await app.knex.transaction()
+    const trx = await app.adapter.knex.transaction()
     try {
       await Task.query(trx).insert({
         name: 'In transaction'
@@ -171,9 +171,9 @@ describe('Date properties', () => {
   })
 
   async function getStored(id: number, column: string) {
-    const { value } = await app
+    const { value } = await app.adapter
       .knex('Event')
-      .first(app.knex.raw('cast(?? as text) as value', [column]))
+      .first(app.adapter.knex.raw('cast(?? as text) as value', [column]))
       .where('id', id)
     return value
   }

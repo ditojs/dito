@@ -3,12 +3,12 @@ import {
   type HandlerContext,
   type RequestContext
 } from '@ditojs/server'
-import { Model, type ModelProperties } from '@ditojs/app'
+import { Model, type ModelProperties } from './index.ts'
 import {
   createTestApp,
   createTestDatabase,
   destroyTestApp
-} from '../../../tests/app/setup.ts'
+} from './test/createTestApp.ts'
 import {
   defineModelController,
   type ModelControllerDefinition

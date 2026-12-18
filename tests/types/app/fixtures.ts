@@ -1,4 +1,5 @@
-import type { Model, Application } from '@ditojs/app'
+import type { Application } from '@ditojs/app'
+import type { Model, ObjectionAdapter } from '@ditojs/objection'
 
 // Test model types that don't narrow `id` from `Id` to avoid
 // variance issues with QueryBuilder's PartialModelObject<M>.
@@ -13,7 +14,9 @@ export interface User extends Model {
   items: Item[]
 }
 
-export const app = {} as Application<{
+export const app = {} as Application
+
+export const adapter = {} as ObjectionAdapter<{
   Item: typeof Model
   User: typeof Model
 }>

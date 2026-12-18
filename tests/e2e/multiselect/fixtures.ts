@@ -26,7 +26,7 @@ export const test = defineScenario({
   // Dito's `buildThrough` derives the join table as `${fromName}${toName}`
   // (declaration order, not alphabetical): `Widget.tags` → `WidgetTag`.
   setup: async app => {
-    await app.knex.schema.createTable('WidgetTag', table => {
+    await app.adapter.knex.schema.createTable('WidgetTag', table => {
       table.increments('id').primary()
       table.integer('widgetId').unsigned().references('id').inTable('Widget')
       table.integer('tagId').unsigned().references('id').inTable('Tag')

@@ -494,7 +494,7 @@ More filter types can be registered with
 [`QueryFilters`](../../api/server/query-builder.md#queryfilters):
 
 ```js
-import { QueryFilters } from '@ditojs/app'
+import { QueryFilters } from '@ditojs/objection'
 
 QueryFilters.register('prefix', {
   parameters: {

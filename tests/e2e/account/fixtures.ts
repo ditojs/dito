@@ -39,16 +39,16 @@ export const test = defineScenario({
     })
   ],
   api: { users: 'users' },
-  config: {
-    app: {
-      normalizePaths: true,
-      session: { modelClass: 'Session' },
-      authentication: { credentials: { modelClass: 'Credential' } }
-    }
+  config: { app: { normalizePaths: true } },
+  adapter: {
+    session: { modelClass: 'Session' },
+    authentication: { credentials: { modelClass: 'Credential' } }
   },
   // The computed `password` property isn't stored in the database:
   setup: app =>
-    app.knex.schema.alterTable('User', table => table.dropColumn('password')),
+    app.adapter.knex.schema.alterTable('User', table =>
+      table.dropColumn('password')
+    ),
   beforeEach: async () => {
     await User.query().insert({
       username: 'ada',

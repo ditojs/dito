@@ -1,7 +1,5 @@
 import { createUsers } from '@ditojs/auth'
 import { defineController } from '@ditojs/server'
-import type { Application } from '@ditojs/app'
-import type { Knex } from 'knex'
 import type { ScenarioOptions } from '../../utils/fixture-app.js'
 import { Credential } from './models/Credential.js'
 import { Session } from './models/Session.js'
@@ -41,17 +39,15 @@ export const scenario = {
       ]
     })
   ],
-  config: {
-    app: {
-      normalizePaths: true,
-      session: { modelClass: 'Session' },
-      authentication: { credentials: { modelClass: 'Credential' } }
-    }
+  config: { app: { normalizePaths: true } },
+  adapter: {
+    session: { modelClass: 'Session' },
+    authentication: { credentials: { modelClass: 'Credential' } }
   },
 
-  setup: async (app: Application & { knex: Knex }) => {
+  setup: async app => {
     // The computed `password` property isn't stored in the database:
-    await app.knex.schema.alterTable('User', table =>
+    await app.adapter.knex.schema.alterTable('User', table =>
       table.dropColumn('password')
     )
   },

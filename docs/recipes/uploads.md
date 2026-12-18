@@ -31,7 +31,7 @@ Declare the asset properties on the model, register an asset model, and let
 the controller accept uploads for them:
 
 ```js
-import { Model, AssetMixin } from '@ditojs/app'
+import { Model, AssetMixin } from '@ditojs/objection'
 import { defineModelController, defineUploads } from '@ditojs/objection'
 import app from '../app.js'
 

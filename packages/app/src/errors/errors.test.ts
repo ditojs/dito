@@ -2,25 +2,19 @@ import {
   AssetError,
   AuthenticationError,
   AuthorizationError,
-  GraphError,
-  ModelError,
   NotFoundError,
   NotImplementedError,
-  QueryBuilderError,
   ResponseError,
   ValidationError
 } from './index.ts'
-import { Model } from '../models/Model.ts'
 
 describe('ResponseError subclasses', () => {
   it.each([
     [AssetError, 'Asset error', 400],
     [AuthenticationError, 'Authentication error', 401],
     [AuthorizationError, 'Unauthorized Access', 401],
-    [GraphError, 'Graph error', 400],
     [NotFoundError, 'Not-found error', 404],
     [NotImplementedError, 'Method not implemented', 501],
-    [QueryBuilderError, 'Query-builder error', 400],
     [ValidationError, 'Validation error', 400]
   ])('%o defaults to %o with status %i', (ErrorClass, message, status) => {
     const error = new ErrorClass()
@@ -50,20 +44,5 @@ describe('ResponseError subclasses', () => {
     expect(new ConflictError('Already borrowed').message).toBe(
       'Already borrowed'
     )
-  })
-})
-
-describe('ModelError', () => {
-  class Book extends Model {}
-
-  it('prefixes the message with the name of a model class', () => {
-    const error = new ModelError(Book, 'Invalid shelf')
-    expect(error.message).toBe(`Model 'Book': Invalid shelf`)
-    expect(error.status).toBe(400)
-  })
-
-  it('takes the name of the class of a model instance', () => {
-    const error = new ModelError(new Book(), 'Invalid shelf')
-    expect(error.message).toBe(`Model 'Book': Invalid shelf`)
   })
 })

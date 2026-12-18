@@ -1,7 +1,5 @@
 import path from 'path'
 import { resolveFileUrl } from './asset.ts'
-import { formatJson } from './json.ts'
-import { getScope } from './scope.ts'
 
 describe('resolveFileUrl()', () => {
   it('resolves relative file urls to absolute ones', () => {
@@ -24,38 +22,5 @@ describe('resolveFileUrl()', () => {
     expect(resolveFileUrl(null)).toBe(null)
     // @ts-expect-error Nullish on purpose.
     expect(resolveFileUrl(undefined)).toBe(undefined)
-  })
-})
-
-describe('formatJson()', () => {
-  it('indents with two spaces by default', () => {
-    expect(formatJson({ a: [1] })).toBe('{\n  "a": [\n    1\n  ]\n}')
-  })
-
-  it('formats without whitespace when not indented', () => {
-    expect(formatJson({ a: [1] }, false)).toBe('{"a":[1]}')
-  })
-})
-
-describe('getScope()', () => {
-  it('detects graph scopes with a leading ^', () => {
-    expect(getScope('^published')).toEqual({
-      scope: 'published',
-      graph: true
-    })
-  })
-
-  it('returns plain scopes as they are', () => {
-    expect(getScope('published')).toEqual({
-      scope: 'published',
-      graph: false
-    })
-  })
-
-  it('handles nullish expressions', () => {
-    // @ts-expect-error Nullish on purpose.
-    expect(getScope(undefined)).toEqual({ scope: undefined, graph: false })
-    // @ts-expect-error Nullish on purpose.
-    expect(getScope(null)).toEqual({ scope: null, graph: false })
   })
 })

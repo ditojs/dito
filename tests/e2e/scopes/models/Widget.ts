@@ -1,5 +1,5 @@
-import type { ModelProperties, QueryBuilder } from '@ditojs/app'
-import { Model } from '@ditojs/app'
+import type { ModelProperties, QueryBuilder } from '@ditojs/objection'
+import { Model } from '@ditojs/objection'
 
 export interface Widget {
   id: number

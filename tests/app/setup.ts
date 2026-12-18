@@ -1,16 +1,20 @@
 // tests/app/setup.ts
 import { Application } from '@ditojs/app'
-import type { Knex } from 'knex'
+import {
+  createObjectionAdapter,
+  type ObjectionAdapter,
+  type ObjectionAdapterOptions
+} from '@ditojs/objection'
 import { createTestKnex } from '../utils/test-knex.js'
 
 export { createTestDatabase } from '../utils/database.js'
 
-type TestApp = Application & { knex: Knex }
+// The application, along with the adapter of its models:
+type TestApp = Application & { adapter: ObjectionAdapter }
 
-interface TestAppOptions {
+interface TestAppOptions extends Omit<ObjectionAdapterOptions, 'models'> {
   models?: Record<string, any>
   config?: Record<string, any>
-  [key: string]: any
 }
 
 export function createTestApp({
@@ -18,18 +22,15 @@ export function createTestApp({
   config,
   ...options
 }: TestAppOptions = {}): TestApp {
-  const knex = createTestKnex()
-  return new Application({
-    config: {
-      log: { silent: true },
-      ...config,
-      knex
-    },
+  const app = new Application({ config: { log: { silent: true }, ...config } })
+  const adapter = createObjectionAdapter(app, {
+    knex: createTestKnex(),
     models: models ?? {},
     ...options
-  }) as TestApp
+  })
+  return Object.assign(app, { adapter })
 }
 
 export async function destroyTestApp(app: TestApp) {
-  await app.knex?.destroy()
+  await app.adapter.knex?.destroy()
 }

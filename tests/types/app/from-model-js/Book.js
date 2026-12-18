@@ -1,4 +1,4 @@
-import { TimestampedModel } from '@ditojs/app'
+import { TimestampedModel } from '@ditojs/objection'
 
 export class Book extends TimestampedModel {
   static properties = /** @type {const} */ ({

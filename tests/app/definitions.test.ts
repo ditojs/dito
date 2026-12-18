@@ -1,4 +1,4 @@
-import { Model } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 import {
   createTestApp,
   createTestDatabase,
@@ -328,7 +328,7 @@ describe('Definitions in model properties', () => {
 
   it('rejects discriminators with the tag in `allOf` parts', async () => {
     const app = createTestApp({ models: { Archive } })
-    await expect(app.setupModels()).rejects.toThrow(
+    await expect(app.adapter.setupModels()).rejects.toThrow(
       'discriminator: oneOf subschemas (or referenced schemas) must have ' +
       '"properties/type"'
     )

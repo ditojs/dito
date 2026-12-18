@@ -1,5 +1,5 @@
 import { HttpError, type RequestContext } from '@ditojs/server'
-import type { Id, Model } from '@ditojs/app'
+import type { Id, Model } from './models/index.ts'
 import type { ModelControllerDefinition } from './defineModelController.ts'
 
 // Validate an id, such as the one of the path, and convert it to the type of

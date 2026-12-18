@@ -1,5 +1,6 @@
 import { hyphenate } from '@ditojs/utils'
-import { Model, ValidationError, type ModelProperty } from '@ditojs/app'
+import { ValidationError } from '@ditojs/app'
+import { Model, type ModelProperty } from '@ditojs/objection'
 import '../../packages/admin/src/types/index.ts'
 import SchemaContext from '../../packages/admin/src/SchemaContext.ts'
 import { setupForm } from '../../packages/admin/src/utils/schema/setup.ts'
@@ -128,7 +129,7 @@ describe('The properties of fields on the server', async () => {
   // The app sets up the model with its validator:
   const app = createTestApp({ models: { Entry } })
 
-  afterAll(() => app.knex.destroy())
+  afterAll(() => app.adapter.knex.destroy())
 
   const file = {
     key: 'a1b2.png',

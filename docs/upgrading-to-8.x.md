@@ -4,39 +4,41 @@ This guide describes how to upgrade an app from Dito.js 7.x to 8.x.
 [`CHANGELOG.md`](../CHANGELOG.md) lists all changes.
 
 8.0 replaces the Koa server with one built on [Hono](https://hono.dev).
-`Application` keeps the models, services and storages, but serves no requests:
-controllers are plain objects, and the app creates and starts its server
-itself. Models, queries, validation and the admin's schemas stay as they are.
+`Application` keeps the configuration, services and storages, but serves no
+requests: controllers are plain objects, and the app creates and starts its
+server itself. The models move to `@ditojs/objection`, whose adapter has their
+knex and validator. Models, queries, validation and the admin's schemas stay
+as they are.
 
 ## Packages
 
-`@ditojs/server` 7.x is renamed to `@ditojs/app`, and `@ditojs/server` 8.x is
-the new HTTP server. Install `@ditojs/app` and change the imports first:
-unchanged imports of `Application`, `Model` and the others fail in
-`@ditojs/server` as missing exports.
+`@ditojs/server` 7.x is split into `@ditojs/app` and `@ditojs/objection`, and
+`@ditojs/server` 8.x is the new HTTP server. Install both and change the
+imports first: unchanged imports of `Application`, `Model` and the others fail
+in `@ditojs/server` as missing exports.
 
-| Package                | 8.x                                                                                                                  |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `@ditojs/app`          | `Application`, `Model`, `QueryBuilder`, `Validator`, `Storage`, `Service`, the errors, the mixins and the `dito` CLI |
-| `@ditojs/server`       | `createHono()`, `createApi()`, `defineController()`, `defineAction()`, `defineMixin()`, `HttpError`                  |
-| `@ditojs/server/node`  | `serve()`, `getClientAddress()`                                                                                      |
-| `@ditojs/objection`    | `createObjectionAdapter()`, `defineModelController()`, `defineUploads()`                                             |
-| `@ditojs/auth`         | `createUsers()`, `useSession()`                                                                                      |
-| `@ditojs/admin/server` | `createAdmin()`                                                                                                      |
-| `@ditojs/admin/vite`   | `defineAdminViteConfig()`                                                                                            |
+| Package                | 8.x                                                                                                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@ditojs/app`          | `Application`, `Storage`, `Service`, `ResponseError` and the errors of requests, storages and services                                                                               |
+| `@ditojs/server`       | `createHono()`, `createApi()`, `defineController()`, `defineAction()`, `defineMixin()`, `HttpError`                                                                                  |
+| `@ditojs/server/node`  | `serve()`, `getClientAddress()`                                                                                                                                                      |
+| `@ditojs/objection`    | `Model`, `QueryBuilder`, `Validator`, the mixins, the errors of models and of the database, the `dito` CLI, `createObjectionAdapter()`, `defineModelController()`, `defineUploads()` |
+| `@ditojs/auth`         | `createUsers()`, `useSession()`                                                                                                                                                      |
+| `@ditojs/admin/server` | `createAdmin()`                                                                                                                                                                      |
+| `@ditojs/admin/vite`   | `defineAdminViteConfig()`                                                                                                                                                            |
 
 ### Dependencies
 
 | Package                                                  | 8.x                                                                                            |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `@ditojs/app`                                            | Replaces `@ditojs/server` 7.x                                                                  |
-| `@ditojs/server`, `@ditojs/objection`                    | New, for the server and its model controllers                                                  |
+| `@ditojs/app`, `@ditojs/objection`                       | Replace `@ditojs/server` 7.x                                                                   |
+| `@ditojs/server`                                         | New, for the server                                                                            |
 | `@ditojs/auth`                                           | New, for apps with users                                                                       |
 | `@ditojs/admin`                                          | No longer a dependency of the server package: install it in apps with an admin                 |
 | `hono`                                                   | New peer of `@ditojs/server`, `/objection` and `/auth`, and of `@ditojs/admin/server`          |
 | `zod`                                                    | New peer of `@ditojs/server`, `/objection` and `/auth`                                         |
 | `@hono/node-server`                                      | New peer, for `@ditojs/server/node`, `defineUploads()` and `createAdmin()`                     |
-| `knex`, `objection`                                      | Peers of `@ditojs/app`, as before                                                              |
+| `knex`, `objection`                                      | Peers of `@ditojs/objection`                                                                   |
 | `vite`, `@vitejs/plugin-vue`                             | Peers of `@ditojs/admin` instead of the server, to build the admin and to serve it with `vite` |
 | `autoprefixer`                                           | New peer of `@ditojs/admin`, along with `vite`                                                 |
 | `@simplewebauthn/server`, `aaguids`, `otpauth`           | No longer peers: `@ditojs/auth` depends on them                                                |
@@ -46,8 +48,9 @@ unchanged imports of `Application`, `Model` and the others fail in
 
 ## Starting the server
 
-`Application` no longer extends Koa. The app sets up its models, creates the
-Hono app, routes its APIs and the admin in it, and serves it:
+`Application` no longer extends Koa, and no longer holds the models. The app
+creates the adapter of its models, sets itself up, creates the Hono app, routes
+its APIs and the admin in it, and serves it:
 
 ```js
 // 7.x
@@ -62,7 +65,8 @@ import { createApi, createHono } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
 import { createObjectionAdapter } from '@ditojs/objection'
 
-const app = new Application({ config, models, services })
+const app = new Application({ config, services })
+const adapter = createObjectionAdapter(app, { knex: config.knex, models })
 await app.setup()
 
 const hono = createHono()
@@ -70,7 +74,7 @@ hono.route(
   '/api',
   createApi({
     controllers,
-    adapter: createObjectionAdapter(app),
+    adapter,
     onError: ({ error }) => app.logError(error)
   })
 )
@@ -95,6 +99,25 @@ await serve(hono, { host: '0.0.0.0', port: 8080, services: [app] })
 `serve()` starts the `services` before it listens and stops them after it has
 closed, so `services: [app]` runs `app.start()` and `app.stop()`.
 
+`createObjectionAdapter()` creates the knex and registers the models, once per
+application. `app.setup()` sets up its models, and `app.start()` and
+`app.stop()` run its cleanup of expired records:
+
+| 7.x                                                         | 8.x                                                              |
+| ----------------------------------------------------------- | ---------------------------------------------------------------- |
+| `new Application({ models, validator })`, `config.knex`     | `createObjectionAdapter(app, { models, validator, knex })`       |
+| `config.assets`, `config.app.deleteExpiredRecordsEvery`     | `assets` and `deleteExpiredRecordsEvery` of the adapter          |
+| `app.knex`, `app.models`, `app.validator`, `app.getModel()` | `adapter.knex`, `adapter.models` and the others                  |
+| `app.compileJsonSchema()`, `app.createValidationError()`    | `adapter.compileJsonSchema()`, `adapter.createValidationError()` |
+| `app.createAssets()`, `app.releaseUnusedAssets()`           | `adapter.createAssets()`, `adapter.releaseUnusedAssets()`        |
+| `app.deleteExpiredRecords()`, `app.findOrphanedFiles()`     | `adapter.deleteExpiredRecords()`, `adapter.findOrphanedFiles()`  |
+| `Application<Models>`, `useApp<Models>()`                   | `createObjectionAdapter<Models>()`                               |
+| `validate(data, { app })` of schemas                        | `validate(data, { app, adapter })`                               |
+| `dito <command> <path of the module that exports the app>`  | The same, with a module that exports the adapter as its default  |
+
+Models read their adapter from `Model.adapter`, next to `Model.app`, and the
+`dito console` has `adapter` next to `app`.
+
 ### Middleware and configuration
 
 `createHono()` takes over the middleware that `config.app` set up:
@@ -116,8 +139,9 @@ closed, so `services: [app]` runs `app.start()` and `app.stop()`.
 | `app.authentication.reconfirmAccessAfter`      | `reconfirmAfter` of `users.defineActions()`                        |
 | `config.admin`                                 | The options of [`createAdmin()`](#admin)                           |
 
-Of `config.app`, only `normalizePaths`, `deleteExpiredRecordsEvery`,
-`session.modelClass`, `authentication.credentials` and `keys` remain.
+Of `config.app`, only `normalizePaths` and `keys` remain.
+`session.modelClass` and `authentication.credentials` are options of
+`createObjectionAdapter()`.
 
 - `csrf` is new and on by default, for requests with an `Origin` header:
   admins on another origin than the API set its `origin` option.
@@ -374,7 +398,12 @@ export class Users extends UsersController {
 
 ```js
 // 8.x
-const adapter = createObjectionAdapter(app)
+const adapter = createObjectionAdapter(app, {
+  knex: config.knex,
+  models,
+  session: { modelClass: 'Session' },
+  authentication: { credentials: { modelClass: 'Credential' } }
+})
 const users = createUsers(User, {
   adapter,
   secrets: [process.env.APP_KEY],
@@ -435,12 +464,12 @@ hono.route(
 
 ### Behaviour changes
 
-- Sessions need a model: set `app.session.modelClass`. Sessions stored in the
+- Sessions need a model: set `session.modelClass` of the adapter. Sessions stored in the
   cookie are gone, and so are the other options of koa-session.
 - The session cookie is named after the user model, e.g. `user.sess`, and is
   signed differently, so the sessions of 7.x end: users log in again.
 - Users need a model for their credentials, also without passkeys and TOTP:
-  set `app.authentication.credentials.modelClass`, and create its table with
+  set `authentication.credentials.modelClass` of the adapter, and create its table with
   a migration, see [Users](guide/server/users.md). Stored credentials stay
   valid with the same TOTP `secret`.
 - `'post login'` and `'post password-reset'` read the username from `username`
@@ -540,13 +569,13 @@ export default defineAdminViteConfig({
 `defineUploads()` of `@ditojs/objection` returns the upload actions as a
 mixin, at the same paths, see [Uploads](guide/server/storages.md#uploads):
 
-| 7.x                                         | 8.x                                                              |
-| ------------------------------------------- | ---------------------------------------------------------------- |
-| `assets = true`                             | `mixins: [defineUploads(app, Book.definition.assets)]`           |
-| `assets = { cover: { storage: 'covers' } }` | `mixins: [defineUploads(app, { cover: { storage: 'covers' } })]` |
-| `assets.authorize`, also by data path       | `authorize` of each upload, by default the controller's          |
-| `assets.allow`, `transacted` of uploads     | Removed: uploads run without a transaction                       |
-| `storage.getUploadHandler()`                | Removed                                                          |
+| 7.x                                         | 8.x                                                                  |
+| ------------------------------------------- | -------------------------------------------------------------------- |
+| `assets = true`                             | `mixins: [defineUploads(adapter, Book.definition.assets)]`           |
+| `assets = { cover: { storage: 'covers' } }` | `mixins: [defineUploads(adapter, { cover: { storage: 'covers' } })]` |
+| `assets.authorize`, also by data path       | `authorize` of each upload, by default the controller's              |
+| `assets.allow`, `transacted` of uploads     | Removed: uploads run without a transaction                           |
+| `storage.getUploadHandler()`                | Removed                                                              |
 
 - `readDimensions` and `readColorProfile` also read the attributes of files
   that writes import from `allowedImports`, copy from other storages, create in
@@ -565,7 +594,9 @@ mixin, at the same paths, see [Uploads](guide/server/storages.md#uploads):
 ## Errors
 
 `ControllerError` is gone. Handlers and middleware throw the errors of
-`@ditojs/app` as before, or `HttpError` of `@ditojs/server`:
+`@ditojs/app` as before, or `HttpError` of `@ditojs/server`. `DatabaseError`,
+`GraphError`, `ModelError`, `QueryBuilderError` and `RelationError` are exports
+of `@ditojs/objection`:
 
 | 7.x                                         | 8.x                                                           |
 | ------------------------------------------- | ------------------------------------------------------------- |
@@ -594,8 +625,8 @@ mixin, at the same paths, see [Uploads](guide/server/storages.md#uploads):
 
 ## Types
 
-The published types of `@ditojs/app` are generated from its sources instead of
-written by hand. Where the two disagreed, the types changed:
+The published types of `@ditojs/app` and `@ditojs/objection` are generated from
+their sources instead of written by hand. Where the two disagreed, the types changed:
 
 - `Model.definition` holds the merged definitions: `hooks` are arrays of
   handlers, `assets` is `null` without assets, and `properties` and

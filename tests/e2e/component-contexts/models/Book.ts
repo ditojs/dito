@@ -1,5 +1,5 @@
-import type { ModelProperties } from '@ditojs/app'
-import { Model } from '@ditojs/app'
+import type { ModelProperties } from '@ditojs/objection'
+import { Model } from '@ditojs/objection'
 
 /** Data objects carry markers, to identify them in recorded contexts. */
 interface Marked {

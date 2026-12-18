@@ -1,9 +1,9 @@
 import type { ControllerDefinition, RequestContext } from '@ditojs/server'
+import type { Model } from './models/index.ts'
 import type {
-  Model,
   QueryBuilder,
   QueryParameterOptionKey
-} from '@ditojs/app'
+} from './query/index.ts'
 import { createModelController } from './createModelController.ts'
 import { createRelationController } from './createRelationController.ts'
 import type { Filter } from './filters.ts'

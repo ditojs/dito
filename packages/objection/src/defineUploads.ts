@@ -5,12 +5,9 @@ import {
   type Authorize,
   type Handler
 } from '@ditojs/server'
-import type {
-  Application,
-  AssetFile,
-  ModelAsset,
-  StorageFile
-} from '@ditojs/app'
+import type { AssetFile, StorageFile } from '@ditojs/app'
+import type { ObjectionAdapter } from './ObjectionAdapter.ts'
+import type { ModelAsset } from './models/index.ts'
 import {
   mapKeys,
   mapValues,
@@ -31,7 +28,7 @@ export interface UploadDefinition extends ModelAsset {
 // `mixins`. `uploads` are keyed by data path, as the `assets` of models, and
 // support the wildcards `*` and `**`.
 export function defineUploads(
-  app: Application,
+  adapter: ObjectionAdapter,
   uploads: Record<string, UploadDefinition>
 ) {
   return defineMixin({
@@ -40,19 +37,19 @@ export function defineUploads(
     actions: mapKeys(
       mapValues(uploads, (definition, dataPath) => ({
         authorize: definition.authorize,
-        handler: createUploadHandler(app, dataPath, definition)
+        handler: createUploadHandler(adapter, dataPath, definition)
       })),
-      dataPath => `post upload/${getRoutePath(app, dataPath)}`
+      dataPath => `post upload/${getRoutePath(adapter, dataPath)}`
     ) as Actions
   })
 }
 
 function createUploadHandler(
-  app: Application,
+  adapter: ObjectionAdapter,
   dataPath: string,
   { authorize, storage: name, maxFiles = 100, ...settings }: UploadDefinition
 ): Handler {
-  const storage = app.getStorage(name)
+  const storage = adapter.app.getStorage(name)
   if (!storage) throw new Error(`Unknown storage: '${name}'.`)
   const fieldName = getFieldNamePattern(dataPath)
   // The `maxSize` of the asset also limits its uploads. Other fields aren't
@@ -90,7 +87,7 @@ function createUploadHandler(
     // The signatures let the models accept the files in the data of forms:
     const files = storage.convertStorageFiles(incoming.files as StorageFile[])
     if (files.length > 0) {
-      await app.createAssets(storage, files as AssetFile[])
+      await adapter.createAssets(storage, files as AssetFile[])
     }
     return files
   }
@@ -99,14 +96,14 @@ function createUploadHandler(
 // The errors of multer for files over `maxSize` and `maxFiles`:
 const tooLargeCodes = ['LIMIT_FILE_SIZE', 'LIMIT_FILE_COUNT']
 
-function getRoutePath(app: Application, dataPath: string) {
+function getRoutePath(adapter: ObjectionAdapter, dataPath: string) {
   return parseDataPath(dataPath)
     .map((token, index) =>
       token === '*'
         ? `:token${index}`
         : token === '**'
           ? `:token${index}{.+}`
-          : app.normalizePath(token)
+          : adapter.app.normalizePath(token)
     )
     .join('/')
 }

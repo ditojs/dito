@@ -1,4 +1,4 @@
-import { Validator, convertSchema, type Schema } from '@ditojs/app'
+import { Validator, convertSchema, type Schema } from '@ditojs/objection'
 import * as cases from '../../packages/schema/src/cases.ts'
 import { getValueValidationErrors } from '../../packages/admin/src/utils/schema/validation.ts'
 

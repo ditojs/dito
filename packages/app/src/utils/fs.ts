@@ -1,14 +1,5 @@
 import fs from 'fs/promises'
 
-export async function exists(path: string) {
-  try {
-    await fs.access(path)
-    return true
-  } catch {
-    return false
-  }
-}
-
 export async function removeIfEmpty(dir: string) {
   try {
     if ((await fs.readdir(dir)).length === 0) {

@@ -10,7 +10,7 @@ filters as static class fields, and Dito.js derives the rest from them.
 
 ```js
 // src/server/models/Book.js
-import { Model } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 
 export class Book extends Model {
   static properties = {
@@ -297,7 +297,7 @@ A subclass adds properties, relations and scopes, or replaces those of the same
 name:
 
 ```js
-import { Model } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 
 class Product extends Model {
   static properties = {
@@ -329,7 +329,7 @@ Dito.js comes with mixins for common kinds of models. A mixin is a function
 that extends a model class:
 
 ```js
-import { Model, TimestampedMixin } from '@ditojs/app'
+import { Model, TimestampedMixin } from '@ditojs/objection'
 
 export class Order extends TimestampedMixin(Model) {
   static properties = {
@@ -360,7 +360,7 @@ In TypeScript, `FromModel` derives the type of a model's instances from its
 fields to the class with an interface of the same name:
 
 ```ts
-import { FromModel, Model } from '@ditojs/app'
+import { FromModel, Model } from '@ditojs/objection'
 import type * as models from './index.js'
 
 export class Book extends Model {
@@ -425,7 +425,7 @@ export class Book extends Model {
 
 ```ts
 // src/server/models/types.d.ts
-import type { FromModel } from '@ditojs/app'
+import type { FromModel } from '@ditojs/objection'
 import type * as models from './index.js'
 
 declare module './Book.js' {
@@ -448,7 +448,8 @@ Models are classes, so they can define methods like any class: static methods
 for work on the table, instance methods for work on one row.
 
 ```js
-import { Model, ResponseError } from '@ditojs/app'
+import { ResponseError } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 
 export class Book extends Model {
   static findCheaperThan(price) {
