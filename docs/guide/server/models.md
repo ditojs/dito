@@ -42,10 +42,6 @@ export class Book extends Model {
       .where('isArchived', false)
   }
 
-  static filters = {
-    title: { filter: 'text' }
-  }
-
   get isPublished() {
     return !!this.publishedAt && !this.isArchived
   }

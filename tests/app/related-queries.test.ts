@@ -22,10 +22,6 @@ class Author extends Model {
       to: 'Book.authorId'
     }
   } as any
-
-  static override filters = {
-    bookTitle: { filter: 'text', properties: ['books.title'] }
-  } as any
 }
 
 class Genre extends Model {
@@ -372,7 +368,8 @@ describe('Related queries', () => {
       await insertLibrary()
       const authors = await Author.query()
         .joinRelated('books')
-        .find({ filter: 'bookTitle:"e"', order: 'name desc' })
+        .where('books.title', 'like', '%e%')
+        .find({ order: 'name desc' })
       expect(getNames(authors)).toEqual(['Grace', 'Ada'])
     })
   })

@@ -199,9 +199,9 @@ Relations are loaded with Objection's `withGraph()`, and the other methods of
 const books = await Book.query().withGraph('[author, chapters, genres]')
 ```
 
-A relation can narrow down or order what it loads, with `scope` and `filter`
-(the [scopes and filters](queries.md#scopes) of the related model), or
-`modify`, a function that receives the query or an object of
+A relation can narrow down or order what it loads, with `scope` (the
+[scopes](queries.md#scopes) of the related model), or `modify`, a function
+that receives the query or an object of
 [query parameters](queries.md#query-parameters):
 
 ```js

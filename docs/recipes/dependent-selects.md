@@ -131,5 +131,5 @@ the controller's filter of its name, `null` for empty ones, e.g.
 See also:
 [The options object](../api/admin/schemas.md#the-options-object),
 [Filters](../api/admin/schemas.md#filters),
-[`static filters`](../api/server/model.md#static-filters),
+[Filters of controllers](../guide/server/controllers.md#filters),
 [Relations](../guide/server/controllers.md#relations).

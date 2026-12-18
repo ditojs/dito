@@ -72,16 +72,6 @@ type ValidatorOptions = Parameters<Validator['compile']>[1]
 
 type Asset = InstanceType<typeof AssetModel>
 
-/** Result of compiling action parameter definitions. */
-export type CompiledParametersValidator = {
-  list: Array<{ name: string | null } & SchemaObject>
-  schema: SchemaObject | null
-  asObject: boolean
-  dataName: string
-  validate: ((data: unknown) => boolean | PromiseLike<boolean>) | null
-  hasModelRefs: boolean
-}
-
 export interface AssetReference {
   key: string
   file: AssetFile
@@ -461,88 +451,6 @@ export class ObjectionAdapter<$Models extends Models = Models>
 
   compileDitoSchema(schema: SchemaObject, options?: ValidatorOptions) {
     return this.compileJsonSchema(convertSchema(schema, options), options)
-  }
-
-  compileParametersValidator(
-    parameters:
-      SchemaObject[] | Record<string, SchemaObject | null> | null | undefined,
-    options: ValidatorOptions & { dataName?: string } = {}
-  ) {
-    const list: (SchemaObject & { name: string | null })[] = []
-    const { dataName = 'data' } = options
-
-    let properties: SchemaObject | null = null
-    const addParameter = (name: string | null, parameter: SchemaObject) => {
-      list.push({
-        name: name ?? null,
-        ...parameter
-      })
-      // `from` is a parameter option, not a schema keyword:
-      const { from, ...schema } = parameter
-      if (from !== 'member') {
-        properties ||= {}
-        properties[name || dataName] = schema
-      }
-    }
-
-    // Support two formats of parameters definitions:
-    // - An array of parameter schemas, named by their `name` key.
-    // - An object of parameter schemas, named by the key under which each
-    //   schema is stored in the root object.
-    // If an array is passed, then the controller actions receives the
-    // parameters as separate arguments. If an object is passed, then the
-    // actions receives one parameter object where under the same keys the
-    // specified parameter values are stored.
-    let asObject = false
-    if (isArray(parameters)) {
-      for (const { name, ...schema } of parameters) {
-        addParameter(name, schema)
-      }
-    } else if (isObject(parameters)) {
-      asObject = true
-      for (const [name, schema] of Object.entries(parameters)) {
-        if (schema) {
-          addParameter(name, schema)
-        }
-      }
-    } else if (parameters) {
-      throw new Error(`Invalid parameters definition: ${parameters}`)
-    }
-    const schema = properties
-      ? convertSchema({ type: 'object', properties }, options)
-      : null
-
-    // Method to recursively check the compiled JSON schema and its sub-schemas
-    // to see if it has any `$ref` references to model schemas:
-    const hasModelRefs = (schema: SchemaObject | null): boolean => (
-      !!this.models[schema?.$ref] ||
-      (isArray(schema) || isPlainObject(schema)) &&
-      Object.values(schema).some(hasModelRefs)
-    )
-
-    const validate = this.compileJsonSchema(schema, {
-      // For parameters, always coerce types, including arrays.
-      coerceTypes: 'array',
-      ...options
-    })
-    const ctx = {
-      app: this,
-      validator: this.validator,
-      options
-    }
-    return {
-      list,
-      schema,
-      asObject,
-      dataName,
-      validate: validate
-        ? // Use `call()` to pass ctx as context to Ajv, see passContext:
-          (data: unknown) => validate.call(ctx, data)
-        : null,
-      get hasModelRefs() {
-        return hasModelRefs(schema)
-      }
-    }
   }
 
   createValidationError({

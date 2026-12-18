@@ -112,9 +112,6 @@ export type ModelDefinition = {
 
 export type {
   FromModel,
-  ModelFilter,
-  ModelFilterFunction,
-  ModelFilters,
   ModelHooks,
   ModelModifier,
   ModelModifiers,

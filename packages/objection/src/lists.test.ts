@@ -1,5 +1,9 @@
 import { defineAction } from '@ditojs/server'
-import { Model, type ModelProperties } from './index.ts'
+import {
+  Model,
+  type ModelProperties,
+  type QueryBuilder
+} from './index.ts'
 import { z } from 'zod'
 import {
   createTestApp,
@@ -32,11 +36,6 @@ class Book extends Model {
   static override scopes = {
     modern: (query: any) => query.where('year', '>', 1950),
     titleOnly: (query: any) => query.select('title')
-  }
-
-  // For the code of the server, not for requests:
-  static override filters: any = {
-    before: (query: any, year: number) => query.where('year', '<', year)
   }
 }
 
@@ -226,6 +225,41 @@ describe('lists of model controllers', () => {
       ])
     })
 
+    it('matches texts with `LIKE` on other databases', async () => {
+      // Without a connection: the query resolves as it is, and only compiles.
+      const app = createTestApp({
+        knex: { client: 'better-sqlite3', useNullAsDefault: true }
+      })
+      class Novel extends Model {
+        static override properties: ModelProperties = {
+          title: { type: 'string' },
+          isbn: { type: 'string' }
+        }
+      }
+      app.adapter.addModel(Novel)
+      let query: QueryBuilder<Novel> | undefined
+      const request = createRequest(app, [
+        defineModelController({
+          model: Novel,
+          path: 'novels',
+          authorize: true,
+          filters: { search: defineTextFilter(['title', 'isbn']) },
+          modify(novels) {
+            query = novels.resolve([])
+          },
+          actions: { get: true }
+        })
+      ])
+      await request('GET', 'novels?filter=search:"starts-with","100%"')
+      const { sql, bindings } = query!.toKnexQuery().toSQL().toNative()
+      expect(sql).toBe(
+        'select `Novel`.* from `Novel` where ' +
+        '(LOWER(`title`) LIKE ? ESCAPE ? or LOWER(`isbn`) LIKE ? ESCAPE ?) ' +
+        'limit ?'
+      )
+      expect(bindings).toEqual(['100\\%%', '\\', '100\\%%', '\\', 1001])
+    })
+
     it('filters ranges of dates, open on either side', async () => {
       const getDates = (args: string) => getFiltered(`filter=addedAt:${args}`)
       const [from, to] = ['"2026-02-01T00:00:00Z"', '"2026-03-01T00:00:00Z"']
@@ -244,9 +278,16 @@ describe('lists of model controllers', () => {
       expect(data.message).toBe(`Unknown filter: 'before'.`)
       expect(await getStatus('filter=since:1900', {})).toBe(400)
       expect(await getStatus('filter=since', { filters })).toBe(400)
+      expect(await getStatus('filter=since:"1900', { filters })).toBe(400)
       expect(
         await getStatus('filter=since:1900', { filters, allowParam: 'order' })
       ).toBe(400)
+      expect(
+        await getStatus('filter[]=since:1900', {
+          filters,
+          allowParam: ['filter', 'order']
+        })
+      ).toBe(200)
     })
   })
 

@@ -10,10 +10,7 @@ import type {
   ModelProperty,
   ModelRelations,
   ModelRelation,
-  ModelFilter,
-  ModelFilters,
   ObjectionAdapterOptions,
-  QueryFilterTypes,
   Keyword,
   Format,
   Validator,
@@ -33,12 +30,6 @@ interface MailConfig {
 class MailService extends Service<MailConfig> {
   send(_to: string, _body: string): boolean {
     return true
-  }
-}
-
-declare module '@ditojs/objection' {
-  interface QueryFilterTypes {
-    country: true
   }
 }
 
@@ -808,69 +799,6 @@ describe('ModelRelations<T, Models> — import() as Models', () => {
         }
       }
     }
-  })
-})
-
-describe('QueryFilterTypes — extensible filter registry', () => {
-  it('accepts built-in filter types', () => {
-    assertType<ModelFilter>({
-      filter: 'text',
-      properties: ['name']
-    })
-    assertType<ModelFilter>({
-      filter: 'equals',
-      properties: ['name']
-    })
-    assertType<ModelFilter>({
-      filter: 'date-range',
-      properties: ['createdAt']
-    })
-  })
-
-  it('rejects unknown filter types', () => {
-    assertType<ModelFilter>({
-      // @ts-expect-error - 'unknown' is not a registered filter
-      filter: 'unknown',
-      properties: ['name']
-    })
-  })
-
-  it('accepts custom filter via module augmentation', () => {
-    assertType<ModelFilter>({
-      filter: 'country',
-      properties: ['count']
-    })
-  })
-
-  it('accepts handler function filter', () => {
-    assertType<ModelFilter>({
-      handler: query => {
-        void query
-      },
-      parameters: {
-        search: { type: 'string' }
-      }
-    })
-  })
-
-  it('accepts bare function filter', () => {
-    assertType<ModelFilter>((query, ...args) => {
-      void query
-      void args
-    })
-  })
-
-  it('accepts mixed filters map', () => {
-    assertType<ModelFilters>({
-      name: {
-        filter: 'text',
-        properties: ['name']
-      },
-      search: (query, term) => {
-        void query
-        void term
-      }
-    })
   })
 })
 

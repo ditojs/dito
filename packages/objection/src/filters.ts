@@ -7,7 +7,7 @@ import {
 } from '@ditojs/server'
 import { convertQueryValue, queryValidation } from '@ditojs/server/internal'
 import type { Model } from './models/index.ts'
-import { QueryFilters, type QueryBuilder } from './query/index.ts'
+import type { QueryBuilder } from './query/index.ts'
 import { asArray, isString } from '@ditojs/utils'
 
 // The condition of a filter: the values of properties, or a function that
@@ -33,6 +33,13 @@ export function defineFilter<S extends z.ZodType>(filter: {
 
 const operators = ['contains', 'equals', 'starts-with', 'ends-with'] as const
 
+const patterns: Record<(typeof operators)[number], (text: string) => string> = {
+  'contains': text => `%${text}%`,
+  'equals': text => text,
+  'starts-with': text => `${text}%`,
+  'ends-with': text => `%${text}`
+}
+
 // The admin's `text` filter sends `filter=name:"text"`, or with operators
 // `filter=name:"operator","text"`. Without properties, a filter applies to the
 // property of its name.
@@ -42,10 +49,20 @@ export function defineTextFilter(properties?: string[]): Filter {
       z.string(),
       z.tuple([z.enum(operators).or(z.literal('')), z.string()])
     ]),
-    where({ value, name }: { value: string | [string, string]; name: string }) {
-      const [operator, text] = isString(value) ? ['', value] : value
+    where({
+      value,
+      name
+    }: {
+      value: string | [(typeof operators)[number] | '', string]
+      name: string
+    }) {
+      const [operator, text] = isString(value) ? ['' as const, value] : value
       return text
-        ? createTypeCondition('text', properties ?? [name], { operator, text })
+        ? matchText(
+            properties ?? [name],
+            // Match the wildcards of `LIKE` in the text literally:
+            patterns[operator || 'contains'](text.replace(/[\\%_]/g, '\\$&'))
+          )
         : undefined
     }
   }
@@ -59,9 +76,14 @@ export function defineDateRangeFilter(property?: string): Filter {
     schema: z.union([date, z.tuple([date]), z.tuple([date, date])]),
     where({ value, name }: { value: string | string[]; name: string }) {
       const [from, to] = asArray(value)
-      return from || to
-        ? createTypeCondition('date-range', [property ?? name], { from, to })
-        : undefined
+      const column = property ?? name
+      return from && to
+        ? query => query.whereBetween(column, [new Date(from), new Date(to)])
+        : from
+          ? query => query.where(column, '>=', new Date(from))
+          : to
+            ? query => query.where(column, '<=', new Date(to))
+            : undefined
     }
   }
 }
@@ -125,19 +147,19 @@ const getPropertyCondition: FilterWhere = ({ value, name }) => ({
   [name]: value
 })
 
-// The condition of one of the filter types of `QueryFilters`, that any of the
-// properties may meet.
-function createTypeCondition(
-  type: string,
-  properties: string[],
-  values: Record<string, unknown>
-) {
-  const { handler } = QueryFilters.get(type)!
+// The condition that any of the properties matches the pattern, in any case:
+function matchText(properties: string[], pattern: string) {
   return (query: QueryBuilder<Model>) => {
     for (const property of properties) {
-      query.orWhere((query: QueryBuilder<Model>) =>
-        handler(query, property, values)
-      )
+      if (query.isPostgreSQL()) {
+        query.orWhere(property, 'ILIKE', pattern)
+      } else {
+        // Only PostgreSQL escapes with backslashes by default:
+        query.orWhereRaw(
+          `LOWER(??) LIKE ? ESCAPE ?`,
+          [property, pattern.toLowerCase(), '\\']
+        )
+      }
     }
   }
 }

@@ -243,13 +243,8 @@ export function convertRelation(schema: PlainObject, models: Models) {
     } else if (through) {
       throw new RelationError('Unsupported through join definition')
     }
-    // Combine `modify` and `filter` when `filter` is a function (Objection.js
-    // backward-compatible style). Otherwise, handle `filter` as a Dito.js-style
-    // filter name/array below.
-    if (isFunction(filter)) {
-      modify ||= filter
-      filter = null
-    }
+    // Objection.js takes `filter` as another name of `modify`:
+    modify ||= filter
     if (isObject(modify)) {
       // Convert a find-filter object to a filter function, same as in the
       // handling of definition.scopes, see Model.js
@@ -266,16 +261,6 @@ export function convertRelation(schema: PlainObject, models: Models) {
           // that are defined on relations to be applied.
           false
         )
-        if (origModify) {
-          query.modify(origModify)
-        }
-      }
-    }
-    if (filter) {
-      // Create a new modify function that merges filter and modify:
-      const origModify = modify
-      modify = (query: QueryBuilder) => {
-        query.applyFilter(filter)
         if (origModify) {
           query.modify(origModify)
         }

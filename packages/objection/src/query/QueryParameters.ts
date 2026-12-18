@@ -1,13 +1,11 @@
 import { isString, isInteger, asArray } from '@ditojs/utils'
 import Registry from './Registry.ts'
-import { ResponseError } from '@ditojs/app'
 import { QueryBuilderError } from '../errors/index.ts'
 import type { QueryBuilder } from './QueryBuilder.ts'
 import type { OrArrayOf } from '../types.ts'
 
 export type QueryParameterOptions = {
   scope?: OrArrayOf<string>
-  filter?: OrArrayOf<string>
   /**
    * A range between two numbers. When expressed as a string, the value is split
    * at the ',' character ignoring any spaces on either side. i.e. `'1,2'` and
@@ -32,22 +30,6 @@ QueryParameters.register({
     // Use `applyScope()` instead of `withScope()`, so the scope applied here
     // can clear earlier `withScope()` statements before `execute()` is run.
     query.applyScope(...asArray(value))
-  },
-
-  filter(query, key, value) {
-    try {
-      for (const filter of asArray(value)) {
-        const [, name, json] = filter.match(/^(!?\w+):(.*)$/)
-        query.applyFilter(name, ...JSON.parse(`[${json}]`))
-      }
-    } catch (error: any) {
-      // Invalid filters throw errors of any kind, e.g. of `JSON.parse()`:
-      throw error instanceof ResponseError
-        ? error
-        : new QueryBuilderError(
-            `Invalid Query filter parameters: ${error.message}.`
-          )
-    }
   },
 
   range(query, key, value) {

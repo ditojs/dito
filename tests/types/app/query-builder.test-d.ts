@@ -18,25 +18,6 @@ describe('QueryBuilder', () => {
   type SingleQB = QueryBuilder<Model, Model>
   type PersonQB = QueryBuilder<Person, Person[]>
 
-  it('applyFilter supports string name with args', () => {
-    const query = {} as QB
-    assertType<QB>(query.applyFilter('active'))
-    assertType<QB>(query.applyFilter('recent', 30))
-  })
-
-  it('applyFilter supports object notation', () => {
-    const query = {} as QB
-    assertType<QB>(
-      query.applyFilter({ active: [], recent: [30] })
-    )
-  })
-
-  it('applyFilter rejects wrong argument types', () => {
-    const query = {} as QB
-    // @ts-expect-error - first arg must be string or object
-    query.applyFilter(123)
-  })
-
   it('upserts single models and arrays', () => {
     const query = {} as QB
     assertType<SingleQB>(query.upsert({}))

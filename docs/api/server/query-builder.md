@@ -118,44 +118,6 @@ query.clearAllowScope()
 
 Allows all scopes again. Returns `this`.
 
-## Filters
-
-### applyFilter()
-
-```js
-query.applyFilter(name, ...args)
-query.applyFilter({ [name]: args })
-```
-
-Applies filters of [`Model.filters`](model.md#static-filters), combined with
-`AND`. The arguments are passed to the filter in the order of its
-`parameters`, which validate and coerce them when the query executes; invalid
-arguments reject the query with a [`ValidationError`](errors.md).
-
-#### Parameters
-
-| Name   | Type                          | Description                                               |
-| ------ | ----------------------------- | --------------------------------------------------------- |
-| `name` | `string \| { [name]: any[] }` | The filter name, or several filters with their arguments. |
-| `args` | `any[]`                       | The filter's arguments.                                   |
-
-Returns `this`. Throws a [`QueryBuilderError`](errors.md) for unknown filters
-and filters that aren't allowed.
-
-```js
-const books = await Book.query()
-  .applyFilter('title', 'contains', 'dune')
-  .applyFilter({ publishedAt: ['2020-01-01', null] })
-```
-
-### allowFilter()
-
-```js
-query.allowFilter(...filters)
-```
-
-Restricts the filters that can be applied to the given ones. Returns `this`.
-
 ## Query parameters
 
 ### find()
@@ -169,14 +131,13 @@ in `[]` are handled like their name without it. Each parameter is handled by
 the handler registered under its name in [`QueryParameters`](#queryparameters).
 Does nothing without `params`.
 
-| Parameter | Value                     | Effect                                                                                                        |
-| --------- | ------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `scope`   | `string \| string[]`      | [`applyScope()`](#applyscope).                                                                                |
-| `filter`  | `string \| string[]`      | [`applyFilter()`](#applyfilter), each as `name:args`, with the arguments as JSON (`title:"contains","dune"`). |
-| `range`   | `[from, to] \| 'from,to'` | Objection.js' `range(from, to)`, resolving to `{ total, results }`.                                           |
-| `limit`   | `number`                  | `limit()`.                                                                                                    |
-| `offset`  | `number`                  | `offset()`.                                                                                                   |
-| `order`   | `string \| string[]`      | `orderBy()`, each as `'property [asc\|desc] [first\|last]'`.                                                  |
+| Parameter | Value                     | Effect                                                              |
+| --------- | ------------------------- | ------------------------------------------------------------------- |
+| `scope`   | `string \| string[]`      | [`applyScope()`](#applyscope).                                      |
+| `range`   | `[from, to] \| 'from,to'` | Objection.js' `range(from, to)`, resolving to `{ total, results }`. |
+| `limit`   | `number`                  | `limit()`.                                                          |
+| `offset`  | `number`                  | `offset()`.                                                         |
+| `order`   | `string \| string[]`      | `orderBy()`, each as `'property [asc\|desc] [first\|last]'`.        |
 
 `order` takes properties of the queried model only; ordering by columns of
 joined relations isn't supported.
@@ -568,37 +529,5 @@ The registry of the parameter handlers of [`find()`](#find).
 ```js
 QueryParameters.register('author', (query, key, value) => {
   query.where('authorId', value)
-})
-```
-
-## QueryFilters
-
-```js
-import { QueryFilters } from '@ditojs/objection'
-```
-
-The registry of filter types for `{ filter: name }` in
-[`Model.filters`](model.md#static-filters), with the same methods as
-`QueryParameters`. A definition is `{ parameters?, handler(query, property,
-...args) }`, or the handler function itself with an optional `parameters`
-property. The handler receives the filter's property name, then the arguments,
-validated against `parameters`: as one object when `parameters` is an object
-of schemas, as separate arguments when it is an array. Declare custom types in
-the `QueryFilterTypes` interface for TypeScript.
-
-Built-in filter types:
-
-| Type           | Arguments           | Effect                                                                                                                                                                     |
-| -------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `'text'`       | `(operator?, text)` | Case-insensitive match: `'contains'`, `'equals'`, `'starts-with'` or `'ends-with'`. A missing, `null` or empty operator matches like `'contains'`. Empty text matches all. |
-| `'equals'`     | `(value)`           | Equal to `value`, or to any value of a `value` array.                                                                                                                      |
-| `'date-range'` | `(from, to)`        | Dates between `from` and `to`, either of them `null` for an open range.                                                                                                    |
-
-```js
-QueryFilters.register('prefix', {
-  parameters: { text: { type: 'string' } },
-  handler(query, property, { text }) {
-    query.where(property, 'like', `${text}%`)
-  }
 })
 ```

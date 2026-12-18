@@ -8,7 +8,7 @@ import { Model } from '@ditojs/objection'
 and replaces its `tableName`, `jsonSchema` and `relationMappings` with
 declarative definitions: [`properties`](#static-properties),
 [`relations`](#static-relations), [`scopes`](#static-scopes),
-[`filters`](#static-filters), [`modifiers`](#static-modifiers),
+[`modifiers`](#static-modifiers),
 [`schema`](#static-schema), [`hooks`](#static-hooks),
 [`assets`](#static-assets) and [`options`](#static-options). Definitions are
 inherited: each one is merged from the base class to the subclass, see
@@ -83,7 +83,7 @@ The model's relations to other models, see
 | `inverse`      | `boolean`                                                                 | Marks the inverse side of a relation without `through`, so that it uses the same join table as the other side: `Genre.books` with `inverse: true` also uses `BookGenre`.                                                                                                                                                                                                                                                                                                                                                      |
 | `modelClass`   | `string \| Class<Model>`                                                  | Overrides the related model taken from `to`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `scope`        | `string \| string[]`                                                      | Scopes of the related model applied when loading the relation.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `filter`       | `string \| { [name]: args[] } \| Function`                                | Filters of the related model applied when loading. A function is an alias of `modify`.                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `filter`       | `Function \| object`                                                      | Objection.js' other name of `modify`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `modify`       | `(query) => void \| object`                                               | Modifies the relation's query. An object is applied through [`find()`](query-builder.md#find).                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `nullable`     | `boolean`                                                                 | Makes the automatically added foreign key of a `belongsTo` relation nullable.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `owner`        | `boolean`                                                                 | The relation owns its models: the graph methods insert and delete them instead of relating and unrelating.                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -151,47 +151,6 @@ static scopes = {
   published: query =>
     query.whereNotNull('publishedAt').where('isArchived', false),
   withChapters: query => query.withGraph('chapters')
-}
-```
-
-### `static` filters
-
-```js
-static filters = {
-  [name]: ModelFilter
-}
-```
-
-Named, parametrized query conditions (see
-[Filters](../../guide/server/queries.md#filters)), applied with
-[`applyFilter()`](query-builder.md#applyfilter) in the code of the server.
-Several filters combine with `AND`. A filter is one of:
-
-- A function `(query, ...args) => void`, optionally with a `parameters`
-  property.
-- `{ handler, parameters? }`: `parameters` are validated and coerced first,
-  invalid ones throw a `ValidationError`. An object of parameter schemas passes
-  one object to the handler, an array of named schemas separate arguments. An
-  array here is read as `[schema, options]`, so wrap an array of schemas, or
-  use the function form. `response` is not validated.
-- `{ filter, properties? }`: a registered filter type, see
-  [`QueryFilters`](query-builder.md#queryfilters), applied to the property of
-  the filter's name, or to each of `properties`, combined with `OR`. Built in:
-  `'text'` (`operator`: `'contains'`, `'equals'`, `'starts-with'`,
-  `'ends-with'`, or none for `'contains'`; `text`), `'equals'` (one value, or a
-  list of values) and `'date-range'` (`from`, `to`).
-
-```js
-static filters = {
-  title: { filter: 'text' },
-  search: { filter: 'text', properties: ['title', 'summary'] },
-  publishedAt: { filter: 'date-range' },
-  minPrice: {
-    parameters: { price: { type: 'number' } },
-    handler(query, { price }) {
-      query.where('price', '>=', price)
-    }
-  }
 }
 ```
 
@@ -315,7 +274,7 @@ const { properties, relations, scopes } = Book.definition
 ```
 
 The merged definitions (`options`, `properties`, `relations`, `schema`,
-`scopes`, `filters`, `modifiers`, `assets`, `hooks`) of the class and its base
+`scopes`, `modifiers`, `assets`, `hooks`) of the class and its base
 classes, each computed on first access. Definitions can be static getters, which
 are called with the subclass as `this`, e.g. for abstract base classes whose
 relations name the subclass. A subclass that sets a definition to `null` keeps

@@ -97,13 +97,6 @@ class Recipe extends Model {
     finalHearty: (query: any) => query.withScope('final', 'hearty'),
     withSteps: (query: any) => query.withGraph('steps')
   }
-
-  static override filters = {
-    name: { filter: 'text' },
-    search: { filter: 'text', properties: ['name', 'description'] },
-    created: { filter: 'date-range', properties: ['createdAt'] },
-    hearty: (query: any) => query.where('servings', '>=', 4)
-  } as any
 }
 
 // The write hooks that ran on notes, in their order:
@@ -286,14 +279,11 @@ describe('QueryBuilder', () => {
       expect(recipes).toHaveLength(3)
     })
 
-    it('keeps allowed filters and graph scopes when cloning', async () => {
+    it('keeps graph scopes when cloning', async () => {
       await insertRecipes()
-      const query = Recipe.query().withScope('^final').allowFilter('name')
+      const query = Recipe.query().withScope('^final')
       const recipes = await query.clone()
       expect(getNames(recipes)).toEqual(['Apple pie', 'Banana bread'])
-      expect(() => query.clone().applyFilter('search', 'pie')).toThrow(
-        `Query filter 'search' is not allowed.`
-      )
     })
 
     it('keeps non-graph scopes when cloning queries', async () => {
@@ -405,106 +395,6 @@ describe('QueryBuilder', () => {
     })
   })
 
-  describe('filters', () => {
-    beforeEach(async () => {
-      await Recipe.query().insert([
-        {
-          name: 'Apple pie',
-          description: 'Sweet',
-          servings: 8,
-          createdAt: new Date('2026-01-10T00:00:00Z')
-        },
-        {
-          name: 'Pineapple cake',
-          description: 'Fruity apple-free cake',
-          servings: 2,
-          createdAt: new Date('2026-02-10T00:00:00Z')
-        },
-        {
-          name: 'Plum crumble',
-          description: null,
-          servings: 4,
-          createdAt: new Date('2026-03-10T00:00:00Z')
-        }
-      ])
-    })
-
-    it.each([
-      [['apple'], ['Apple pie', 'Pineapple cake']],
-      [['contains', 'APPLE'], ['Apple pie', 'Pineapple cake']],
-      [[null, 'apple'], ['Apple pie', 'Pineapple cake']],
-      [['', 'apple'], ['Apple pie', 'Pineapple cake']],
-      [['starts-with', 'apple'], ['Apple pie']],
-      [['ends-with', 'CAKE'], ['Pineapple cake']],
-      [['equals', 'plum crumble'], ['Plum crumble']],
-      [['unknown', 'apple'], ['Apple pie', 'Pineapple cake', 'Plum crumble']],
-      [['contains', ''], ['Apple pie', 'Pineapple cake', 'Plum crumble']],
-      // Without wildcards of its own:
-      [['contains', '%'], []],
-      [['contains', 'p_e'], []],
-      [['starts-with', 'a%'], []]
-    ])('applies text filter arguments %j', async (args, expected) => {
-      const recipes = await Recipe.query().applyFilter('name', ...args)
-      expect(getNames(recipes)).toEqual(expected)
-    })
-
-    it('matches any of multiple filter properties', async () => {
-      const recipes = await Recipe.query().applyFilter('search', 'fruity')
-      expect(getNames(recipes)).toEqual(['Pineapple cake'])
-      const sweet = await Recipe.query().applyFilter('search', 'sweet')
-      expect(getNames(sweet)).toEqual(['Apple pie'])
-    })
-
-    it.each([
-      [
-        ['2026-02-01T00:00:00Z', '2026-04-01T00:00:00Z'],
-        ['Pineapple cake', 'Plum crumble']
-      ],
-      [['2026-02-01T00:00:00Z', null], ['Pineapple cake', 'Plum crumble']],
-      [[null, '2026-02-01T00:00:00Z'], ['Apple pie']],
-      [[null, null], ['Apple pie', 'Pineapple cake', 'Plum crumble']]
-    ])('applies date-range filter arguments %j', async (args, expected) => {
-      const recipes = await Recipe.query().applyFilter('created', ...args)
-      expect(getNames(recipes)).toEqual(expected)
-    })
-
-    it('compares datetimes with dates in queries', async () => {
-      const recipes = await Recipe.query().where(
-        'createdAt',
-        '>',
-        new Date('2026-02-01T00:00:00Z')
-      )
-      expect(getNames(recipes)).toEqual(['Pineapple cake', 'Plum crumble'])
-    })
-
-    it('applies multiple filters with an object', async () => {
-      const recipes = await Recipe.query().applyFilter({
-        name: ['apple'],
-        hearty: []
-      })
-      expect(getNames(recipes)).toEqual(['Apple pie'])
-    })
-
-    it('combines filters with other conditions using AND', async () => {
-      const recipes = await Recipe.query()
-        .where('servings', '<', 3)
-        .applyFilter('search', 'apple')
-      expect(getNames(recipes)).toEqual(['Pineapple cake'])
-    })
-
-    it('rejects filters that are not allowed', () => {
-      expect(() =>
-        Recipe.query().allowFilter('name').applyFilter('hearty')
-      ).toThrow(`Query filter 'hearty' is not allowed.`)
-    })
-
-    it('rejects filters that are not defined', () => {
-      expect(() => Recipe.query().applyFilter('spicy')).toThrow(
-        `Query filter 'spicy' is not defined.`
-      )
-    })
-  })
-
   describe('find()', () => {
     it('returns the query unchanged without parameters', () => {
       const query = Recipe.query()
@@ -517,63 +407,16 @@ describe('QueryBuilder', () => {
       expect(getNames(recipes)).toEqual(['Apple pie'])
     })
 
-    it('applies filter parameters with JSON arguments', async () => {
-      await insertRecipes()
-      const recipes = await Recipe.query().find({
-        filter: 'name:"starts-with","b"'
-      })
-      expect(getNames(recipes)).toEqual(['Banana bread'])
-    })
-
-    it('applies multiple filter parameters in array notation', async () => {
-      await insertRecipes()
-      const recipes = await Recipe.query().find({
-        'filter[]': ['name:"a"', 'hearty:']
-      })
-      expect(getNames(recipes)).toEqual(['Apple pie', 'Cherry tart'])
-    })
-
-    it('applies date-range filter parameters with null arguments', async () => {
-      await Recipe.query().insert([
-        { name: 'Apple pie', createdAt: new Date('2026-01-10T00:00:00Z') },
-        { name: 'Plum crumble', createdAt: new Date('2026-03-10T00:00:00Z') }
-      ])
-      const recipes = await Recipe.query().find({
-        filter: 'created:"2026-02-01T00:00:00Z",null'
-      })
-      expect(getNames(recipes)).toEqual(['Plum crumble'])
-    })
-
-    it('rejects malformed filter parameters', () => {
-      expect(() => Recipe.query().find({ filter: 'name:"broken' })).toThrow(
-        /^Invalid Query filter parameters: /
+    it('leaves filter parameters to the controllers', () => {
+      expect(() => Recipe.query().find({ filter: 'name:"a"' })).toThrow(
+        `Query parameter 'filter' is not allowed.`
       )
-      expect(() => Recipe.query().find({ filter: 'name' })).toThrow(
-        /^Invalid Query filter parameters: /
-      )
-    })
-
-    it('rejects filter parameters that are not defined or allowed', () => {
-      expect(() => Recipe.query().find({ filter: 'spicy:' })).toThrow(
-        `Query filter 'spicy' is not defined.`
-      )
-      expect(() =>
-        Recipe.query().allowFilter('name').find({ filter: 'hearty:' })
-      ).toThrow(`Query filter 'hearty' is not allowed.`)
     })
 
     it('rejects scope parameters that are not allowed', () => {
       expect(() =>
         Recipe.query().allowScope('final').find({ scope: 'hearty' })
       ).toThrow(`Query scope 'hearty' is not allowed.`)
-    })
-
-    it('rejects invalid date filter arguments as invalid', async () => {
-      await expect(
-        Recipe.query().find({ filter: 'created:"no date"' })
-      ).rejects.toThrow(
-        `The provided data for query filter 'created' is not valid`
-      )
     })
 
     it('applies order parameters', async () => {

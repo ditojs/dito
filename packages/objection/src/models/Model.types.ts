@@ -18,10 +18,8 @@ import type { KnexHelper } from '../lib/KnexHelper.ts'
 import type { AssetFile, AssetFileObject } from '@ditojs/app'
 import type {
   PartialDitoModelGraph,
-  QueryBuilder,
-  QueryFilterDefinition
+  QueryBuilder
 } from '../query/QueryBuilder.types.ts'
-import type { QueryFilterTypes } from '../query/QueryFilters.ts'
 import type {
   Schema,
   UnionToIntersection
@@ -179,15 +177,10 @@ export interface ModelRelation<
    */
   scope?: OrArrayOf<string>
   /**
-   * Optionally, a filter to apply when loading the relation's models.
-   * Accepts a Dito.js filter name/object (resolved via the related model's
-   * filters), or a callback/find-filter object as an alias for `modify`.
+   * Objection.js' other name of `modify`: a callback or a find-filter object
+   * to apply when loading the relation's models.
    */
-  filter?:
-    | string
-    | { [name: string]: unknown[] }
-    | ((query: QueryBuilder<Model>) => void)
-    | Record<string, unknown>
+  filter?: ((query: QueryBuilder<Model>) => void) | Record<string, unknown>
   /**
    * Controls whether the auto-inserted foreign key property should be marked as
    * nullable. This only makes sense on a 'belongsTo' relation, where the model
@@ -288,7 +281,7 @@ export type ModelProperty<T = any> = Schema<T> & {
  *
  * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/queries.md#scopes|Scopes}
  */
-// Scopes, filters and modifiers are declared through methods, to make their
+// Scopes and modifiers are declared through methods, to make their
 // parameters bivariant, so that models can type them with their own query
 // builders, e.g. `QueryBuilder<MyModel>` instead of `QueryBuilder<Model>`.
 export type ModelScope<$Model extends Model = Model> = {
@@ -326,50 +319,6 @@ export type ModelModifier<$Model extends Model = Model> = {
 export type ModelModifiers<$Model extends Model = Model> = Record<
   string,
   ModelModifier<$Model>
->
-
-/**
- * A filter handler function that modifies a query builder
- * based on external parameters (e.g. from URL query strings).
- */
-export type ModelFilterFunction<$Model extends Model = Model> = {
-  bivarianceHack(queryBuilder: QueryBuilder<$Model>, ...args: any[]): void
-}['bivarianceHack']
-
-/**
- * A model filter definition. Can be one of:
- *
- * - A **built-in filter** reference (`{ filter: 'text' }` or
- *   `{ filter: 'date-range' }`) with optional `properties`.
- * - A **custom filter** with a `handler` function, optional
- *   `parameters` schema for validation, and optional
- *   `response` schema.
- * - A bare **handler function** as shorthand.
- *
- * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/queries.md#filters|Filters}
- */
-export type ModelFilter<$Model extends Model = Model> =
-  | {
-      filter: keyof QueryFilterTypes
-      properties?: string[]
-    }
-  | {
-      handler: ModelFilterFunction<$Model>
-      parameters?: { [key: string]: Schema }
-      response?: Schema
-      // TODO: validate type
-      validate?: any
-    }
-  | ModelFilterFunction<$Model>
-
-/**
- * Map of filter names to filter definitions.
- *
- * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/queries.md#filters|Filters}
- */
-export type ModelFilters<$Model extends Model = Model> = Record<
-  string,
-  ModelFilter<$Model>
 >
 
 export interface ModelOptions extends ObjectionModelOptions {
@@ -471,9 +420,6 @@ export declare class Model extends ObjectionModel {
 
   /** @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/queries.md#scopes|Scopes} */
   static scopes: ModelScopes<Model>
-
-  /** @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/queries.md#filters|Filters} */
-  static filters: ModelFilters<Model>
 
   /**
    * Reusable named query fragments applied via

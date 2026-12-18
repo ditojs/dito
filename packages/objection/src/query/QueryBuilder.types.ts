@@ -76,9 +76,6 @@ export declare class QueryBuilder<
   applyScope(...scopes: QueryScopeArguments): this
   allowScope(...scopes: (string | null | undefined)[]): this
   clearAllowScope(): this
-  applyFilter(name: string, ...args: unknown[]): this
-  applyFilter(filters: { [name: string]: unknown[] }): this
-  allowFilter(...filters: string[]): this
   /** Omits properties from the query result. */
   omit(...properties: string[]): this
   /**
@@ -289,20 +286,6 @@ export declare class QueryBuilder<
 }
 export interface QueryBuilder<M extends Model, R = M[], X = unknown>
   extends Omit<KnexHelper, 'knex'> {}
-
-type QueryFilterHandler = (
-  query: QueryBuilder<Model>,
-  property: string,
-  ...args: unknown[]
-) => void
-
-// A handler, which can hold its `parameters` as a property, or an object:
-export type QueryFilterDefinition =
-  | (QueryFilterHandler & { parameters?: Record<string, Schema> })
-  | {
-      parameters?: Record<string, Schema>
-      handler: QueryFilterHandler
-    }
 
 export type PartialModelObject<T extends Model> = {
   [K in objection.NonFunctionPropertyNames<T>]?: objection.Defined<

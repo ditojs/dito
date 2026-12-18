@@ -87,21 +87,6 @@ export type Schema<$Value = any> = JSONSchemaType<$Value> & {
   >
 }
 
-/**
- * The schema of an action parameter, with the source of its value.
- */
-export type ParameterSchema<$Value = any> = Schema<$Value> & {
-  /**
-   * Where the value of the parameter comes from, instead of the parameters
-   * of the request:
-   * - `'root'`: The whole parameters, e.g. an array in the body.
-   * - `'member'`: The member that a member action is called on.
-   * - `'path'`, `'query'`, `'body'`: The path parameters, the query or the
-   *   body of the request.
-   */
-  from?: 'root' | 'member' | 'path' | 'query' | 'body'
-}
-
 type StrictNullChecksWrapper<
   Name extends string,
   Type
