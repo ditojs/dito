@@ -582,6 +582,30 @@ describe('relations of model controllers', () => {
     ])
   })
 
+  it("only changes parents that `modify` of the parent's `get :id` finds", async () => {
+    const request = createOrdersRequest(
+      { lines: { actions } },
+      {
+        actions: {
+          'get :id': { modify: query => query.where('name', 'Closed') },
+          'patch :id': true
+        }
+      }
+    )
+    const url = `orders/${first.id}/lines`
+    for (const [method, path, body] of [
+      ['GET', url],
+      ['POST', url, { title: 'New' }],
+      ['PATCH', `${url}/${line.id}`, { title: 'Changed' }],
+      ['DELETE', `${url}/${line.id}`]
+    ] as const) {
+      expect((await request(method, path, body)).status).toBe(404)
+    }
+    expect(await Line.query().where('orderId', first.id)).toMatchObject([
+      { title: 'One' }
+    ])
+  })
+
   it('uses the graph scopes of the parent, or its own scope', async () => {
     const getKeys = async (
       scope: string,

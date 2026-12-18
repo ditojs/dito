@@ -82,22 +82,24 @@ export function createRelationController(
   }
 
   // Relations are part of their parent, which its `get :id` has to find, and
-  // its `patch :id` for changes:
+  // for changes also its `patch :id`:
   const setupParent: Middleware = async (c, next) => {
-    const { getSetting } = getParentAction(
-      c.var.action.startsWith('get') ? 'get :id' : 'patch :id'
-    )
-    const id = c.var.parentId
-    const query = model.query(c.var.em)
-    getSetting('modify')?.(query, {
-      ...c.var,
-      params: { ...c.req.param(), id: c.req.param('parentId')! },
-      c
-    })
-    await query
-      .withScope(...asArray(getSetting('scope')))
-      .findById(id)
-      .throwIfNotFound()
+    const keys = c.var.action.startsWith('get')
+      ? ['get :id']
+      : ['get :id', 'patch :id']
+    for (const key of keys) {
+      const { getSetting } = getParentAction(key)
+      const query = model.query(c.var.em)
+      getSetting('modify')?.(query, {
+        ...c.var,
+        params: { ...c.req.param(), id: c.req.param('parentId')! },
+        c
+      })
+      await query
+        .withScope(...asArray(getSetting('scope')))
+        .findById(c.var.parentId)
+        .throwIfNotFound()
+    }
     await next()
   }
 

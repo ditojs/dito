@@ -705,8 +705,8 @@ of it, such as an order that a customer moves to another customer. Saves in
 
 `modify` doesn't set what `post` inserts: set such values in its handler, see
 [Custom actions](#custom-actions). In relations, the `modify` of the parent's
-`get :id` also decides which parents are found, and that of its `patch :id`
-which ones the relation changes.
+`get :id` also decides which parents are found, and for changes also that of
+its `patch :id`.
 
 `modify` says which records exist for a user, not who may run an action: that
 stays with `authorize`, see [Authorization](#authorization).
