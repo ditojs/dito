@@ -1027,10 +1027,10 @@ For the assets `cover` and `samplePages`, this adds
 `app.normalizePaths`). See [Uploads](storages.md#uploads) for what they take
 and respond with.
 
-Each upload can set its own `authorize`, and `limits` for the size and number
-of files. Without a size in `limits`, the `maxSize` of the asset is the limit.
-Uploads take files only: other fields answer 400, unless `limits` sets a
-number of `fields`.
+Each upload can set its own `authorize`. The `maxSize` of the asset limits the
+size of its files, and `maxFiles` their number in one request, by default 100:
+uploads over these limits answer 413. Uploads take files only: other fields
+answer 400.
 Any controller can have uploads:
 
 ```js
@@ -1041,7 +1041,8 @@ export const imports = defineController({
     defineUploads(app, {
       catalog: {
         storage: 'imports',
-        limits: { fileSize: 5 * 1024 * 1024 }
+        maxSize: '5MB',
+        maxFiles: 1
       }
     })
   ]

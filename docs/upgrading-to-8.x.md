@@ -554,10 +554,11 @@ mixin, at the same paths, see [Uploads](guide/server/storages.md#uploads):
   claim attributes get the ones of their data instead.
 - Uploads need the Node server of `@hono/node-server`, as `serve()` starts it.
 - Uploads that aren't `multipart/form-data` answer 415.
-- The `maxSize` of an asset also limits its uploads, unless `limits.fileSize`
-  is set: larger files answer 413, where they were stored.
-- Uploads take files only: requests with other form fields answer 400, unless
-  the upload's `limits` set a number of `fields`.
+- Uploads only take `maxSize` and `maxFiles` as limits, where they passed any
+  option of multer on, such as `limits`. The `maxSize` of an asset also limits
+  its uploads, and `maxFiles` the files of one request, by default 100: uploads
+  over these limits answer 413, where they were stored.
+- Uploads take files only: requests with other form fields answer 400.
 - `readFile()`, `listKeys()` and `listFiles()` of a storage that doesn't
   implement them throw an `AssetError`, instead of resolving to `undefined`.
 

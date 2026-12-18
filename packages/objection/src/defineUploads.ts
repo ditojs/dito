@@ -23,9 +23,8 @@ import multer, { MulterError } from 'multer'
 export interface UploadDefinition extends ModelAsset {
   // By default, the setting of the controller.
   authorize?: Authorize
-  // The limits of multer. By default, `maxSize` is the `fileSize`, and uploads
-  // take no fields other than files.
-  limits?: multer.Options['limits']
+  // The most files of one request, by default 100.
+  maxFiles?: number
 }
 
 // The actions that store the files of upload components, for a controller's
@@ -51,16 +50,19 @@ export function defineUploads(
 function createUploadHandler(
   app: Application,
   dataPath: string,
-  { authorize, storage: name, ...settings }: UploadDefinition
+  { authorize, storage: name, maxFiles = 100, ...settings }: UploadDefinition
 ): Handler {
   const storage = app.getStorage(name)
   if (!storage) throw new Error(`Unknown storage: '${name}'.`)
   const fieldName = getFieldNamePattern(dataPath)
-  // The `maxSize` of the asset also limits its uploads, unless they have
-  // their own limit. Other fields aren't read, and multer would keep them in
-  // memory:
-  const { maxSize, limits } = settings
-  const fileSize = maxSize == null ? undefined : parseFileSize(maxSize)
+  // The `maxSize` of the asset also limits its uploads. Other fields aren't
+  // read, and multer would keep them in memory:
+  const { maxSize } = settings
+  const limits = {
+    fileSize: maxSize == null ? undefined : parseFileSize(maxSize),
+    files: maxFiles,
+    fields: 0
+  }
 
   return async ({ c }) => {
     if (!c.req.header('Content-Type')?.startsWith('multipart/form-data')) {
@@ -68,8 +70,7 @@ function createUploadHandler(
     }
     // Storages set up their engines along with the application:
     const receive = multer({
-      ...settings,
-      limits: { fileSize, fields: 0, ...limits },
+      limits,
       storage: storage.getUploadStorage(settings)!,
       fileFilter: (request, file, callback) =>
         callback(null, fieldName.test(file.fieldname))
@@ -80,7 +81,7 @@ function createUploadHandler(
       receive(incoming, outgoing, error => (error ? reject(error) : resolve()))
     ).catch(error => {
       throw error instanceof MulterError
-        ? new HttpError(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400, {
+        ? new HttpError(tooLargeCodes.includes(error.code) ? 413 : 400, {
             message: error.message,
             cause: error
           })
@@ -94,6 +95,9 @@ function createUploadHandler(
     return files
   }
 }
+
+// The errors of multer for files over `maxSize` and `maxFiles`:
+const tooLargeCodes = ['LIMIT_FILE_SIZE', 'LIMIT_FILE_COUNT']
 
 function getRoutePath(app: Application, dataPath: string) {
   return parseDataPath(dataPath)

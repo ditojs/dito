@@ -724,25 +724,25 @@ indices of `chapters/*/image`.
 
 An `UploadDefinition` takes these keys:
 
-| Key                | Type                      | Description                                                                                                 |
-| ------------------ | ------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `storage`          | `string`                  | The name of the storage. Required. Unknown names throw.                                                     |
-| `authorize`        | [`Authorize`](#authorize) | Who may upload. Default: the setting of the controller.                                                     |
-| `limits`           | `object`                  | The [limits of multer](https://github.com/expressjs/multer#limits), such as `fileSize` and `files`.         |
-| `readDimensions`   | `boolean`                 | Reads the width and height of images.                                                                       |
-| `readColorProfile` | `boolean`                 | Reads `profile`, the color space of the ICC profile that JPEG and PNG images embed.                         |
-| `maxSize`          | `string \| number`        | As in the model's [`assets`](model.md#static-assets): the limit of files that saves import, not of uploads. |
+| Key                | Type                      | Description                                                                                        |
+| ------------------ | ------------------------- | -------------------------------------------------------------------------------------------------- |
+| `storage`          | `string`                  | The name of the storage. Required. Unknown names throw.                                            |
+| `authorize`        | [`Authorize`](#authorize) | Who may upload. Default: the setting of the controller.                                            |
+| `maxFiles`         | `number`                  | The most files of one request. Default: `100`.                                                     |
+| `readDimensions`   | `boolean`                 | Reads the width and height of images.                                                              |
+| `readColorProfile` | `boolean`                 | Reads `profile`, the color space of the ICC profile that JPEG and PNG images embed.                |
+| `maxSize`          | `string \| number`        | As in the model's [`assets`](model.md#static-assets): the largest size of a file, also of uploads. |
 
 The actions take `multipart/form-data`, with the files in fields named by
 their data path, and respond with the list of their
 [file objects](storage.md#assetfileobject), which records then hold in their
 data. Files of other fields are left out.
 
-| Request                        | Response |
-| ------------------------------ | -------- |
-| Not `multipart/form-data`.     | 415.     |
-| A file over `limits.fileSize`. | 413.     |
-| Other limits of multer.        | 400.     |
+| Request                                               | Response |
+| ----------------------------------------------------- | -------- |
+| Not `multipart/form-data`.                            | 415.     |
+| A file over `maxSize`, or more files than `maxFiles`. | 413.     |
+| Fields other than files.                              | 400.     |
 
 The actions are not transacted, and need the Node server of
 [`serve()`](#serve).
