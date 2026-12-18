@@ -73,10 +73,14 @@ describe('Session', () => {
   describe('start()', () => {
     it('resolves the views for the user of the session', async () => {
       await logIn()
-      const admin = await mount()
+      const path = '/books?tab=details#title'
+      const admin = await mount({ path })
       expect(admin.context.user).toMatchObject({ username: 'ada' })
       expect(admin.context.user).toBeInstanceOf(AdminUser)
       expect(getDialog(admin)).toBeUndefined()
+      await vi.waitFor(() =>
+        expect(admin.router.currentRoute.value.fullPath).toBe(path)
+      )
     })
 
     it('asks to log in without a user in the session', async () => {
@@ -86,6 +90,19 @@ describe('Session', () => {
       await waitForUser(admin)
       expect(admin.context.user).toBeInstanceOf(AdminUser)
     })
+
+    it.each(['/books', '/books?tab=details#title'])(
+      'keeps the opened route %s when logging in',
+      async path => {
+        const admin = await mount({ path, views: async () => views })
+        expect(admin.router.currentRoute.value.fullPath).toBe(path)
+        await logInWithDialog(admin)
+        await waitForUser(admin)
+        await vi.waitFor(() =>
+          expect(admin.router.currentRoute.value.fullPath).toBe(path)
+        )
+      }
+    )
 
     it('asks to log in again when the views fail to resolve', async () => {
       const consoleError = vi
@@ -344,12 +361,16 @@ describe('Session', () => {
   })
 
   describe('logout()', () => {
-    it('clears the user and the views', async () => {
+    it('clears the user and the views and navigates home', async () => {
       await logIn()
-      const admin = await mount()
+      const admin = await mount({ path: '/books?tab=details#title' })
       expect(await admin.context.session.logout()).toBe(true)
       expect(admin.context.user).toBe(null)
+      expect(admin.context.views).toEqual({})
       expect(admin.context.routeTree).toBe(null)
+      await vi.waitFor(() =>
+        expect(admin.router.currentRoute.value.fullPath).toBe('/')
+      )
     })
 
     it(`keeps the user when the server doesn't confirm`, async () => {
@@ -426,6 +447,19 @@ describe('Session', () => {
   })
 
   describe('fetchUser()', () => {
+    it('clears the user and the views and navigates home on expiry', async () => {
+      await logIn()
+      const admin = await mount({ path: '/books?tab=details#title' })
+      await Session.query().delete()
+      expect(await admin.context.session.fetchUser()).toBe(null)
+      expect(admin.context.user).toBe(null)
+      expect(admin.context.views).toEqual({})
+      expect(admin.context.routeTree).toBe(null)
+      await vi.waitFor(() =>
+        expect(admin.router.currentRoute.value.fullPath).toBe('/')
+      )
+    })
+
     it('notifies when the session request fails', async () => {
       await logIn()
       const admin = await mount()
