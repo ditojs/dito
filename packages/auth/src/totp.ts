@@ -91,8 +91,9 @@ export function createTotp({
       try {
         await credentials.insert(user, 'totp', {
           // The key is unique per source, so one of two concurrent
-          // confirmations fails.
-          key: `totp-${identifier}`,
+          // confirmations fails. Its colon keeps it apart from the ids of
+          // passkeys, which share the keys and are base64url.
+          key: `totp:${identifier}`,
           data: {
             secret: encrypt(key, secret, identifier),
             // The confirmed code can't be used again.
