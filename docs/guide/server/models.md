@@ -63,8 +63,9 @@ The model's table is named after the class (`Book`), without a `Model` suffix
 [configuration](configuration.md#keys), the table is `book` and the property
 `publishedAt` the column `published_at`.
 
-Models are registered with the application through its `models` option, see
-[Application](application.md). They receive the application as `Model.app`.
+Models are registered through the `models` option of
+`createObjectionAdapter()`. They receive the application as `Model.app`, and
+the adapter as `Model.adapter`.
 
 Models are queried through their static methods, and related models through
 the [relation accessors](relations.md#relation-accessors):

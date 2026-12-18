@@ -585,8 +585,8 @@ of `app`. The same adapter stores the users, sessions and credentials of
 
 | Part          | Description                                                                                                                                                                                                                                                |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `connect`     | Sets `database` to `app.knex`, for `Model.query(database)`.                                                                                                                                                                                                |
-| `transact`    | Runs transacted actions in a transaction of `app.knex`, and sets `database` to it. Code that runs deeper also finds it as `app.requestLocals.transaction`.                                                                                                 |
+| `connect`     | Sets `database` to `adapter.knex`, for `Model.query(database)`.                                                                                                                                                                                            |
+| `transact`    | Runs transacted actions in a transaction of `adapter.knex`, and sets `database` to it. Code that runs deeper also finds it as `app.requestLocals.transaction`.                                                                                             |
 | `toHttpError` | Converts the [`ResponseError`](errors.md#responseerror) classes of `@ditojs/app` and the errors of the database to responses with their status and data, such as 409 for violated constraints. Errors that aren't exposed keep their message from clients. |
 
 ## defineModelController()
