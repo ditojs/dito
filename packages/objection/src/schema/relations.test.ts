@@ -193,20 +193,6 @@ describe('convertRelation(): Dito.js-style options', () => {
 
   const models = { Author, Book, Genre, BookGenre, Edition }
 
-  function createQuery() {
-    const calls: unknown[][] = []
-    const query: any = {
-      calls,
-      find: (object: unknown) => calls.push(['find', object]),
-      applyScope: (...args: unknown[]) => calls.push(['applyScope', ...args]),
-      modify: (modifier: (query: unknown) => void) => {
-        calls.push(['modify'])
-        modifier(query)
-      }
-    }
-    return query
-  }
-
   it('accepts camel-cased, hyphenated and class names of relations', () => {
     for (const relation of ['hasMany', 'has-many', 'HasManyRelation']) {
       expect(
@@ -489,23 +475,8 @@ describe('convertRelation(): Dito.js-style options', () => {
     })
   })
 
-  it('converts find-filter objects in modify to find() calls', () => {
-    const { modify } = convertRelation(
-      {
-        relation: 'hasMany',
-        from: 'Author.id',
-        to: 'Book.authorId',
-        modify: { order: 'title' }
-      },
-      models
-    )
-    const query = createQuery()
-    modify(query)
-    expect(query.calls).toEqual([['find', { order: 'title' }]])
-  })
-
   it('treats filter functions as modify functions', () => {
-    const filter = (query: QueryBuilder) => query.find({ limit: 1 })
+    const filter = (query: QueryBuilder) => query.limit(1)
     expect(
       convertRelation(
         {
@@ -533,41 +504,6 @@ describe('convertRelation(): Dito.js-style options', () => {
         models
       ).modify
     ).toBe(modify)
-  })
-
-  it('applies scopes before the modify function', () => {
-    const { modify } = convertRelation(
-      {
-        relation: 'hasMany',
-        from: 'Author.id',
-        to: 'Book.authorId',
-        scope: ['published', 'recent'],
-        modify: (query: QueryBuilder) => query.find({ order: 'title' })
-      },
-      models
-    )
-    const query = createQuery()
-    modify(query)
-    expect(query.calls).toEqual([
-      ['applyScope', 'published', 'recent'],
-      ['modify'],
-      ['find', { order: 'title' }]
-    ])
-  })
-
-  it('applies scopes without a modify function', () => {
-    const { modify } = convertRelation(
-      {
-        relation: 'hasMany',
-        from: 'Author.id',
-        to: 'Book.authorId',
-        scope: 'published'
-      },
-      models
-    )
-    const query = createQuery()
-    modify(query)
-    expect(query.calls).toEqual([['applyScope', 'published']])
   })
 })
 

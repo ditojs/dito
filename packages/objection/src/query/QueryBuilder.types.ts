@@ -5,20 +5,14 @@ import type { KnexHelper } from '../lib/KnexHelper.ts'
 import type { Id } from '../models/Model.ts'
 import type { Model } from '../models/Model.types.ts'
 import type { GraphWriteOptions } from './QueryBuilder.ts'
-import type {
-  QueryParameterOptions,
-  QueryParameterOptionKey
-} from './QueryParameters.ts'
+import type { Shape } from '../shapes.ts'
 import type { Schema } from '../schema/Schema.types.ts'
-import type { LiteralUnion, OrArrayOf } from '../types.ts'
+import type { OrArrayOf } from '../types.ts'
 
 export type Page<$Model extends Model = Model> = {
   total: number
   results: $Model[]
 }
-
-/** Scope names, where falsy values are skipped. */
-type QueryScopeArguments = (string | null | undefined)[]
 
 export declare class QueryBuilder<
   M extends Model,
@@ -30,17 +24,6 @@ export declare class QueryBuilder<
    * the calls to `this.query()[method](...)`.
    */
   static mixin(target: object): void
-
-  /** Clones the query with scope/filter state. */
-  clone(): this
-  /**
-   * Inherits scopes from a parent query.
-   * @override
-   */
-  childQueryOf(
-    query: QueryBuilder<Model>,
-    options?: Record<string, any>
-  ): this
 
   /**
    * Creates a find query with the filters of this query, without its
@@ -61,21 +44,11 @@ export declare class QueryBuilder<
    * sum(), sumDistinct(), avg(), avgDistinct()
    */
   hasSpecialSelects(): boolean
-  withScope(...scopes: QueryScopeArguments): this
-  /**
-   * Clear all scopes defined with `withScope()` statements,
-   * preserving the default scope.
-   */
-  clearWithScope(): this
-  ignoreScope(...scopes: string[]): this
-  applyScope(...scopes: QueryScopeArguments): this
   /** Omits properties from the query result. */
   omit(...properties: string[]): this
   /**
    * Objection's `withGraph()`, which keeps the algorithms of the relations
-   * that are already loaded, and uses the last used one for new ones. Scopes
-   * applied to queries that aren't normal finds, e.g. with `count()`, don't
-   * load graphs.
+   * that are already loaded, and uses the last used one for new ones.
    * @override
    */
   withGraph<const E extends objection.RelationExpression<M>>(
@@ -93,18 +66,10 @@ export declare class QueryBuilder<
   ): this
 
   /**
-   * Applies query parameters through the handlers registered in
-   * {@link QueryParameters}, which may handle parameters beyond the built-in
-   * ones. Array notation keys, e.g. `'filter[]'`, are supported as well.
+   * Applies a shape, which says what the query finds and loads. Each call adds
+   * to the query.
    */
-  find(
-    query: (QueryParameterOptions & Record<string, unknown>) | null | undefined,
-    allowParam?:
-      | LiteralUnion<QueryParameterOptionKey>[]
-      | {
-          [key in LiteralUnion<QueryParameterOptionKey>]?: boolean
-        }
-  ): this
+  find(shape: Shape): this
 
   /**
    * Also supports arrays of models, each patched by its id in one

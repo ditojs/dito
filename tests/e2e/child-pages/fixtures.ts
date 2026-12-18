@@ -27,6 +27,7 @@ export const test = defineScenario({
       // the page.
       relations: {
         childPages: {
+          find: { orderBy: { order: 'asc' } },
           actions: { 'get': true, 'get :id': true }
         }
       }

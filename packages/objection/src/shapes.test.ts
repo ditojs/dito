@@ -190,6 +190,75 @@ describe('shapes', () => {
     expect(() => applyShape(Book.query(), shape)).toThrow(message)
   })
 
+  describe('find()', () => {
+    const toJson = async (query: PromiseLike<unknown>) =>
+      JSON.parse(JSON.stringify(await query))
+
+    it('applies the shape to the query, which chains', async () => {
+      const { id } = (await Book.query().findOne('title', 'Engines'))!
+      expect(
+        await toJson(
+          Book.query()
+            .find({ columns: { title: true } })
+            .findById(id)
+        )
+      ).toEqual({ title: 'Engines' })
+      expect(
+        await Book.query()
+          .find({ where: { year: 1842 } })
+          .findById(id)
+      ).toBeUndefined()
+    })
+
+    it('applies the shape to related queries', async () => {
+      const author = (await Author.query().findOne('name', 'Ada'))!
+      expect(
+        await toJson(
+          author.$relatedQuery('books').find({
+            columns: { title: true },
+            orderBy: { year: 'asc' }
+          })
+        )
+      ).toEqual([{ title: 'Notes' }, { title: 'Engines' }])
+    })
+
+    it('applies the shape to writes', async () => {
+      expect(
+        await Book.query()
+          .find({ where: { year: 1843 } })
+          .patch({ title: 'Engines' })
+      ).toBe(1)
+      expect(
+        await Book.query()
+          .find({ where: { title: 'Nothing' } })
+          .patch({ title: 'Engines' })
+      ).toBe(0)
+    })
+
+    it('adds up the shapes of several calls', async () => {
+      expect(
+        await toJson(
+          Book.query()
+            .find({ columns: { title: true }, where: { year: { gt: 1800 } } })
+            .find({ where: { year: { lt: 1843 } } })
+            .find({ with: { author: { columns: { name: true } } } })
+        )
+      ).toEqual([{ title: 'Notes', author: { name: 'Ada' } }])
+    })
+
+    it('is a shortcut of models', async () => {
+      expect(
+        await toJson(
+          Book.find({
+            columns: { title: true },
+            where: { year: { isNotNull: true } },
+            orderBy: { year: 'asc' }
+          })
+        )
+      ).toEqual([{ title: 'Notes' }, { title: 'Engines' }])
+    })
+  })
+
   describe('mergeShapes()', () => {
     it('finds what both find, with the relations of both', async () => {
       const shape = mergeShapes(

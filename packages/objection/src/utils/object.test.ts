@@ -1,7 +1,6 @@
 import {
   getAllKeys,
   getOwnProperty,
-  createLookup,
   mergeReversed,
   mergeReversedOrNull,
   mergeAsReversedArrays,
@@ -22,15 +21,6 @@ describe('getOwnProperty()', () => {
   it('only returns own properties', () => {
     expect(getOwnProperty(object, 'a')).toBeUndefined()
     expect(getOwnProperty(object, 'b')).toBe(2)
-  })
-})
-
-describe('createLookup()', () => {
-  it('creates lookup objects out of arrays of strings', () => {
-    expect(createLookup(['a', 'b'])).toEqual({
-      a: true,
-      b: true
-    })
   })
 })
 

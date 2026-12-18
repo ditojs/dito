@@ -1130,25 +1130,6 @@ describe('asset references', () => {
     }
   }
 
-  class Clip extends Model {
-    declare id: number
-    declare hidden: boolean
-    declare video: AssetFile | null
-
-    static override properties: ModelProperties = {
-      hidden: { type: 'boolean', default: false },
-      video: { type: 'object', nullable: true }
-    }
-
-    static override scopes = {
-      default: (query: any) => query.where('hidden', false)
-    }
-
-    static override assets = {
-      video: { storage: 'memory' }
-    }
-  }
-
   class Page extends Model {
     declare id: number
     declare content: Record<string, any> | null
@@ -1197,7 +1178,6 @@ describe('asset references', () => {
   const app = createApp({
     Album,
     Track,
-    Clip,
     Page,
     Article,
     Brochure,
@@ -1465,16 +1445,6 @@ describe('asset references', () => {
       }
     ])
     expect(await Asset.query().findOne('key', file.key)).toBeUndefined()
-  })
-
-  it('finds files of records that default scopes hide', async () => {
-    const file = await upload('hidden.mp4')
-    await Clip.query().insert({ hidden: true, video: copy(file) })
-    const references = await app.adapter.getAssetReferences({
-      keys: [file.key]
-    })
-    expect(references).toHaveLength(1)
-    expect(references[0]).toMatchObject({ model: 'Clip', dataPath: 'video' })
   })
 
   it('finds keys that JSON escapes', async () => {

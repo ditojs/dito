@@ -13,4 +13,3 @@
 - **objection:** Models have no `filters`. `applyFilter()`, `allowFilter()`,
   `QueryFilters`, the `filter` parameter of `find()`, the names of filters in
   the `filter` of relations and `compileParametersValidator()` are removed.
-  Code and relations use `modifiers` instead.

@@ -171,16 +171,10 @@ export interface ModelRelation<
    */
   modelClass?: string | Class<$Related>
   /**
-   * Optionally, one or more scopes can be defined to be applied when
-   * loading the relation's models. The scopes need to be defined in the
-   * related model class' scopes definitions.
+   * Objection.js' other name of `modify`: a callback to apply when loading the
+   * relation's models.
    */
-  scope?: OrArrayOf<string>
-  /**
-   * Objection.js' other name of `modify`: a callback or a find-filter object
-   * to apply when loading the relation's models.
-   */
-  filter?: ((query: QueryBuilder<Model>) => void) | Record<string, unknown>
+  filter?: (query: QueryBuilder<Model>) => void
   /**
    * Controls whether the auto-inserted foreign key property should be marked as
    * nullable. This only makes sense on a 'belongsTo' relation, where the model
@@ -195,15 +189,11 @@ export interface ModelRelation<
    */
   owner?: boolean
   /**
-   * An optional modify callback or find-filter object to scope the relation
-   * query. This is the Objection.js-native way to modify relation queries.
-   *
-   * As a function: `modify: query => query.where('active', true)`
-   * As an object: `modify: { active: true }` (converted to a find-filter)
+   * An optional callback to modify the relation query, e.g.
+   * `modify: query => query.where('active', true)`. This is the
+   * Objection.js-native way to modify relation queries.
    */
-  modify?:
-    | ((query: QueryBuilder<Model>) => void)
-    | Record<string, unknown>
+  modify?: (query: QueryBuilder<Model>) => void
   /**
    * The settings of strict graphs for the models of this relation in the
    * graph methods, e.g. `{ removed: 'preserve' }`, which override
@@ -274,53 +264,6 @@ export type ModelProperty<T = any> = Schema<T> & {
   hidden?: boolean
 }
 
-/**
- * A scope function that modifies a query builder in-place
- * to apply filtering or ordering logic. The return value
- * is ignored at runtime.
- *
- * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/queries.md#scopes|Scopes}
- */
-// Scopes and modifiers are declared through methods, to make their
-// parameters bivariant, so that models can type them with their own query
-// builders, e.g. `QueryBuilder<MyModel>` instead of `QueryBuilder<Model>`.
-export type ModelScope<$Model extends Model = Model> = {
-  bivarianceHack(
-    query: QueryBuilder<$Model>,
-    applyParentScope: (query: QueryBuilder<$Model>) => QueryBuilder<$Model>
-  ): QueryBuilder<$Model, any> | void
-}['bivarianceHack']
-
-/**
- * Map of scope names to scope functions, or to find-filter objects that are
- * applied through `find()`. Scopes can be
- * applied via `withScope()` on queries or set as defaults
- * on controllers.
- *
- * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/queries.md#scopes|Scopes}
- */
-export type ModelScopes<$Model extends Model = Model> = Record<
-  string,
-  ModelScope<$Model> | Record<string, unknown>
->
-
-/**
- * A query modifier function that transforms a query builder.
- * Modifiers are reusable query fragments applied via
- * `.modify('name')` on queries.
- */
-export type ModelModifier<$Model extends Model = Model> = {
-  bivarianceHack(query: QueryBuilder<$Model>, ...args: any[]): void
-}['bivarianceHack']
-
-/**
- * Map of modifier names to modifier functions.
- */
-export type ModelModifiers<$Model extends Model = Model> = Record<
-  string,
-  ModelModifier<$Model>
->
-
 export interface ModelOptions extends ObjectionModelOptions {
   graph?: boolean
   async?: boolean
@@ -382,14 +325,13 @@ type ModelHookKey = keyof ModelHookResults
 
 // objection's static side, minus the members that dito types with its own
 // `Model` and `QueryBuilder`. objection's versions use its own types, which
-// these can't be compatible with, e.g. modifiers receive objection's
-// QueryBuilder, while they always receive dito's at runtime. Dito mixes the
-// event emitter and the knex helpers into the static side of models.
+// these can't be compatible with, e.g. `query()` returns objection's
+// QueryBuilder. Dito mixes the event emitter and the knex helpers into the
+// static side of models.
 interface ObjectionModelStatic
   extends Omit<
     typeof objection.Model,
     | 'QueryBuilder'
-    | 'modifiers'
     | 'query'
     | 'fromJson'
     | 'createNotFoundError'
@@ -417,30 +359,6 @@ export declare class Model extends ObjectionModel {
 
   /** @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/relations.md|Relations} */
   static relations: ModelRelations
-
-  /** @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/queries.md#scopes|Scopes} */
-  static scopes: ModelScopes<Model>
-
-  /**
-   * Reusable named query fragments applied via
-   * `.modify('name')` on query builders. Commonly used
-   * to define shared select sets or filter conditions.
-   *
-   * @example
-   * ```ts
-   * // Define modifiers on a model:
-   * static modifiers = {
-   *   sharedSelects: query =>
-   *     query.select('id', 'name', 'status'),
-   *   whereActive: query =>
-   *     query.where('active', true)
-   * }
-   *
-   * // Use them on queries via QueryBuilder.modify():
-   * query.modify('sharedSelects').modify('whereActive')
-   * ```
-   */
-  static modifiers: ModelModifiers<Model>
 
   /**
    * Additional JSON Schema properties that are deep-merged
@@ -558,10 +476,6 @@ export declare class Model extends ObjectionModel {
     options?: ModelOptions
   ): M | Promise<M>
 
-  /** Returns the named scope function, if defined. */
-  static getScope(name: string): ModelDefinition['scopes'][string] | undefined
-  /** Returns whether the model has the named scope. */
-  static hasScope(name: string): boolean
   /**
    * Creates a reference instance containing only the
    * identifier properties.
@@ -575,8 +489,6 @@ export declare class Model extends ObjectionModel {
   static isReference(obj: unknown): boolean
   /** Returns the named property definition, if found. */
   static getProperty(name: string): ModelProperty | null
-  /** Returns the model's query modifiers. */
-  static getModifiers(): ModelModifiers
 
   /**
    * Returns property names matching the given filter
@@ -610,8 +522,9 @@ export declare class Model extends ObjectionModel {
   ): string
 
   /**
-   * Handles modifiers not found directly on the model by
-   * checking scopes and special prefixes.
+   * Handles the modifiers `@column`, which `loadDataPath()` uses to select
+   * columns.
+   * @internal
    * @override
    */
   static modifierNotFound(
@@ -937,10 +850,6 @@ export declare class Model extends ObjectionModel {
   static withGraphFetched: StaticQueryBuilderMethod<'withGraphFetched'>
   static withGraphJoined: StaticQueryBuilderMethod<'withGraphJoined'>
   static clearWithGraph: StaticQueryBuilderMethod<'clearWithGraph'>
-
-  static withScope: StaticQueryBuilderMethod<'withScope'>
-  static applyScope: StaticQueryBuilderMethod<'applyScope'>
-  static clearWithScope: StaticQueryBuilderMethod<'clearWithScope'>
 
   static clear: StaticQueryBuilderMethod<'clear'>
   static select: StaticQueryBuilderMethod<'select'>

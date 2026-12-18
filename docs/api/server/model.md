@@ -7,8 +7,7 @@ import { Model } from '@ditojs/objection'
 `Model` extends [Objection.js' `Model`](https://vincit.github.io/objection.js/api/model/)
 and replaces its `tableName`, `jsonSchema` and `relationMappings` with
 declarative definitions: [`properties`](#static-properties),
-[`relations`](#static-relations), [`scopes`](#static-scopes),
-[`modifiers`](#static-modifiers),
+[`relations`](#static-relations),
 [`schema`](#static-schema), [`hooks`](#static-hooks),
 [`assets`](#static-assets) and [`options`](#static-options). Definitions are
 inherited: each one is merged from the base class to the subclass, see
@@ -82,9 +81,8 @@ The model's relations to other models, see
 | `through`      | `{ from, to, extra? }`                                                    | The join of `manyToMany` / `hasOneThrough`: `from` / `to` name the columns of a join table (`'BookGenre.bookId'`), or the properties of a join model, which is then used for the join. `extra` lists join columns to add to the related models. Omitted: a join table named after both models, `BookGenre` with `bookId` and `genreId` for `Book.id` → `Genre.id` (`book_genre` with `normalizeDbNames`); it needs no model of its own. See [Join models and tables](../../guide/server/relations.md#join-models-and-tables). |
 | `inverse`      | `boolean`                                                                 | Marks the inverse side of a relation without `through`, so that it uses the same join table as the other side: `Genre.books` with `inverse: true` also uses `BookGenre`.                                                                                                                                                                                                                                                                                                                                                      |
 | `modelClass`   | `string \| Class<Model>`                                                  | Overrides the related model taken from `to`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `scope`        | `string \| string[]`                                                      | Scopes of the related model applied when loading the relation.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `filter`       | `Function \| object`                                                      | Objection.js' other name of `modify`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `modify`       | `(query) => void \| object`                                               | Modifies the relation's query. An object is applied through [`find()`](query-builder.md#find).                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `filter`       | `(query) => void`                                                         | Objection.js' other name of `modify`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `modify`       | `(query) => void`                                                         | Modifies the relation's query.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `nullable`     | `boolean`                                                                 | Makes the automatically added foreign key of a `belongsTo` relation nullable.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `owner`        | `boolean`                                                                 | The relation owns its models: the graph methods insert and delete them instead of relating and unrelating.                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `graphOptions` | `GraphRelationSettings`                                                   | Overrides the strict settings that the [graph methods](query-builder.md#graph-methods) generate for this relation, e.g. `{ removed: 'preserve' }`.                                                                                                                                                                                                                                                                                                                                                                            |
@@ -126,53 +124,6 @@ export class Genre extends Model {
     }
   }
 }
-```
-
-### `static` scopes
-
-```js
-static scopes = {
-  [name]: (query, applyParentScope) => void
-}
-```
-
-Named query modifications (see [Scopes](../../guide/server/queries.md#scopes)),
-applied with [`withScope()`](query-builder.md#withscope) or
-[`applyScope()`](query-builder.md#applyscope), such as in the `find` of
-controllers. The `default` scope applies to all
-normal find queries. A scope can call `applyParentScope(query)` to apply the
-scope of the same name of the base class. Instead of a function, a scope can be
-an object of query parameters, applied through
-[`find()`](query-builder.md#find).
-
-```js
-static scopes = {
-  default: query => query.orderBy('title'),
-  published: query =>
-    query.whereNotNull('publishedAt').where('isArchived', false),
-  withChapters: query => query.withGraph('chapters')
-}
-```
-
-### `static` modifiers
-
-```js
-static modifiers = {
-  [name]: (query, ...args) => void
-}
-```
-
-Objection.js modifiers, applied with `query.modify(name)` and in relation
-expressions. Names of scopes work as modifiers too, and so do these prefixes:
-`^scope` (graph scope), `!scope` (ignore scope), `@column` (select),
-`~property` (omit), `*` (select all).
-
-```js
-static modifiers = {
-  summary: query => query.select('id', 'title')
-}
-
-await Book.query().withGraph('chapters(summary)')
 ```
 
 ### `static` schema
@@ -270,11 +221,11 @@ Options that mixins read, merged like the other definitions. Only
 ### `static` definition
 
 ```js
-const { properties, relations, scopes } = Book.definition
+const { properties, relations } = Book.definition
 ```
 
 The merged definitions (`options`, `properties`, `relations`, `schema`,
-`scopes`, `modifiers`, `assets`, `hooks`) of the class and its base
+`assets`, `hooks`) of the class and its base
 classes, each computed on first access. Definitions can be static getters, which
 are called with the subclass as `this`, e.g. for abstract base classes whose
 relations name the subclass. A subclass that sets a definition to `null` keeps
@@ -336,14 +287,14 @@ with `for()`, or use it as a subquery. Returns
 ### Query short-cuts
 
 ```js
-const books = await Book.where('authorId', 1).withScope('published')
+const books = await Book.where('authorId', 1).find({ where: { isArchived: false } })
 const book = await Book.findById(1)
 ```
 
 These query builder methods are available on the class as short-cuts for
 `Model.query().method()`: `first`, `find`, `findOne`, `findById`,
 `withGraph`, `withGraphFetched`, `withGraphJoined`, `clearWithGraph`,
-`withScope`, `applyScope`, `clearWithScope`, `clear`, `select`, `insert`,
+`clear`, `select`, `insert`,
 `upsert`, `update`, `patch`, `delete`, `updateById`, `patchById`,
 `deleteById`, `truncate`, `insertAndFetch`, `upsertAndFetch`,
 `updateAndFetch`, `patchAndFetch`, `updateAndFetchById`,
@@ -450,30 +401,6 @@ const names = Book.getAttributes(property => property.type === 'string')
 ```
 
 Returns `string[]`: the names of the properties the callback returns truthy for.
-
-### `static` getScope()
-
-```js
-const scope = Book.getScope('published')
-```
-
-Returns `Function | undefined`: the merged scope function.
-
-### `static` hasScope()
-
-```js
-Book.hasScope('published') // true
-```
-
-Returns `boolean`.
-
-### `static` getModifiers()
-
-```js
-const modifiers = Book.getModifiers()
-```
-
-Returns `Record<string, Function>`: the merged modifiers.
 
 ### `static` getRelatedRelations()
 
@@ -625,15 +552,6 @@ static createValidator()
 
 Returns `app.validator`, shared by all models so that their schemas can
 reference each other.
-
-### `static` modifierNotFound()
-
-```js
-static modifierNotFound(query, modifier)
-```
-
-Resolves modifiers that aren't defined: scopes and the prefixes listed under
-[`modifiers`](#static-modifiers).
 
 ### `static` propertyNameToColumnName() / columnNameToPropertyName()
 
@@ -895,12 +813,7 @@ Adds two properties, both `type: 'timestamp'` with `default: 'now()'`:
 
 The values are set by `before:insert` and `before:update`
 [hooks](#static-hooks), which replace or leave out the ones that are passed,
-so that clients can't change them. The mixin also adds the scope `timestamped`,
-which selects both columns:
-
-```js
-const books = await Book.query().withScope('timestamped')
-```
+so that clients can't change them.
 
 ### UserMixin
 
@@ -926,11 +839,10 @@ actions, see [Users](../../guide/server/users.md).
 
 Set as `static options` on the model:
 
-| Option             | Type                 | Default      | Description                                                                                                                                                    |
-| ------------------ | -------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `usernameProperty` | `string`             | `'username'` | The property users log in with.                                                                                                                                |
-| `passwordProperty` | `string`             | `'password'` | The property that receives the password.                                                                                                                       |
-| `sessionScope`     | `string \| string[]` |              | Scopes applied when loading the user of a session or a login. A scope that narrows the selected columns has to include `hash`, or passwords can't be verified. |
+| Option             | Type     | Default      | Description                              |
+| ------------------ | -------- | ------------ | ---------------------------------------- |
+| `usernameProperty` | `string` | `'username'` | The property users log in with.          |
+| `passwordProperty` | `string` | `'password'` | The property that receives the password. |
 
 #### Properties
 
@@ -970,7 +882,7 @@ mixin doesn't define them: the model does, as a property or as a getter, see
 
 `@ditojs/auth` keeps the sessions of logged in users, see
 [Users](../../guide/server/users.md). When a session is loaded, its user is
-fetched with the `sessionScope`.
+fetched with the query of the model.
 
 ### SessionMixin
 

@@ -1,4 +1,3 @@
-import { asArray } from '@ditojs/utils'
 import type { PlainObject } from '../types.ts'
 
 export const getOwnKeys = Object.keys
@@ -14,13 +13,6 @@ export function getAllKeys(object: object) {
 
 export function getOwnProperty(object: PlainObject, key: string) {
   return object.hasOwnProperty(key) ? object[key] : undefined
-}
-
-export function createLookup(keys: string | string[]) {
-  return asArray(keys).reduce((obj: Record<string, boolean>, key) => {
-    obj[key] = true
-    return obj
-  }, Object.create(null))
 }
 
 export function mergeReversed(

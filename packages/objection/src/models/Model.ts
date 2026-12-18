@@ -113,15 +113,11 @@ export type ModelDefinition = {
 export type {
   FromModel,
   ModelHooks,
-  ModelModifier,
-  ModelModifiers,
   ModelOptions,
   ModelProperties,
   ModelProperty,
   ModelRelation,
   ModelRelations,
-  ModelScope,
-  ModelScopes,
   SerializedModel
 } from './Model.types.ts'
 
@@ -545,18 +541,6 @@ const Implementation = class Model extends ObjectionModel {
     }
     // The schema above compiles to a synchronous validator:
     return validator!(obj) as boolean
-  }
-
-  static getScope(name: string) {
-    return this.definition.scopes[name]
-  }
-
-  static hasScope(name: string) {
-    return !!this.getScope(name)
-  }
-
-  static getModifiers() {
-    return this.definition.modifiers
   }
 
   static get relationMappings() {
@@ -1061,29 +1045,9 @@ const Implementation = class Model extends ObjectionModel {
 
   // @override
   static modifierNotFound(query: QueryBuilder, modifier: string) {
-    if (isString(modifier)) {
-      if (query.modelClass().hasScope(modifier)) {
-        return query.applyScope(modifier)
-      }
-      // Now check possible scope prefixes and handle them:
-      switch (modifier[0]) {
-        case '^': // Eager-applied scope:
-          // Always apply eager-scopes, even if the model itself doesn't know
-          // it. The scope may still be known in eager-loaded relations.
-          // Note: `applyScope()` will handle the '^' sign.
-          return query.applyScope(modifier)
-        case '!': // Ignore scope:
-          return query.ignoreScope(modifier.slice(1))
-        case '@': // Select column:
-          return query.select(modifier.slice(1))
-        case '~': // omit column:
-          return query.omit(modifier.slice(1))
-        case '*': // Select all columns:
-          if (modifier === '*') {
-            return query.select('*')
-          }
-          break
-      }
+    // `loadDataPath()` selects the columns of its data paths with `@`:
+    if (isString(modifier) && modifier[0] === '@') {
+      return query.select(modifier.slice(1))
     }
     super.modifierNotFound(query, modifier)
   }

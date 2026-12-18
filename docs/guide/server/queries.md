@@ -28,6 +28,7 @@ Common query methods can be called on the model class directly, without
 const book = await Book.findById(1)
 const cheapBooks = await Book.where('price', '<', 10)
 const emma = await Book.findOne({ title: 'Emma' })
+const recent = await Book.find({ where: { year: { gte: 2000 } } })
 await Book.insert({ title: 'Persuasion', authorId: 2 })
 ```
 
@@ -54,27 +55,24 @@ const book = await Book.findById(id).throwIfNotFound()
 `Book.count()` counts the rows. `withGraph()` loads relations, see
 [Relations](relations.md#loading-relations).
 
-### Query parameters
+### Shapes
 
-`find()` applies parameters by their names: `scope` (see [Scopes](#scopes)),
-`order`, `range`, `limit` and `offset`:
+`find()` applies a [shape](../../api/server/controllers.md#shapes) to a query:
+plain data that says which records it finds and what it loads of them. Each
+call adds to the query, which chains on, also on related queries and writes:
 
 ```js
-const page = await Book.query().find({
-  scope: 'published',
-  order: ['publishedAt desc', 'title'],
-  range: [0, 19]
-})
-// { total: 42, results: [Book, …] }
+const book = await Book.query()
+  .find({ columns: { id: true, title: true }, with: { author: {} } })
+  .findById(1)
+
+await Book.query()
+  .find({ where: { isArchived: false } })
+  .patch({ isAvailable: false })
 ```
 
-The second argument restricts the parameters that may be used, e.g.
-`find(params, ['order', 'range'])`, which is how
-[model controllers](controllers.md#query-parameters) apply those of requests.
-See
-[`find()`](../../api/server/query-builder.md#find) for the format of each
-parameter; more can be registered through
-[`QueryParameters`](../../api/server/query-builder.md#queryparameters).
+[Model controllers](controllers.md#finding-records) say what they find with
+shapes too, and apps share them as constants.
 
 ## Writing
 
@@ -225,166 +223,13 @@ usual. Dito.js adds `selectRaw()`:
 
 ```js
 const counts = await Book.query()
-  .ignoreScope('default')
   .select('authorId')
   .selectRaw('count(*) as count')
   .groupBy('authorId')
 ```
-
-The [default scope](#the-default-scope) applies to queries that select
-properties, so turn it off when it would break a grouped query, e.g. with its
-`orderBy('title')`.
-
-## Scopes
-
-Scopes are named query conditions. The static `scopes` field holds them, each
-a function that receives the query and changes it:
-
-```js
-export class Book extends Model {
-  static scopes = {
-    default: query => query.orderBy('title'),
-
-    published: query => query
-      .whereNotNull('publishedAt')
-      .where('isArchived', false),
-
-    inStock: query => query
-      .withScope('published')
-      .where('stock', '>', 0),
-
-    withChapters: query => query
-      .withGraph('chapters')
-      .modifyGraph('chapters', query => query.orderBy('position'))
-  }
-}
-```
-
-Scopes are applied when the query runs:
-
-```js
-const books = await Book.query().withScope('inStock')
-```
-
-They can be applied in several places:
-
-- On queries, with `withScope()` or `applyScope()`.
-- In the `scope` setting of [relations](relations.md#loading-relations),
-  applied whenever the relation is loaded.
-- In relation expressions, where scopes work as modifiers:
-  `withGraph('author.books(published)')`.
-
-A scope can also be an object of [query parameters](#query-parameters),
-applied through `find()`:
-
-```js
-static scopes = {
-  newest: { order: 'publishedAt desc', limit: 10 }
-}
-```
-
-Scopes that a model doesn't define are skipped, so a scope name can be applied
-to models that don't all know it.
-
-A subclass replaces a scope of the same name. To build on the scope of the
-base class, call the second argument, `applyParentScope`:
-
-```js
-class Product extends Model {
-  static scopes = {
-    available: query => query.where('stock', '>', 0)
-  }
-}
-
-export class Book extends Product {
-  static scopes = {
-    available: (query, applyParentScope) => applyParentScope(query)
-      .whereNotNull('publishedAt')
-  }
-}
-```
-
-### The default scope
-
-The scope named `default` is applied to every normal query that reads models
-of the class, including relations loaded with `withGraph()`. It isn't applied
-to writes, or to special selects such as `count()` or `distinct()`. It's the
-place for a default order, or for conditions that always apply.
-
-`ignoreScope('default')` turns it off for one query, and `ignoreScope()`
-turns off all scopes:
-
-```js
-const allBooks = await Book.query().ignoreScope('default')
-```
-
-### Graph scopes
-
-A scope name that starts with `^` is a graph scope: it applies to the query
-and to every relation loaded through it, on all levels, in the models that
-define the scope:
-
-```js
-const authors = await Author.query()
-  .withGraph('books')
-  .withScope('^published')
-```
-
-Here `published` applies to the books, and to the authors too if `Author`
-had a `published` scope. This is useful when a whole graph should follow one
-rule, e.g. a model controller of a public API that only shows published
-content in all its data. The default scope is always a graph scope.
-
-Requests can't ask for scopes: controllers say what they find with
-[`find`](controllers.md#finding-records), and offer their clients
-[filters](controllers.md#filters).
-
-## Modifiers
-
-`static modifiers` defines Objection.js
-[modifiers](https://vincit.github.io/objection.js/recipes/modifiers.html):
-functions that change a query when they are asked for, with `modify()` or in
-relation expressions. Unlike scopes, they can take arguments:
-
-```js
-export class Book extends Model {
-  static modifiers = {
-    cheaperThan: (query, price) => query.where('price', '<', price),
-    summary: query => query.select('id', 'title')
-  }
-}
-
-const cheapBooks = await Book.query().modify('cheaperThan', 10)
-const authors = await Author.query().withGraph('books(summary)')
-```
-
-Scopes work as modifiers too, and so do the prefixes `^name` (graph scope),
-`!name` (ignore the scope), `@name` (select the property), `~name` (leave the
-property out of the JSON data) and `*` (select all columns):
-
-```js
-const books = await Book.query()
-  .withGraph('[author(@id, @name), reviews(!default)]')
-```
-
-The [`QueryBuilder` API](../../api/server/query-builder.md#scopes) describes
-all scope methods.
 
 ## Filters
 
 Filters are the named conditions of requests, such as a search text or a date
 range of the admin's filter panels. Model controllers declare them, with a
 schema for their value, see [Filters](controllers.md#filters).
-
-A condition that the code of the server shares takes arguments as a
-[modifier](#modifiers), which a filter can apply as well:
-
-```js
-export class Book extends Model {
-  static modifiers = {
-    cheaperThan: (query, price) => query.where('price', '<', price)
-  }
-}
-
-const books = await Book.query().modify('cheaperThan', 20)
-```

@@ -290,7 +290,7 @@ describe('saves of model controllers', () => {
       expect(await loadVersion(`plans/${id}`)).toEqual({
         [versionHeader]: version
       })
-      // Also when the scope leaves it out:
+      // Also when the shape leaves it out:
       expect(await loadVersion(`named-plans/${id}`)).toEqual({
         [versionHeader]: version
       })

@@ -197,7 +197,7 @@ export const books = defineModelController({
     'get': true,
     'post': true,
     'get in-stock': ({ createQuery }) =>
-      createQuery().withScope('inStock').limit(10),
+      createQuery().find({ where: { stock: { gt: 0 } } }).limit(10),
     'get :id': { authorize: true },
     'patch :id': async ({ database, next }) => {
       const book = await next()
@@ -363,8 +363,6 @@ member = {
   sent, such as `query: { scope: 'options' }`, becomes a list of its own:
   `'get options': defineListAction({ columns: { id: true, name: true } })`,
   see [List actions](guide/server/controllers.md#list-actions).
-- `QueryBuilder` has no `allowScope()` and `clearAllowScope()`, and
-  `withScope()` and `applyScope()` take no trailing boolean.
 - Requests only use the filters that a controller declares in `filters`,
   where all filters of the model were allowed, and `allowFilter` is removed.
   Declare the filters of the admin's filter panels on each controller, see
@@ -372,11 +370,8 @@ member = {
   `filters: { title: defineTextFilter() }`.
 - Models have no `filters`, and `applyFilter()`, `allowFilter()`,
   `QueryFilters` and the `filter` parameter of `find()` are removed. A
-  condition that the code of the server shares becomes a modifier:
-  `static modifiers = { search: (query, text) => … }`, applied with
-  `query.modify('search', text)`. A relation applies it in its `modify`
-  function, and `filter` only takes a function or an object there, as in
-  Objection.js. The
+  condition that the code of the server shares becomes a function of the
+  app that takes the query, or a shape. The
   `equals` filter type goes with them: a controller filter with a schema
   alone compares the property of its name.
 - `adapter.compileParametersValidator()` and the type `ParameterSchema`,
@@ -399,8 +394,7 @@ member = {
   records that it leaves out, and also
   `'delete :id'`, which deleted records regardless of the `scope` setting.
 - `next()` takes no `modify` function.
-- Relations of controllers don't use the graph scopes of their parent: they
-  set their own `find`.
+- Relations of controllers set their own `find`.
 - `relations` only routes to-many relations, and throws for relations that
   hold a single record. Their route parameters are `parentId` and `id`
   instead of `id` and `id1`.
@@ -408,6 +402,51 @@ member = {
   after `app.setup()`.
 - Functions of `authorize` run before the record is loaded, and get no
   member: they read its id from `params.id`.
+
+## Queries
+
+Scopes and modifiers of models are gone, and so are the query parameters of
+`find()`. `find(shape)` applies a shape, plain data, to any query: see
+[Shapes](guide/server/queries.md#shapes), and the
+[shape reference](api/server/controllers.md#shapes).
+
+```js
+// 7.x
+class Book extends Model {
+  static scopes = {
+    published: query => query.where('isArchived', false)
+  }
+}
+
+const books = await Book.query().withScope('published')
+```
+
+```js
+// 8.x
+const published = { where: { isArchived: false } }
+
+const books = await Book.query().find(published)
+```
+
+| 7.x                                                            | 8.x                                                                        |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `static scopes = { published: query => … }`                    | A shape constant: `const published = { where: { isArchived: false } }`     |
+| `withScope('x')`, `applyScope('x')`                            | `find(x)`                                                                  |
+| A scope that is an object of parameters, `find({ order })`     | `find({ orderBy: { publishedAt: 'desc' } })`, and `limit()` and `offset()` |
+| The `default` scope, `ignoreScope()`, `clearWithScope()`       | Removed: queries only apply what they are given                            |
+| A graph scope: `withScope('^x')`                               | A shape per relation in `with`: `find({ with: { books: x } })`             |
+| `scope` of a relation                                          | The shape of the relation in `with`, or a `modify` function                |
+| A modifier in a relation expression: `withGraph('books(x)')`   | Nested `with`: `find({ with: { author: { with: { books: x } } } })`        |
+| `modify` and `filter` of a relation as an object               | A function                                                                 |
+| The modifier prefixes `^`, `!`, `~` and `*`                    | Removed                                                                    |
+| `QueryParameters`, `QueryParameterOptions`, `allowParam`       | Removed: model controllers take `filter`, `order` and `range` of requests  |
+| The scope `timestamped` of `TimestampedMixin`                  | `find({ columns: { createdAt: true, updatedAt: true } })`                  |
+| `sessionScope` of `UserMixin`                                  | Removed                                                                    |
+| `getScope()`, `hasScope()`, `getModifiers()`                   | Removed, with `scopes` and `modifiers` of `Model.definition`               |
+| `ModelScope`, `ModelScopes`, `ModelModifier`, `ModelModifiers` | Removed                                                                    |
+
+The `static modifiers` of Objection.js still work as in Objection.js, but
+Dito.js doesn't merge them along the class chain any more.
 
 ## Users
 

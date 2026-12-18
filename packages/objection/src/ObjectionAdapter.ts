@@ -884,8 +884,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
         const columns = [
           ...new Set(dataPaths.map(dataPath => parseDataPath(dataPath)[0]))
         ]
-        // Default scopes may hide records that still store files:
-        const query = modelClass.query(transaction).ignoreScope()
+        const query = modelClass.query(transaction)
         // Wildcards at the root can match any column, so load all of them:
         if (!columns.some(column => column.startsWith('*'))) {
           query.select(...modelClass.getIdPropertyArray(), ...columns)
@@ -1137,7 +1136,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
         }
         filesByStorage[name] = await storage.listFiles()
       }
-      const assets = await AssetModel.query().ignoreScope().select('key')
+      const assets = await AssetModel.query().select('key')
       const assetKeys = new Set(assets.map((asset: DitoModel) => asset.key))
       const references = await this.getAssetReferences()
       const referencedKeys = new Set(references.map(reference => reference.key))

@@ -5,7 +5,7 @@ Dito.js models extend
 [Objection.js models](https://vincit.github.io/objection.js/guide/models.html),
 and Objection.js' documentation applies to them. What Dito.js adds are
 declarative definitions: instead of `tableName`, `jsonSchema` and
-`relationMappings`, a model describes its properties, relations, scopes and
+`relationMappings`, a model describes its properties, relations and
 filters as static class fields, and Dito.js derives the rest from them.
 
 ```js
@@ -35,13 +35,6 @@ export class Book extends Model {
     }
   }
 
-  static scopes = {
-    default: query => query.orderBy('title'),
-    published: query => query
-      .whereNotNull('publishedAt')
-      .where('isArchived', false)
-  }
-
   get isPublished() {
     return !!this.publishedAt && !this.isArchived
   }
@@ -56,10 +49,9 @@ From these definitions, Dito.js builds:
 - The columns and foreign keys of migrations, see
   [Database](database.md#migrations).
 - The routes of [model controllers](controllers.md#model-controllers), and the
-  [scopes and filters](queries.md#scopes) they accept.
+  [filters](controllers.md#filters) they accept.
 
-The other definitions are `modifiers` (see
-[Queries](queries.md#modifiers)), `schema` (see
+The other definitions are `schema` (see
 [Validation](validation.md#validating-a-whole-model)), `hooks` (see
 [Hooks](#hooks)), `assets` (see
 [Storages and assets](storages.md#asset-properties)) and `options`, which
@@ -78,7 +70,7 @@ Models are queried through their static methods, and related models through
 the [relation accessors](relations.md#relation-accessors):
 
 ```js
-const books = await Book.where('price', '<', 20).withScope('published')
+const books = await Book.where('price', '<', 20).find({ where: { isArchived: false } })
 const book = await Book.findById(1).withGraph('[author, chapters]')
 await book.$patch({ price: 12.5 })
 const chapters = await book.$chapters.query().orderBy('position')
@@ -289,7 +281,7 @@ createObjectionAdapter(app, { models, log: { schema: ['Book'] } })
 
 Models can extend other models, and inherit their definitions: Dito.js merges
 the definitions of the whole class chain, from the base class to the subclass.
-A subclass adds properties, relations and scopes, or replaces those of the same
+A subclass adds properties and relations, or replaces those of the same
 name:
 
 ```js
@@ -313,8 +305,7 @@ export class Book extends Product {
 
 The merged definitions are available as `Model.definition`, e.g.
 `Book.definition.properties`. Methods are inherited like in any class, and
-reach their base versions through `super`. A subclass builds on a scope of the
-base class through [`applyParentScope`](queries.md#scopes).
+reach their base versions through `super`.
 
 Definitions can also be static getters, which are called with the subclass as
 `this`. That's how definitions can depend on options of the subclass.
@@ -585,13 +576,13 @@ Models with `UserMixin` also emit `before:login`, `after:login`,
 Once you know these differences, Objection.js' documentation applies to
 Dito.js models:
 
-- Definitions replace `tableName`, `jsonSchema`, `relationMappings` and
-  `modifiers`, and are inherited and merged along the class chain.
+- Definitions replace `tableName`, `jsonSchema` and `relationMappings`, and
+  are inherited and merged along the class chain.
 - Relations reference models and properties (`'Book.authorId'`), not tables
   and columns, and don't need the related model classes to be imported.
 - Validation uses one Ajv instance shared by all models, with Dito.js'
   keywords, formats and types.
-- The query builder adds scopes, filters, `find()` and graph methods, and
+- The query builder adds shapes with `find()`, and graph methods, and
   common query methods are available directly on the model class.
 - Relations are reachable through `$name` accessors.
 - Errors are converted to Dito.js errors, which the server sends as JSON, see

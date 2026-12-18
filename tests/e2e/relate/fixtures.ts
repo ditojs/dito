@@ -20,7 +20,12 @@ export const test = defineScenario({
       // Load the next tracks as references, `{ id }`, which the admin
       // replaces with their options:
       find: {
-        with: { tracks: { with: { nextTrack: { columns: { id: true } } } } }
+        with: {
+          tracks: {
+            orderBy: { order: 'asc', id: 'asc' },
+            with: { nextTrack: { columns: { id: true } } }
+          }
+        }
       },
       graph: true
     })

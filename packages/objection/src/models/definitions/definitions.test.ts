@@ -1,14 +1,11 @@
 import { Application, ValidationError } from '@ditojs/app'
 import { createObjectionAdapter } from '../../ObjectionAdapter.ts'
-import { ModelError } from '../../errors/index.ts'
 import {
   Model,
   type ModelClass,
   type ModelHooks,
-  type ModelRelations,
-  type ModelScopes
+  type ModelRelations
 } from '../Model.ts'
-import type { QueryBuilder } from '../../query/QueryBuilder.ts'
 import type { PlainObject, SchemaObject } from '../../types.ts'
 
 // Uses the PostgreSQL dialect without a connection, to compile queries to SQL.
@@ -18,115 +15,6 @@ function createAdapter(models: Record<string, ModelClass>) {
     { knex: { client: 'pg' }, models }
   )
 }
-
-function toSQL(query: QueryBuilder) {
-  const { sql, bindings } = query.toKnexQuery().toSQL().toNative()
-  return { sql, bindings }
-}
-
-describe('definition.scopes', () => {
-  class Item extends Model {
-    static properties = {
-      title: { type: 'string' },
-      year: { type: 'integer' },
-      archived: { type: 'boolean' }
-    }
-
-    static scopes: PlainObject = {
-      default: (query: QueryBuilder) => query.where('archived', false),
-      recent: (query: QueryBuilder) => query.where('year', '>', 2000),
-      // Object scopes are applied as find-filters:
-      ordered: { order: 'title desc' }
-    }
-  }
-
-  class Book extends Item {
-    static scopes: ModelScopes = {
-      // Extend the inherited scope by applying it first.
-      default: (
-        query: QueryBuilder,
-        applyParentScope: (query: QueryBuilder) => QueryBuilder
-      ) => applyParentScope(query).whereNotNull('title'),
-      // Override the inherited scope without applying it.
-      recent: (query: QueryBuilder) => query.where('year', '>', 2020)
-    }
-  }
-
-  class Pamphlet extends Model {
-    static properties = {
-      title: { type: 'string' }
-    }
-
-    static scopes: ModelScopes = {
-      default: (
-        query: QueryBuilder,
-        applyParentScope: (query: QueryBuilder) => QueryBuilder
-      ) => applyParentScope(query)
-    }
-  }
-
-  createAdapter({ Item, Book, Pamphlet })
-
-  it('applies function scopes', () => {
-    expect(toSQL(Item.query().applyScope('recent'))).toEqual({
-      sql: 'select "Item".* from "Item" where "Item"."year" > $1',
-      bindings: [2000]
-    })
-  })
-
-  it('applies object scopes as find-filters', () => {
-    expect(toSQL(Item.query().applyScope('ordered')).sql).toBe(
-      'select "Item".* from "Item" order by "Item"."title" desc'
-    )
-  })
-
-  it('inherits scopes from parent classes', () => {
-    expect(Book.hasScope('ordered')).toBe(true)
-    expect(Book.getScope('ordered')).not.toBe(Item.getScope('ordered'))
-    expect(toSQL(Book.query().applyScope('ordered')).sql).toBe(
-      'select "Book".* from "Book" order by "Book"."title" desc'
-    )
-  })
-
-  it('lets scopes apply the parent scope of the same name', () => {
-    expect(toSQL(Book.query().applyScope('default'))).toEqual({
-      sql: (
-        'select "Book".* from "Book" ' +
-        'where "Book"."archived" = $1 and "Book"."title" is not null'
-      ),
-      bindings: [false]
-    })
-  })
-
-  it('lets scopes override parent scopes of the same name', () => {
-    expect(toSQL(Book.query().applyScope('recent')).bindings).toEqual([2020])
-  })
-
-  it('throws when applying an undefined parent scope', () => {
-    expect(() => Pamphlet.query().applyScope('default')).toThrow(ModelError)
-    expect(() => Pamphlet.query().applyScope('default')).toThrow(
-      `Model 'Pamphlet': Undefined parent scope: 'default'`
-    )
-  })
-
-  it('reports whether scopes are defined', () => {
-    expect(Item.hasScope('recent')).toBe(true)
-    expect(Item.hasScope('popular')).toBe(false)
-    expect(Item.getScope('popular')).toBeUndefined()
-  })
-
-  it('throws for scopes that are neither functions nor objects', () => {
-    class Shelf extends Model {
-      static scopes: PlainObject = {
-        broken: 'title'
-      }
-    }
-    createAdapter({ Shelf })
-    expect(() => Shelf.definition.scopes).toThrow(
-      `Model 'Shelf': Invalid scope 'broken': title.`
-    )
-  })
-})
 
 describe('definition.properties', () => {
   class Author extends Model {
@@ -273,10 +161,6 @@ describe('definition inheritance', () => {
       seriesKey: { type: 'string' }
     }
 
-    static modifiers: PlainObject = {
-      latestFirst: (query: QueryBuilder) => query.orderBy('id', 'desc')
-    }
-
     static options: PlainObject = {
       versioned: true,
       label: 'Version'
@@ -286,10 +170,6 @@ describe('definition inheritance', () => {
   class Manual extends Versioned {
     static properties = {
       title: { type: 'string' }
-    }
-
-    static modifiers = {
-      titled: (query: QueryBuilder) => query.whereNotNull('title')
     }
 
     static options = {
@@ -318,19 +198,6 @@ describe('definition inheritance', () => {
       '#id',
       '#ref'
     ])
-  })
-
-  it('merges modifiers and exposes them through getModifiers()', () => {
-    expect(Object.keys(Manual.getModifiers())).toEqual([
-      'latestFirst',
-      'titled'
-    ])
-    expect(
-      toSQL(Manual.query().modify('titled').modify('latestFirst')).sql
-    ).toBe(
-      'select "Manual".* from "Manual" ' +
-      'where "Manual"."title" is not null order by "Manual"."id" desc'
-    )
   })
 
   it('merges options with sub-class values taking precedence', () => {

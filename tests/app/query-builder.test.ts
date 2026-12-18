@@ -26,10 +26,6 @@ class Cook extends Model {
       to: 'Recipe.cookId'
     }
   } as any
-
-  static override scopes = {
-    active: (query: any) => query.where('active', true)
-  }
 }
 
 class Step extends Model {
@@ -44,10 +40,6 @@ class Step extends Model {
     position: { type: 'integer' },
     draft: { type: 'boolean', default: false },
     recipeId: { type: 'integer', foreign: true, nullable: true }
-  }
-
-  static override scopes = {
-    final: (query: any) => query.where('draft', false)
   }
 }
 
@@ -88,15 +80,6 @@ class Recipe extends Model {
       owner: true
     }
   } as any
-
-  static override scopes = {
-    default: (query: any) => query.where('archived', false),
-    final: (query: any) => query.where('published', true),
-    hearty: (query: any) => query.where('servings', '>=', 4),
-    // A scope that requests further scopes:
-    finalHearty: (query: any) => query.withScope('final', 'hearty'),
-    withSteps: (query: any) => query.withGraph('steps')
-  }
 }
 
 // The write hooks that ran on notes, in their order:
@@ -176,324 +159,6 @@ describe('QueryBuilder', () => {
     ])
   }
 
-  describe('scopes', () => {
-    it('applies the default scope to normal find queries', async () => {
-      await insertRecipes()
-      expect(getNames(await Recipe.query())).toEqual([
-        'Apple pie',
-        'Banana bread',
-        'Cherry tart'
-      ])
-    })
-
-    it('skips the default scope for special selects', async () => {
-      await insertRecipes()
-      const { count } = (await Recipe.query()
-        .count('* as count')
-        .first()) as any
-      expect(Number(count)).toBe(4)
-    })
-
-    it('ignores single scopes with ignoreScope()', async () => {
-      await insertRecipes()
-      const recipes = await Recipe.query()
-        .withScope('final')
-        .ignoreScope('default')
-      expect(getNames(recipes)).toEqual([
-        'Apple pie',
-        'Banana bread',
-        'Date loaf'
-      ])
-    })
-
-    it('ignores all scopes with ignoreScope() without arguments', async () => {
-      await insertRecipes()
-      const recipes = await Recipe.query()
-        .withScope('final')
-        .ignoreScope()
-        // Further scopes to ignore are irrelevant once all are ignored:
-        .ignoreScope('hearty')
-      expect(recipes).toHaveLength(4)
-    })
-
-    it('combines multiple scopes', async () => {
-      await insertRecipes()
-      const recipes = await Recipe.query().withScope('final', 'hearty')
-      expect(getNames(recipes)).toEqual(['Apple pie'])
-    })
-
-    it('applies scopes requested by other scopes', async () => {
-      await insertRecipes()
-      const recipes = await Recipe.query().withScope('finalHearty')
-      expect(getNames(recipes)).toEqual(['Apple pie'])
-    })
-
-    it('applies scopes immediately with applyScope()', async () => {
-      await insertRecipes()
-      const query = Recipe.query().applyScope('hearty', null)
-      expect(quoteIdentifiers(query.toKnexQuery().toQuery())).toMatch(
-        /"servings" >= 4/
-      )
-      expect(getNames(await query)).toEqual(['Apple pie', 'Cherry tart'])
-    })
-
-    it('clears scopes from withScope() but keeps the default one', async () => {
-      await insertRecipes()
-      const recipes = await Recipe.query().withScope('hearty').clearWithScope()
-      expect(recipes).toHaveLength(3)
-    })
-
-    it('keeps graph scopes when cloning', async () => {
-      await insertRecipes()
-      const query = Recipe.query().withScope('^final')
-      const recipes = await query.clone()
-      expect(getNames(recipes)).toEqual(['Apple pie', 'Banana bread'])
-    })
-
-    it('keeps non-graph scopes when cloning queries', async () => {
-      await insertRecipes()
-      const query = Recipe.query().withScope('hearty')
-      expect(getNames(await query.clone())).toEqual([
-        'Apple pie',
-        'Cherry tart'
-      ])
-    })
-
-    it('counts the total of ranges with non-graph scopes', async () => {
-      await insertRecipes()
-      const result = (await Recipe.query().find({
-        scope: 'hearty',
-        range: '0,0'
-      })) as any
-      expect(result.total).toBe(2)
-    })
-
-    it('ignores scopes that the model does not define', async () => {
-      await insertRecipes()
-      expect(await Recipe.query().withScope('unknown')).toHaveLength(3)
-    })
-
-    it('applies scopes that add graph expressions', async () => {
-      const recipe = await Recipe.query().insertGraph({
-        name: 'Apple pie',
-        steps: [{ text: 'Bake' }]
-      } as any)
-      const result = await Recipe.query()
-        .findById(recipe.id)
-        .withScope('withSteps')
-      expect(result!.steps.map(step => step.text)).toEqual(['Bake'])
-    })
-  })
-
-  describe('graph scopes', () => {
-    async function insertGraph() {
-      await Recipe.query().insertGraph([
-        {
-          name: 'Apple pie',
-          published: true,
-          steps: [
-            { text: 'Peel', position: 1 },
-            { text: 'Taste', position: 2, draft: true }
-          ]
-        },
-        {
-          name: 'Cherry tart',
-          published: false,
-          steps: [{ text: 'Pit', position: 1 }]
-        }
-      ] as any)
-    }
-
-    function getSteps(recipes: Recipe[]) {
-      return Object.fromEntries(
-        recipes.map(recipe => [
-          recipe.name,
-          recipe.steps.map(step => step.text).sort()
-        ])
-      )
-    }
-
-    it('applies non-graph scopes to the root query only', async () => {
-      await insertGraph()
-      const recipes = await Recipe.query().withGraph('steps').withScope('final')
-      expect(getSteps(recipes)).toEqual({ 'Apple pie': ['Peel', 'Taste'] })
-    })
-
-    it('applies graph scopes to all levels that define them', async () => {
-      await insertGraph()
-      const recipes = await Recipe.query()
-        .withScope('^final')
-        .withGraph('steps')
-      expect(getSteps(recipes)).toEqual({ 'Apple pie': ['Peel'] })
-    })
-
-    it('applies graph scopes with the join algorithm', async () => {
-      await insertGraph()
-      const recipes = await Recipe.query()
-        .withGraphJoined('steps')
-        .withScope('^final')
-      expect(getSteps(recipes)).toEqual({ 'Apple pie': ['Peel'] })
-    })
-
-    it('applies graph scopes through relation modifiers', async () => {
-      await insertGraph()
-      const recipes = await Recipe.query()
-        .withGraph('steps(^final)')
-        .withScope('final')
-      expect(getSteps(recipes)).toEqual({ 'Apple pie': ['Peel'] })
-    })
-
-    it('applies scopes but no graphs to write queries', async () => {
-      await insertGraph()
-      const count = await Recipe.query()
-        .withScope('^final')
-        .withGraph('steps')
-        .patch({ servings: 3 })
-      expect(count).toBe(1)
-    })
-
-    it('rejects graph expressions with unknown relations', async () => {
-      await expect(
-        Recipe.query().withGraph('ingredients').withScope('^final')
-      ).rejects.toThrow(`Invalid child expression: 'ingredients'`)
-    })
-  })
-
-  describe('find()', () => {
-    it('returns the query unchanged without parameters', () => {
-      const query = Recipe.query()
-      expect(query.find(null)).toBe(query)
-    })
-
-    it('applies scope parameters', async () => {
-      await insertRecipes()
-      const recipes = await Recipe.query().find({ scope: ['final', 'hearty'] })
-      expect(getNames(recipes)).toEqual(['Apple pie'])
-    })
-
-    it('leaves filter parameters to the controllers', () => {
-      expect(() => Recipe.query().find({ filter: 'name:"a"' })).toThrow(
-        `Query parameter 'filter' is not allowed.`
-      )
-    })
-
-    it('applies order parameters', async () => {
-      await insertRecipes()
-      const descending = await Recipe.query().find({ order: 'servings desc' })
-      expect(descending.map(recipe => recipe.name)).toEqual([
-        'Apple pie',
-        'Cherry tart',
-        'Banana bread'
-      ])
-      const ascending = await Recipe.query().find({ order: ['servings'] })
-      expect(ascending.map(recipe => recipe.name)).toEqual([
-        'Banana bread',
-        'Cherry tart',
-        'Apple pie'
-      ])
-    })
-
-    it('orders null values as requested', async () => {
-      await Recipe.query().insert([
-        { name: 'Unknown', servings: null },
-        { name: 'Small', servings: 1 }
-      ])
-      const first = await Recipe.query().find({
-        order: 'servings asc first'
-      })
-      expect(first.map(recipe => recipe.name)).toEqual(['Unknown', 'Small'])
-      const last = await Recipe.query().find({ order: 'servings asc last' })
-      expect(last.map(recipe => recipe.name)).toEqual(['Small', 'Unknown'])
-    })
-
-    it('rejects invalid order directions', () => {
-      expect(() => Recipe.query().find({ order: 'name up' })).toThrow(
-        `Invalid order direction: 'up'.`
-      )
-    })
-
-    it('rejects invalid nulls orders', () => {
-      expect(() => Recipe.query().find({ order: 'name asc never' })).toThrow(
-        `Invalid nulls order: 'never'.`
-      )
-    })
-
-    it('ignores empty order and range parameters', async () => {
-      await insertRecipes()
-      expect(await Recipe.query().find({ order: '', range: '' })).toHaveLength(
-        3
-      )
-    })
-
-    it('paginates with range parameters', async () => {
-      await insertRecipes()
-      const result = (await Recipe.query().find({
-        order: 'name',
-        range: '1,2'
-      })) as any
-      expect(result.total).toBe(3)
-      expect(result.results.map((recipe: Recipe) => recipe.name)).toEqual([
-        'Banana bread',
-        'Cherry tart'
-      ])
-    })
-
-    it('accepts range parameters as arrays', async () => {
-      await insertRecipes()
-      const result = (await Recipe.query().find({ range: ['0', '0'] })) as any
-      expect(result.results).toHaveLength(1)
-    })
-
-    it('rejects ranges that end before they start', () => {
-      expect(() => Recipe.query().find({ range: '5,2' })).toThrow(
-        'Invalid range: [5, 2].'
-      )
-    })
-
-    it('rejects ranges that are not numbers', () => {
-      expect(() => Recipe.query().find({ range: 'first,last' })).toThrow(
-        /^Invalid range: /
-      )
-      expect(() => Recipe.query().find({ range: '5' })).toThrow(
-        /^Invalid range: /
-      )
-    })
-
-    it('applies limit and offset parameters', async () => {
-      await insertRecipes()
-      const recipes = await Recipe.query().find({
-        order: 'name',
-        limit: 1,
-        offset: 1
-      })
-      expect(recipes.map(recipe => recipe.name)).toEqual(['Banana bread'])
-    })
-
-    it('rejects limits and offsets that are not whole numbers from 0', () => {
-      expect(() => Recipe.query().find({ limit: -1 })).toThrow(
-        `Invalid limit: '-1'.`
-      )
-      expect(() => Recipe.query().find({ offset: 1.5 })).toThrow(
-        `Invalid offset: '1.5'.`
-      )
-    })
-
-    it('rejects parameters that are not allowed', () => {
-      expect(() =>
-        Recipe.query().find({ limit: 1, order: 'name' }, ['limit'])
-      ).toThrow(`Query parameter 'order' is not allowed.`)
-      expect(() =>
-        Recipe.query().find({ 'order[]': ['name'] }, { limit: true })
-      ).toThrow(`Query parameter 'order[]' is not allowed.`)
-    })
-
-    it('rejects allowed parameters without a handler', () => {
-      expect(() => Recipe.query().find({ spicy: 'yes' }, ['spicy'])).toThrow(
-        `Invalid query parameter 'spicy' in 'spicy=yes'.`
-      )
-    })
-  })
-
   describe('graph loading', () => {
     it('rejects unsupported graph algorithms', () => {
       expect(() =>
@@ -526,8 +191,6 @@ describe('QueryBuilder', () => {
       async function insertRecipeWithCookAndSteps() {
         return Recipe.query().insertGraph({
           name: 'Apple pie',
-          // Published, as `^final` also applies to the root query.
-          published: true,
           cook: { name: 'Ada' },
           steps: [{ text: 'Bake' }, { text: 'Taste', draft: true }]
         } as any)
@@ -553,69 +216,13 @@ describe('QueryBuilder', () => {
         expect(result!.steps).toHaveLength(2)
       })
 
-      it('applies graph scopes to both', async () => {
-        const recipe = await insertRecipeWithCookAndSteps()
-        for (const createQuery of [
-          () =>
-            Recipe.query()
-              .findById(recipe.id)
-              .withGraphJoined('cook')
-              .withGraphFetched('steps'),
-          () =>
-            Recipe.query()
-              .findById(recipe.id)
-              .withGraphFetched('steps')
-              .withGraphJoined('cook')
-        ]) {
-          const result = await createQuery().withScope('^final')
-          expect(result!.cook!.name).toBe('Ada')
-          expect(result!.steps.map(step => step.text)).toEqual(['Bake'])
-        }
-      })
-
-      it('applies graph scopes to joined relations', async () => {
-        await insertRecipeWithCookAndSteps()
-        // The fetched relation comes last, so the joined relation's child
-        // queries need to be detected as such for the scope to apply.
-        // NOTE: `findById()` would limit the joined rows to one.
-        const [result] = await Recipe.query()
-          .withGraphJoined('steps')
-          .withGraphFetched('cook')
-          .withScope('^final')
-        expect(result.cook!.name).toBe('Ada')
-        expect(result.steps.map(step => step.text)).toEqual(['Bake'])
-      })
-
-      it('applies graph scopes to nested relations', async () => {
-        const recipe = await insertRecipeWithCookAndSteps()
-        await Recipe.query().insertGraph({
-          name: 'Banana bread',
-          published: true,
-          cookId: recipe.cookId,
-          steps: [{ text: 'Mash' }, { text: 'Slice', draft: true }]
-        } as any)
-        const [result] = await Recipe.query()
-          .where('Recipe.id', recipe.id)
-          .withGraphJoined('steps')
-          .withGraphFetched('cook.recipes(orderById).steps')
-          .withScope('^final')
-          .modifiers({ orderById: (query: any) => query.orderBy('id') })
-        expect(result.steps.map(step => step.text)).toEqual(['Bake'])
-        expect(
-          result.cook!.recipes.map(recipe =>
-            recipe.steps.map(step => step.text)
-          )
-        ).toEqual([['Bake'], ['Mash']])
-      })
-
       it('keeps the algorithms of relations merged without one', async () => {
         await insertRecipeWithCookAndSteps()
         const createQuery = () =>
           Recipe.query()
             .withGraphJoined('steps')
             .withGraphFetched('cook')
-            // `withSteps` merges `steps` without specifying an algorithm.
-            .withScope('withSteps')
+            // Merges `steps` without specifying an algorithm.
             .withGraph('[steps, cook.recipes]')
         const [result] = await createQuery()
         expect(result.steps).toHaveLength(2)
@@ -631,9 +238,9 @@ describe('QueryBuilder', () => {
           .findById(recipe.id)
           .withGraphJoined('cook')
           .withGraphFetched('steps')
-        const result = await query.clone().withScope('^final')
+        const result = await query.clone()
         expect(result!.cook!.name).toBe('Ada')
-        expect(result!.steps.map(step => step.text)).toEqual(['Bake'])
+        expect(result!.steps).toHaveLength(2)
       })
 
       it('forgets the algorithms of cleared relations', async () => {
@@ -700,7 +307,12 @@ describe('QueryBuilder', () => {
     it('plucks values from arrays and single results', async () => {
       await insertRecipes()
       const names = await Recipe.query().orderBy('name').pluck('name')
-      expect(names).toEqual(['Apple pie', 'Banana bread', 'Cherry tart'])
+      expect(names).toEqual([
+        'Apple pie',
+        'Banana bread',
+        'Cherry tart',
+        'Date loaf'
+      ])
       const name = await Recipe.query().orderBy('name').first().pluck('name')
       expect(name).toBe('Apple pie')
       const missing = await Recipe.query()
@@ -752,7 +364,7 @@ describe('QueryBuilder', () => {
       await expect(
         cook.$relatedQuery('recipes').unrelate().limit(1)
       ).rejects.toThrow(message('limit'))
-      expect(await Recipe.query().where('cookId', cook.id)).toHaveLength(3)
+      expect(await Recipe.query().where('cookId', cook.id)).toHaveLength(4)
     })
 
     it('restarts identities when truncating', async () => {
@@ -913,28 +525,6 @@ describe('QueryBuilder', () => {
       expect(updated.name).toBe('Apple tart')
     })
 
-    it('fetches saved rows regardless of the default scope', async () => {
-      const [recipe] = await Recipe.query().insertAndFetch([
-        { name: 'Apple pie', archived: true }
-      ])
-      const { id } = recipe
-      const getServings = (models: Recipe | Recipe[]) =>
-        [models].flat().map(({ servings }) => servings)
-      expect(
-        getServings(await Recipe.query().upsertAndFetch({ id, servings: 1 }))
-      ).toEqual([1])
-      expect(
-        getServings(await Recipe.query().patchAndFetch([{ id, servings: 2 }]))
-      ).toEqual([2])
-      expect(
-        getServings(
-          await Recipe.query().updateAndFetch([
-            { id, name: 'Apple tart', servings: 3, archived: true }
-          ])
-        )
-      ).toEqual([3])
-    })
-
     it('deletes by id', async () => {
       const [apple] = await insertRecipes()
       expect(await Recipe.query().deleteById(apple.id)).toBe(1)
@@ -1088,37 +678,17 @@ describe('QueryBuilder', () => {
       expect(await Cook.query()).toHaveLength(3)
       expect(await Recipe.query()).toHaveLength(0)
     })
-
-    it('upserts graphs of models with a default scope', async () => {
-      const [apple] = await insertRecipes()
-      const patched = await Recipe.query().patchAndFetch([
-        { id: apple.id, servings: 1 }
-      ])
-      expect(patched.map((recipe: Recipe) => recipe.servings)).toEqual([1])
-    })
-
-    it('refetches upserted graphs with the default scope', async () => {
-      const [ada] = await insertCooks()
-      const recipes = await insertRecipes()
-      // `recipes` isn't an owner relation, so its models are related:
-      const upserted = await Cook.query().upsertGraphAndFetch({
-        id: ada.id,
-        recipes: recipes.map(({ id }) => ({ id }))
-      })
-      // The archived recipe is related, but filtered out by the default scope:
-      expect(getNames(upserted.recipes)).toEqual([
-        'Apple pie',
-        'Banana bread',
-        'Cherry tart'
-      ])
-    })
   })
 
   describe('mixin()', () => {
     it('exposes query methods on the target', async () => {
       await insertRecipes()
-      const recipes = await Recipe.withScope('hearty')
-      expect(getNames(recipes)).toEqual(['Apple pie', 'Cherry tart'])
+      const recipes = await Recipe.find({ where: { servings: { gte: 4 } } })
+      expect(getNames(recipes)).toEqual([
+        'Apple pie',
+        'Cherry tart',
+        'Date loaf'
+      ])
     })
 
     it('warns about methods that already exist on the target', () => {

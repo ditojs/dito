@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs'
-import { mixin, asArray, isString } from '@ditojs/utils'
+import { mixin, isString } from '@ditojs/utils'
 import { AuthenticationError, ValidationError } from '@ditojs/app'
 import type * as objection from 'objection'
 import type { Knex } from 'knex'
@@ -7,7 +7,7 @@ import type { Constructor } from 'type-fest'
 import type { Model, ModelClass, ModelOptions } from '../models/Model.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import type { UserModel } from '../models/UserModel.ts'
-import type { OrArrayOf, PlainObject } from '../types.ts'
+import type { PlainObject } from '../types.ts'
 
 // The statics that `UserMixin` adds, for the code that handles the users of
 // any user model class, as `mixin()` returns the type of the class it receives:
@@ -22,10 +22,7 @@ export const UserMixin = mixin<ModelClass>(
     class extends Model {
       static options: PlainObject = {
         usernameProperty: 'username',
-        passwordProperty: 'password',
-        // This option can be used to specify (eager) scopes to be applied when
-        // the user is deserialized from the session.
-        sessionScope: undefined
+        passwordProperty: 'password'
       }
 
       // The model class of `authentication.credentials`, set up in
@@ -179,9 +176,7 @@ export const UserMixin = mixin<ModelClass>(
       }
 
       static sessionQuery(trx?: Knex.Transaction) {
-        return this.query(trx).withScope(
-          ...asArray(this.definition.options.sessionScope)
-        )
+        return this.query(trx)
       }
 
       static credentialQuery(trx?: Knex.Transaction) {
@@ -202,10 +197,6 @@ export const UserMixin = mixin<ModelClass>(
     options?: {
       usernameProperty?: string
       passwordProperty?: string
-      /**
-       * Scopes applied when loading the user of a login or a session.
-       */
-      sessionScope?: OrArrayOf<string>
     }
 
     /** Defines the password property that sets the hash. */

@@ -47,7 +47,7 @@ export function getNextVersion(c: Context, model: typeof Model) {
 }
 
 // Prefer the version that the record holds, as it belongs to the data that goes
-// out. Read it when a scope leaves it out, or when the record holds the
+// out. Read it when a shape leaves it out, or when the record holds the
 // expression of an update instead of its value:
 export async function getRecordVersion(
   model: typeof Model,
@@ -76,7 +76,6 @@ export async function readVersion(
   const name = model.versionProperty!
   const query = model
     .query(database)
-    .ignoreScope('default')
     .findById(id)
     .select(name)
     .throwIfNotFound()

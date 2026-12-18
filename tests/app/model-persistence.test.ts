@@ -35,11 +35,6 @@ class Member extends Model {
     }
   }
 
-  static override scopes = {
-    // Only list active members, unless the scope is ignored.
-    default: (query: any) => query.where('active', true)
-  } as any
-
   static override hooks = {
     // Trim submitted string properties before writing them.
     'before:insert, before:update'({ inputItems }: any) {
@@ -166,20 +161,6 @@ describe('Model persistence', () => {
         'Grace',
         'Linus'
       ])
-    })
-  })
-
-  describe('scopes', () => {
-    it('applies the default scope to find queries', async () => {
-      await Member.query().insert([
-        { name: 'Ada' },
-        { name: 'Grace', active: false }
-      ] as any)
-      expect((await Member.query()).map(member => member.name)).toEqual([
-        'Ada'
-      ])
-      const all = await Member.query().ignoreScope('default')
-      expect(all).toHaveLength(2)
     })
   })
 

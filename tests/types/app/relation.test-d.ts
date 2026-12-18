@@ -10,21 +10,12 @@ describe('ModelRelation', () => {
     })
   })
 
-  it('accepts hasMany with scope', () => {
-    assertType<ModelRelation>({
-      relation: 'hasMany',
-      from: 'User.id',
-      to: 'Item.userId',
-      scope: 'active'
-    })
-  })
-
   it('rejects filter as a name', () => {
     assertType<ModelRelation>({
       relation: 'hasMany',
       from: 'User.id',
       to: 'Item.userId',
-      // @ts-expect-error - `filter` is a function or a find-filter object
+      // @ts-expect-error - `filter` is a function
       filter: 'published'
     })
   })
@@ -35,17 +26,8 @@ describe('ModelRelation', () => {
       from: 'User.id',
       to: 'Item.userId',
       modify: query => {
-        query.withScope('active')
+        query.where('active', true)
       }
-    })
-  })
-
-  it('accepts modify as find-filter object', () => {
-    assertType<ModelRelation>({
-      relation: 'hasMany',
-      from: 'User.id',
-      to: 'Item.userId',
-      modify: { active: true }
     })
   })
 

@@ -34,11 +34,6 @@ class Book extends Model {
     isbn: { type: 'string', nullable: true, hidden: true },
     addedAt: { type: 'datetime', nullable: true }
   }
-
-  static override scopes = {
-    modern: (query: any) => query.where('year', '>', 1950),
-    titleOnly: (query: any) => query.select('title')
-  }
 }
 
 const modern: Find = { where: { year: { gt: 1950 } } }
@@ -130,6 +125,33 @@ describe('lists of model controllers', () => {
       'Emma'
     ])
     expect((await get('books?order=isbn')).status).toBe(400)
+  })
+
+  it('orders null values as requested', async () => {
+    expect(await getTitles('order=addedAt%20asc%20first')).toEqual([
+      'Ulysses',
+      'Emma',
+      'Dune',
+      'Neuromancer'
+    ])
+    expect(await getTitles('order=addedAt%20asc%20last')).toEqual([
+      'Emma',
+      'Dune',
+      'Neuromancer',
+      'Ulysses'
+    ])
+  })
+
+  it('rejects invalid order directions and nulls orders', async () => {
+    for (const query of ['order=year%20up', 'order=year%20asc%20never']) {
+      expect((await get(`books?${query}`)).status).toBe(400)
+    }
+    const { data } = await get('books?order=year%20up')
+    expect(data.message).toBe(`Invalid order direction: 'up'.`)
+  })
+
+  it('ignores empty order and range parameters', async () => {
+    expect(await getTitles('order=&range=')).toHaveLength(4)
   })
 
   it('sends the total with a range', async () => {
@@ -332,10 +354,10 @@ describe('lists of model controllers', () => {
   })
 
   it('only takes `filter`, `order` and `range` from requests', async () => {
-    const { status, data } = await get('books?scope=modern')
+    const { status, data } = await get('books?unknown=1')
     expect(status).toBe(400)
-    expect(data.message).toBe(`Query parameter 'scope' is not allowed.`)
-    for (const query of ['limit=1', 'offset=1', 'unknown=1']) {
+    expect(data.message).toBe(`Query parameter 'unknown' is not allowed.`)
+    for (const query of ['limit=1', 'offset=1', 'scope=modern']) {
       expect((await get(`books?${query}`)).status).toBe(400)
     }
     expect((await get('books?order=year')).status).toBe(200)
@@ -386,7 +408,7 @@ describe('lists of model controllers', () => {
           actions
         })
       ).toEqual(['Dune', 'Ulysses'])
-      expect(await list('books/all?scope=modern', { actions })).toBe(400)
+      expect(await list('books/all?unknown=1', { actions })).toBe(400)
     })
 
     it('lists at most its own `maxRows` rows', async () => {

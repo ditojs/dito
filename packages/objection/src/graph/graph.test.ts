@@ -29,6 +29,8 @@ class Author extends Model {
   }
 }
 
+const byPosition = (query: any) => query.orderBy('position')
+
 class Shelf extends Model {
   declare id: number
   declare name: string
@@ -63,6 +65,8 @@ class Chapter extends Model {
     bookId: { type: 'integer', foreign: true, nullable: true }
   }
 
+  static override modifiers = { ordered: byPosition }
+
   static override relations = {
     book: {
       relation: 'belongsTo',
@@ -71,10 +75,6 @@ class Chapter extends Model {
       nullable: true
     }
   } as any
-
-  static override scopes = {
-    ordered: (query: any) => query.orderBy('position')
-  }
 }
 
 class Book extends Model {
@@ -112,7 +112,7 @@ class Book extends Model {
       relation: 'hasMany',
       from: 'Book.id',
       to: 'Chapter.bookId',
-      scope: 'ordered',
+      modify: byPosition,
       owner: true
     },
     featuredChapter: {
@@ -151,7 +151,7 @@ class Library extends Model {
       relation: 'hasMany',
       from: 'Library.id',
       to: 'Bookcase.libraryId',
-      scope: 'ordered',
+      modify: byPosition,
       owner: true
     }
   } as any
@@ -175,14 +175,10 @@ class Bookcase extends Model {
       relation: 'hasMany',
       from: 'Bookcase.id',
       to: 'Volume.bookcaseId',
-      scope: 'ordered',
+      modify: byPosition,
       owner: true
     }
   } as any
-
-  static override scopes = {
-    ordered: (query: any) => query.orderBy('position')
-  }
 }
 
 class Volume extends Model {
@@ -207,10 +203,6 @@ class Volume extends Model {
       nullable: true
     }
   } as any
-
-  static override scopes = {
-    ordered: (query: any) => query.orderBy('position')
-  }
 }
 
 // Graphs of references are partial data, so skip their validation:
@@ -1263,7 +1255,7 @@ describe('Dito.js graph handling', () => {
           }
         ]
       })
-      // The returned lists follow the order scope of the relations, not the
+      // The returned lists follow the order of the relations, not the
       // order of the input:
       expect(getTitles(library)).toEqual([
         ['Fiction', ['Dune', 'Messiah', 'Children', 'Heretics']],
@@ -1388,7 +1380,7 @@ describe('Dito.js graph handling', () => {
       })
 
       expect(library.id).toBe(existing.id)
-      // The returned lists follow the order scope of the relations:
+      // The returned lists follow the order of the relations:
       expect(getTitles(library)).toEqual([
         ['Fiction', ['Dune', 'Messiah', 'Children']],
         ['Classics', ['Odyssey (revised)', 'Nostos', 'Return']],
@@ -1424,7 +1416,7 @@ describe('Dito.js graph handling', () => {
       expect(await Volume.query()).toHaveLength(7)
     })
 
-    it('returns upserted lists in order of their scope', async () => {
+    it('returns upserted lists in the order of their relations', async () => {
       const existing = await Library.query().insertGraphAndFetch({
         name: 'City',
         bookcases: [
