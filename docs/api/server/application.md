@@ -74,13 +74,25 @@ augmentation of `ApplicationConfig` for project-specific settings.
 
 ### config.log
 
-| Key         | Type                                 | Default | Description                                                                                                                                                                               |
-| ----------- | ------------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schema`    | `boolean \| string \| string[]`      | `false` | Logs the JSON schemas of all models (`true`), or of the named models.                                                                                                                     |
-| `relations` | `boolean \| string \| string[]`      | `false` | Logs the relation mappings of all models (`true`), or of the named models.                                                                                                                |
-| `sql`       | `boolean`                            | `false` | Logs SQL queries with bindings and durations.                                                                                                                                             |
-| `silent`    | `boolean`                            | `false` | Clears all `log` options, like `log: false`.                                                                                                                                              |
-| `errors`    | `boolean \| { sql?, stack?, json? }` | `true`  | `false` stops logging the errors emitted on the app. `sql`: keep the SQL query in database errors. `stack: false`: omit stack traces. `json`: keep the invalid data in validation errors. |
+| Key      | Type                    | Default | Description                                                                             |
+| -------- | ----------------------- | ------- | --------------------------------------------------------------------------------------- |
+| `silent` | `boolean`               | `false` | Turns off all logging, like `log: false`, also that of the adapter.                     |
+| `errors` | `boolean \| { stack? }` | `true`  | `false` stops logging the errors emitted on the app. `stack: false`: omit stack traces. |
+
+The adapter of the models takes its own `log` option, for what it logs:
+
+```js
+createObjectionAdapter(app, {
+  log: { sql: true, schema: ['Book'], errors: { sql: true } }
+})
+```
+
+| Key         | Type                            | Default | Description                                                                                       |
+| ----------- | ------------------------------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `schema`    | `boolean \| string \| string[]` | `false` | Logs the JSON schemas of all models (`true`), or of the named models.                             |
+| `relations` | `boolean \| string \| string[]` | `false` | Logs the relation mappings of all models (`true`), or of the named models.                        |
+| `sql`       | `boolean`                       | `false` | Logs SQL queries with bindings and durations.                                                     |
+| `errors`    | `{ sql?, json? }`               |         | `sql`: keep the SQL query in database errors. `json`: keep the invalid data in validation errors. |
 
 ### config.app
 
@@ -543,7 +555,7 @@ throw app.createValidationError({ type, message, errors, options, json })
 ```
 
 Creates a [`ValidationError`](errors.md) from Ajv errors. `json` is only kept
-with `log.errors.json`. _Hook._ Returns [`ValidationError`](errors.md).
+with `log.errors.json` of the adapter. _Hook._ Returns [`ValidationError`](errors.md).
 
 ### createDatabaseError()
 
@@ -552,7 +564,8 @@ const error = app.createDatabaseError(dbError)
 ```
 
 Wraps an Objection `DBError` in a [`DatabaseError`](errors.md), moving the SQL
-query out of the message (kept with `log.errors.sql`). _Hook._ Returns
+query out of the message (kept with `log.errors.sql` of the adapter).
+_Hook._ Returns
 [`DatabaseError`](errors.md).
 
 ## Errors and logging
@@ -798,7 +811,7 @@ app.setupKnex()
 ```
 
 Creates the Knex instance from `config.knex` when `knex.client` is set, with the
-snake case mappers and type parsers, and SQL logging with `log.sql`. _Hook._
+snake case mappers and type parsers, and SQL logging with `log.sql` of the adapter. _Hook._
 
 ## Internal members
 

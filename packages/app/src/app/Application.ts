@@ -18,7 +18,7 @@ import type { IncomingMessage } from 'http'
 import type { Logger, LoggerOptions } from 'pino'
 import type { PrettyOptions } from 'pino-pretty'
 import type { EventCallbacks } from '../lib/EventEmitter.ts'
-import type { LiteralUnion, OrArrayOf, PlainObject } from '../types.ts'
+import type { LiteralUnion, PlainObject } from '../types.ts'
 
 /**
  * Registry of application service instances by name.
@@ -75,36 +75,13 @@ export interface ApplicationConfig {
   log?:
     | false
     | {
-        /**
-         * Whether to log relation mappings, of all models or of the models with
-         * the given names
-         *
-         * @defaultValue `false`
-         */
-        relations?: boolean | OrArrayOf<string>
-        /**
-         * Whether to log the json schema generated out of the model property
-         * definitions, of all models or of the models with the given names
-         *
-         * @defaultValue `false`
-         */
-        schema?: boolean | OrArrayOf<string>
-        /**
-         * Whether to log sql queries
-         *
-         * @defaultValue `false`
-         */
-        sql?: boolean
         /** Whether to turn off all logging */
         silent?: boolean
         errors?:
           | boolean
           | {
-              /** Whether to log sql errors */
-              sql?: boolean
               /** Whether to log the error stack */
               stack?: boolean
-              json?: boolean
             }
       }
   app?: {
@@ -189,7 +166,7 @@ export class Application extends EventEmitter {
       app,
       log:
         log === false || log?.silent || process.env.DITO_SILENT
-          ? {}
+          ? { silent: true }
           : getOptions(log),
       logger: assignDeeply({}, defaultLoggerOptions, getOptions(logger)),
       ...rest

@@ -18,7 +18,6 @@ export default {
   env: env.NODE_ENV || 'development',
 
   log: {
-    sql: false,
     errors: { stack: true }
   },
 
@@ -71,9 +70,10 @@ export default {
 - `env`: the environment, `'production'` or `'development'`. Dito.js doesn't
   read it: it is there for your app, e.g. to serve the admin from its sources
   in development.
-- `log`: turns on development logging: SQL, and the JSON schemas and relation
-  mappings that Dito.js builds from the model definitions. `log.errors`
-  controls how errors are logged, see [Errors](errors.md#logging). See
+- `log`: `log.errors` controls how errors are logged, see
+  [Errors](errors.md#logging), and `log.silent` turns off all logging. SQL,
+  and the JSON schemas and relation mappings that Dito.js builds from the
+  model definitions, are logged with the `log` option of the adapter. See
   [`config.log`](../../api/server/application.md#configlog).
 - `logger`: [Pino](https://getpino.io/) options for the application logger.
   Pretty printing is on by default; set `prettyPrint: false` to log JSON lines,

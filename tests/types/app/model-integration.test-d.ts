@@ -1111,8 +1111,12 @@ describe('ApplicationConfig — extensible via augmentation', () => {
 
   it('turns off logging or logs the schemas of named models', () => {
     assertType<ApplicationConfig>({ log: false })
-    assertType<ApplicationConfig>({
+    assertType<ObjectionAdapterOptions>({
       log: { schema: ['Task'], relations: true }
+    })
+    assertType<ApplicationConfig>({
+      // @ts-expect-error - the adapter logs the schemas
+      log: { schema: ['Task'] }
     })
   })
 
