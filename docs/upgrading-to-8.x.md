@@ -34,7 +34,7 @@ unchanged imports of `Application`, `Model` and the others fail in
 | `@ditojs/auth`                                           | New, for apps with users                                                                       |
 | `@ditojs/admin`                                          | No longer a dependency of the server package: install it in apps with an admin                 |
 | `hono`                                                   | New peer of `@ditojs/server`, `/objection` and `/auth`, and of `@ditojs/admin/server`          |
-| `zod`                                                    | New peer of `@ditojs/server` and `/auth`                                                       |
+| `zod`                                                    | New peer of `@ditojs/server`, `/objection` and `/auth`                                         |
 | `@hono/node-server`                                      | New peer, for `@ditojs/server/node`, `defineUploads()` and `createAdmin()`                     |
 | `knex`, `objection`                                      | Peers of `@ditojs/app`, as before                                                              |
 | `vite`, `@vitejs/plugin-vue`                             | Peers of `@ditojs/admin` instead of the server, to build the admin and to serve it with `vite` |
@@ -312,6 +312,8 @@ member = {
   `'patch :id'` and `'delete :id'` only. The `put` actions, and `patch` and
   `delete` of the collection, need handlers of the app.
 - `'post'` takes one record: arrays answer 400.
+- The query parameters `range`, `limit` and `offset` only take whole numbers
+  from 0: other values answer 400, where they answered 500 or were read as 0.
 - `'post'` and `'patch :id'` leave out the hidden properties in the body,
   also in the related records of graphs: `hidden` keeps a property from
   clients in both directions. `'patch :id'` also leaves out the id, where a
@@ -437,8 +439,10 @@ hono.route(
   cookie are gone, and so are the other options of koa-session.
 - The session cookie is named after the user model, e.g. `user.sess`, and is
   signed differently, so the sessions of 7.x end: users log in again.
-- Passkeys and TOTP need `app.authentication.credentials.modelClass`, as
-  before. Stored credentials stay valid with the same TOTP `secret`.
+- Users need a model for their credentials, also without passkeys and TOTP:
+  set `app.authentication.credentials.modelClass`, and create its table with
+  a migration, see [Users](guide/server/users.md). Stored credentials stay
+  valid with the same TOTP `secret`.
 - `'post login'` and `'post password-reset'` read the username from `username`
   and the password from `password`, also for models with another
   `usernameProperty` or `passwordProperty`.
@@ -550,6 +554,10 @@ mixin, at the same paths, see [Uploads](guide/server/storages.md#uploads):
   claim attributes get the ones of their data instead.
 - Uploads need the Node server of `@hono/node-server`, as `serve()` starts it.
 - Uploads that aren't `multipart/form-data` answer 415.
+- The `maxSize` of an asset also limits its uploads, unless `limits.fileSize`
+  is set: larger files answer 413, where they were stored.
+- Uploads take files only: requests with other form fields answer 400, unless
+  the upload's `limits` set a number of `fields`.
 - `readFile()`, `listKeys()` and `listFiles()` of a storage that doesn't
   implement them throw an `AssetError`, instead of resolving to `undefined`.
 
