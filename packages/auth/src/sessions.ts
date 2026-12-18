@@ -67,7 +67,11 @@ export interface SessionValue {
   // The user and the fingerprint of their password.
   passport?: { user: string; passwordFingerprint: string | null }
   confirmedAccess?: { user: string; expires: number }
-  pendingLogin?: { user: string; expires: number }
+  pendingLogin?: {
+    user: string
+    passwordFingerprint: string | null
+    expires: number
+  }
 }
 
 interface LoadedSession {
