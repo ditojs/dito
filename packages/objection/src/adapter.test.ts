@@ -175,7 +175,8 @@ describe('ObjectionAdapter', () => {
       const info = vi.spyOn(console, 'info').mockImplementation(() => {})
       try {
         const adapter = createAdapter({
-          config: { log: { schema: ['Recipe'], relations: true } }
+          config: { log: {} },
+          log: { schema: ['Recipe'], relations: true }
         })
         adapter.addModels({ Recipe, Ingredient })
         const logged = info.mock.calls.map(args => args.join(' '))
@@ -207,7 +208,8 @@ describe('ObjectionAdapter', () => {
       const info = vi.spyOn(console, 'info').mockImplementation(() => {})
       try {
         const adapter = createAdapter({
-          config: { log: { relations: ['Cookbook'] } }
+          config: { log: {} },
+          log: { relations: ['Cookbook'] }
         })
         adapter.addModels({ Cookbook, Ingredient })
         expect(info).toHaveBeenCalledTimes(1)
@@ -308,8 +310,8 @@ describe('ObjectionAdapter', () => {
       const errors = [
         { instancePath: '/title', keyword: 'type', message: 'is wrong' }
       ] as ErrorObject[]
-      const create = (log: PlainObject) =>
-        createAdapter({ config: { log } }).createValidationError({
+      const create = (log: ObjectionAdapterOptions['log']) =>
+        createAdapter({ config: { log: {} }, log }).createValidationError({
           type: 'ParameterValidation',
           message: 'Invalid',
           errors,
@@ -332,15 +334,17 @@ describe('ObjectionAdapter', () => {
       const error = new Error(
         'select * from "Recipe" - relation is missing'
       ) as DBError
-      const adapter = createAdapter({
-        config: { log: { errors: { sql: true } } }
-      })
+      const log = { errors: { sql: true } }
+      const adapter = createAdapter({ config: { log: {} }, log })
       const databaseError = adapter.createDatabaseError(error)
       expect(databaseError.message).toBe('relation is missing')
       expect(databaseError.data?.sql).toBe('select * from "Recipe"')
       const hidden = createAdapter().createDatabaseError(error)
       expect(hidden.message).toBe('relation is missing')
       expect(hidden.data?.sql).toBeUndefined()
+      // The adapter logs nothing either if the application is silent:
+      const silent = createAdapter({ log }).createDatabaseError(error)
+      expect(silent.data?.sql).toBeUndefined()
     })
 
     it('keeps database error messages without SQL queries', () => {
@@ -446,9 +450,9 @@ describe('ObjectionAdapter', () => {
 
   // Booting PGlite can exceed the default timeout under full-suite load.
   describe('knex', { timeout: 30_000 }, () => {
-    const createKnexAdapter = ({ knex, ...config }: PlainObject = {}) =>
+    const createKnexAdapter = ({ knex, ...options }: AdapterOptions = {}) =>
       createAdapter({
-        config,
+        ...options,
         knex: { ...createTestKnex(), ...knex },
         models: { Recipe }
       })
@@ -599,7 +603,10 @@ describe('ObjectionAdapter', () => {
     })
 
     it('logs SQL queries with `log.sql`', async () => {
-      const adapter = createKnexAdapter({ log: { sql: true } })
+      const adapter = createKnexAdapter({
+        config: { log: {} },
+        log: { sql: true }
+      })
       const logger = adapter.app.logger.child<string>({})
       const info = vi.spyOn(logger, 'info')
       vi.spyOn(adapter.app.logger, 'child').mockReturnValue(logger)

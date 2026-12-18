@@ -278,11 +278,11 @@ export class Customer extends Model {
 
 ### Inspecting the schema
 
-To see the JSON schema that Dito.js builds, set `log.schema` in the
-configuration to `true`, or to the names of models, and start the app:
+To see the JSON schema that Dito.js builds, set `log.schema` of the adapter
+to `true`, or to the names of models, and start the app:
 
 ```js
-log: { schema: ['Book'] }
+createObjectionAdapter(app, { models, log: { schema: ['Book'] } })
 ```
 
 ## Inheritance

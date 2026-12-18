@@ -28,11 +28,7 @@ import {
   type AssetFile,
   type Storage
 } from '@ditojs/app'
-import {
-  generatedKeyRegExp,
-  getOptions,
-  resolveFileUrl
-} from '@ditojs/app/internal'
+import { generatedKeyRegExp, resolveFileUrl } from '@ditojs/app/internal'
 import { Validator } from './schema/Validator.ts'
 import { drivers } from './drivers/index.ts'
 import { convertSchema } from './schema/index.ts'
@@ -55,7 +51,7 @@ import type {
 } from './models/Model.ts'
 import type { AssetModel } from './models/AssetModel.ts'
 import type { QueryBuilder } from './query/index.ts'
-import type { PlainObject, SchemaObject } from './types.ts'
+import type { OrArrayOf, PlainObject, SchemaObject } from './types.ts'
 
 // The values that the adapter keeps for the handling of a request:
 declare module '@ditojs/app' {
@@ -95,6 +91,35 @@ export interface ObjectionAdapterOptions<$Models extends Models = Models> {
   }
   models?: $Models | ModelClass[]
   validator?: Validator
+  /** Nothing is logged if the logging of the application is turned off. */
+  log?: {
+    /**
+     * Whether to log the json schema generated out of the model property
+     * definitions, of all models or of the models with the given names
+     *
+     * @defaultValue `false`
+     */
+    schema?: boolean | OrArrayOf<string>
+    /**
+     * Whether to log relation mappings, of all models or of the models with
+     * the given names
+     *
+     * @defaultValue `false`
+     */
+    relations?: boolean | OrArrayOf<string>
+    /**
+     * Whether to log sql queries
+     *
+     * @defaultValue `false`
+     */
+    sql?: boolean
+    errors?: {
+      /** Whether database errors keep their sql query */
+      sql?: boolean
+      /** Whether validation errors keep the validated data */
+      json?: boolean
+    }
+  }
   session?: {
     /**
      * The model class to store sessions with, or the name it was
@@ -169,7 +194,10 @@ export class ObjectionAdapter<$Models extends Models = Models>
   declare config: Pick<
     ObjectionAdapterOptions,
     'knex' | 'session' | 'authentication'
-  > & { assets: Required<NonNullable<ObjectionAdapterOptions['assets']>> }
+  > & {
+    log: NonNullable<ObjectionAdapterOptions['log']>
+    assets: Required<NonNullable<ObjectionAdapterOptions['assets']>>
+  }
 
   constructor(
     app: Application,
@@ -177,6 +205,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
       knex,
       models,
       validator,
+      log = {},
       session,
       authentication,
       assets,
@@ -186,6 +215,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
     this.app = app
     this.config = {
       knex,
+      log: app.config.log.silent ? {} : log,
       session,
       authentication,
       assets: assignDeeply({}, defaultAssetOptions, assets)
@@ -361,7 +391,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
   }
 
   logModels(models: ModelClass[]) {
-    const { log } = this.app.config
+    const { log } = this.config
     if (log.schema || log.relations) {
       for (const modelClass of models) {
         // Options are `true`, or the names of the models to log:
@@ -471,7 +501,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
       message,
       errors: this.validator.parseErrors(errors, options),
       // Only include the JSON data in the error if `log.errors.json`is set.
-      json: getOptions(this.app.config.log.errors).json ? json : undefined
+      json: this.config.log.errors?.json ? json : undefined
     })
   }
 
@@ -486,13 +516,13 @@ export class ObjectionAdapter<$Models extends Models = Models>
     return new DatabaseError(error, {
       message,
       // Only include the SQL query in the error if `log.errors.sql`is set.
-      sql: getOptions(this.app.config.log.errors).sql ? sql : undefined
+      sql: this.config.log.errors?.sql ? sql : undefined
     })
   }
 
   setupKnex() {
+    const { log } = this.config
     let { knex } = this.config
-    const { log } = this.app.config
     if (knex?.client) {
       const snakeCaseOptions =
         knex.normalizeDbNames === true

@@ -169,7 +169,7 @@ status 500 or higher set `expose: false`: their message is only logged.
 Models convert database errors of their queries with
 [`app.createDatabaseError()`](application.md#createdatabaseerror), which
 removes the SQL from the message and keeps it as `data.sql` when
-`config.log.errors.sql` is set.
+`log.errors.sql` of the adapter is set.
 
 ## GraphError
 
@@ -251,7 +251,7 @@ new ValidationError(error?)
 | -------- | -------------------------------------------------------------------------------------------------- |
 | `type`   | `'ModelValidation'`, `'FilterValidation'` or `'BodyValidation'`.                                   |
 | `errors` | Errors by data path (not for `'BodyValidation'`), see [`parseErrors()`](validator.md#parseerrors). |
-| `json`   | The validated data, when `config.log.errors.json` is set.                                          |
+| `json`   | The validated data, when `log.errors.json` of the adapter is set.                                  |
 
 #### Example
 

@@ -152,8 +152,8 @@ and `DataError`, 409 for constraint violations such as
 }
 ```
 
-The SQL query isn't sent, unless `log.errors.sql` is set in the
-[configuration](configuration.md#keys).
+The SQL query isn't sent, unless `log.errors.sql` is set in the options of
+`createObjectionAdapter()`.
 
 ## Logging
 

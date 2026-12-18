@@ -103,17 +103,18 @@ closed, so `services: [app]` runs `app.start()` and `app.stop()`.
 application. `app.setup()` sets up its models, and `app.start()` and
 `app.stop()` run its cleanup of expired records:
 
-| 7.x                                                         | 8.x                                                              |
-| ----------------------------------------------------------- | ---------------------------------------------------------------- |
-| `new Application({ models, validator })`, `config.knex`     | `createObjectionAdapter(app, { models, validator, knex })`       |
-| `config.assets`, `config.app.deleteExpiredRecordsEvery`     | `assets` and `deleteExpiredRecordsEvery` of the adapter          |
-| `app.knex`, `app.models`, `app.validator`, `app.getModel()` | `adapter.knex`, `adapter.models` and the others                  |
-| `app.compileJsonSchema()`, `app.createValidationError()`    | `adapter.compileJsonSchema()`, `adapter.createValidationError()` |
-| `app.createAssets()`, `app.releaseUnusedAssets()`           | `adapter.createAssets()`, `adapter.releaseUnusedAssets()`        |
-| `app.deleteExpiredRecords()`, `app.findOrphanedFiles()`     | `adapter.deleteExpiredRecords()`, `adapter.findOrphanedFiles()`  |
-| `Application<Models>`, `useApp<Models>()`                   | `createObjectionAdapter<Models>()`                               |
-| `validate(data, { app })` of schemas                        | `validate(data, { app, adapter })`                               |
-| `dito <command> <path of the module that exports the app>`  | The same, with a module that exports the adapter as its default  |
+| 7.x                                                                      | 8.x                                                              |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| `new Application({ models, validator })`, `config.knex`                  | `createObjectionAdapter(app, { models, validator, knex })`       |
+| `config.assets`, `config.app.deleteExpiredRecordsEvery`                  | `assets` and `deleteExpiredRecordsEvery` of the adapter          |
+| `config.log.sql`, `.schema`, `.relations`, `.errors.sql`, `.errors.json` | `log` of the adapter, with the same keys                         |
+| `app.knex`, `app.models`, `app.validator`, `app.getModel()`              | `adapter.knex`, `adapter.models` and the others                  |
+| `app.compileJsonSchema()`, `app.createValidationError()`                 | `adapter.compileJsonSchema()`, `adapter.createValidationError()` |
+| `app.createAssets()`, `app.releaseUnusedAssets()`                        | `adapter.createAssets()`, `adapter.releaseUnusedAssets()`        |
+| `app.deleteExpiredRecords()`, `app.findOrphanedFiles()`                  | `adapter.deleteExpiredRecords()`, `adapter.findOrphanedFiles()`  |
+| `Application<Models>`, `useApp<Models>()`                                | `createObjectionAdapter<Models>()`                               |
+| `validate(data, { app })` of schemas                                     | `validate(data, { app, adapter })`                               |
+| `dito <command> <path of the module that exports the app>`               | The same, with a module that exports the adapter as its default  |
 
 Models read their adapter from `Model.adapter`, next to `Model.app`, and the
 `dito console` has `adapter` next to `app`.

@@ -67,7 +67,7 @@ describe('Application', () => {
 
     it('silences all logging with `log: false`', () => {
       const app = createApp({ config: { log: false } })
-      expect(app.config.log).toEqual({})
+      expect(app.config.log).toEqual({ silent: true })
     })
 
     it('normalizes paths only with `normalizePaths`', () => {
