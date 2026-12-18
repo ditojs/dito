@@ -1,4 +1,9 @@
-import type { Context, ErrorHandler, NotFoundHandler } from 'hono'
+import type {
+  Context,
+  ErrorHandler,
+  MiddlewareHandler,
+  NotFoundHandler
+} from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { isBoolean, isNumber, isString } from '@ditojs/utils'
 import type { Adapter, ReportError } from './types.ts'
@@ -158,6 +163,18 @@ export function createErrorHandler({
       if (!dataHeaders.test(name)) response.headers.append(name, value)
     }
     return response
+  }
+}
+
+// Hono only passes errors to `onError`, and throws other values on. Wrap them,
+// so that they are reported and answered as well:
+export const wrapThrownValues: MiddlewareHandler = async (c, next) => {
+  try {
+    await next()
+  } catch (error) {
+    throw error instanceof Error
+      ? error
+      : new Error('Invalid error thrown, see its cause.', { cause: error })
   }
 }
 

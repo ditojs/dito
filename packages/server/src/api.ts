@@ -15,6 +15,7 @@ import {
   bodyValidation,
   createValidationError,
   createErrorHandler,
+  wrapThrownValues,
   logError,
   queryValidation
 } from './errors.ts'
@@ -43,6 +44,7 @@ export function createApi({
   // Runs on the actions only, so that APIs routed at `/api` and `/api/admin`
   // don't run each other's middleware, in any order.
   const setup: Middleware[] = [
+    wrapThrownValues,
     contextStorage(),
     ...asArray(users?.middleware),
     async (c, next) => {

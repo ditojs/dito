@@ -139,6 +139,42 @@ describe('createHono()', () => {
     expect(await response.text()).toBe('https://shop.test/url {}')
   })
 
+  it('reports and answers thrown values that are no errors', async () => {
+    const reported: unknown[] = []
+    const onError = ({ error }: { error: unknown }) => {
+      reported.push(error)
+    }
+    const hono = createHono({ onError })
+    // Some libraries reject with plain values:
+    hono.get('/thrown', () => Promise.reject({ status: 404 }))
+    // Also without `createHono()`:
+    const api = createApi({
+      onError,
+      controllers: [
+        defineController({
+          path: 'thrown',
+          authorize: true,
+          actions: {
+            get: () => Promise.reject('Broken')
+          }
+        })
+      ]
+    })
+    for (const [app, value] of [
+      [hono, { status: 404 }],
+      [api, 'Broken']
+    ] as const) {
+      const response = await app.request('http://localhost/thrown')
+      expect(response.status).toBe(500)
+      expect(await response.json()).toEqual({
+        status: 500,
+        message: 'Internal Server Error'
+      })
+      expect(reported.pop()).toMatchObject({ cause: value })
+      expect(reported).toEqual([])
+    }
+  })
+
   describe('with `logger`', () => {
     // Collects what the loggers of the requests log, with their bindings:
     function createLogger(logs: object[], bindings = {}): Logger {

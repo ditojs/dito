@@ -5,7 +5,12 @@ import { csrf } from 'hono/csrf'
 import { etag } from 'hono/etag'
 import { secureHeaders } from 'hono/secure-headers'
 import { parseFileSize } from '@ditojs/utils'
-import { HttpError, createErrorHandler, notFound } from './errors.ts'
+import {
+  HttpError,
+  createErrorHandler,
+  notFound,
+  wrapThrownValues
+} from './errors.ts'
 import type { DitoEnv, Logger, ReportError } from './types.ts'
 
 // `false`, `true` for the defaults of the middleware, or its options:
@@ -140,6 +145,7 @@ export function createHono({
   hono.onError(createErrorHandler({ onError }))
   hono.notFound(notFound)
   hono.use(
+    wrapThrownValues,
     ...(logger ? [createLoggerMiddleware(logger)] : []),
     ...middleware,
     createForwardedMiddleware(proxy),
