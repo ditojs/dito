@@ -1,4 +1,5 @@
 import { defineTextFilter } from '@ditojs/objection'
+import { z } from 'zod'
 import {
   defineScenario,
   defineScenarioController
@@ -14,11 +15,11 @@ export const test = defineScenario({
     defineScenarioController({
       model: Project,
       path: 'projects',
-      // The scopes of the views' buttons. `$default` is no scope of the
-      // model, so that its button lists all projects:
-      allowScope: ['$default', 'planned', 'active', 'done'],
-      // The filter of the views' search field:
-      filters: { search: defineTextFilter(['name']) }
+      // The filters of the views' scopes and of their search field:
+      filters: {
+        status: z.string(),
+        search: defineTextFilter(['name'])
+      }
     })
   ],
   api: { locale: 'en-CH' }

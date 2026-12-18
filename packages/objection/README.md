@@ -42,16 +42,19 @@ hono.route(
 ```
 
 - `get`, `post`, `get :id`, `patch :id` and `delete :id` have default handlers.
-- `get`, `get :id` and `delete :id` take the query parameters `scope`, `filter`,
-  `order`, `range`, `limit` and `offset`.
-- `scope`, `allowScope`, `allowParam`, `graph` and `delta` are settings of
-  the controller. An action can have its own
-  `scope`, and `patch :id` its own `delta`, in place of the controller's.
+- `get` takes the query parameters `filter`, `order` and `range`.
+- `find`, `filters`, `maxRows`, `graph` and `delta` are settings of the
+  controller. `find` changes the queries of all actions, and `patch :id` can
+  have its own `delta`, in place of the controller's.
+- `fetchRecords()` loads the list that the request asks for, and
+  `defineListAction()` declares further lists, each with its own `find` and
+  `maxRows`.
 - In actions that start with `:id`, `id` is the id of the path in the type of the
-  model's id, and `fetchRecord()` loads the record through the action's `scope`, or
-  responds with 404. Middleware reads them from `c.var`.
-- `createQuery()` returns a new query of the model with the action's `scope` and
-  `modify`, in its transaction, without the query parameters of the request.
+  model's id, and `fetchRecord()` loads the record through `find`, or responds
+  with 404. Middleware reads them from `c.var`.
+- `createQuery()` returns a new query of the model with the `find` of the
+  controller, in the transaction of the action, without the query parameters
+  of the request.
 - If the model has a version, `patch :id` refuses stale saves with 412, and
   `get :id` also routes `get :id/record-version`.
 - `relations` routes the related records of each record, see below.

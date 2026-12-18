@@ -61,9 +61,8 @@ describe('SourceContext', () => {
     })
     const books = getComponent('books')!
     expect(books.sourceContext.listQuery.query).toEqual({ scope: 'all' })
-    expect(getContext('books/export').sourceQuery).toEqual({
-      scope: 'all'
-    })
+    // The query as the server reads it, which knows no scopes:
+    expect(getContext('books/export').sourceQuery).toEqual({})
   })
 
   // The forms of tree items render inside the tree, but their components

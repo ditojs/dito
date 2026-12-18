@@ -37,20 +37,18 @@ not to writes, counts or other special selects.
 ### withScope()
 
 ```js
-query.withScope(...scopes, checkAllowedScopes?)
+query.withScope(...scopes)
 ```
 
 Adds scopes to apply when the query executes. Falsy names are skipped.
 
 #### Parameters
 
-| Name                 | Type       | Description                                                                                            |
-| -------------------- | ---------- | ------------------------------------------------------------------------------------------------------ |
-| `scopes`             | `string[]` | Scope names, `^name` for graph scopes.                                                                 |
-| `checkAllowedScopes` | `boolean`  | A trailing boolean: whether to check the scopes against [`allowScope()`](#allowscope). Default `true`. |
+| Name     | Type       | Description                            |
+| -------- | ---------- | -------------------------------------- |
+| `scopes` | `string[]` | Scope names, `^name` for graph scopes. |
 
-Returns `this`. Throws a [`QueryBuilderError`](errors.md) for scopes that aren't
-allowed.
+Returns `this`.
 
 ```js
 const books = await Book.query().withScope('published', 'withChapters')
@@ -59,7 +57,7 @@ const books = await Book.query().withScope('published', 'withChapters')
 ### applyScope()
 
 ```js
-query.applyScope(...scopes, checkAllowedScopes?)
+query.applyScope(...scopes)
 ```
 
 Like [`withScope()`](#withscope), but applies the scopes right away, so that
@@ -89,8 +87,8 @@ const all = await Book.query().ignoreScope('default')
 
 A scope can ignore other scopes too, e.g. to load all books in the admin. As
 the `default` scope is applied when the query executes, such a scope has to be
-applied with `applyScope()` (or the `scope` query parameter) to take effect;
-through `withScope()` it comes too late.
+applied with `applyScope()` to take effect; through `withScope()` it comes too
+late.
 
 ```js
 static scopes = {
@@ -101,23 +99,6 @@ static scopes = {
 const all = await Book.query().applyScope('unfiltered')
 ```
 
-### allowScope()
-
-```js
-query.allowScope(...scopes)
-```
-
-Restricts the scopes that can be requested to the given ones, plus `default`.
-Controllers use this for the `scope` query parameter. Returns `this`.
-
-### clearAllowScope()
-
-```js
-query.clearAllowScope()
-```
-
-Allows all scopes again. Returns `this`.
-
 ## Query parameters
 
 ### find()
@@ -126,8 +107,9 @@ Allows all scopes again. Returns `this`.
 query.find(params, allowParam?)
 ```
 
-Applies query parameters, e.g. those of a request's query string. Keys ending
-in `[]` are handled like their name without it. Each parameter is handled by
+Applies parameters by their names. Model controllers apply the `order` and
+`range` of requests with it. Keys ending in `[]` are handled like their name
+without it. Each parameter is handled by
 the handler registered under its name in [`QueryParameters`](#queryparameters).
 Does nothing without `params`.
 

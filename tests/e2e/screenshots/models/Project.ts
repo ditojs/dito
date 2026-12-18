@@ -1,4 +1,4 @@
-import type { ModelProperties, QueryBuilder } from '@ditojs/objection'
+import type { ModelProperties } from '@ditojs/objection'
 import { Model } from '@ditojs/objection'
 
 export interface Contact {
@@ -97,11 +97,5 @@ export class Project extends Model {
     contactInfo: { type: 'object', nullable: true },
     approved: { type: 'boolean', nullable: true },
     approval: { type: 'object', nullable: true }
-  }
-
-  static override scopes = {
-    planned: (query: QueryBuilder<Project>) => query.where('status', 'Planned'),
-    active: (query: QueryBuilder<Project>) => query.where('status', 'Active'),
-    done: (query: QueryBuilder<Project>) => query.where('status', 'Done')
   }
 }

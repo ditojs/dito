@@ -2099,7 +2099,8 @@ describe('DitoListType', () => {
         scope: 'all',
         page: '2'
       })
-      expect(getLoadQueries()).toEqual([{ scope: 'all', range: '4,5' }])
+      // The scope stays in the route, the server knows none:
+      expect(getLoadQueries()).toEqual([{ range: '4,5' }])
     })
 
     it('changes the scope through the route and resets the page', async () => {
@@ -2111,10 +2112,7 @@ describe('DitoListType', () => {
         scope: 'drafts',
         page: '0'
       })
-      expect(getLoadQueries().at(-1)).toEqual({
-        scope: 'drafts',
-        range: '0,1'
-      })
+      expect(getLoadQueries().at(-1)).toEqual({ range: '0,1' })
       expect(scopeButton.attributes('aria-pressed')).toBe('true')
     })
 
@@ -2128,7 +2126,6 @@ describe('DitoListType', () => {
         order: 'title asc'
       })
       expect(getLoadQueries().at(-1)).toEqual({
-        scope: 'all',
         order: 'title asc',
         range: '0,1'
       })
@@ -2188,20 +2185,20 @@ describe('DitoListType', () => {
       })
     })
 
-    it('sends the name of scopes without filter or order', async () => {
+    it('sends nothing for scopes without filter or order', async () => {
       const { buttons, getLoadQuery } = await mountScopedBooksView('/books')
       await buttons[2].trigger('click')
       await flushPromises()
       await buttons[3].trigger('click')
       await flushPromises()
-      expect(getLoadQuery()).toEqual({ scope: 'drafts', order: 'title desc' })
+      expect(getLoadQuery()).toEqual({ order: 'title desc' })
     })
 
-    it('sends the name and the order of scopes with only `order`', async () => {
+    it('sends the order of scopes with only `order`', async () => {
       const { buttons, getLoadQuery } = await mountScopedBooksView('/books')
       await buttons[4].trigger('click')
       await flushPromises()
-      expect(getLoadQuery()).toEqual({ scope: 'titles', order: 'title asc' })
+      expect(getLoadQuery()).toEqual({ order: 'title asc' })
     })
 
     it('sends the filters of the default scope', async () => {

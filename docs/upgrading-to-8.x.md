@@ -191,7 +191,7 @@ export const books = defineModelController({
   model: Book,
   path: 'books',
   graph: true,
-  scope: 'published',
+  find: query => query.withScope('published'),
   authorize: 'editor',
   actions: {
     'get': true,
@@ -219,15 +219,17 @@ export const books = defineModelController({
 | `allow: ['get', 'post']`                              | `'get': true, 'post': true`                                                                 |
 | `allow: ['*']`, an inherited action set to `false`    | Removed: list each action                                                                   |
 | The path `.`, the `path` option of actions            | The key of the action                                                                       |
-| `scope`, `allowScope`, `allowParam`                   | The same settings                                                                           |
+| `scope`                                               | `find: query => query.withScope('published')`, for all actions of the controller            |
+| `scope` of an action                                  | `defineListAction(find)`, `fetchRecords(find)` and `fetchRecord(find)`, on top of `find`    |
+| `allowScope`, `allowParam`                            | Removed: requests take `filter`, `order` and `range`                                        |
 | `allowFilter`                                         | `filters`, see [Filters](guide/server/controllers.md#filters)                               |
 | `graph`, `delta`, `transacted`                        | The same settings                                                                           |
 | `relations: { books: { relation, member } }`          | `relations: { books: { actions } }`, see [Relations](guide/server/controllers.md#relations) |
 | `assets`                                              | `mixins: [defineUploads()]`, see [Uploads](#uploads)                                        |
 | `static hooks`, `before` and `after` of actions       | Handlers that call `next()`, or `middleware`                                                |
 | A shared base class                                   | `defineMixin()` and `mixins`                                                                |
-| `super.patch(ctx, modify)`                            | `next()`, with `modify` as a setting of the controller or the action                        |
-| `this.query()`                                        | `createQuery()` of the context, with the `scope` and `modify` of the action                 |
+| `super.patch(ctx, modify)`                            | `next()`, with `find` of the controller in place of `modify`                                |
+| `this.query()`                                        | `createQuery()` of the context, with the `find` of the controller                           |
 | `this.app`, `this.controller`, `this.logger`          | The app of the module, e.g. `useApp()`                                                      |
 | `getMember()`, `from: 'member'`                       | `fetchRecord()` of the context                                                              |
 | `execute()`, `executeAndFetch()` and the others       | Removed: query the model with `em`                                                          |
@@ -243,7 +245,8 @@ export const books = defineModelController({
 | `parameters` with the name of a model as `type`      | Removed: create the model in the handler, e.g. `Book.fromJson(body)`      |
 | `response`, `options`                                | Removed                                                                   |
 | Own options of actions, read from `ctx.action`       | `middleware` of the action                                                |
-| `authorize`, `transacted`, `scope`, `delta`          | The same settings                                                         |
+| `authorize`, `transacted`, `delta`                   | The same settings                                                         |
+| `scope`                                              | Removed: see `find` of the controller                                     |
 | The methods `head`, `options`, `trace` and `connect` | Removed: `HEAD` requests get the response of `get` without its body       |
 
 ```js
@@ -336,8 +339,13 @@ member = {
   `'patch :id'` and `'delete :id'` only. The `put` actions, and `patch` and
   `delete` of the collection, need handlers of the app.
 - `'post'` takes one record: arrays answer 400.
-- The query parameters `range`, `limit` and `offset` only take whole numbers
-  from 0: other values answer 400, where they answered 500 or were read as 0.
+- Lists take three query parameters: `filter`, `order` and `range`. The
+  `scope`, `limit` and `offset` parameters answer 400, and so do unknown
+  ones. A request for the first ten rows sends `range=0,9`, and gets
+  `{ total, results }`.
+- `range` only takes whole numbers from 0: other values answer 400, where
+  they answered 500 or were read as 0.
+- `'get :id'` and `'delete :id'` read no query parameters.
 - `'post'` and `'patch :id'` leave out the hidden properties in the body,
   also in the related records of graphs: `hidden` keeps a property from
   clients in both directions. `'patch :id'` also leaves out the id, where a
@@ -345,11 +353,16 @@ member = {
   themselves.
 - Updates and patches of models with `TimestampedMixin` leave out a passed
   `createdAt`. Code that has to set it writes it with knex.
-- Requests only use the scopes that a controller lists in `allowScope`, where
-  all scopes of the model were allowed. Add the scopes of the admin's `scopes`
-  buttons and of `scope` in options to each controller, also the name of a
-  button for all records: `allowScope: ['all', 'published']`. `true` allows
-  all again.
+- Requests can't ask for scopes, and `allowScope` is removed. A scope that
+  the admin's `scopes` buttons sent becomes a filter of the controller, which
+  the button sets with `filter`:
+  `published: { label: 'Published', filter: { published: true } }`. Buttons
+  without `filter` send nothing and list all records. A scope that options
+  sent, such as `query: { scope: 'options' }`, becomes a list of its own:
+  `'get options': defineListAction(query => query.withScope('options'))`,
+  see [List actions](guide/server/controllers.md#list-actions).
+- `QueryBuilder` has no `allowScope()` and `clearAllowScope()`, and
+  `withScope()` and `applyScope()` take no trailing boolean.
 - Requests only use the filters that a controller declares in `filters`,
   where all filters of the model were allowed, and `allowFilter` is removed.
   Declare the filters of the admin's filter panels on each controller, see
@@ -368,15 +381,20 @@ member = {
   which validated the parameters of model filters, are removed.
 - The `text` filter type matches `%` and `_` in the text literally, where
   they were wildcards.
-- `'get'` lists at most 1000 rows, and answers 400 for longer lists without
-  a `range` or `limit`. Lists that have more rows paginate, or set `maxRows`
-  on their controller: a higher number, or `Infinity`.
-- `scope` applies to the default handlers, to `createQuery()` and to
-  `fetchRecord()`, not to the queries that handlers create from the model.
-- `next()` takes no `modify` function. The `modify` setting changes the
-  queries of the default handlers, of `createQuery()` and of `fetchRecord()`
-  instead, for all
-  actions of the controller or for one.
+- Lists answer at most 1000 rows, and 400 for longer lists without a
+  `range`. Lists that have more rows paginate, or set `maxRows` on their
+  controller or list action: a higher number, or `Infinity`.
+- The `scope` and `modify` settings of controllers and actions are replaced
+  by `find` of the controller, a function that changes the queries of all
+  its actions: the default handlers, `createQuery()`, `fetchRecords()` and
+  `fetchRecord()`, but not the queries that handlers create from the model.
+  Actions can't replace it, only narrow it down with a `find` of their own.
+- Record actions of a controller with `find` respond with 404 for the
+  records that it leaves out, also by the scopes that it adds, and also
+  `'delete :id'`, which deleted records regardless of the `scope` setting.
+- `next()` takes no `modify` function.
+- Relations of controllers don't use the graph scopes of their parent: they
+  set their own `find`.
 - `relations` only routes to-many relations, and throws for relations that
   hold a single record. Their route parameters are `parentId` and `id`
   instead of `id` and `id1`.

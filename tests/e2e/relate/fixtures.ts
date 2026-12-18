@@ -17,7 +17,7 @@ export const test = defineScenario({
       // `graph: true` saves the tracks and the relations between them,
       // including relations to new tracks through Objection's `#id` / `#ref`
       // references.
-      scope: ['^withTracks'],
+      find: query => query.withScope('^withTracks'),
       graph: true
     })
   ]

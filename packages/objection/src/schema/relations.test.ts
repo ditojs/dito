@@ -549,8 +549,7 @@ describe('convertRelation(): Dito.js-style options', () => {
     const query = createQuery()
     modify(query)
     expect(query.calls).toEqual([
-      // `false` allows scopes regardless of the query's allowed scopes.
-      ['applyScope', 'published', 'recent', false],
+      ['applyScope', 'published', 'recent'],
       ['modify'],
       ['find', { order: 'title' }]
     ])
@@ -568,7 +567,7 @@ describe('convertRelation(): Dito.js-style options', () => {
     )
     const query = createQuery()
     modify(query)
-    expect(query.calls).toEqual([['applyScope', 'published', false]])
+    expect(query.calls).toEqual([['applyScope', 'published']])
   })
 })
 

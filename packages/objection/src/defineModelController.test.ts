@@ -12,6 +12,7 @@ import {
 } from './test/createTestApp.ts'
 import {
   defineModelController,
+  type Find,
   type ModelControllerDefinition
 } from './index.ts'
 import { createRequest } from './test/createRequest.ts'
@@ -28,7 +29,8 @@ class Author extends Model {
 
   static override scopes = {
     ada: (query: any) => query.where('name', 'like', 'Ada%'),
-    grace: (query: any) => query.where('name', 'Grace')
+    grace: (query: any) => query.where('name', 'Grace'),
+    few: (query: any) => query.limit(10)
   }
 }
 
@@ -299,23 +301,14 @@ describe('defineModelController()', () => {
     const listNames = async ({ createQuery }: HandlerContext) =>
       (await createQuery().orderBy('id')).map(({ name }) => name)
 
-    it('queries through `scope` and `modify` of the action', async () => {
+    it('queries through `find` of the controller', async () => {
       const request = createAuthorsRequest({
-        scope: 'ada',
-        actions: {
-          'get names': listNames,
-          'get graces': { scope: 'grace', handler: listNames },
-          'get none': {
-            modify: query => query.where('name', 'Grace'),
-            handler: listNames
-          }
-        }
+        find: query => query.withScope('ada'),
+        actions: { 'get names': listNames }
       })
-      // The parameters of the request are left to the default handlers:
-      const url = 'authors/names?scope=grace&limit=0'
+      // The parameters of the request are left to `fetchRecords()`:
+      const url = 'authors/names?order=name%20desc&range=1,1'
       expect((await request('GET', url)).data).toEqual(['Ada'])
-      expect((await request('GET', 'authors/graces')).data).toEqual(['Grace'])
-      expect((await request('GET', 'authors/none')).data).toEqual([])
     })
 
     it('creates a new query on each call, open to other scopes', async () => {
@@ -359,10 +352,10 @@ describe('defineModelController()', () => {
     })
   })
 
-  describe('with `modify`', () => {
+  describe('with `find`', () => {
     // Only find the authors whose name starts with the one of the request:
     const definition: Partial<ModelControllerDefinition> = {
-      modify: (query, { c }) =>
+      find: (query, { c }) =>
         query.where('name', 'like', `${c.req.header('Name')}%`),
       actions: {
         ...allActions,
@@ -397,6 +390,17 @@ describe('defineModelController()', () => {
       }
     )
 
+    it('deletes the records that its scopes find, without them', async () => {
+      const request = createAuthorsRequest({
+        // Deletes with a limit throw:
+        find: query => query.withScope('grace', 'few'),
+        actions: allActions
+      })
+      expect((await request('DELETE', 'authors/1')).status).toBe(404)
+      expect((await request('DELETE', 'authors/2')).data).toEqual({ count: 1 })
+      expect(await getNames()).toEqual(['Ada'])
+    })
+
     it('creates records', async () => {
       const request = createAuthorsRequest(definition)
       const { status, data } = await request(
@@ -422,17 +426,6 @@ describe('defineModelController()', () => {
         expect(await getNames()).toEqual(['Ada', 'Grace'])
       }
     )
-
-    it('replaces that of the controller for an action', async () => {
-      const request = createAuthorsRequest({
-        ...definition,
-        actions: {
-          get: { modify: query => query.where('name', 'Grace') }
-        }
-      })
-      const { data } = await request('GET', 'authors', undefined, headers)
-      expect(data).toEqual([{ id: 2, name: 'Grace' }])
-    })
   })
 
   it('gives `authorize` the id and the record of record actions', async () => {
@@ -440,29 +433,34 @@ describe('defineModelController()', () => {
       const { name } = await fetchRecord()
       return id === 1 && name === 'Ada'
     }
-    const request = createRequest(
-      app,
-      [
-        defineModelController({
-          model: Author,
-          path: 'authors',
-          authorize: true,
-          scope: 'grace',
-          actions: {
-            'get :id': true,
-            'patch :id': { authorize: isAda, scope: 'ada' },
-            'post :id/rename': { authorize: isAda, handler: () => ({}) }
-          }
-        })
-      ],
-      { users: { getUser: () => ({ id: 1 }) } }
-    )
+    const createUserRequest = (find?: Find) =>
+      createRequest(
+        app,
+        [
+          defineModelController({
+            model: Author,
+            path: 'authors',
+            authorize: true,
+            find,
+            actions: {
+              'get :id': true,
+              'patch :id': { authorize: isAda },
+              'post :id/rename': { authorize: isAda, handler: () => ({}) }
+            }
+          })
+        ],
+        { users: { getUser: () => ({ id: 1 }) } }
+      )
+    const request = createUserRequest()
     expect((await request('PATCH', 'authors/1', {})).status).toBe(200)
-    // The record is found through the scope of the action:
-    expect((await request('PATCH', 'authors/2', {})).status).toBe(404)
+    expect((await request('PATCH', 'authors/2', {})).status).toBe(403)
+    expect((await request('POST', 'authors/1/rename')).status).toBe(200)
     expect((await request('POST', 'authors/2/rename')).status).toBe(403)
-    expect((await request('POST', 'authors/1/rename')).status).toBe(404)
     expect((await request('POST', 'authors/x/rename')).status).toBe(400)
+    // The record is found through `find` of the controller:
+    const graces = createUserRequest(query => query.withScope('grace'))
+    expect((await graces('PATCH', 'authors/1', {})).status).toBe(404)
+    expect((await graces('POST', 'authors/1/rename')).status).toBe(404)
   })
 
   it('gives the functions of `authorize` lists the record', async () => {
@@ -490,34 +488,6 @@ describe('defineModelController()', () => {
     ).toBe(
       200
     )
-  })
-
-  it('replaces the scope of the controller for an action', async () => {
-    const fetchRecord = {
-      handler: ({ fetchRecord }: HandlerContext) => fetchRecord()
-    }
-    const request = createAuthorsRequest({
-      scope: 'ada',
-      mixins: [defineMixin({ scope: 'grace', actions: { 'get :id': true } })],
-      actions: {
-        'get': { scope: 'grace' },
-        'get :id/ada': fetchRecord,
-        'get :id/grace': { ...fetchRecord, scope: 'grace' }
-      }
-    })
-    const { data } = await request('GET', 'authors')
-    expect(data).toEqual([{ id: 2, name: 'Grace' }])
-    for (const [path, status] of [
-      // The scope of the controller wins over the one of its mixins:
-      ['authors/1', 200],
-      ['authors/2', 404],
-      ['authors/1/ada', 200],
-      ['authors/2/ada', 404],
-      ['authors/1/grace', 404],
-      ['authors/2/grace', 200]
-    ] as const) {
-      expect((await request('GET', path)).status).toBe(status)
-    }
   })
 
   it.each([

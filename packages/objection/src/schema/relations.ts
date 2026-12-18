@@ -255,12 +255,7 @@ export function convertRelation(schema: PlainObject, models: Models) {
       // Create a new modify function that merges scope and modify:
       const origModify = modify
       modify = (query: QueryBuilder) => {
-        query.applyScope(
-          ...asArray(scope),
-          // Pass `false` for `checkAllowedScopes`, to always allow scopes
-          // that are defined on relations to be applied.
-          false
-        )
+        query.applyScope(...asArray(scope))
         if (origModify) {
           query.modify(origModify)
         }

@@ -7,6 +7,7 @@ import {
 } from './test/createTestApp.ts'
 import {
   defineModelController,
+  type Find,
   type ModelControllerDefinition
 } from './index.ts'
 import { createRequest } from './test/createRequest.ts'
@@ -76,6 +77,11 @@ const actions = {
   'patch :id': true
 } as const
 
+const withScope =
+  (scope: string): Find =>
+  query =>
+    query.withScope(scope)
+
 describe('saves of model controllers', () => {
   let app: ReturnType<typeof createTestApp>
   let request: ReturnType<typeof createRequest>
@@ -95,18 +101,26 @@ describe('saves of model controllers', () => {
         actions,
         ...definition
       })
-    const graph = { scope: 'withSteps', graph: true }
+    const graph = { find: withScope('withSteps'), graph: true }
     request = createRequest(app, [
       define('plans', graph),
       define('delta-plans', { ...graph, delta: true }),
-      define('step-plans', { scope: 'withStep', graph: true, delta: true }),
+      define('step-plans', {
+        find: withScope('withStep'),
+        graph: true,
+        delta: true
+      }),
       define('whole-plans', {
         ...graph,
         delta: true,
         actions: { ...actions, 'patch :id': { delta: false } }
       }),
-      define('plain-plans', { scope: 'withSteps', delta: true }),
-      define('named-plans', { scope: 'nameOnly' }),
+      define('plain-plans', { find: withScope('withSteps'), delta: true }),
+      define('named-plans', { find: withScope('nameOnly') }),
+      define('cheap-plans', {
+        find: query => query.where('name', 'Cheap').withScope('withSteps'),
+        graph: true
+      }),
       define('notes', { model: Note }),
       define('touched-notes', {
         model: Note,
@@ -184,6 +198,25 @@ describe('saves of model controllers', () => {
       const { status } = await request('PATCH', 'plans/0', { name: 'x' })
       expect(status).toBe(404)
     })
+
+    it('saves the records that `find` finds by conditions', async () => {
+      const plan = await insertPlan()
+      const cheap = await Plan.query().insertGraphAndFetch({
+        name: 'Cheap',
+        steps: [{ title: 'Three' }]
+      })
+      const steps = [{ title: 'New' }]
+      const hidden = await request('PATCH', `cheap-plans/${plan.id}`, { steps })
+      expect(hidden.status).toBe(404)
+      const { status, data } = await request(
+        'PATCH',
+        `cheap-plans/${cheap.id}`,
+        { steps }
+      )
+      expect(status).toBe(200)
+      expect(data.steps).toMatchObject(steps)
+      expect(await getTitles()).toEqual(['New', 'One', 'Two'])
+    })
   })
 
   describe('with properties that clients may not write', () => {
@@ -225,6 +258,15 @@ describe('saves of model controllers', () => {
       expect(status).toBe(201)
       expect(data.step.title).toBe('Only')
       expect(await getAmounts()).toEqual([null, null])
+    })
+
+    it('saves graphs without their single related record', async () => {
+      const { status, data } = await request('POST', 'step-plans', {
+        name: 'New',
+        step: null
+      })
+      expect(status).toBe(201)
+      expect(data).toMatchObject({ name: 'New', step: null })
     })
 
     it('keeps the id of the path', async () => {

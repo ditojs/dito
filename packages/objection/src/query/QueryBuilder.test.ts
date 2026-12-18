@@ -10,55 +10,6 @@ describe('QueryBuilder: chainable configuration methods', () => {
     const query = Item.query()
     expect(query.omit('name')).toBe(query)
   })
-
-  it('returns the query builder from allowScope()', () => {
-    const query = Item.query()
-    expect(query.allowScope('published')).toBe(query)
-  })
-
-  it('returns the query builder from clearAllowScope()', () => {
-    const query = Item.query()
-    expect(query.clearAllowScope()).toBe(query)
-  })
-})
-
-describe('QueryBuilder: child queries', () => {
-  class Recipe extends Model {
-    static scopes = {
-      quick: (query: QueryBuilder) => query.where('minutes', '<', 30)
-    }
-  }
-
-  it('inherits the allowed scopes of a parent of the same model', () => {
-    const parent = Recipe.query().allowScope('quick')
-    const child = Recipe.query().childQueryOf(parent)
-    expect(() => child.withScope('quick')).not.toThrow()
-    expect(() => child.withScope('vegan')).toThrow(
-      `Query scope 'vegan' is not allowed.`
-    )
-  })
-
-  it('does not allow scopes with the names of object methods', () => {
-    const query = Recipe.query().allowScope('quick')
-    expect(() => query.withScope('toString')).toThrow(
-      `Query scope 'toString' is not allowed.`
-    )
-  })
-
-  it('does not share the allowed scopes with the parent', () => {
-    const parent = Recipe.query().allowScope('quick')
-    const child = Recipe.query().childQueryOf(parent).allowScope('vegan')
-    expect(() => child.withScope('vegan')).not.toThrow()
-    expect(() => parent.withScope('vegan')).toThrow(
-      `Query scope 'vegan' is not allowed.`
-    )
-  })
-
-  it('allows all scopes when the parent allows all', () => {
-    const parent = Recipe.query()
-    const child = Recipe.query().childQueryOf(parent)
-    expect(() => child.withScope('vegan')).not.toThrow()
-  })
 })
 
 describe('QueryBuilder: write queries in other databases', () => {

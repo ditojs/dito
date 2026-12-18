@@ -13,8 +13,10 @@ import {
 import {
   defineDateRangeFilter,
   defineFilter,
+  defineListAction,
   defineModelController,
   defineTextFilter,
+  type Find,
   type ModelControllerDefinition
 } from './index.ts'
 import { createRequest } from './test/createRequest.ts'
@@ -38,6 +40,8 @@ class Book extends Model {
     titleOnly: (query: any) => query.select('title')
   }
 }
+
+const modern: Find = query => query.withScope('modern')
 
 const filters = {
   // A schema alone filters by the property of its name:
@@ -119,8 +123,11 @@ describe('lists of model controllers', () => {
       'Dune',
       'Neuromancer'
     ])
-    expect(await getTitles('order=year%20desc&limit=1')).toEqual([
-      'Neuromancer'
+    expect(await getTitles('order=year%20desc')).toEqual([
+      'Neuromancer',
+      'Dune',
+      'Ulysses',
+      'Emma'
     ])
     expect((await get('books?order=isbn')).status).toBe(400)
   })
@@ -244,7 +251,7 @@ describe('lists of model controllers', () => {
           path: 'novels',
           authorize: true,
           filters: { search: defineTextFilter(['title', 'isbn']) },
-          modify(novels) {
+          find(novels) {
             query = novels.resolve([])
           },
           actions: { get: true }
@@ -279,60 +286,150 @@ describe('lists of model controllers', () => {
       expect(await getStatus('filter=since:1900', {})).toBe(400)
       expect(await getStatus('filter=since', { filters })).toBe(400)
       expect(await getStatus('filter=since:"1900', { filters })).toBe(400)
-      expect(
-        await getStatus('filter=since:1900', { filters, allowParam: 'order' })
-      ).toBe(400)
-      expect(
-        await getStatus('filter[]=since:1900', {
-          filters,
-          allowParam: ['filter', 'order']
-        })
-      ).toBe(200)
+      // Also in the array notation that axios sends:
+      expect(await getStatus('filter[]=since:1900', { filters })).toBe(200)
     })
   })
 
-  it('applies the scope of the controller to all reads', async () => {
-    const definition = { scope: 'modern' }
-    expect(await getTitles('order=year', definition)).toEqual([
-      'Dune',
-      'Neuromancer'
-    ])
-    expect((await get('books/1', definition)).status).toBe(404)
-    expect((await get('books/2', definition)).status).toBe(200)
-  })
-
-  it('applies the scopes that requests may use', async () => {
-    const path = 'books/2?scope=titleOnly'
-    const { data } = await get(path, { allowScope: 'titleOnly' })
-    expect(data).toEqual({ title: 'Dune' })
-    expect((await get(path, { allowScope: true })).data).toEqual(data)
-    // None by default:
-    expect(await get(path)).toMatchObject({
-      status: 400,
-      data: { message: `Query scope 'titleOnly' is not allowed.` }
-    })
-  })
-
-  it('refuses the names of object methods as scopes and properties', async () => {
-    for (const query of [
-      'scope=toString', 'order=__proto__', 'order=toString'
+  it('applies `find` of the controller to all reads', async () => {
+    for (const find of [
+      modern,
+      (query => query.where('year', '>', 1950)) satisfies Find
     ]) {
+      expect(await getTitles('order=year', { find })).toEqual([
+        'Dune',
+        'Neuromancer'
+      ])
+      expect((await get('books/1', { find })).status).toBe(404)
+      expect((await get('books/2', { find })).status).toBe(200)
+    }
+  })
+
+  it('passes the context of the request to `find`', async () => {
+    const request = createRequest(
+      app,
+      [
+        defineModelController({
+          model: Book,
+          path: 'books',
+          authorize: true,
+          find: (query, { user }) => query.where('year', user!.id),
+          actions: { get: true }
+        })
+      ],
+      { users: { getUser: () => ({ id: 1922 }) } }
+    )
+    const { data } = await request('GET', 'books')
+    expect(data).toMatchObject([{ title: 'Ulysses' }])
+  })
+
+  it('refuses the names of object methods as properties', async () => {
+    for (const query of ['order=__proto__', 'order=toString']) {
       expect((await get(`books?${query}`)).status).toBe(400)
     }
   })
 
-  it('restricts what requests may use', async () => {
-    const getStatus = async (
-      query: string,
+  it('only takes `filter`, `order` and `range` from requests', async () => {
+    const { status, data } = await get('books?scope=modern')
+    expect(status).toBe(400)
+    expect(data.message).toBe(`Query parameter 'scope' is not allowed.`)
+    for (const query of ['limit=1', 'offset=1', 'unknown=1']) {
+      expect((await get(`books?${query}`)).status).toBe(400)
+    }
+    expect((await get('books?order=year')).status).toBe(200)
+  })
+
+  it('reads the parameters of lists only in lists', async () => {
+    const { status, data } = await get('books/2?filter=since:2000', {
+      filters
+    })
+    expect(status).toBe(200)
+    expect(data.title).toBe('Dune')
+  })
+
+  describe('with list actions', () => {
+    const list = async (
+      path: string,
       definition: Partial<ModelControllerDefinition>
-    ) => (await get(`books?${query}`, definition)).status
-    const scoped = { scope: 'modern', allowScope: [] }
-    expect(await getStatus('scope=titleOnly', scoped)).toBe(400)
-    expect(await getStatus('scope=modern', scoped)).toBe(200)
-    expect(await getStatus('scope=titleOnly', { allowScope: false })).toBe(400)
-    expect(await getStatus('limit=1', { allowParam: ['order'] })).toBe(400)
-    expect(await getStatus('order=year', { allowParam: 'order' })).toBe(200)
-    expect(await getStatus('unknown=1', {})).toBe(400)
+    ) => {
+      const { status, data } = await get(path, { filters, ...definition })
+      return status === 200
+        ? (data.results ?? data).map(({ title }: Book) => title)
+        : status
+    }
+
+    it("lists the records of `find` on top of the controller's", async () => {
+      const definition = {
+        find: modern,
+        actions: {
+          'get early': defineListAction(query =>
+            query.where('year', '<', 1980)
+          ),
+          'get late': defineListAction({
+            find: query => query.where('year', '>', 1980)
+          }),
+          'get all': defineListAction()
+        }
+      }
+      expect(await list('books/early', definition)).toEqual(['Dune'])
+      expect(await list('books/late', definition)).toEqual(['Neuromancer'])
+      expect(await list('books/all?order=year', definition)).toEqual([
+        'Dune',
+        'Neuromancer'
+      ])
+    })
+
+    it('applies the parameters of the request', async () => {
+      const actions = { 'get all': defineListAction() }
+      expect(
+        await list('books/all?filter=since:1900&order=year%20desc&range=1,2', {
+          actions
+        })
+      ).toEqual(['Dune', 'Ulysses'])
+      expect(await list('books/all?scope=modern', { actions })).toBe(400)
+    })
+
+    it('lists at most its own `maxRows` rows', async () => {
+      const definition = {
+        maxRows: 3,
+        actions: {
+          'get some': defineListAction(),
+          'get few': defineListAction({ maxRows: 1 }),
+          'get all': defineListAction({ maxRows: Infinity })
+        }
+      }
+      expect(await list('books/some', definition)).toBe(400)
+      expect(await list('books/some?range=0,2', definition)).toHaveLength(3)
+      expect(await list('books/few?range=0,1', definition)).toBe(400)
+      expect(await list('books/all', definition)).toHaveLength(4)
+    })
+
+    it('fetches the records for handlers', async () => {
+      const definition = {
+        find: modern,
+        actions: {
+          'get titles': async ({ fetchRecords }) => {
+            const books: Book[] = await fetchRecords({
+              find: query => query.orderBy('year', 'desc'),
+              maxRows: 2
+            })
+            return books.map(({ title }) => ({ title: title.toUpperCase() }))
+          },
+          'get :id/title': async ({ fetchRecord }) => [
+            await fetchRecord(query => query.select('title')),
+            await fetchRecord({ find: query => query.where('year', 0) }).catch(
+              ({ status }) => ({ title: status })
+            )
+          ]
+        }
+      } satisfies Partial<ModelControllerDefinition>
+      expect(await list('books/titles', definition)).toEqual([
+        'NEUROMANCER',
+        'DUNE'
+      ])
+      expect(await list('books/2/title', definition)).toEqual(['Dune', 404])
+      expect(await list('books/1/title', definition)).toBe(404)
+    })
   })
 
   it('lists at most `maxRows` rows', async () => {
@@ -345,20 +442,12 @@ describe('lists of model controllers', () => {
     expect(data.message).toBe(
       'Unable to list more than 3 rows without a `range`.'
     )
-    expect(await getStatus('offset=1', 3)).toBe(200)
     expect(await getStatus('range=0,2', 3)).toBe(200)
     expect(await getStatus('range=1,4', 3)).toBe(400)
-    expect(await getStatus('limit=3', 3)).toBe(200)
-    expect(await getStatus('limit=4', 3)).toBe(400)
-    // Whichever of the two comes last applies:
-    expect(await getStatus('range=0,1&limit=4', 3)).toBe(400)
-    expect(await getStatus('limit=4&range=0,1', 3)).toBe(400)
     // Also in the array notation that axios sends:
     expect(await getStatus('range[]=0,2', 3)).toBe(200)
     expect(await getStatus('range[]=0,3', 3)).toBe(400)
     expect(await getStatus('range[]=0&range[]=3', 3)).toBe(400)
-    expect(await getStatus('limit[]=3', 3)).toBe(200)
-    expect(await getStatus('limit[]=4', 3)).toBe(400)
     expect(await getStatus('range=0,3', Infinity)).toBe(200)
     expect(await getStatus('', Infinity)).toBe(200)
     // 1000 by default:
@@ -371,12 +460,7 @@ describe('lists of model controllers', () => {
     'range=3,1',
     'range=,',
     'range=1',
-    'range=1.5,3',
-    'limit=-1',
-    'limit=two',
-    'limit=',
-    'offset=-1',
-    'offset=1.5'
+    'range=1.5,3'
   ])('answers %s with 400', async query => {
     expect((await get(`books?${query}`)).status).toBe(400)
   })
@@ -396,7 +480,7 @@ describe('lists of model controllers', () => {
       }
     }
     expect(
-      await getTitles('shout=true&order=year&limit=1', definition)
+      await getTitles('shout=true&filter=year:1815', { filters, ...definition })
     ).toEqual(
       ['EMMA']
     )

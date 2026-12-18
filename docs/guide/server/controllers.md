@@ -565,41 +565,36 @@ middleware and nested `controllers` in the same way.
 
 ### Query parameters
 
-`get`, `get :id` and `delete :id` apply the
-[query parameters](queries.md#query-parameters) of the request: `scope`,
-`filter`, `order`, `range`, `limit` and `offset`. Unknown parameters respond
-with 400. A `get` with `range` responds with `{ total, results }`:
+`get` applies three query parameters of the request: `filter`, `order` and
+`range`. Other parameters respond with 400. A `get` with `range` responds
+with `{ total, results }`:
 
 ```
-GET /api/books?scope=published&order=title&range=0,19
+GET /api/books?order=title&range=0,19
 GET /api/books?filter=price:10,20&filter=title:"contains","garden"
 ```
+
+- `filter` applies the [filters](#filters) of the controller.
+- `order` sorts by a property that clients see, `asc` or `desc`:
+  `order=title desc`. A third word, `first` or `last`, places the `null`
+  values.
+- `range` is the first and the last row, counted from 0.
 
 ### Settings
 
 These settings apply to the queries of the default handlers:
 
-- `scope` adds [scopes](queries.md#scopes) to all queries. Actions can have
-  their own `scope`, in place of the controller's.
-- `allowScope` lists the scopes that requests may use with the `scope`
-  parameter: none by default, as scopes are written for the code of the
-  server. It takes a name, a list, or `true` for all. The scopes of `scope`
-  are always allowed.
+- `find` changes the queries of all actions, see
+  [Finding records](#finding-records).
 - `filters` declares the filters that requests may use with the `filter`
   parameter, see [Filters](#filters).
-- `allowParam` restricts the query parameters that requests may use, by
-  default all of them. It takes a name or a list.
 - `post` and `patch :id` only write what clients may: they leave out
   [hidden](models.md) properties and versions in the body, also in the
   related records of graphs, and `patch :id` the id, which the path gives.
-- `maxRows` is the most rows that `get` lists, 1000 by default. Longer lists
-  answer 400 and need a `range` or `limit` within it, both if a request sends
-  both. The admin sends a `range` for lists that
-  [paginate](../admin/views.md). Set a higher number, or `Infinity` for no
-  limit.
-- `modify` changes all queries by the request, such as to only find the
-  records of the user. Actions can have their own, in place of the
-  controller's.
+- `maxRows` is the most rows that a list answers, 1000 by default. Longer
+  lists answer 400 and need a `range` within it. The admin sends a `range`
+  for lists that [paginate](../admin/views.md). Set a higher number, or
+  `Infinity` for no limit.
 - `graph: true` saves with the [graph methods](queries.md#graphs), so that
   `post` and `patch :id` also save the related records in the body.
 
@@ -608,19 +603,88 @@ export const books = defineModelController({
   model: Book,
   path: 'books',
   authorize: true,
-  scope: 'published',
-  allowScope: ['inStock', 'withChapters'],
+  find: query => query.withScope('published'),
   filters: { title: defineTextFilter() },
-  allowParam: ['scope', 'filter', 'order', 'range'],
+  actions: { 'get': true, 'get :id': true }
+})
+```
+
+### Finding records
+
+`find` is a function that changes the query of every action, by the request:
+which records the controller finds, and what it loads of them, such as their
+[scopes](queries.md#scopes) and relations. With it, customers only find their
+own orders, in the list, by id, and in `fetchRecord()` of their own actions.
+Record actions respond with 404 for the others:
+
+```js
+export const orders = defineModelController({
+  model: Order,
+  path: 'orders',
+  authorize: 'customer',
+  find: (query, { user }) =>
+    query.where('customerId', user.id).withScope('withLines'),
+  actions: { 'get': true, 'get :id': true, 'patch :id': true }
+})
+```
+
+Saves have to leave their records where `find` finds them: `post` and
+`patch :id` respond with 404 and roll back when the saved record falls outside
+of it, such as an order that a customer moves to another customer. Saves in
+[relations](#relations) also keep their records in the parent. With
+`transacted: false`, there is nothing to roll back, and the save stays.
+
+`find` doesn't set what `post` inserts: set such values in its handler, see
+[Custom actions](#custom-actions). `delete :id` only deletes records that
+`find` finds, and runs without the scopes that it adds.
+
+`find` says which records exist for a user, not who may run an action: that
+stays with `authorize`, see [Authorization](#authorization).
+
+### List actions
+
+A controller often has more than one list: the one of its `get`, and others
+for the options of a select, or for a part of its records.
+`defineListAction()` declares such a list. It takes a `find` of its own, which
+runs after the one of the controller, so it can only narrow down what the
+controller finds:
+
+```js
+import { defineListAction, defineModelController } from '@ditojs/objection'
+
+export const books = defineModelController({
+  model: Book,
+  path: 'books',
+  authorize: true,
+  find: query => query.withScope('published'),
   actions: {
     'get': true,
-    'get :id': { scope: ['published', 'withChapters'] }
+
+    // GET /api/books/recent
+    'get recent': defineListAction(query =>
+      query.where('publishedAt', '>', getLastMonth())
+    ),
+
+    // GET /api/books/options, all of them for a select:
+    'get options': defineListAction({
+      find: query => query.select('id', 'title'),
+      maxRows: Infinity
+    })
   }
 })
 ```
 
-`delete :id` finds its record without the scopes of the controller, but with
-those of the request.
+These lists take the same [query parameters](#query-parameters) as `get`,
+and the `maxRows` of the controller unless they set their own. Handlers that
+do more with a list load it with `fetchRecords()`, which takes the same
+argument:
+
+```js
+'get titles': async ({ fetchRecords }) => {
+  const books = await fetchRecords({ maxRows: Infinity })
+  return books.map(({ title }) => title)
+}
+```
 
 ### Filters
 
@@ -681,34 +745,6 @@ GET /api/books?filter=title:"contains","garden"&filter=price:5,20
 - `defineTextFilter()` and `defineDateRangeFilter()` take what the admin's
   `text` and `date-range` [filters](../admin/lists.md) send, and filter by
   the property of their name, or by those they are given.
-
-With `modify`, customers only find their own orders, in the list, by id, and
-in `fetchRecord()` of their own actions. Record actions respond with 404 for the
-others:
-
-```js
-export const orders = defineModelController({
-  model: Order,
-  path: 'orders',
-  authorize: 'customer',
-  modify: (query, { user }) => query.where('customerId', user.id),
-  actions: { 'get': true, 'get :id': true, 'patch :id': true }
-})
-```
-
-Saves have to leave their records where `modify` finds them: `post` and
-`patch :id` respond with 404 and roll back when the saved record falls outside
-of it, such as an order that a customer moves to another customer. Saves in
-[relations](#relations) also keep their records in the parent. With
-`transacted: false`, there is nothing to roll back, and the save stays.
-
-`modify` doesn't set what `post` inserts: set such values in its handler, see
-[Custom actions](#custom-actions). In relations, the `modify` of the parent's
-`get :id` also decides which parents are found, and for changes also that of
-its `patch :id`.
-
-`modify` says which records exist for a user, not who may run an action: that
-stays with `authorize`, see [Authorization](#authorization).
 
 ### Stale saves
 
@@ -848,11 +884,11 @@ export const notes = defineModelController({
 ```
 
 `createQuery()` returns a new query of the controller's model on each call,
-with the `scope` and `modify` of the action, in its transaction. It leaves out
-the `scope`, `filter`, `order` and `range` parameters of the request, which
-only the default handlers apply. Middleware reads it as `c.var.createQuery`.
-Queries of other models, or without the settings of the action, take `em`:
-`Change.query(em)`.
+with the `find` of the controller, in the transaction of the action. It leaves
+out the `filter`, `order` and `range` parameters of the request, which
+`fetchRecords()` applies, see [List actions](#list-actions). Middleware reads
+it as `c.var.createQuery`. Queries of other models, or without the `find` of
+the controller, take `em`: `Change.query(em)`.
 
 A handler that doesn't call `next()` replaces the default one. An action with
 its own `query` schema keeps the parameters of the schema to its handler, and
@@ -877,9 +913,10 @@ context has two more keys:
 
 - `id` is the id of the path, converted to the type of the model's id. Invalid
   ids respond with 400.
-- `fetchRecord()` loads the record through the scopes of the action, or responds
-  with 404. Each call reads it again, so that an action can respond with what
-  it changed.
+- `fetchRecord()` loads the record through the `find` of the controller, or
+  responds with 404. Each call reads it again, so that an action can respond
+  with what it changed. It takes a `find` of its own, to load more or less of
+  the record: `fetchRecord(query => query.withScope('withChapters'))`.
 
 ```js
 // POST /api/books/:id/publish
@@ -970,13 +1007,13 @@ gives the path, hyphenated when `app.normalizePaths` is set in the
   them, also one that another parent holds: in a has-many relation it then
   moves to this parent, as when a page moves in a tree. Make the relation an
   owner where each user has their own parents.
-- All actions only find the records of the parent, and the parent has to exist
-  in the scope of its `get :id`.
+- All actions only find the records of the parent, which the `find` of its
+  controller has to find.
 - In the context, `parentId` is the id of the parent, while `id` and
   `fetchRecord()` are those of the related record.
-- Relations use the `graph`, `delta`, `transacted` and
-  [graph scopes](queries.md#graph-scopes) of their controller, unless they set
-  their own. They don't use its mixins or middleware.
+- Relations use the `graph`, `delta` and `transacted` of their controller,
+  unless they set their own. They don't use its `find`, mixins or
+  middleware.
 - Relations that hold a single record aren't routed.
 
 A relation is part of its parent: reading it needs the authorization of the

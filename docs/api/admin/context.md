@@ -290,7 +290,8 @@ The query parameters of the current URL.
 context.sourceQuery: Record<string, any> | null
 ```
 
-The query of the nearest list, e.g. its scope, page, order and filters. `null`
+The query of the nearest list as the server reads it, e.g. its page, order and
+filters, with those of its scope. `null`
 outside of lists, inside forms and in `itemLabel()`.
 
 ### user

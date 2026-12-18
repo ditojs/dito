@@ -937,7 +937,7 @@ describe('useSource()', () => {
       })
       expect(getComponent('books')!.listQuery.query.scope).toBe('recent')
       expect(request).toHaveBeenCalledWith(
-        expect.objectContaining({ url: '/books', query: { scope: 'recent' } })
+        expect.objectContaining({ url: '/books', query: {} })
       )
     })
 
