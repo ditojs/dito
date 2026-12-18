@@ -95,6 +95,16 @@ describe('shapes', () => {
     ])
   })
 
+  it('loads all columns of relations with `true`', async () => {
+    expect(
+      await find(Book, {
+        columns: { title: true },
+        with: { author: true },
+        where: { year: 1843 }
+      })
+    ).toEqual([{ title: 'Engines', author: { id: 1, name: 'Ada' } }])
+  })
+
   it('applies the shapes of relations, also nested ones', async () => {
     expect(
       await find(Author, {
@@ -163,7 +173,7 @@ describe('shapes', () => {
       { columns: { title: false } },
       "Unsupported value of the column 'title': only `true`."
     ],
-    [{ with: { author: true } }, `Invalid shape of the relation 'author'.`],
+    [{ with: { author: false } }, `Invalid shape of the relation 'author'.`],
     [
       { where: { year: undefined } },
       `Invalid value to compare 'year' with: undefined. ` +

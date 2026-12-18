@@ -624,7 +624,7 @@ loads of them. It is a shape, plain data with these keys, all optional:
   Without it, all are loaded. [Hidden](models.md) properties are never sent,
   whatever it names.
 - `with` names the relations to load, each with a shape of its own, which can
-  have all of these keys again. `{}` loads all properties of a relation.
+  have all of these keys again. `true` loads all properties of a relation.
 - `where` holds the conditions by property, which all have to hold:
   `{ customerId: 1 }`. An object compares with `eq`, `ne`, `gt`, `gte`, `lt`,
   `lte`, `in`, `notIn`, `like`, `notLike`, `ilike`, `notIlike`,

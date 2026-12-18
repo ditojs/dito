@@ -654,13 +654,13 @@ which `fetchRecords()` applies.
 function of the [handler context](#handler-context) that returns one. Their
 types are `Shape` and `Find`:
 
-| Key       | Type                              | Description                                                                            |
-| --------- | --------------------------------- | -------------------------------------------------------------------------------------- |
-| `columns` | `Record<string, true>`            | The properties to load. All without it.                                                |
-| `with`    | `Record<string, Shape>`           | The relations to load, each with its own shape. `{}` loads all properties.             |
-| `where`   | `object`                          | The conditions by property, see below.                                                 |
-| `orderBy` | `Record<string, 'asc' \| 'desc'>` | The properties to sort by, in their order.                                             |
-| `query`   | `(query: QueryBuilder) => void`   | Changes the query of Objection after the rest is applied, for what the data can't say. |
+| Key       | Type                              | Description                                                                                |
+| --------- | --------------------------------- | ------------------------------------------------------------------------------------------ |
+| `columns` | `Record<string, true>`            | The properties to load. All without it.                                                    |
+| `with`    | `Record<string, Shape \| true>`   | The relations to load, each with its own shape. `true` loads all properties, as `{}` does. |
+| `where`   | `object`                          | The conditions by property, see below.                                                     |
+| `orderBy` | `Record<string, 'asc' \| 'desc'>` | The properties to sort by, in their order.                                                 |
+| `query`   | `(query: QueryBuilder) => void`   | Changes the query of Objection after the rest is applied, for what the data can't say.     |
 
 Other keys throw. In `where`, a value compares for equality, and an object
 by its operators, which all have to hold:
