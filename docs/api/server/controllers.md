@@ -654,7 +654,7 @@ which `fetchRecords()` applies.
 `find` of a controller, of its relations and of its actions is a shape, the
 name of one of the [`shapes`](model.md#static-shapes) of the model, or a
 function of the [handler context](#handler-context) that returns either. Their
-types are `Shape` and `Find`:
+types are `Shape` and `Find`, and `Where` for the conditions:
 
 | Key       | Type                                      | Description                                                                                                                     |
 | --------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -688,9 +688,9 @@ controller's. So restrict which records a controller finds in `where`, or in
 The model controller also adds `fetchRecords()`:
 
 ```ts
-type Find = Shape | ((context: RequestContext) => Shape)
+type ListOptions = Find | { find?: Find; maxRows?: number }
 
-fetchRecords: (options?: Find | { find?: Find; maxRows?: number }) => Promise
+fetchRecords: (options?: ListOptions) => Promise
 ```
 
 It loads the list that the request asks for, through the `find` of the

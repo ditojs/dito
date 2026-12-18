@@ -71,11 +71,11 @@ export interface ApplicationStorages {}
 export interface ApplicationConfig {
   /** @defaultValue `production` */
   env?: LiteralUnion<'production' | 'development'>
-  /** Logging options, or `false` to turn off all logging. */
+  /** Logging options, or `false` to clear them. */
   log?:
     | false
     | {
-        /** Whether to turn off all logging */
+        /** Whether to clear the logging options, like `log: false`. */
         silent?: boolean
         errors?:
           | boolean

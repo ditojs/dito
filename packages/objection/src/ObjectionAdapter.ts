@@ -556,7 +556,6 @@ export class ObjectionAdapter<$Models extends Models = Models>
     return Object.keys(obj)[0]
   }
 
-  // @overridable
   async deleteExpiredRecords() {
     // Delete the records of each model on its own, so that one failing doesn't
     // stop the others, and throw their errors together:

@@ -662,7 +662,9 @@ describe('convertSchema()', () => {
     it('only accepts empty lists for items: false without a tuple', () => {
       const schema = { type: 'array', items: false }
       expect(validate(schema, [])).toEqual([])
-      expect(validate(schema, [1])).toHaveLength(1)
+      expect(validate(schema, [1])).toEqual([
+        { path: [], code: 'too_big', message: 'must be empty' }
+      ])
     })
   })
 

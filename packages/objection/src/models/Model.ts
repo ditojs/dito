@@ -698,15 +698,6 @@ const Implementation = class Model extends ObjectionModel {
     )
   }
 
-  // The version that follows `version`: the integer plus one, or the current
-  // time:
-  static getNextVersion(version: number | Date | null) {
-    // Integer versions are numbers:
-    return this.getProperty(this.versionProperty)!.type === 'integer'
-      ? ((version as number | null) ?? 0) + 1
-      : new Date()
-  }
-
   static getProperty(name: string): ModelProperty | null {
     const { properties } = this.definition
     let property = Object.hasOwn(properties, name) ? properties[name] : null

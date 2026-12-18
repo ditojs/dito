@@ -409,7 +409,10 @@ function convertValue(sources: SchemaObject[], context: Context) {
             )
           )
         } else {
-          let schema = z.array(rest ?? z.never())
+          // `items: false` allows no items:
+          let schema = rest
+            ? z.array(rest)
+            : z.array(z.unknown()).max(0, 'must be empty')
           if (minItems > 0) schema = schema.min(minItems)
           if (maxItems < Infinity) schema = schema.max(maxItems)
           return schema
