@@ -1,48 +1,72 @@
 # Application
 
-`Application` is the root of a Dito.js server. It holds the configuration and
-the Knex instance, and keeps the storages, services and models of the app. It
-doesn't handle requests: the controllers of an API do, and reach the models
-through the application, see [Controllers](controllers.md). A server normally
-creates one application and exports it:
+`Application` is the root of a Dito.js server. It holds the configuration, and
+keeps the storages and services of the app. It doesn't handle requests: the
+controllers of an API do. The models and the database belong to the
+[adapter](#the-adapter), which the controllers reach them through, see
+[Controllers](controllers.md). A server normally creates one application and
+exports it:
 
 ```js
 // src/server/app.js
 import { Application } from '@ditojs/app'
 import config from '../../config/index.js'
-import * as models from './models/index.js'
 import * as services from './services/index.js'
 
-const app = new Application({ config, models, services })
+const app = new Application({ config, services })
 
 export default app
 ```
 
-Besides the [configuration](configuration.md), the [models](models.md) and
-the [services](services.md), the constructor takes `events`, and `basePath`, the folder that relative paths start from, e.g. of
-`migrations/`, `seeds/` and disk storages. The
+Besides the [configuration](configuration.md) and the
+[services](services.md), the constructor takes `events`, and `basePath`, the
+folder that relative paths start from, e.g. of `migrations/`, `seeds/` and
+disk storages. The
 [`Application` API](../../api/server/application.md#constructor) lists all
 options. Storages aren't an option: the application creates them from
 `config.storages`.
 
+## The adapter
+
+The adapter creates the Knex instance from the `knex` configuration, and adds
+the [models](models.md). Create it right after the application, and export it
+too, so that the [command line tool](index.md#command-line-tool) can import
+it as its default:
+
+```js
+// src/server/adapter.js
+import { createObjectionAdapter } from '@ditojs/objection'
+import app from './app.js'
+import config from '../../config/index.js'
+import * as models from './models/index.js'
+
+const adapter = createObjectionAdapter(app, { knex: config.knex, models })
+
+export default adapter
+```
+
+It also takes the sessions and credentials of users, the cleanup of expired
+records and assets, and what it logs. The
+[`Adapter` API](../../api/server/adapter.md) lists all options and methods.
+
 ## Lifecycle
 
-Creating the application sets up the logger and Knex, and adds the storages,
-services and models. Nothing is initialized yet, and nothing connects to the
-database.
+Creating the application sets up the logger and adds the storages and
+services. Creating the adapter sets up Knex and adds the models. Nothing is
+initialized yet, and nothing connects to the database.
 
 `await app.start()` then:
 
-1. Calls `app.setup()`, which initializes the storages, then the services and
-   the models, in this order.
+1. Calls `app.setup()`, which initializes the storages, then the services, and
+   emits `'after:setup'`, when the adapter initializes the models.
 2. Emits `'before:start'`, which also starts the services.
-3. Starts the timer that deletes expired records, see
-   [`deleteExpiredRecords()`](../../api/server/application.md#deleteexpiredrecords).
-4. Emits `'after:start'`.
+3. Emits `'after:start'`, when the adapter starts the timer that deletes
+   expired records, see
+   [`deleteExpiredRecords()`](../../api/server/adapter.md#deleteexpiredrecords).
 
-`await app.stop()` stops the timer, emits `'before:stop'` and then
-`'after:stop'`, which also stops the services. `stop(timeout)` rejects when
-stopping takes longer than `timeout` milliseconds.
+`await app.stop()` emits `'before:stop'`, when the adapter stops the timer, and
+then `'after:stop'`, which also stops the services. `stop(timeout)` rejects
+when stopping takes longer than `timeout` milliseconds.
 
 A server passes the application to `serve()` of `@ditojs/server/node` as one
 of its `services`, which starts it before the server listens, and stops it
@@ -68,11 +92,12 @@ they are done:
 
 ```js
 import app from '../src/server/app.js'
+import adapter from '../src/server/adapter.js'
 
 await app.setup()
-const Book = app.getModel('Book')
+const Book = adapter.getModel('Book')
 console.log(await Book.count())
-await app.knex.destroy()
+await adapter.knex.destroy()
 ```
 
 ## Events
@@ -88,7 +113,6 @@ listener, or through `app.on()`:
 ```js
 const app = new Application({
   config,
-  models,
   events: {
     'after:start'() {
       this.logger.info('The bookshop is open')
@@ -112,18 +136,18 @@ The application has no middleware. Requests go through the Hono app that
 
 ## Accessing the application
 
-Every model has the application as `Model.app` and `model.$app`, every
-service as `this.app`. Controllers import it, or receive it where they are
-defined.
+Every model has the application as `Model.app` and `model.$app`, and its
+adapter as `Model.adapter`, every service has the application as `this.app`.
+Controllers import them, or receive them where they are defined.
 
-- `app.getModel(name)`, `app.getService(name)` and `app.getStorage(name)`
-  return what was registered, or `null`.
-- `app.models`, `app.services` and `app.storages` hold all of them.
-- `app.knex` is the Knex instance.
+- `app.getService(name)` and `app.getStorage(name)` return what was
+  registered, or `null`, and `app.services` and `app.storages` hold all of
+  them. The adapter does the same for models, with `adapter.getModel(name)`
+  and `adapter.models`, and holds the Knex instance as `adapter.knex`.
 - `app.logger` is a [Pino](https://getpino.io/) logger.
 - `app.requestLocals` holds the `transaction` of the current request while a
-  [transacted](controllers.md#transactions) action of an API with
-  `createObjectionAdapter(app)` runs. Code deep inside a service can use the
+  [transacted](controllers.md#transactions) action of an API with the
+  adapter runs. Code deep inside a service can use the
   request's transaction without passing it around:
 
   ```js
@@ -163,5 +187,5 @@ class BookshopApplication extends Application {
   }
 }
 
-const app = new BookshopApplication({ config, models })
+const app = new BookshopApplication({ config })
 ```

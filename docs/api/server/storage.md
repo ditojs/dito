@@ -257,7 +257,7 @@ const files = await storage.listFiles()
 
 Lists all files in the storage with the time of their last change, to find
 orphaned files with
-[`app.findOrphanedFiles()`](application.md#findorphanedfiles). Returns
+[`adapter.findOrphanedFiles()`](adapter.md#findorphanedfiles). Returns
 `Promise<{ key: string, lastModified: Date }[]>`, or `undefined` for storages
 that don't implement `_listFiles()`.
 

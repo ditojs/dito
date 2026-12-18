@@ -6,12 +6,12 @@ that comes in and save it to the database.
 
 The server consists of four packages:
 
-| Package             | What it is for                                                                                                                                 |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@ditojs/app`       | The application with its configuration, the models, queries, validation, storages and services, and the `dito` command.                        |
-| `@ditojs/server`    | Controllers and actions, the API that routes them, and the HTTP server.                                                                        |
-| `@ditojs/objection` | Connects the two: controllers of models, uploads to the storages, and the adapter that runs the actions of an API on the application's models. |
-| `@ditojs/auth`      | Users who log in, and their sessions.                                                                                                          |
+| Package             | What it is for                                                                                                                                                               |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ditojs/app`       | The application with its configuration, storages and services.                                                                                                               |
+| `@ditojs/server`    | Controllers and actions, the API that routes them, and the HTTP server.                                                                                                      |
+| `@ditojs/objection` | The models with their queries and validation, their controllers, uploads to the storages, the adapter that runs the actions of an API on the models, and the `dito` command. |
+| `@ditojs/auth`      | Users who log in, and their sessions.                                                                                                                                        |
 
 They build on these libraries:
 
@@ -42,10 +42,9 @@ class Book extends Model {
   }
 }
 
-const app = new Application({
-  config: {
-    knex: { client: 'postgresql', connection: { database: 'bookshop' } }
-  },
+const app = new Application()
+const adapter = createObjectionAdapter(app, {
+  knex: { client: 'postgresql', connection: { database: 'bookshop' } },
   models: { Book }
 })
 
@@ -65,7 +64,7 @@ const books = defineModelController({
 const hono = createHono()
 hono.route(
   '/api',
-  createApi({ controllers: [books], adapter: createObjectionAdapter(app) })
+  createApi({ controllers: [books], adapter })
 )
 
 await serve(hono, { port: 8080, services: [app] })
@@ -120,7 +119,7 @@ Knex supports PostgreSQL (`pg`), MySQL (`mysql2`), SQLite (`sqlite3` or
 `better-sqlite3`) and others, see
 [the Knex installation guide](https://knexjs.org/guide/#node-js). Dito.js is
 developed against PostgreSQL; a few features are PostgreSQL only, e.g.
-`knex.typeParsers` in the [configuration](configuration.md).
+`knex.typeParsers` in the [options of the adapter](../../api/server/adapter.md#options).
 
 Storing files in S3 needs
 [optional peer dependencies](../../api/server/storage.md).
@@ -152,6 +151,7 @@ config/
 src/
   server/
     app.js          creates and exports the application
+    adapter.js      creates and exports the adapter of the models
     index.js        serves the API
     models/
       index.js      exports all models
@@ -197,17 +197,29 @@ export default {
 }
 ```
 
-The application receives the configuration and the models:
+The application receives the configuration, and the adapter receives the
+`knex` configuration and the models:
 
 ```js
 // src/server/app.js
 import { Application } from '@ditojs/app'
 import config from '../../config/index.js'
-import * as models from './models/index.js'
 
-const app = new Application({ config, models })
+const app = new Application({ config })
 
 export default app
+```
+
+```js
+// src/server/adapter.js
+import { createObjectionAdapter } from '@ditojs/objection'
+import app from './app.js'
+import config from '../../config/index.js'
+import * as models from './models/index.js'
+
+const adapter = createObjectionAdapter(app, { knex: config.knex, models })
+
+export default adapter
 ```
 
 Controllers are plain objects. `defineModelController()` defines the
@@ -233,25 +245,22 @@ export const books = defineModelController({
 ```
 
 A separate file serves them, so that the command line tool can import the
-application without starting a server. `createApi()` turns the controllers
-into a Hono app, which `createHono()` routes at `/api`, and
-`createObjectionAdapter(app)` gives the actions the database of the
-application. `serve()` starts the application as one of its `services` before
-the server listens, and stops it once the server has closed:
+adapter without starting a server. `createApi()` turns the controllers
+into a Hono app, which `createHono()` routes at `/api`, and the adapter gives
+the actions the database of the application. `serve()` starts the application
+as one of its `services` before the server listens, and stops it once the
+server has closed:
 
 ```js
 // src/server/index.js
 import { createApi, createHono } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
-import { createObjectionAdapter } from '@ditojs/objection'
 import app from './app.js'
+import adapter from './adapter.js'
 import * as controllers from './controllers/index.js'
 
 const hono = createHono()
-hono.route(
-  '/api',
-  createApi({ controllers, adapter: createObjectionAdapter(app) })
-)
+hono.route('/api', createApi({ controllers, adapter }))
 
 await serve(hono, {
   host: process.env.HOST || '0.0.0.0',
@@ -266,34 +275,34 @@ the API and the server.
 
 ## Command line tool
 
-`@ditojs/app` installs a `dito` command. Its first argument is the command,
-its second the file to import: the migration commands import the
-configuration, the others the application. Add them to the scripts of your
+`@ditojs/objection` installs a `dito` command. Its first argument is the
+command, its second the file to import: the migration commands import the
+configuration, the others the adapter. Add them to the scripts of your
 `package.json`:
 
 ```json
 {
   "scripts": {
     "start": "node src/server/index.js",
-    "console": "dito console src/server/app.js",
+    "console": "dito console src/server/adapter.js",
     "db:migrate": "dito db:migrate config/index.js",
     "db:rollback": "dito db:rollback config/index.js",
     "db:reset": "dito db:reset config/index.js",
     "db:unlock": "dito db:unlock config/index.js",
-    "db:seed": "dito db:seed src/server/app.js",
-    "db:create_migration": "dito db:create_migration src/server/app.js",
-    "db:list_asset_config": "dito db:list_asset_config src/server/app.js"
+    "db:seed": "dito db:seed src/server/adapter.js",
+    "db:create_migration": "dito db:create_migration src/server/adapter.js",
+    "db:list_asset_config": "dito db:list_asset_config src/server/adapter.js"
   }
 }
 ```
 
 Further arguments follow the script name, e.g.
 `pnpm db:create_migration create_books Author Book`. The
-[CLI reference](../../api/server/application.md#cli) describes each command;
+[CLI reference](../../api/server/adapter.md#cli) describes each command;
 [Database](database.md) shows how to use them.
 
-`pnpm console` starts the application and a REPL with `app` and all models as
-globals, and awaits promises. It is useful to try out queries:
+`pnpm console` starts the application and a REPL with `app`, `adapter` and all
+models as globals, and awaits promises. It is useful to try out queries:
 
 ```text
 dito > Book.where('price', '<', 10).withGraph('author')

@@ -10,8 +10,8 @@ This page shows how to set them up. The
 
 ## Models
 
-Users, sessions and credentials are models of the application, with the mixins
-of `@ditojs/app`:
+Users, sessions and credentials are models of the adapter, with the mixins of
+`@ditojs/objection`:
 
 ```js
 import {
@@ -40,19 +40,20 @@ and `CredentialMixin` the passkeys and TOTP secrets of the users. See
 [Models: mixins](models.md#mixins) and the
 [Mixins API](../../api/server/model.md#mixins).
 
-The configuration of the application names the models that store the sessions
-and the credentials. Both are needed, also without passkeys and TOTP:
+The options of the [adapter](application.md#the-adapter) name the models that
+store the sessions and the credentials. Both are needed, also without passkeys
+and TOTP:
 
 ```js
-// config/index.js
-export default {
-  app: {
-    session: { modelClass: 'Session' },
-    authentication: {
-      credentials: { modelClass: 'Credential' }
-    }
+// src/server/adapter.js
+const adapter = createObjectionAdapter(app, {
+  knex: config.knex,
+  models,
+  session: { modelClass: 'Session' },
+  authentication: {
+    credentials: { modelClass: 'Credential' }
   }
-}
+})
 ```
 
 Create the tables of the three models with a migration, and run it:
@@ -98,17 +99,17 @@ static properties = {
 ## Creating users
 
 `createUsers()` takes the user model, and the adapter that stores its users,
-sessions and credentials: `createObjectionAdapter(app)` of `@ditojs/objection`,
-the same adapter that the API uses. Call it once the application is set up:
+sessions and credentials: the [adapter](application.md#the-adapter) of
+`@ditojs/objection`, the same that the API uses. Call it once the application
+is set up:
 
 ```js
 import { createUsers } from '@ditojs/auth'
-import { createObjectionAdapter } from '@ditojs/objection'
+import app from './app.js'
+import adapter from './adapter.js'
 import { User } from './models/index.js'
 
 await app.setup()
-
-const adapter = createObjectionAdapter(app)
 
 const users = createUsers(User, {
   adapter,
@@ -303,7 +304,7 @@ the cookie without `Secure`: tell it with the `proxy` option of
 The session is saved when its value changes, also when the action fails, and
 each save moves its expiry to `expiresAfter` from then. Sessions are read and
 saved outside of the transactions of actions.
-[`app.deleteExpiredRecords()`](../../api/server/application.md#deleteexpiredrecords)
+[`adapter.deleteExpiredRecords()`](../../api/server/adapter.md#deleteexpiredrecords)
 deletes the expired ones.
 
 `useSession()` returns the session of the running request, in the handlers

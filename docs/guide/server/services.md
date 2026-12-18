@@ -45,7 +45,7 @@ export * from './MailService.js'
 // src/server/app.js
 import * as services from './services/index.js'
 
-const app = new Application({ config, models, services })
+const app = new Application({ config, services })
 ```
 
 ```js

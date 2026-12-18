@@ -1,12 +1,17 @@
 # Configuration
 
 The application receives its configuration as one plain object, the `config`
-option of `new Application()`. Dito.js reads the keys described here; you can
-add your own keys for your app, and read them through `app.config`.
+option of `new Application()`. The application reads the keys described here;
+you can add your own keys for your app, and read them through `app.config`.
 
 [`ApplicationConfig`](../../api/server/application.md#applicationconfig) in
 the API reference lists every key with its type and default. This page
 explains what the keys are for.
+
+The database, the models, the sessions and credentials of users and the
+cleanup of assets are options of the [adapter](application.md#the-adapter)
+instead, which the app creates with `createObjectionAdapter(app, options)`, see
+[`Adapter`](../../api/server/adapter.md#options).
 
 ## Example
 
@@ -27,10 +32,11 @@ export default {
 
   app: {
     normalizePaths: true,
-    session: { modelClass: 'Session' },
     keys: [env.APP_KEY]
   },
 
+  // Not read by the application, but passed on by `adapter.js` to the adapter,
+  // and read by the migration commands of the command line tool:
   knex: {
     client: 'postgresql',
     connection: {
@@ -57,10 +63,6 @@ export default {
 
   services: {
     mail: { from: 'orders@bookshop.example.com' }
-  },
-
-  assets: {
-    deleteUnusedAfter: '24h'
   }
 }
 ```
@@ -71,9 +73,10 @@ export default {
   read it: it is there for your app, e.g. to serve the admin from its sources
   in development.
 - `log`: `log.errors` controls how errors are logged, see
-  [Errors](errors.md#logging), and `log.silent` turns off all logging. SQL,
-  and the JSON schemas and relation mappings that Dito.js builds from the
-  model definitions, are logged with the `log` option of the adapter. See
+  [Errors](errors.md#logging), and `log.silent` turns off the logging of the
+  adapter. SQL, and the JSON schemas and relation mappings that Dito.js builds
+  from the model definitions, are logged with the [`log` option of the
+  adapter](../../api/server/adapter.md#log). See
   [`config.log`](../../api/server/application.md#configlog).
 - `logger`: [Pino](https://getpino.io/) options for the application logger.
   Pretty printing is on by default; set `prettyPrint: false` to log JSON lines,
@@ -87,24 +90,10 @@ export default {
   - `keys`: the secret keys that sign uploaded files, see
     [Storages](storages.md#signatures). Dito.js removes them from
     `app.config`.
-  - `session` and `authentication`: the models that store the sessions and
-    credentials of users who log in, see [Users](users.md).
-
-- `knex`: the [Knex configuration](https://knexjs.org/guide/#configuration-options).
-  Without `knex.client`, the application has no database. Dito.js adds:
-  - `normalizeDbNames`: maps camelCase property names to snake_case table and
-    column names: the property `publishedAt` is stored in the column
-    `published_at`.
-  - `typeParsers`: PostgreSQL type parsers by type id, e.g.
-    `{ 1700: value => parseFloat(value) }` to read `numeric` columns as
-    numbers.
 - `storages`: file storages by name, see [Storages and assets](storages.md).
 - `services`: the configuration of each service by name, see
   [Services](services.md#configuration). Every service the application has
   needs an entry; `false` turns the service off.
-- `assets`: when unused uploaded files are deleted, see
-  [Storages and assets](storages.md#cleanup). Durations are milliseconds or
-  strings like `'2h'` or `'1 day'`.
 
 ## Environments
 

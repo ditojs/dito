@@ -19,17 +19,19 @@ explains the concepts; these pages list the members.
 
 `@ditojs/app` is one of the four packages of the server:
 
-| Package             | Description                                                                                                    |
-| ------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `@ditojs/app`       | The application, models, queries, validation, services and storages, listed on this page.                      |
-| `@ditojs/server`    | Controllers, actions and the HTTP server, on [Hono](https://hono.dev/), see [Controllers](controllers.md).     |
-| `@ditojs/objection` | Model controllers, uploads and the adapter for the models of `@ditojs/app`, see [Controllers](controllers.md). |
-| `@ditojs/auth`      | Users, sessions and logins, see [Auth](auth.md).                                                               |
+| Package             | Description                                                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@ditojs/app`       | The application, models, queries, validation, services and storages, listed on this page.                                                        |
+| `@ditojs/server`    | Controllers, actions and the HTTP server, on [Hono](https://hono.dev/), see [Controllers](controllers.md).                                       |
+| `@ditojs/objection` | Model controllers, uploads, the `dito` command and the [adapter](adapter.md) for the models of `@ditojs/app`, see [Controllers](controllers.md). |
+| `@ditojs/auth`      | Users, sessions and logins, see [Auth](auth.md).                                                                                                 |
 
 ## Pages
 
 - [Application](application.md): the application, its configuration and
-  lifecycle, and the `dito` command.
+  lifecycle.
+- [Adapter](adapter.md): the adapter of the models, with the database, assets
+  and the `dito` command.
 - [Model](model.md): model definitions, static and instance members, and
   the mixins for timestamps, users, sessions and asset records.
 - [QueryBuilder](query-builder.md): shapes with `find()`, graphs.
@@ -47,6 +49,7 @@ explains the concepts; these pages list the members.
 | ------------------------------------------------------------ | --------------------------------------- |
 | [`Application`](application.md)                              | The application and its configuration.  |
 | [`useApp()`](application.md#useapp)                          | Returns the application of the process. |
+| [`createObjectionAdapter()`](adapter.md)                     | The adapter of the models.              |
 | [`Model`](model.md)                                          | The base class of models.               |
 | [`QueryBuilder`](query-builder.md)                           | The query builder of models.            |
 | [`Service`](service.md)                                      | The base class of services.             |
@@ -72,7 +75,7 @@ explains the concepts; these pages list the members.
 
 ## Command line
 
-The [`dito` command](application.md#cli) runs migrations and seeds, creates
+The [`dito` command](adapter.md#cli) runs migrations and seeds, creates
 migrations from models, and starts an interactive console.
 
 ## Errors

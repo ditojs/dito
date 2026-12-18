@@ -44,8 +44,9 @@ have run; write a new migration for every change instead.
 ### Table and column names
 
 Tables are named after the model classes, columns after the properties. With
-`knex.normalizeDbNames` in the [configuration](configuration.md#keys), Dito.js
-converts them to snake_case when it queries: the model `OrderLine` uses the
+`knex.normalizeDbNames` in the
+[options of the adapter](../../api/server/adapter.md#options), Dito.js converts
+them to snake_case when it queries: the model `OrderLine` uses the
 table `order_line`, the property `publishedAt` the column `published_at`.
 
 Migrations run on a plain Knex instance, without this conversion, so they use
@@ -130,7 +131,7 @@ columns.
 
 Seeds fill the database with data, e.g. for development or tests. They are
 `.json` and `.js` files in the `seeds` folder of the application's `basePath`,
-and run with `pnpm db:seed`, which imports the application.
+and run with `pnpm db:seed`, which imports the adapter.
 
 ### Data files
 
@@ -158,13 +159,13 @@ models, also with their ids. `seeds/authors.json`:
 
 The file name is the model's name, in singular or plural, in any case:
 `Author.json`, `authors.json` and `order-lines.json` all work, see
-[`db:seed`](../../api/server/application.md#dbseed). A `.js` file can export the same
+[`db:seed`](../../api/server/adapter.md#dbseed). A `.js` file can export the same
 data.
 
 ### Seed functions
 
 A `.js` file can also export a function that inserts the data itself. It
-receives the models of the application, and returns the models it created so
+receives the models of the adapter, and returns the models it created so
 that the command can report their number. A function doesn't empty any table,
 and seeds that don't belong to one model work the same way:
 
@@ -188,8 +189,8 @@ export default async function ({ Customer, Order }) {
 
 ### Order
 
-Seeds named after models run in the order of the models in the application,
-i.e. the order of the `models` option; the other seeds run after them. List
+Seeds named after models run in the order of the models in the adapter,
+i.e. the order of its `models` option; the other seeds run after them. List
 models before the models that depend on them, e.g. `Author` before `Book`.
 A module namespace, as in `import * as models`, lists its exports in
 alphabetical order, whatever the order of the `export` statements. To choose

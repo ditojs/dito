@@ -90,20 +90,14 @@ see [Authorization](#authorization).
 ```js
 import { createApi, createHono } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
-import { createObjectionAdapter } from '@ditojs/objection'
-import { app } from './app.js'
+import app from './app.js'
+import adapter from './adapter.js'
 import * as controllers from './controllers/index.js'
 
 await app.setup()
 
 const hono = createHono()
-hono.route(
-  '/api',
-  createApi({
-    controllers,
-    adapter: createObjectionAdapter(app)
-  })
-)
+hono.route('/api', createApi({ controllers, adapter }))
 
 await serve(hono, { port: 8080, services: [app] })
 ```
@@ -111,10 +105,9 @@ await serve(hono, { port: 8080, services: [app] })
 - `controllers` is a list of controllers, or an object such as the namespace of
   a module. Of an object, only the values that are controllers count, so the
   module can export other things too.
-- `adapter` connects the database. `createObjectionAdapter(app)` passes the
-  knex instance of the [application](application.md) to the handlers as
-  `database`, runs their transactions, and converts database errors to
-  responses.
+- `adapter` connects the database. The [adapter](application.md#the-adapter)
+  passes its knex instance to the handlers as `database`, runs their
+  transactions, and converts database errors to responses.
 - `users` are the users of the API, see
   [Users and sessions](#users-and-sessions). Without them, `user` is always
   `null`, and `authorize` can't name roles.
@@ -497,7 +490,7 @@ controller, such as for actions that run their own transactions, and
 `transacted: true` runs a `get` action in one.
 
 `database` is what queries run on: with `createObjectionAdapter()`, the knex
-instance of the application, and inside a transaction, the transaction. Pass
+instance of the adapter, and inside a transaction, the transaction. Pass
 it to every query of the action, see [Queries](queries.md#transactions):
 
 ```js
@@ -953,7 +946,7 @@ context has two more keys:
   responds with 404. Each call reads it again, so that an action can respond
   with what it changed. It takes a `find` of its own, which is used as it is
   within the `where` of the controller, as for
-  [list actions](#list-actions): `fetchRecord({ with: { chapters: {} } })`.
+  [list actions](#list-actions): `fetchRecord({ with: { chapters: true } })`.
 
 ```js
 // POST /api/books/:id/publish
@@ -1087,7 +1080,7 @@ after `app.setup()`.
 
 `defineUploads()` creates a mixin with the actions that store the files of
 upload fields in the [storages](storages.md) of the application. It takes the
-application and the uploads by data path, as the `assets` of a model define
+adapter and the uploads by data path, as the `assets` of a model define
 them:
 
 ```js
@@ -1097,7 +1090,7 @@ export const books = defineModelController({
   model: Book,
   path: 'books',
   authorize: 'editor',
-  mixins: [defineUploads(app, Book.definition.assets)],
+  mixins: [defineUploads(adapter, Book.definition.assets)],
   actions: { 'post': true, 'get :id': true, 'patch :id': true }
 })
 ```
@@ -1118,7 +1111,7 @@ export const imports = defineController({
   path: 'imports',
   authorize: 'admin',
   mixins: [
-    defineUploads(app, {
+    defineUploads(adapter, {
       catalog: {
         storage: 'imports',
         maxSize: '5MB',

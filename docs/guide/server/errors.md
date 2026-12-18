@@ -148,7 +148,7 @@ and `DataError`, 409 for constraint violations such as
 ```
 
 The SQL query isn't sent, unless `log.errors.sql` is set in the options of
-`createObjectionAdapter()`.
+`createObjectionAdapter()`, see [Adapter](../../api/server/adapter.md#log).
 
 ## Logging
 
@@ -161,7 +161,7 @@ application's logger, pass its `logError()`:
 ```js
 createApi({
   controllers,
-  adapter: createObjectionAdapter(app),
+  adapter,
   onError: ({ error }) => app.logError(error)
 })
 ```

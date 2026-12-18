@@ -161,7 +161,7 @@ status 500 or higher set `expose: false`: their message is only logged.
 | `overrides` | `object`  | E.g. `{ message, status }`. |
 
 Models convert database errors of their queries with
-[`app.createDatabaseError()`](application.md#createdatabaseerror), which
+[`adapter.createDatabaseError()`](adapter.md#createdatabaseerror), which
 removes the SQL from the message and keeps it as `data.sql` when
 `log.errors.sql` of the adapter is set.
 
