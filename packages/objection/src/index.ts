@@ -18,8 +18,12 @@ export {
   type Filter,
   type FilterWhere
 } from './filters.ts'
-export { defineListAction } from './lists.ts'
-export type { Find, ModelShapes, Shape } from './shapes.ts'
+export {
+  defineListAction,
+  type ListOptions,
+  type RecordOptions
+} from './lists.ts'
+export type { Find, ModelShapes, Shape, Where } from './shapes.ts'
 export { defineUploads, type UploadDefinition } from './defineUploads.ts'
 export {
   defineModelController,

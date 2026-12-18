@@ -56,7 +56,6 @@ export default function properties(this: ModelClass, values: SchemaObject[]) {
   // attributes and idColumn() & co:
   // - `name: type` to `name: { type }`
   // - `name: [...items]` to `name: { type: 'array', items }
-  // NOTE: Substitutions on all other levels happen in convertSchema()
   const ids: [string, SchemaObject][] = []
   const rest: [string, SchemaObject][] = []
   for (const [name, property] of Object.entries(properties)) {
