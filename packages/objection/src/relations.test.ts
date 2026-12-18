@@ -11,6 +11,7 @@ import {
   type ModelControllerDefinition,
   type RelationDefinition
 } from './index.ts'
+import { collectSelects } from './test/collectSelects.ts'
 import { createRequest } from './test/createRequest.ts'
 
 const versionHeader = 'Dito-Record-Version'
@@ -460,6 +461,27 @@ describe('relations of model controllers', () => {
         `Invalid actions without \`authorize\`: 'post' in 'orders/:parentId/lines'.`
       )
     })
+  })
+
+  it('finds parents by their id, within `where` of their `find`', async () => {
+    const request = createOrdersRequest(
+      { lines: { actions } },
+      {
+        find: {
+          with: { lines: {} },
+          where: { name: { like: 'Open%' } },
+          query: query => query.select('Order.name')
+        }
+      }
+    )
+    const selects = await collectSelects(app.adapter, async () => {
+      const { data } = await request('GET', `orders/${first.id}/lines`)
+      expect(data).toHaveLength(1)
+    })
+    // The parent, then the list:
+    expect(selects).toHaveLength(2)
+    expect(selects[0]).toMatch(/^select "Order"."id" from "Order" where /)
+    expect(selects[1]).toMatch(/ from "Line" /)
   })
 
   it('only finds parents that `find` of the parent finds', async () => {

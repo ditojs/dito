@@ -196,3 +196,14 @@ function checkOperand(property: string, operand: unknown) {
     )
   }
 }
+
+// The shape to check that a record is one that `shape` finds: its conditions
+// decide that, not what it selects and loads.
+export function getCheckShape(model: typeof Model, shape: Shape = {}): Shape {
+  return {
+    columns: Object.fromEntries(
+      model.getIdPropertyArray().map(name => [name, true])
+    ),
+    where: shape.where
+  }
+}

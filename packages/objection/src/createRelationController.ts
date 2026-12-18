@@ -21,7 +21,7 @@ import type {
   RelationDefinition
 } from './defineModelController.ts'
 import { getRecordId, resolveRecordId } from './getRecordId.ts'
-import { applyShape, resolveFind } from './shapes.ts'
+import { applyShape, getCheckShape, resolveFind } from './shapes.ts'
 
 // What sets the controller of a relation apart from others of its model.
 export interface RelationOptions {
@@ -88,7 +88,7 @@ export function createRelationController(
     })
     await applyShape(
       model.query(c.var.database),
-      resolveFind(find, context) ?? {}
+      getCheckShape(model, resolveFind(find, context))
     )
       .findById(c.var.parentId)
       .throwIfNotFound()
