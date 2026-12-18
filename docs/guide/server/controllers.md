@@ -35,17 +35,17 @@ export const shop = defineController({
 
 A handler gets one object, its context:
 
-| Key      | Description                                                        |
-| -------- | ------------------------------------------------------------------ |
-| `query`  | The query parameters, see [Parameters](#parameters).               |
-| `body`   | The body of a write, see [Parameters](#parameters).                |
-| `params` | The parameters of the path, as strings.                            |
-| `user`   | The signed-in user, or `null`.                                     |
-| `em`     | The handle of the database, see [Transactions](#transactions).     |
-| `action` | The key of the action, such as `get opening-hours`.                |
-| `logger` | The logger of the request, see [Serving](#serving).                |
-| `c`      | [Hono's context](https://hono.dev/docs/api/context), with request. |
-| `next`   | Runs the handler beneath, see [Mixins](#mixins).                   |
+| Key        | Description                                                        |
+| ---------- | ------------------------------------------------------------------ |
+| `query`    | The query parameters, see [Parameters](#parameters).               |
+| `body`     | The body of a write, see [Parameters](#parameters).                |
+| `params`   | The parameters of the path, as strings.                            |
+| `user`     | The signed-in user, or `null`.                                     |
+| `database` | What queries run on, see [Transactions](#transactions).            |
+| `action`   | The key of the action, such as `get opening-hours`.                |
+| `logger`   | The logger of the request, see [Serving](#serving).                |
+| `c`        | [Hono's context](https://hono.dev/docs/api/context), with request. |
+| `next`     | Runs the handler beneath, see [Mixins](#mixins).                   |
 
 What a handler returns becomes the response:
 
@@ -108,8 +108,9 @@ await serve(hono, { port: 8080, services: [app] })
   a module. Of an object, only the values that are controllers count, so the
   module can export other things too.
 - `adapter` connects the database. `createObjectionAdapter(app)` passes the
-  knex instance of the [application](application.md) to the handlers as `em`,
-  runs their transactions, and converts database errors to responses.
+  knex instance of the [application](application.md) to the handlers as
+  `database`, runs their transactions, and converts database errors to
+  responses.
 - `users` are the users of the API, see
   [Users and sessions](#users-and-sessions). Without them, `user` is always
   `null`, and `authorize` can't name roles.
@@ -351,17 +352,18 @@ them, but only their author or an admin may change them:
 ```js
 import { defineController } from '@ditojs/server'
 
-const isAuthor = async ({ user, params, em }) =>
-  !!user && (await findNote(em, params.id))?.userId === user.id
+const isAuthor = async ({ user, params, database }) =>
+  !!user && (await findNote(database, params.id))?.userId === user.id
 
 export const notes = defineController({
   path: 'notes',
   authorize: ['editor', 'sales', 'admin'],
   actions: {
-    'get': ({ em }) => findNotes(em),
+    'get': ({ database }) => findNotes(database),
     'patch :id': {
       authorize: ['admin', isAuthor],
-      handler: ({ em, params, body }) => updateNote(em, params.id, body)
+      handler: ({ database, params, body }) =>
+        updateNote(database, params.id, body)
     }
   }
 })
@@ -455,8 +457,8 @@ actions: {
 
 `middleware` takes [Hono middleware](https://hono.dev/docs/guides/middleware),
 one or a list, on actions, controllers and mixins. It reads what handlers get
-in their context from `c.var`: `c.var.user`, `c.var.em`, `c.var.action` and
-`c.var.body`.
+in their context from `c.var`: `c.var.user`, `c.var.database`,
+`c.var.action` and `c.var.body`.
 
 ```js
 import { defineController } from '@ditojs/server'
@@ -490,16 +492,16 @@ back when it throws. `transacted: false` turns it off for an action or a
 controller, such as for actions that run their own transactions, and
 `transacted: true` runs a `get` action in one.
 
-`em` is the handle of the database: with `createObjectionAdapter()`, the knex
+`database` is what queries run on: with `createObjectionAdapter()`, the knex
 instance of the application, and inside a transaction, the transaction. Pass
 it to every query of the action, see [Queries](queries.md#transactions):
 
 ```js
-'post :id/publish': async ({ em, params }) => {
-  const book = await Book.query(em)
+'post :id/publish': async ({ database, params }) => {
+  const book = await Book.query(database)
     .patchAndFetchById(params.id, { publishedAt: new Date() })
     .throwIfNotFound()
-  await Change.query(em).insert({ bookId: book.id, type: 'published' })
+  await Change.query(database).insert({ bookId: book.id, type: 'published' })
   return book
 }
 ```
@@ -511,8 +513,8 @@ that must not happen when the transaction rolls back, such as emails:
 ```js
 import { afterCommit } from '@ditojs/server'
 
-'post': async ({ em, body }) => {
-  const order = await Order.query(em).insertAndFetch(body)
+'post': async ({ database, body }) => {
+  const order = await Order.query(database).insertAndFetch(body)
   await afterCommit(() => sendConfirmation(order))
   return order
 }
@@ -846,7 +848,7 @@ its forms send the whole record:
 ```js
 'patch :id': {
   delta: false,
-  handler: ({ em, id, body }) => updateBook(em, id, body)
+  handler: ({ database, id, body }) => updateBook(database, id, body)
 }
 ```
 
@@ -870,9 +872,9 @@ export const notes = defineModelController({
     },
 
     // Log the changes of notes:
-    'patch :id': async ({ em, user, next }) => {
+    'patch :id': async ({ database, user, next }) => {
       const note = await next()
-      await Change.query(em).insert({ noteId: note.id, userId: user.id })
+      await Change.query(database).insert({ noteId: note.id, userId: user.id })
       return note
     },
 
@@ -888,7 +890,7 @@ with the `find` of the controller, in the transaction of the action. It leaves
 out the `filter`, `order` and `range` parameters of the request, which
 `fetchRecords()` applies, see [List actions](#list-actions). Middleware reads
 it as `c.var.createQuery`. Queries of other models, or without the `find` of
-the controller, take `em`: `Change.query(em)`.
+the controller, take `database`: `Change.query(database)`.
 
 A handler that doesn't call `next()` replaces the default one. An action with
 its own `query` schema keeps the parameters of the schema to its handler, and

@@ -21,7 +21,7 @@ import { getRecordId, resolveRecordId } from './getRecordId.ts'
 export interface RelationOptions {
   middleware: Middleware
   createQuery: (
-    context: Pick<HandlerContext, 'em' | 'c'>
+    context: Pick<HandlerContext, 'database' | 'c'>
   ) => QueryBuilder<Model>
   // Links an existing record. Relations that own their records create and
   // delete them instead of linking and unlinking them.
@@ -77,7 +77,7 @@ export function createRelationController(
 
   // Relations are part of their parent, which its controller has to find:
   const setupParent: Middleware = async (c, next) => {
-    const query = model.query(c.var.em)
+    const query = model.query(c.var.database)
     find?.(query, {
       ...c.var,
       params: { ...c.req.param(), id: c.req.param('parentId')! },
@@ -100,9 +100,9 @@ export function createRelationController(
       middleware: setupParent,
       // The scopes of the related model expect its table without the alias of
       // `relatedQuery()`:
-      createQuery: ({ em, c }) =>
+      createQuery: ({ database, c }) =>
         model
-          .relatedQuery(name, em)
+          .relatedQuery(name, database)
           .for(c.var.parentId)
           .alias(relatedModel.tableName),
       relate: owner

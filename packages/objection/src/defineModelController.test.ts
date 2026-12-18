@@ -281,9 +281,9 @@ describe('defineModelController()', () => {
     it('loads the record again after changes', async () => {
       const request = createAuthorsRequest({
         actions: {
-          'post :id/rename': async ({ em, id, fetchRecord }) => {
+          'post :id/rename': async ({ database, id, fetchRecord }) => {
             const { name } = await fetchRecord()
-            await Author.query(em)
+            await Author.query(database)
               .findById(id)
               .patch({ name: `${name} L.` })
             return fetchRecord()

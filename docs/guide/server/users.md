@@ -228,11 +228,12 @@ const orders = defineController({
   actions: {
     'get mine': {
       authorize: ({ user }) => !!user,
-      handler: ({ user, em }) => Order.query(em).where('customerId', user.id)
+      handler: ({ user, database }) =>
+        Order.query(database).where('customerId', user.id)
     },
     'post :id/refund': {
       authorize: ['admin', 'sales'],
-      handler: ({ params, em }) => refundOrder(params.id, em)
+      handler: ({ params, database }) => refundOrder(params.id, database)
     }
   }
 })

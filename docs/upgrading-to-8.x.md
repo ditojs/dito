@@ -199,9 +199,9 @@ export const books = defineModelController({
     'get in-stock': ({ createQuery }) =>
       createQuery().withScope('inStock').limit(10),
     'get :id': { authorize: true },
-    'patch :id': async ({ em, next }) => {
+    'patch :id': async ({ database, next }) => {
       const book = await next()
-      await Change.query(em).insert({ bookId: book.id })
+      await Change.query(database).insert({ bookId: book.id })
       return book
     }
   }
@@ -232,14 +232,14 @@ export const books = defineModelController({
 | `this.query()`                                        | `createQuery()` of the context, with the `find` of the controller                           |
 | `this.app`, `this.controller`, `this.logger`          | The app of the module, e.g. `useApp()`                                                      |
 | `getMember()`, `from: 'member'`                       | `fetchRecord()` of the context                                                              |
-| `execute()`, `executeAndFetch()` and the others       | Removed: query the model with `em`                                                          |
+| `execute()`, `executeAndFetch()` and the others       | Removed: query the model with `database`                                                    |
 | `configure()`, `setup()`, `initialize()`, `compose()` | Removed                                                                                     |
 
 ### Actions
 
 | 7.x                                                  | 8.x                                                                       |
 | ---------------------------------------------------- | ------------------------------------------------------------------------- |
-| `handler(ctx, ...args)`                              | `handler({ query, body, params, user, em, action, c, next })`             |
+| `handler(ctx, ...args)`                              | `handler({ query, body, params, user, database, action, c, next })`       |
 | `parameters`, as JSON schemas                        | `query` and `body` of `defineAction()`, as [Zod](https://zod.dev) schemas |
 | `parameters` with `from: 'path'`                     | `params`, as strings                                                      |
 | `parameters` with the name of a model as `type`      | Removed: create the model in the handler, e.g. `Book.fromJson(body)`      |
@@ -277,23 +277,23 @@ Handlers get one object instead of Koa's `ctx`. `c` is
 [Hono's context](https://hono.dev/docs/api/context), and Hono middleware reads
 the same values from `c.var`.
 
-| 7.x                                      | 8.x                                           |
-| ---------------------------------------- | --------------------------------------------- |
-| `ctx.query`, `ctx.filteredQuery`         | `query`                                       |
-| `ctx.request.body`                       | `body`                                        |
-| `ctx.params`                             | `params`                                      |
-| `ctx.memberId`                           | `id`, and `parentId` in relations             |
-| `ctx.state.user`                         | `user`                                        |
-| `ctx.transaction`                        | `em`: the knex of the app, or the transaction |
-| `ctx.action`                             | `action`, the key of the action               |
-| `ctx.session`                            | `session.value`, or `useSession().value`      |
-| `ctx.login(user)`, `ctx.logout()`        | `users.login(user)`, `useSession().logout()`  |
-| `ctx.isAuthenticated()`                  | `!!user`                                      |
-| `ctx.set()`, `ctx.status = 201`          | `c.header()`, `c.status(201)`                 |
-| `ctx.body = stream`, `ctx.attachment()`  | `return sendFile(c, stream, { filename })`    |
-| `ctx.redirect(url)`                      | `return c.redirect(url)`                      |
-| `ctx.logger`                             | `logger`, with `logger` of `createHono()`     |
-| `ctx.app`, `ctx.controller`, `ctx.route` | Removed                                       |
+| 7.x                                      | 8.x                                                 |
+| ---------------------------------------- | --------------------------------------------------- |
+| `ctx.query`, `ctx.filteredQuery`         | `query`                                             |
+| `ctx.request.body`                       | `body`                                              |
+| `ctx.params`                             | `params`                                            |
+| `ctx.memberId`                           | `id`, and `parentId` in relations                   |
+| `ctx.state.user`                         | `user`                                              |
+| `ctx.transaction`                        | `database`: the knex of the app, or the transaction |
+| `ctx.action`                             | `action`, the key of the action                     |
+| `ctx.session`                            | `session.value`, or `useSession().value`            |
+| `ctx.login(user)`, `ctx.logout()`        | `users.login(user)`, `useSession().logout()`        |
+| `ctx.isAuthenticated()`                  | `!!user`                                            |
+| `ctx.set()`, `ctx.status = 201`          | `c.header()`, `c.status(201)`                       |
+| `ctx.body = stream`, `ctx.attachment()`  | `return sendFile(c, stream, { filename })`          |
+| `ctx.redirect(url)`                      | `return c.redirect(url)`                            |
+| `ctx.logger`                             | `logger`, with `logger` of `createHono()`           |
+| `ctx.app`, `ctx.controller`, `ctx.route` | Removed                                             |
 
 Handlers return data, which is sent as JSON, or a `Response`. Returning nothing
 answers 204.
@@ -307,7 +307,7 @@ See [Authorization](guide/server/controllers.md#authorization).
 | No `authorize`: open to everyone              | `createApi()` throws: every action needs `authorize`, e.g. `true`                |
 | `authorize: { get: true, patch: 'admin' }`    | `authorize` of each action: `'patch :id': { authorize: 'admin' }`                |
 | `'$self'`, `'$owner'`                         | A function, with `fetchRecord()` in model controllers, also in a list with roles |
-| `authorize(ctx, member)`, returning any value | `authorize({ user, params, em, c })`, returning `true` to let in                 |
+| `authorize(ctx, member)`, returning any value | `authorize({ user, params, database, c })`, returning `true` to let in           |
 | Roles through `user.$hasRole(role)`           | Roles through `user.roles`                                                       |
 
 ```js
@@ -333,7 +333,7 @@ member = {
 
 - Writes run in a transaction by default, also without `graph`, uploads or a
   version, and reads with `transacted: true`. Queries only take part with
-  `em`: `Book.query(em)`. See
+  `database`: `Book.query(database)`. See
   [Transactions](guide/server/controllers.md#transactions).
 - Model controllers have default handlers for `'get'`, `'post'`, `'get :id'`,
   `'patch :id'` and `'delete :id'` only. The `put` actions, and `patch` and

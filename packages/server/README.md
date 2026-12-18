@@ -11,8 +11,8 @@ Released in 2018 under the MIT license, with support by https://lineto.com/
 - `createApi()` turns a list of controllers into a Hono app. The app routes it
   in the app of `createHono()`.
 - Handlers get one object, their context,
-  `{ query, body, params, user, em, action, c, next }`. `c` is Hono's context.
-  `next()` runs the handler beneath, and returns its result.
+  `{ query, body, params, user, database, action, c, next }`. `c` is Hono's
+  context. `next()` runs the handler beneath, and returns its result.
 - Middleware is Hono middleware.
 - `@ditojs/objection` connects Objection.js, with
   `adapter: createObjectionAdapter(app)`.

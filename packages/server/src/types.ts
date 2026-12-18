@@ -26,7 +26,7 @@ interface DatabaseVariables {
   // The database handle of the request, from `connect()` of the API's
   // adapter, such as the knex instance. During a transaction, the
   // transaction's handle.
-  em: any
+  database: any
 }
 
 type Log = {
@@ -177,8 +177,8 @@ export interface ControllerDefinition extends MixinDefinition {
   controllers?: ControllerDefinition[]
 }
 
-// Runs `fn` in a transaction, with the transaction's handle as `c.var.em`,
-// and rolls back when `fn` throws.
+// Runs `fn` in a transaction, with the transaction's handle as
+// `c.var.database`, and rolls back when `fn` throws.
 export type Transact = <T>(
   c: DitoContext,
   fn: () => Promise<T>
@@ -187,10 +187,10 @@ export type Transact = <T>(
 // The database of an app, such as `createObjectionAdapter(app)`. An API uses
 // the parts that it finds.
 export interface Adapter {
-  // The database handle of a request, as `c.var.em`.
+  // The database handle of a request, as `c.var.database`.
   connect?: (
     c: DitoContext
-  ) => DitoVariables['em'] | Promise<DitoVariables['em']>
+  ) => DitoVariables['database'] | Promise<DitoVariables['database']>
   // Runs the actions that need a transaction. Without it, none runs in one,
   // and `createApi()` throws for actions with `transacted: true`.
   transact?: Transact

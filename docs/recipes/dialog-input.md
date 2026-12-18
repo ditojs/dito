@@ -27,10 +27,15 @@ export const books = defineModelController({
         isbn: z.string().regex(/^97[89]\d{10}$/),
         stock: z.int().min(0).default(1)
       }),
-      async handler({ em, body: { isbn, stock } }) {
+      async handler({ database, body: { isbn, stock } }) {
         // `lookUpBook()` stands for your catalog's API:
         const { title, summary } = await lookUpBook(isbn)
-        return Book.query(em).insertAndFetch({ isbn, title, summary, stock })
+        return Book.query(database).insertAndFetch({
+          isbn,
+          title,
+          summary,
+          stock
+        })
       }
     }),
     // Opening the new book needs the record actions:

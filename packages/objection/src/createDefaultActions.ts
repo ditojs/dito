@@ -21,7 +21,7 @@ export function createDefaultActions(
   // known to be one that the action finds, so keep the rest of `find`, such as
   // its scopes:
   const createGraphQuery = (context: RequestContext) => {
-    const query = model.query(context.em)
+    const query = model.query(context.database)
     find?.(query, context)
     return query.clearWhere()
   }

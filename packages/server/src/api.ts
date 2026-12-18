@@ -32,9 +32,9 @@ import type {
   Transact
 } from './types.ts'
 
-// A request runs the middleware of `users`, sets `c.var.em` and `c.var.user`,
-// then runs the middleware of its action, and last the handler. Paths that no
-// action matches go on to the app.
+// A request runs the middleware of `users`, sets `c.var.database` and
+// `c.var.user`, then runs the middleware of its action, and last the handler.
+// Paths that no action matches go on to the app.
 export function createApi({
   controllers,
   users,
@@ -52,7 +52,7 @@ export function createApi({
       const callbacks: Callback[] = []
       callbacksByContext.set(c, callbacks)
       c.set('onError', onError)
-      if (adapter.connect) c.set('em', await adapter.connect(c))
+      if (adapter.connect) c.set('database', await adapter.connect(c))
       c.set('user', (await users?.getUser({ c })) ?? null)
       await next()
       // Work that outlives the request runs its later callbacks at once:

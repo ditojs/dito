@@ -14,7 +14,7 @@ interface UserChange {
 export async function checkUserChanges(
   model: typeof Model,
   id: unknown,
-  { em, user, body, c }: HandlerContext
+  { database, user, body, c }: HandlerContext
 ) {
   // Admins change the users of other models, such as customers, as any other
   // record. Without a login, all users need confirmed access:
@@ -26,7 +26,7 @@ export async function checkUserChanges(
     const { usernameProperty, passwordProperty } = model.definition.options
     const username = data[usernameProperty]
     const hasUsername = async () => {
-      const stored = await model.query(em).findById(id as any)
+      const stored = await model.query(database).findById(id as any)
       return (stored as any)?.[usernameProperty] === username
     }
     if (

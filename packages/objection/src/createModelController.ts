@@ -59,7 +59,10 @@ export function createModelController(
   // The records that the controller finds, which actions narrow by their own
   // `find`:
   const createQuery = (context: RequestContext, find?: Find) => {
-    const query = relation?.createQuery(context) ?? model.query(context.em)
+    const query = (
+      relation?.createQuery(context) ??
+      model.query(context.database)
+    )
     definition.find?.(query, context)
     find?.(query, context)
     return query
@@ -115,7 +118,7 @@ export function createModelController(
   const createHandler =
     (key: string): Handler =>
     async context => {
-      const { em, id, body, c, next } = context
+      const { database, id, body, c, next } = context
       const hasVersion = !!model.versionProperty
       const takesDelta = hasVersion && !!getSetting('patch :id', 'delta')
       const isPatch = key === 'patch :id'
@@ -128,7 +131,7 @@ export function createModelController(
       }
       const result = await next()
       if (hasVersion && key !== 'get' && result instanceof model) {
-        c.header(versionHeader, await getRecordVersion(model, em, result))
+        c.header(versionHeader, await getRecordVersion(model, database, result))
         if (takesDelta) {
           // Without `graph`, forms send changed relations as whole values:
           c.header(
@@ -204,11 +207,11 @@ export function createModelController(
             authorize: (
               authorizations['get :id'] ?? getSetting('get :id', 'authorize')
             ),
-            async handler({ em, id, c }) {
+            async handler({ database, id, c }) {
               if (!model.versionProperty) throw new HttpError(404)
               c.header(
                 versionHeader,
-                formatVersion(await readVersion(model, em, id))
+                formatVersion(await readVersion(model, database, id))
               )
             }
           }

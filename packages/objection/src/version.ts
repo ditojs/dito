@@ -17,9 +17,9 @@ const checkedVersions = new WeakMap<Context, Version>()
 // same version only one passes:
 export async function checkVersion(
   model: typeof Model,
-  { em, id, c }: HandlerContext
+  { database, id, c }: HandlerContext
 ) {
-  const version = await readVersion(model, em, id, { lock: true })
+  const version = await readVersion(model, database, id, { lock: true })
   if (c.req.header(versionHeader) !== formatVersion(version)) {
     throw new HttpError(
       412,
@@ -50,7 +50,7 @@ export function getNextVersion(c: Context, model: typeof Model) {
 // expression of an update instead of its value:
 export async function getRecordVersion(
   model: typeof Model,
-  em: HandlerContext['em'],
+  database: HandlerContext['database'],
   record: Record<string, any>
 ) {
   const name = model.versionProperty!
@@ -58,7 +58,7 @@ export async function getRecordVersion(
   if (value === null || isNumber(value) || isDate(value)) {
     return formatVersion(value)
   } else {
-    const version = await readVersion(model, em, record.$id())
+    const version = await readVersion(model, database, record.$id())
     if (name in record) {
       record[name] = version
     }
@@ -68,18 +68,18 @@ export async function getRecordVersion(
 
 export async function readVersion(
   model: typeof Model,
-  em: HandlerContext['em'],
+  database: HandlerContext['database'],
   id: any,
   { lock = false } = {}
 ): Promise<Version> {
   const name = model.versionProperty!
   const query = model
-    .query(em)
+    .query(database)
     .ignoreScope('default')
     .findById(id)
     .select(name)
     .throwIfNotFound()
-  if (lock && em.isTransaction) {
+  if (lock && database.isTransaction) {
     query.forUpdate()
   }
   const record: Record<string, any> = await query

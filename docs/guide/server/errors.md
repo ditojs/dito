@@ -21,8 +21,8 @@ your choice:
 ```js
 import { NotFoundError, ResponseError } from '@ditojs/app'
 
-'post checkout': async ({ em, body: { bookId } }) => {
-  const book = await Book.query(em).findById(bookId)
+'post checkout': async ({ database, body: { bookId } }) => {
+  const book = await Book.query(database).findById(bookId)
   if (!book) {
     throw new NotFoundError(`Book ${bookId} not found`)
   }

@@ -80,13 +80,13 @@ function setup(
 }
 
 // A transaction that records its steps instead of opening one. It sets
-// `c.var.em` to 'trx' during `fn`.
+// `c.var.database` to 'trx' during `fn`.
 function createTransaction() {
   const log: string[] = []
   const transact: Transact = async (c, fn) => {
     log.push('begin')
-    const { em } = c.var
-    c.set('em', 'trx')
+    const { database } = c.var
+    c.set('database', 'trx')
     try {
       const result = await fn()
       log.push('commit')
@@ -95,7 +95,7 @@ function createTransaction() {
       log.push('rollback')
       throw error
     } finally {
-      c.set('em', em)
+      c.set('database', database)
     }
   }
   return { transact, log }
@@ -725,7 +725,9 @@ describe('composition', () => {
         {
           path: 'fonts',
           authorize: true,
-          actions: { get: ({ em, user, session }) => [em, user?.id, session] }
+          actions: {
+            get: ({ database, user, session }) => [database, user?.id, session]
+          }
         }
       ],
       {
@@ -737,7 +739,9 @@ describe('composition', () => {
         getUser: async ({ c }) => ({ id: String(c.var.session), roles: [] })
       }
     )
-    expect(await json(api, 'GET', '/api/fonts')).toEqual(['db em', 'em', 'em'])
+    expect(await json(api, 'GET', '/api/fonts')).toEqual([
+      'db em', 'em', 'em'
+    ])
   })
 
   it('shares `c.var.body` between middleware and the handler', async () => {
@@ -1465,13 +1469,16 @@ describe('transactions', () => {
           path: 'fonts',
           authorize: true,
           middleware: async (c, next) => {
-            log.push(`middleware ${c.var.em ?? 'none'}`)
+            log.push(`middleware ${c.var.database ?? 'none'}`)
             await next()
           },
           actions: {
-            'get': ({ em }) => em ?? null,
-            'post': ({ em }) => em,
-            'get fresh': { transacted: true, handler: ({ em }) => em },
+            'get': ({ database }) => database ?? null,
+            'post': ({ database }) => database,
+            'get fresh': {
+              transacted: true,
+              handler: ({ database }) => database
+            },
             'post log': { transacted: false, handler: () => null }
           }
         }
@@ -1513,7 +1520,7 @@ describe('transactions', () => {
           path: 'fonts',
           authorize: true,
           transacted: true,
-          actions: { get: ({ em }) => em }
+          actions: { get: ({ database }) => database }
         },
         {
           path: 'files',
@@ -1521,7 +1528,10 @@ describe('transactions', () => {
           mixins: [mixin],
           actions: {
             'post': () => null,
-            'post import': { transacted: true, handler: ({ em }) => em }
+            'post import': {
+              transacted: true,
+              handler: ({ database }) => database
+            }
           }
         }
       ],
@@ -1608,16 +1618,16 @@ describe('transactions', () => {
     expect(response.data.message).toBe('Commit failed')
   })
 
-  it('sets `em` from `connect`, which the transaction swaps', async () => {
+  it('sets `database` from `connect`, which the transaction swaps', async () => {
     const log: string[] = []
     const transact: Transact = async (c, fn) => {
-      const { em } = c.var
-      c.set('em', `trx of ${em}`)
+      const { database } = c.var
+      c.set('database', `trx of ${database}`)
       try {
         return await fn()
       } finally {
-        c.set('em', em)
-        log.push(`after ${c.var.em}`)
+        c.set('database', database)
+        log.push(`after ${c.var.database}`)
       }
     }
     const connect = vi.fn((c: DitoContext) => `db ${c.req.method}`)
@@ -1626,7 +1636,10 @@ describe('transactions', () => {
         {
           path: 'fonts',
           authorize: true,
-          actions: { get: ({ em }) => em, post: ({ em }) => em }
+          actions: {
+            get: ({ database }) => database,
+            post: ({ database }) => database
+          }
         }
       ],
       { transact, connect }
@@ -1637,10 +1650,16 @@ describe('transactions', () => {
     expect(connect).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps `em` in a transaction that does not set it', async () => {
+  it('keeps `database` in a transaction that does not set it', async () => {
     const transact: Transact = (_c, fn) => fn()
     const api = setup(
-      [{ path: 'fonts', authorize: true, actions: { post: ({ em }) => em } }],
+      [
+        {
+          path: 'fonts',
+          authorize: true,
+          actions: { post: ({ database }) => database }
+        }
+      ],
       { transact, connect: () => 'db' }
     )
     expect(await json(api, 'POST', '/api/fonts')).toBe('db')
