@@ -55,7 +55,7 @@ export function createAdmin(options: CreateAdminOptions): AdminServer {
   const base = normalizeBase(options.base)
   const isProtected = authorize !== true
   // Without `users`, there is no user whose roles could match.
-  if (!users && (isString(authorize) || isArray(authorize))) {
+  if (!users && asArray(authorize).some(isString)) {
     throw new Error('Unable to check the roles of the admin without `users`.')
   }
   const getFilePath = (pathname: string) => pathname.slice(base.length)

@@ -558,9 +558,9 @@ const account = defineModelController({
     'get :id': { authorize: isSelf },
     'patch :id': {
       authorize: isSelf,
-      handler: async ({ body, getRecord, next }) => {
+      handler: async ({ body, fetchRecord, next }) => {
         // Compare with the user that is patched:
-        const { email } = await getRecord()
+        const { email } = await fetchRecord()
         if (body.email !== undefined && body.email !== email) {
           await useSession().checkConfirmedAccess()
         }

@@ -19,6 +19,7 @@ import {
   type DitoContext,
   type HandlerContext,
   type Middleware,
+  type RequestContext,
   type Transact,
   type User
 } from './index.ts'
@@ -843,6 +844,34 @@ describe('authorize', () => {
     expect((await request(api, 'GET', '/api/fonts')).status).toBe(200)
   })
 
+  it('grants access with any role or function of a list', async () => {
+    const calls: unknown[] = []
+    const isOwner = ({ user }: RequestContext) => {
+      calls.push(user?.id)
+      return user?.id === 3
+    }
+    const fonts = controller({ authorize: ['admin', isOwner, () => false] })
+    const get = (user: User | null) =>
+      request(setup([fonts], { user }), 'GET', '/api/fonts')
+    // The functions only run if no role matches:
+    expect((await get(admin)).status).toBe(200)
+    expect(calls).toEqual([])
+    expect((await get({ id: 3 })).status).toBe(200)
+    expect((await get(editor)).status).toBe(403)
+    expect((await get(null)).status).toBe(401)
+    expect(calls).toEqual([3, 2, undefined])
+  })
+
+  it('lets nobody in with `false`, on a routed action', async () => {
+    const fonts = controller({
+      actions: { get: { authorize: false, handler: () => [] } }
+    })
+    const get = (user: User | null) =>
+      request(setup([fonts], { user }), 'GET', '/api/fonts')
+    expect((await get(admin)).status).toBe(403)
+    expect((await get(null)).status).toBe(401)
+  })
+
   it('calls a function with the context', async () => {
     const api = setup(
       [controller({ authorize: ({ c }) => c.req.header('X-Key') === 'yes' })],
@@ -950,19 +979,22 @@ describe('authorize', () => {
   })
 
   it('needs `getUser` for roles', () => {
+    const isOpen = () => true
     const fonts = (authorize: Authorize): ControllerDefinition => ({
       path: 'fonts',
       authorize,
       actions: { get: () => [] }
     })
-    for (const authorize of ['admin', ['admin', 'editor']]) {
+    for (const authorize of ['admin', ['admin', 'editor'], ['admin', isOpen]]) {
       expect(() => setup([fonts(authorize)], { users: undefined })).toThrow(
         `Unable to check the roles of 'get' in 'fonts' without \`users\`.`
       )
     }
-    expect(() =>
-      setup([fonts(({ user }) => !user)], { users: undefined })
-    ).not.toThrow()
+    for (const authorize of [({ user }: RequestContext) => !user, [isOpen]]) {
+      expect(() =>
+        setup([fonts(authorize)], { users: undefined })
+      ).not.toThrow()
+    }
   })
 })
 

@@ -47,8 +47,10 @@ hono.route(
   the controller. An action can have its own
   `scope`, and `patch :id` its own `delta`, in place of the controller's.
 - In actions that start with `:id`, `id` is the id of the path in the type of the
-  model's id, and `getRecord()` loads the record through the action's `scope`, or
+  model's id, and `fetchRecord()` loads the record through the action's `scope`, or
   responds with 404. Middleware reads them from `c.var`.
+- `createQuery()` returns a new query of the model with the action's `scope` and
+  `modify`, in its transaction, without the query parameters of the request.
 - If the model has a version, `patch :id` refuses stale saves with 412, and
   `get :id` also routes `get :id/record-version`.
 - `relations` routes the related records of each record, see below.
@@ -78,7 +80,7 @@ const orders = defineModelController({
   existing records by their ids, and unlink them.
 - Reading needs the authorization of the parent's `get :id`. Changes also need
   the one of its `patch :id`, unless the relation authorizes them itself.
-- `parentId` is the id of the parent, while `id` and `getRecord()` are those of
+- `parentId` is the id of the parent, while `id` and `fetchRecord()` are those of
   the related record. The functions of the parent's `authorize` get its id as
   `params.id`.
 - Relations use the `graph`, `delta`, `transacted` and graph scopes of their

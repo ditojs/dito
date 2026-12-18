@@ -10,19 +10,25 @@ import type { Filter } from './filters.ts'
 
 declare module '@ditojs/server' {
   interface ActionSettings {
-    // In model controllers: the scopes of the queries of the default handlers
-    // and of `getRecord()`.
+    // In model controllers: the scopes of the queries of the default handlers,
+    // of `createQuery()` and of `fetchRecord()`.
     scope?: string | string[]
     // In model controllers: whether `patch :id` takes only the changes of
     // forms, if the model has a version.
     delta?: boolean
-    // In model controllers: changes the queries of the default handlers and of
-    // `getRecord()`, such as to only find the records of the user. Record
+    // In model controllers: changes the queries of the default handlers, of
+    // `createQuery()` and of `fetchRecord()`, such as to only find the records
+    // of the user. Record
     // actions respond with 404 for records that it leaves out.
     modify?: (query: QueryBuilder<any>, context: RequestContext) => void
   }
 
   interface DitoVariables {
+    // In the actions of model controllers: a new query on each call, with the
+    // `scope` and `modify` of the action, in its transaction and, in
+    // relations, for the records of the parent. It leaves out the parameters
+    // of the request, which the default handlers apply.
+    createQuery: () => QueryBuilder<any>
     // In the record actions of model controllers: the id of the path, converted
     // to the type of the model's id. Invalid ids respond with 400. `resolveId`
     // can resolve aliases such as `self`.
@@ -30,7 +36,7 @@ declare module '@ditojs/server' {
     // In the record actions of model controllers: loads the record through the
     // scopes of the action, or responds with 404. Each call reads it again, so
     // that actions can respond with what they changed.
-    getRecord: () => Promise<any>
+    fetchRecord: () => Promise<any>
     // In the actions of relations: the id of the parent, converted to the type
     // of its model's id.
     parentId: any
