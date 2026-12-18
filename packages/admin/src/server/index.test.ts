@@ -6,6 +6,7 @@ import { Hono, type Context, type Next } from 'hono'
 import { createAdaptorServer } from '@hono/node-server'
 import type { User } from '@ditojs/server'
 import { createAdmin, type AdminServer } from './index.ts'
+import { defineAdminViteConfig } from '../vite/index.ts'
 
 // Routes the admin at `/admin` of a host app, as apps do.
 function route(admin: AdminServer) {
@@ -359,6 +360,31 @@ describe('createAdmin() in development', () => {
     await vi.waitFor(() => expect(ignored).toBeDefined())
     await admin.stop()
     expect(ignored).toEqual(['!**/node_modules/@ditojs/**', '**/covers/**'])
+  })
+
+  it('serves the config of `defineAdminViteConfig()` in development', async () => {
+    let mode: string | undefined
+    const admin = createAdmin({
+      base: '/admin',
+      authorize: true,
+      vite: defineAdminViteConfig({
+        root: path.join(import.meta.dirname, '../test/admin-app'),
+        base: '/admin',
+        logLevel: 'silent',
+        optimizeDeps: { noDiscovery: true },
+        plugins: [
+          {
+            name: 'read-config',
+            configResolved(config) {
+              mode = config.mode
+            }
+          }
+        ]
+      })
+    })
+    await vi.waitFor(() => expect(mode).toBeDefined())
+    await admin.stop()
+    expect(mode).toBe('development')
   })
 
   it('answers other paths with 404', async () => {

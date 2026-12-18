@@ -139,11 +139,10 @@ async function createTestAdmin({
     base: '/admin',
     api: { url: '/api/', normalizePaths: true, ...api },
     authorize: true,
-    vite: await defineAdminViteConfig({
+    vite: defineAdminViteConfig({
       // All scenarios share one admin entry, which imports `#views`.
       root: adminRoot,
       base: '/admin',
-      mode: 'development',
       resolve: {
         alias: [
           {
