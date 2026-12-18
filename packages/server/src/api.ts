@@ -4,6 +4,7 @@ import type { z } from 'zod'
 import {
   asArray,
   isArray,
+  isBoolean,
   isFunction,
   isPlainObject,
   isString
@@ -89,7 +90,7 @@ export function createApi({
         return []
       }
       // Without `users`, there is no user whose roles could match.
-      if (!users && (isString(authorize) || isArray(authorize))) {
+      if (!users && asArray(authorize).some(isString)) {
         throw new Error(
           `Unable to check the roles of ${where} without \`users\`.`
         )
@@ -204,11 +205,19 @@ export async function isAuthorized(
   context: RequestContext,
   authorize: Authorize
 ) {
-  const { user } = context
-  return isFunction(authorize)
-    ? (await authorize(context)) === true
-    : authorize === true ||
-      (!!user && asArray(authorize).some(role => user.roles?.includes(role)))
+  if (isBoolean(authorize)) {
+    return authorize
+  } else {
+    const { user } = context
+    const values = asArray(authorize)
+    if (values.some(role => isString(role) && user?.roles?.includes(role))) {
+      return true
+    }
+    for (const value of values) {
+      if (isFunction(value) && (await value(context)) === true) return true
+    }
+    return false
+  }
 }
 
 function validate(target: 'query' | 'json', schema: z.ZodType): Middleware {

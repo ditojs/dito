@@ -489,8 +489,8 @@ describe('relations of model controllers', () => {
   it('gives `authorize` the records of the parent and the relation', async () => {
     const hasName =
       (name: string) =>
-      async ({ getRecord }: RequestContext) => {
-        const record = await getRecord()
+      async ({ fetchRecord }: RequestContext) => {
+        const record = await fetchRecord()
         return (record.name ?? record.title) === name
       }
     const request = createOrdersRequest(
@@ -645,16 +645,27 @@ describe('relations of model controllers', () => {
     ])
   })
 
+  it('gives custom actions queries of the records of the parent', async () => {
+    const request = createOrdersRequest({
+      lines: {
+        scope: 'titles',
+        actions: { 'get all': ({ createQuery }) => createQuery() }
+      }
+    })
+    const { data } = await request('GET', `orders/${first.id}/lines/all`)
+    expect(data).toEqual([{ id: line.id, title: 'One' }])
+  })
+
   it('gives custom actions the ids and the record', async () => {
     const request = createOrdersRequest({
       lines: {
         mixins: [
           defineMixin({
             actions: {
-              'get :id/ids': async ({ id, parentId, getRecord }) => ({
+              'get :id/ids': async ({ id, parentId, fetchRecord }) => ({
                 id,
                 parentId,
-                title: (await getRecord()).title
+                title: (await fetchRecord()).title
               })
             }
           })

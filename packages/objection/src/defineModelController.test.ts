@@ -1,4 +1,5 @@
 import {
+  HttpError,
   defineMixin,
   type HandlerContext,
   type RequestContext
@@ -102,9 +103,9 @@ describe('defineModelController()', () => {
       resolveId: ({ id }) => (id === 'second' ? 2 : id),
       actions: {
         'get :id': true,
-        'get :id/name': async ({ id, getRecord }) => ({
+        'get :id/name': async ({ id, fetchRecord }) => ({
           id,
-          name: (await getRecord()).name
+          name: (await fetchRecord()).name
         })
       }
     })
@@ -278,12 +279,12 @@ describe('defineModelController()', () => {
     it('loads the record again after changes', async () => {
       const request = createAuthorsRequest({
         actions: {
-          'post :id/rename': async ({ em, id, getRecord }) => {
-            const { name } = await getRecord()
+          'post :id/rename': async ({ em, id, fetchRecord }) => {
+            const { name } = await fetchRecord()
             await Author.query(em)
               .findById(id)
               .patch({ name: `${name} L.` })
-            return getRecord()
+            return fetchRecord()
           }
         }
       })
@@ -294,6 +295,70 @@ describe('defineModelController()', () => {
     })
   })
 
+  describe('`createQuery()`', () => {
+    const listNames = async ({ createQuery }: HandlerContext) =>
+      (await createQuery().orderBy('id')).map(({ name }) => name)
+
+    it('queries through `scope` and `modify` of the action', async () => {
+      const request = createAuthorsRequest({
+        scope: 'ada',
+        actions: {
+          'get names': listNames,
+          'get graces': { scope: 'grace', handler: listNames },
+          'get none': {
+            modify: query => query.where('name', 'Grace'),
+            handler: listNames
+          }
+        }
+      })
+      // The parameters of the request are left to the default handlers:
+      const url = 'authors/names?scope=grace&limit=0'
+      expect((await request('GET', url)).data).toEqual(['Ada'])
+      expect((await request('GET', 'authors/graces')).data).toEqual(['Grace'])
+      expect((await request('GET', 'authors/none')).data).toEqual([])
+    })
+
+    it('creates a new query on each call, open to other scopes', async () => {
+      const request = createAuthorsRequest({
+        actions: {
+          'get names': async ({ createQuery }) => ({
+            grace: (await createQuery().withScope('grace')).length,
+            all: (await createQuery()).length
+          })
+        }
+      })
+      expect((await request('GET', 'authors/names')).data).toEqual({
+        grace: 1,
+        all: 2
+      })
+    })
+
+    it('queries in the transaction of the action', async () => {
+      const request = createAuthorsRequest({
+        actions: {
+          'post rename': async ({ createQuery }) => {
+            await createQuery().patch({ name: 'Eve' })
+            throw new HttpError(409)
+          }
+        }
+      })
+      expect((await request('POST', 'authors/rename')).status).toBe(409)
+      expect(await getNames()).toEqual(['Ada', 'Grace'])
+    })
+
+    it('is in `c.var` for the middleware of the controller', async () => {
+      const request = createAuthorsRequest({
+        middleware: async (c, next) => {
+          c.header('Count', `${(await c.var.createQuery()).length}`)
+          await next()
+        },
+        actions: { get: true }
+      })
+      const { headers } = await request('GET', 'authors')
+      expect(headers.get('Count')).toBe('2')
+    })
+  })
+
   describe('with `modify`', () => {
     // Only find the authors whose name starts with the one of the request:
     const definition: Partial<ModelControllerDefinition> = {
@@ -301,7 +366,7 @@ describe('defineModelController()', () => {
         query.where('name', 'like', `${c.req.header('Name')}%`),
       actions: {
         ...allActions,
-        'get :id/record': ({ getRecord }) => getRecord()
+        'get :id/record': ({ fetchRecord }) => fetchRecord()
       }
     }
     const headers = { Name: 'Ada' }
@@ -371,8 +436,8 @@ describe('defineModelController()', () => {
   })
 
   it('gives `authorize` the id and the record of record actions', async () => {
-    const isAda = async ({ id, getRecord }: RequestContext) => {
-      const { name } = await getRecord()
+    const isAda = async ({ id, fetchRecord }: RequestContext) => {
+      const { name } = await fetchRecord()
       return id === 1 && name === 'Ada'
     }
     const request = createRequest(
@@ -400,17 +465,44 @@ describe('defineModelController()', () => {
     expect((await request('POST', 'authors/x/rename')).status).toBe(400)
   })
 
+  it('gives the functions of `authorize` lists the record', async () => {
+    const isGrace = async ({ fetchRecord }: RequestContext) => (
+      (await fetchRecord()).name === 'Grace'
+    )
+    const createUserRequest = (roles: string[]) =>
+      createRequest(
+        app,
+        [
+          defineModelController({
+            model: Author,
+            path: 'authors',
+            authorize: ['admin', isGrace],
+            actions: { 'get :id': true }
+          })
+        ],
+        { users: { getUser: () => ({ id: 1, roles }) } }
+      )
+    const request = createUserRequest([])
+    expect((await request('GET', 'authors/2')).status).toBe(200)
+    expect((await request('GET', 'authors/1')).status).toBe(403)
+    expect(
+      (await createUserRequest(['admin'])('GET', 'authors/1')).status
+    ).toBe(
+      200
+    )
+  })
+
   it('replaces the scope of the controller for an action', async () => {
-    const getRecord = {
-      handler: ({ getRecord }: HandlerContext) => getRecord()
+    const fetchRecord = {
+      handler: ({ fetchRecord }: HandlerContext) => fetchRecord()
     }
     const request = createAuthorsRequest({
       scope: 'ada',
       mixins: [defineMixin({ scope: 'grace', actions: { 'get :id': true } })],
       actions: {
         'get': { scope: 'grace' },
-        'get :id/ada': getRecord,
-        'get :id/grace': { ...getRecord, scope: 'grace' }
+        'get :id/ada': fetchRecord,
+        'get :id/grace': { ...fetchRecord, scope: 'grace' }
       }
     })
     const { data } = await request('GET', 'authors')

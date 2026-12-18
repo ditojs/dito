@@ -104,13 +104,19 @@ export interface HandlerContext<Query = Record<string, any>, Body = any>
 // Dito's variables from `c.var`.
 export type Middleware = MiddlewareHandler<DitoEnv>
 
-// `true` lets anyone in. Roles grant access if the user has any of them. A
-// function reads the id of a record action from `params.id`.
+type AuthorizeFunction = (
+  context: RequestContext
+) => boolean | Promise<boolean>
+
+// `true` lets anyone in, and `false` nobody. Roles grant access if the user has
+// any of them. A function reads the id of a record action from `params.id`. In
+// a list, any role or function grants access, and the functions only run if no
+// role does.
 export type Authorize =
-  | true
+  | boolean
   | string
-  | string[]
-  | ((context: RequestContext) => boolean | Promise<boolean>)
+  | AuthorizeFunction
+  | (string | AuthorizeFunction)[]
 
 // A handler returns data, which Dito sends as JSON, or a `Response`.
 export type Handler<Query = Record<string, any>, Body = any> = (

@@ -1,11 +1,11 @@
 import {
   HttpError,
   defineController,
+  isAuthorized,
   type ActionSettings,
   type Actions,
   type Authorize,
   type Handler,
-  type HandlerContext,
   type Middleware,
   type RequestContext
 } from '@ditojs/server'
@@ -68,12 +68,19 @@ export function createModelController(
     return query
   }
 
-  const createQuery = (
+  const getScopes = (key: string) => asArray(getSetting(key, 'scope'))
+
+  // The `createQuery()` of the actions:
+  const createQuery = (context: RequestContext, key = context.action) =>
+    createBaseQuery(context, key).withScope(...getScopes(key))
+
+  // The default handlers apply the parameters of requests to their queries,
+  // which may only use the allowed scopes:
+  const createRequestQuery = (
     context: RequestContext,
-    query = createBaseQuery(context),
-    key = context.action
+    query = createBaseQuery(context)
   ) => {
-    const scopes = asArray(getSetting(key, 'scope'))
+    const scopes = getScopes(context.action)
     if (allowScope !== true) {
       query.allowScope(...asArray(allowScope || []), ...scopes)
     }
@@ -81,14 +88,16 @@ export function createModelController(
   }
 
   const defaultActions = pickBy(
-    createDefaultActions(definition, createQuery, relation?.relate),
+    createDefaultActions(definition, createRequestQuery, relation?.relate),
     (action, key) => keys.includes(key)
   )
 
   // Other actions can have an `:id` further on in their path:
   const isRecordAction = (key: string) => / :id\b/.test(key)
 
-  const setupRecord: Middleware = async (c, next) => {
+  const setupVariables: Middleware = async (c, next) => {
+    // Read the context on each call, for the transaction of the action:
+    c.set('createQuery', () => createQuery(createRequestContext(c)))
     if (isRecordAction(c.var.action)) {
       const context = createRequestContext(c)
       const id = await resolveRecordId(definition, context, context.params.id)
@@ -97,8 +106,8 @@ export function createModelController(
         await createBaseQuery(context).findById(id).throwIfNotFound()
       }
       c.set('id', id)
-      c.set('getRecord', async () =>
-        createQuery(createRequestContext(c)).findById(id).throwIfNotFound()
+      c.set('fetchRecord', async () =>
+        c.var.createQuery().findById(id).throwIfNotFound()
       )
     }
     await next()
@@ -143,7 +152,7 @@ export function createModelController(
     modify,
     mixins: [
       {
-        middleware: [...asArray(relation?.middleware), setupRecord],
+        middleware: [...asArray(relation?.middleware), setupVariables],
         actions: defaultActions
       },
       layer
@@ -160,31 +169,29 @@ export function createModelController(
       )
       ?.getSetting(name)
 
-  // The functions that authorize record actions run before `setupRecord`, and
-  // also for the relations of the record, so they get the record of their
+  // The functions that authorize record actions run before `setupVariables`,
+  // and also for the relations of the record, so they get the record of their
   // own context and action:
   const authorizations = Object.fromEntries(
     actions.flatMap(({ key, authorize }) =>
-      isRecordAction(key) && isFunction(authorize)
-        ? [[key, createAuthorize(key, authorize)]]
+      isRecordAction(key) && asArray(authorize).some(isFunction)
+        ? [[key, createAuthorize(key, authorize!)]]
         : []
     )
   )
 
-  function createAuthorize(
-    key: string,
-    authorize: (context: RequestContext) => boolean | Promise<boolean>
-  ): Authorize {
+  function createAuthorize(key: string, authorize: Authorize): Authorize {
     return async context => {
       const id = await resolveRecordId(definition, context, context.params.id)
-      return authorize({
-        ...context,
-        id,
-        getRecord: async () =>
-          createQuery(context, createBaseQuery(context, key), key)
-            .findById(id)
-            .throwIfNotFound()
-      })
+      return isAuthorized(
+        {
+          ...context,
+          id,
+          fetchRecord: async () =>
+            createQuery(context, key).findById(id).throwIfNotFound()
+        },
+        authorize
+      )
     }
   }
 

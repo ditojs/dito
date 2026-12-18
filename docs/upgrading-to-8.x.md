@@ -171,8 +171,8 @@ export const books = defineModelController({
   actions: {
     'get': true,
     'post': true,
-    'get in-stock': ({ em }) =>
-      Book.query(em).withScope('published', 'inStock').limit(10),
+    'get in-stock': ({ createQuery }) =>
+      createQuery().withScope('inStock').limit(10),
     'get :id': { authorize: true },
     'patch :id': async ({ em, next }) => {
       const book = await next()
@@ -202,9 +202,9 @@ export const books = defineModelController({
 | `static hooks`, `before` and `after` of actions       | Handlers that call `next()`, or `middleware`                                                |
 | A shared base class                                   | `defineMixin()` and `mixins`                                                                |
 | `super.patch(ctx, modify)`                            | `next()`, with `modify` as a setting of the controller or the action                        |
-| `this.query()`                                        | `Book.query(em)`, with the scopes that the query needs                                      |
+| `this.query()`                                        | `createQuery()` of the context, with the `scope` and `modify` of the action                 |
 | `this.app`, `this.controller`, `this.logger`          | The app of the module, e.g. `useApp()`                                                      |
-| `getMember()`, `from: 'member'`                       | `getRecord()` of the context                                                                |
+| `getMember()`, `from: 'member'`                       | `fetchRecord()` of the context                                                              |
 | `execute()`, `executeAndFetch()` and the others       | Removed: query the model with `em`                                                          |
 | `configure()`, `setup()`, `initialize()`, `compose()` | Removed                                                                                     |
 
@@ -238,8 +238,8 @@ export const books = defineModelController({
 // 8.x
 'get search': defineAction({
   query: z.object({ text: z.string(), limit: z.number().int().default(20) }),
-  handler: ({ em, query: { text, limit } }) =>
-    Book.query(em).applyFilter('search', text).limit(limit)
+  handler: ({ createQuery, query: { text, limit } }) =>
+    createQuery().applyFilter('search', text).limit(limit)
 })
 ```
 
@@ -274,14 +274,13 @@ answers 204.
 
 See [Authorization](guide/server/controllers.md#authorization).
 
-| 7.x                                           | 8.x                                                               |
-| --------------------------------------------- | ----------------------------------------------------------------- |
-| No `authorize`: open to everyone              | `createApi()` throws: every action needs `authorize`, e.g. `true` |
-| `authorize: false`                            | `authorize: () => false`                                          |
-| `authorize: { get: true, patch: 'admin' }`    | `authorize` of each action: `'patch :id': { authorize: 'admin' }` |
-| `'$self'`, `'$owner'`                         | A function, with `getRecord()` in model controllers               |
-| `authorize(ctx, member)`, returning any value | `authorize({ user, params, em, c })`, returning `true` to let in  |
-| Roles through `user.$hasRole(role)`           | Roles through `user.roles`                                        |
+| 7.x                                           | 8.x                                                                              |
+| --------------------------------------------- | -------------------------------------------------------------------------------- |
+| No `authorize`: open to everyone              | `createApi()` throws: every action needs `authorize`, e.g. `true`                |
+| `authorize: { get: true, patch: 'admin' }`    | `authorize` of each action: `'patch :id': { authorize: 'admin' }`                |
+| `'$self'`, `'$owner'`                         | A function, with `fetchRecord()` in model controllers, also in a list with roles |
+| `authorize(ctx, member)`, returning any value | `authorize({ user, params, em, c })`, returning `true` to let in                 |
+| Roles through `user.$hasRole(role)`           | Roles through `user.roles`                                                       |
 
 ```js
 // 7.x
@@ -294,11 +293,11 @@ member = {
 ```js
 // 8.x
 'patch :id': {
-  authorize: async ({ user, getRecord }) =>
-    !!user && (
-      user.roles?.includes('admin') ||
-      (await getRecord()).userId === user.id
-    )
+  authorize: [
+    'admin',
+    async ({ user, fetchRecord }) =>
+      !!user && (await fetchRecord()).userId === user.id
+  ]
 }
 ```
 
@@ -337,10 +336,11 @@ member = {
 - `'get'` lists at most 1000 rows, and answers 400 for longer lists without
   a `range` or `limit`. Lists that have more rows paginate, or set `maxRows`
   on their controller: a higher number, or `Infinity`.
-- `scope` applies to the default handlers and to `getRecord()`, not to the
-  queries of the app's own handlers.
+- `scope` applies to the default handlers, to `createQuery()` and to
+  `fetchRecord()`, not to the queries that handlers create from the model.
 - `next()` takes no `modify` function. The `modify` setting changes the
-  queries of the default handlers and of `getRecord()` instead, for all
+  queries of the default handlers, of `createQuery()` and of `fetchRecord()`
+  instead, for all
   actions of the controller or for one.
 - `relations` only routes to-many relations, and throws for relations that
   hold a single record. Their route parameters are `parentId` and `id`

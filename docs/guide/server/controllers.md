@@ -336,10 +336,12 @@ throw createValidationError([
 `authorize` decides who may call an action:
 
 - `true`: everyone.
-- A role, or a list of roles: signed-in users with any of them in their
-  `roles`.
+- `false`: nobody. The action stays routed, and denies every request.
+- A role: signed-in users with it in their `roles`.
 - A function of the request's context, `{ user, params, c, … }`, which lets
   the user in only by returning `true`. It may be asynchronous.
+- A list of roles and functions: any of them lets the user in. The functions
+  only run if no role does.
 
 Denied requests respond with 401 without a user, and with 403 with one.
 
@@ -349,11 +351,8 @@ them, but only their author or an admin may change them:
 ```js
 import { defineController } from '@ditojs/server'
 
-const isAuthorOrAdmin = async ({ user, params, em }) =>
-  !!user && (
-    user.roles?.includes('admin') ||
-    (await findNote(em, params.id))?.userId === user.id
-  )
+const isAuthor = async ({ user, params, em }) =>
+  !!user && (await findNote(em, params.id))?.userId === user.id
 
 export const notes = defineController({
   path: 'notes',
@@ -361,7 +360,7 @@ export const notes = defineController({
   actions: {
     'get': ({ em }) => findNotes(em),
     'patch :id': {
-      authorize: isAuthorOrAdmin,
+      authorize: ['admin', isAuthor],
       handler: ({ em, params, body }) => updateNote(em, params.id, body)
     }
   }
@@ -684,7 +683,7 @@ GET /api/books?filter=title:"contains","garden"&filter=price:5,20
   the property of their name, or by those they are given.
 
 With `modify`, customers only find their own orders, in the list, by id, and
-in `getRecord()` of their own actions. Record actions respond with 404 for the
+in `fetchRecord()` of their own actions. Record actions respond with 404 for the
 others:
 
 ```js
@@ -842,11 +841,18 @@ export const notes = defineModelController({
     },
 
     // GET /api/notes/recent
-    'get recent': ({ em }) =>
-      Note.query(em).orderBy('createdAt', 'desc').limit(10)
+    'get recent': ({ createQuery }) =>
+      createQuery().orderBy('createdAt', 'desc').limit(10)
   }
 })
 ```
+
+`createQuery()` returns a new query of the controller's model on each call,
+with the `scope` and `modify` of the action, in its transaction. It leaves out
+the `scope`, `filter`, `order` and `range` parameters of the request, which
+only the default handlers apply. Middleware reads it as `c.var.createQuery`.
+Queries of other models, or without the settings of the action, take `em`:
+`Change.query(em)`.
 
 A handler that doesn't call `next()` replaces the default one. An action with
 its own `query` schema keeps the parameters of the schema to its handler, and
@@ -871,32 +877,32 @@ context has two more keys:
 
 - `id` is the id of the path, converted to the type of the model's id. Invalid
   ids respond with 400.
-- `getRecord()` loads the record through the scopes of the action, or responds
+- `fetchRecord()` loads the record through the scopes of the action, or responds
   with 404. Each call reads it again, so that an action can respond with what
   it changed.
 
 ```js
 // POST /api/books/:id/publish
-'post :id/publish': async ({ em, id, getRecord }) => {
-  const book = await getRecord()
+'post :id/publish': async ({ id, createQuery, fetchRecord }) => {
+  const book = await fetchRecord()
   if (book.publishedAt) throw new HttpError(409)
-  await Book.query(em).findById(id).patch({ publishedAt: new Date() })
-  return getRecord()
+  await createQuery().findById(id).patch({ publishedAt: new Date() })
+  return fetchRecord()
 }
 ```
 
-Middleware reads them as `c.var.id` and `c.var.getRecord`.
+Middleware reads them as `c.var.id` and `c.var.fetchRecord`.
 
 Functions of `authorize` get both too, to decide by the record. Here admins
 and the author of a note may change it, and others get a 403:
 
 ```js
 'patch :id': {
-  authorize: async ({ user, getRecord }) =>
-    !!user && (
-      user.roles?.includes('admin') ||
-      (await getRecord()).userId === user.id
-    )
+  authorize: [
+    'admin',
+    async ({ user, fetchRecord }) =>
+      !!user && (await fetchRecord()).userId === user.id
+  ]
 }
 ```
 
@@ -967,7 +973,7 @@ gives the path, hyphenated when `app.normalizePaths` is set in the
 - All actions only find the records of the parent, and the parent has to exist
   in the scope of its `get :id`.
 - In the context, `parentId` is the id of the parent, while `id` and
-  `getRecord()` are those of the related record.
+  `fetchRecord()` are those of the related record.
 - Relations use the `graph`, `delta`, `transacted` and
   [graph scopes](queries.md#graph-scopes) of their controller, unless they set
   their own. They don't use its mixins or middleware.
