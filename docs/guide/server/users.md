@@ -123,6 +123,23 @@ verify, so add a new secret in front and remove the old one later to rotate
 them. `session.expiresAfter` is the lifetime of sessions, in milliseconds or as
 a duration.
 
+`find` says which users log in and have sessions, and what is loaded of them,
+as a [shape](./controllers.md#finding-records). Users outside its `where` can't
+log in, and their sessions end. With `columns`, handlers and responses only
+receive these of the user, along with the id and the username:
+
+```js
+const users = createUsers(User, {
+  adapter,
+  secrets: [process.env.SESSION_SECRET],
+  session: { expiresAfter: '24h' },
+  find: {
+    columns: { email: true, roles: true },
+    where: { active: true }
+  }
+})
+```
+
 The result holds the actions, the session middleware and functions to find and
 log in users, see [`Users`](../../api/server/auth.md#users).
 
@@ -219,8 +236,7 @@ The actions rely on the protection against cross-site request forgery that
 With `users` passed to `createApi()`, the handlers of all its controllers
 receive the logged-in user as `user`, or `null` without a login. Middleware
 reads it from `c.var.user`. It is the model of the user, loaded for each
-request through the `sessionQuery()` of
-[`UserMixin`](../../api/server/model.md#usermixin):
+request through [`find` of `createUsers()`](#creating-users):
 
 ```js
 const orders = defineController({

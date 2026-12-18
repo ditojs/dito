@@ -441,7 +441,7 @@ const books = await Book.query().find(published)
 | The modifier prefixes `^`, `!`, `~` and `*`                    | Removed                                                                    |
 | `QueryParameters`, `QueryParameterOptions`, `allowParam`       | Removed: model controllers take `filter`, `order` and `range` of requests  |
 | The scope `timestamped` of `TimestampedMixin`                  | `find({ columns: { createdAt: true, updatedAt: true } })`                  |
-| `sessionScope` of `UserMixin`                                  | Removed                                                                    |
+| `sessionScope` of `UserMixin`                                  | `find` of `createUsers()`                                                  |
 | `getScope()`, `hasScope()`, `getModifiers()`                   | Removed, with `scopes` and `modifiers` of `Model.definition`               |
 | `ModelScope`, `ModelScopes`, `ModelModifier`, `ModelModifiers` | Removed                                                                    |
 

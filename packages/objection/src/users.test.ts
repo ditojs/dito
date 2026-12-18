@@ -22,6 +22,7 @@ import {
   destroyTestApp
 } from './test/createTestApp.ts'
 import { defineModelController } from './index.ts'
+import type { Shape } from './shapes.ts'
 import { createRequest } from './test/createRequest.ts'
 
 class Session extends SessionModel {}
@@ -531,6 +532,37 @@ describe('users of Objection models', () => {
       await setUpTotp(client)
       expect((await client.delete('/account/totp')).status).toBe(204)
       expect(await Credential.query().resultSize()).toBe(0)
+    })
+  })
+
+  describe('with `find`', () => {
+    const createMembers = (find: Shape) =>
+      createUsers(Member, {
+        adapter: app.adapter,
+        secrets: ['cookie secret'],
+        session: { expiresAfter: '1h' },
+        find
+      })
+
+    it('only finds the users of its conditions', async () => {
+      const members = createMembers({ where: { teamId: { isNotNull: true } } })
+      expect(await members.findById(`${ada.id}`)).toBe(null)
+      expect(await members.verifyLogin('ada', 'open sesame')).toBe(null)
+      const team = await Team.query().insert({ name: 'Engines' })
+      await ada.$query().patch({ teamId: team.id })
+      expect(await members.findByUsername('ada')).toMatchObject({ id: ada.id })
+      const user = await members.verifyLogin('ada', 'open sesame')
+      expect(user).toMatchObject({ id: ada.id })
+    })
+
+    it('loads its columns, and those that logins need', async () => {
+      const members = createMembers({ columns: { roles: true } })
+      const user = await members.verifyLogin('ada', 'open sesame')
+      expect(user!.toJSON()).toEqual({
+        id: ada.id,
+        username: 'ada',
+        roles: ['editor']
+      })
     })
   })
 

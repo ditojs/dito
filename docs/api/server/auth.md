@@ -50,13 +50,14 @@ the model of `app.session` or of `app.authentication.credentials`, see
 
 ### CreateUsersOptions
 
-| Option                 | Type                            | Description                                                                                                                                                                                            |
-| ---------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `adapter`              | [`UsersAdapter`](#usersadapter) | Stores the users, sessions and credentials, e.g. `createObjectionAdapter(app)` of `@ditojs/objection`. Required.                                                                                       |
-| `secrets`              | `string[]`                      | The secrets that sign the session cookie, the cookies of [`setSignedCookie()`](#users) and the links of password resets. The first one signs, and all of them verify, so secrets can rotate. Required. |
-| `session.expiresAfter` | `number \| string`              | The lifetime of sessions, in milliseconds or as a duration such as `'24h'`. Required.                                                                                                                  |
-| `session.cookieName`   | `string`                        | The name of the session cookie. By default, the lowercased name of the user model and `.sess`, such as `admin.sess`.                                                                                   |
-| `session.secure`       | `boolean`                       | Whether browsers only send the session cookie and those of [`setSignedCookie()`](#users) over HTTPS. By default, if the request is one.                                                                |
+| Option                 | Type                            | Description                                                                                                                                                                                                                                                   |
+| ---------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `adapter`              | [`UsersAdapter`](#usersadapter) | Stores the users, sessions and credentials, e.g. `createObjectionAdapter(app)` of `@ditojs/objection`. Required.                                                                                                                                              |
+| `find`                 | shape                           | Which users log in and have sessions, and what is loaded of them, as the adapter says it: with `createObjectionAdapter()`, a [shape](./controllers.md#shapes), without the function form. Its `columns` also load the id, the username and the password hash. |
+| `secrets`              | `string[]`                      | The secrets that sign the session cookie, the cookies of [`setSignedCookie()`](#users) and the links of password resets. The first one signs, and all of them verify, so secrets can rotate. Required.                                                        |
+| `session.expiresAfter` | `number \| string`              | The lifetime of sessions, in milliseconds or as a duration such as `'24h'`. Required.                                                                                                                                                                         |
+| `session.cookieName`   | `string`                        | The name of the session cookie. By default, the lowercased name of the user model and `.sess`, such as `admin.sess`.                                                                                                                                          |
+| `session.secure`       | `boolean`                       | Whether browsers only send the session cookie and those of [`setSignedCookie()`](#users) over HTTPS. By default, if the request is one.                                                                                                                       |
 
 ### Users
 
@@ -261,9 +262,9 @@ the credentials in the model of `app.authentication.credentials.modelClass`
 with [`CredentialMixin`](./model.md#credentialmixin).
 
 ```ts
-interface UsersAdapter {
+interface UsersAdapter<Find = any> {
   createSessionStore(): SessionStore
-  createUserSource(model: any): UserSource<any>
+  createUserSource(model: any, find?: Find): UserSource<any>
   createCredentials(model: any): Credentials
 }
 ```

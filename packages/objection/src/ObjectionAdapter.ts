@@ -48,6 +48,7 @@ import type {
 } from './models/Model.ts'
 import type { AssetModel } from './models/AssetModel.ts'
 import type { QueryBuilder } from './query/index.ts'
+import type { Shape } from './shapes.ts'
 import type { z } from 'zod'
 import type { OrArrayOf, PlainObject } from './types.ts'
 
@@ -327,8 +328,8 @@ export class ObjectionAdapter<$Models extends Models = Models>
   createSessionStore: UsersAdapter['createSessionStore'] = () =>
     createSessionStore(this)
 
-  createUserSource: UsersAdapter['createUserSource'] = model =>
-    createUserSource(this, model)
+  createUserSource: UsersAdapter<Shape>['createUserSource'] = (model, find) =>
+    createUserSource(this, model, find)
 
   createCredentials: UsersAdapter['createCredentials'] = model =>
     createCredentials(this, model)

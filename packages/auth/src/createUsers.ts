@@ -14,16 +14,19 @@ import type { AuthUser, UserSource } from './users.ts'
 type UserClass<U> = new (...args: any[]) => U
 
 // The part of an ORM's adapter that stores users, such as
-// `createObjectionAdapter(app)`, with the model classes of the ORM.
-export interface UsersAdapter {
+// `createObjectionAdapter(app)`, with the model classes of the ORM and its
+// way to say which users to find.
+export interface UsersAdapter<Find = any> {
   createSessionStore(): SessionStore
-  createUserSource(model: any): UserSource<any>
+  createUserSource(model: any, find?: Find): UserSource<any>
   createCredentials(model: any): Credentials
 }
 
-export interface CreateUsersOptions
+export interface CreateUsersOptions<Find = any>
   extends Pick<CreateSessionsOptions, 'secrets'> {
-  adapter: UsersAdapter
+  adapter: UsersAdapter<Find>
+  // The users that log in and have sessions, and what is loaded of them:
+  find?: Find
   session: Pick<
     CreateSessionsOptions,
     'cookieName' | 'expiresAfter' | 'secure'
@@ -33,11 +36,11 @@ export interface CreateUsersOptions
 export type Users<U extends AuthUser = any> = ReturnType<typeof createUsers<U>>
 
 // One kind of users of an app: a model with its sessions and credentials.
-export function createUsers<U extends AuthUser>(
+export function createUsers<U extends AuthUser, Find = any>(
   model: UserClass<U>,
-  { adapter, secrets, session }: CreateUsersOptions
+  { adapter, find, secrets, session }: CreateUsersOptions<Find>
 ) {
-  const source: UserSource<U> = adapter.createUserSource(model)
+  const source: UserSource<U> = adapter.createUserSource(model, find)
   const credentials = adapter.createCredentials(model)
   const sessions = createSessions({
     ...session,
