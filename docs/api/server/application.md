@@ -522,20 +522,6 @@ Like `compileJsonSchema()`, but takes Dito.js' schema format of model
 properties, with `required: true`, the types `date`, `datetime`, `timestamp`
 and `text`, and model names as types.
 
-### compileParametersValidator()
-
-```js
-const { list, schema, asObject, dataName, validate } =
-  app.compileParametersValidator(parameters, options?)
-```
-
-Compiles the parameters of functions, e.g. of model filters, given as an
-object of schemas by name (the function receives one object) or an array of
-schemas with `name` (the function receives separate arguments). Types are
-coerced, arrays included. Returns
-`CompiledParametersValidator`: `{ list, schema, asObject, dataName, validate,
-hasModelRefs }`.
-
 ### createValidationError()
 
 ```js

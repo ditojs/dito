@@ -152,7 +152,6 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
   #allowScopes: Lookup | null = null
   #ignoreScopes: Lookup & { [SYMBOL_ALL]?: boolean } = {}
   #appliedScopes: Scopes = {}
-  #allowFilters: Lookup | null = null
   #omits: string[] = []
   #transacted = false
 
@@ -161,7 +160,6 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
     const copy = super.clone()
     copy.#ignoreGraph = this.#ignoreGraph
     copy.#appliedScopes = { ...this.#appliedScopes }
-    copy.#allowFilters = this.#allowFilters ? { ...this.#allowFilters } : null
     // Unlike `#copyScopesFromParent()` for child queries, a clone keeps all
     // scopes, graph and non-graph:
     copy.#scopes = { ...this.#scopes }
@@ -439,41 +437,6 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
         }
       }
     }
-  }
-
-  applyFilter(name: string | Record<string, unknown>, ...args: unknown[]) {
-    if (isObject(name)) {
-      // Multiple filters: applyFilter({ active: [], recent: [30] })
-      for (const [key, value] of Object.entries(name)) {
-        this.applyFilter(key, ...asArray(value))
-      }
-      return this
-    }
-
-    // A `!` before the name negates the filter, as in `!published`.
-    const [, not, filterName] = `${name}`.match(/^(!?)(.*)$/s)!
-    if (this.#allowFilters && !this.#allowFilters[filterName]) {
-      throw new QueryBuilderError(
-        `Query filter '${filterName}' is not allowed.`
-      )
-    }
-    const filter = this.modelClass().definition.filters[filterName]
-    if (!filter) {
-      throw new QueryBuilderError(
-        `Query filter '${filterName}' is not defined.`
-      )
-    }
-    // NOTE: Filters are automatically combine with and operations!
-    const handler = (query: PublicQueryBuilder<Model>) => filter(query, ...args)
-    return not ? this.andWhereNot(handler) : this.andWhere(handler)
-  }
-
-  allowFilter(...filters: string[]) {
-    this.#allowFilters ||= {}
-    for (const filter of filters) {
-      this.#allowFilters[filter] = true
-    }
-    return this
   }
 
   // @override
@@ -947,8 +910,7 @@ export const QueryBuilder =
 export type {
   Page,
   PartialDitoModelGraph,
-  PartialModelObject,
-  QueryFilterDefinition
+  PartialModelObject
 } from './QueryBuilder.types.ts'
 
 export type QueryBuilder<

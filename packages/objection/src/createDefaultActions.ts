@@ -21,6 +21,7 @@ import type { Context } from 'hono'
 import type { ModelControllerDefinition } from './defineModelController.ts'
 import type { RelationOptions } from './createRelationController.ts'
 import { deltaProp } from './graph/records.ts'
+import { QueryBuilderError } from './errors/index.ts'
 import { applyFilters } from './filters.ts'
 import { getNextVersion } from './version.ts'
 
@@ -38,7 +39,9 @@ export function createDefaultActions(
   ) => QueryBuilder<Model>,
   relate?: RelationOptions['relate']
 ): Actions {
-  const allowParam = definition.allowParam && asArray(definition.allowParam)
+  const allowParam: string[] | undefined = definition.allowParam
+    ? asArray(definition.allowParam)
+    : undefined
 
   // Apply the filters of the request by the `filters` of the controller, and
   // its other parameters by the query builder:
@@ -51,9 +54,13 @@ export function createDefaultActions(
     const others = { ...parameters }
     for (const key of ['filter', 'filter[]']) {
       if (key in others) {
-        // Keep the key without values, to check it against `allowParam`:
+        if (allowParam && !allowParam.includes('filter')) {
+          throw new QueryBuilderError(
+            `Query parameter '${key}' is not allowed.`
+          )
+        }
         values.push(...asArray(others[key]))
-        others[key] = []
+        delete others[key]
       }
     }
     query.find(others, allowParam)

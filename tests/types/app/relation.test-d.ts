@@ -10,22 +10,22 @@ describe('ModelRelation', () => {
     })
   })
 
-  it('accepts hasMany with scope and filter string', () => {
+  it('accepts hasMany with scope', () => {
     assertType<ModelRelation>({
       relation: 'hasMany',
       from: 'User.id',
       to: 'Item.userId',
-      scope: 'active',
-      filter: 'published'
+      scope: 'active'
     })
   })
 
-  it('accepts filter as object with args', () => {
+  it('rejects filter as a name', () => {
     assertType<ModelRelation>({
       relation: 'hasMany',
       from: 'User.id',
       to: 'Item.userId',
-      filter: { recent: [30], active: [] }
+      // @ts-expect-error - `filter` is a function or a find-filter object
+      filter: 'published'
     })
   })
 

@@ -58,13 +58,12 @@ const book = await Book.findById(id).throwIfNotFound()
 
 `find()` applies query parameters as they arrive in a request's query string,
 and is what [model controllers](controllers.md#model-controllers) use for
-their `GET` requests: `scope` and `filter` (see [Scopes](#scopes) and
-[Filters](#filters)), `order`, `range`, `limit` and `offset`:
+their `GET` requests: `scope` (see [Scopes](#scopes)), `order`, `range`,
+`limit` and `offset`:
 
 ```js
 const page = await Book.query().find({
   scope: 'published',
-  filter: 'title:"contains","garden"',
   order: ['publishedAt desc', 'title'],
   range: [0, 19]
 })
@@ -388,120 +387,19 @@ all scope methods.
 
 ## Filters
 
-Filters are named query conditions that take arguments, e.g. a search text or
-a date range. The static `filters` field holds them:
+Filters are the named conditions of requests, such as a search text or a date
+range of the admin's filter panels. Model controllers declare them, with a
+schema for their value, see [Filters](controllers.md#filters).
+
+A condition that the code of the server shares takes arguments as a
+[modifier](#modifiers), which a filter can apply as well:
 
 ```js
 export class Book extends Model {
-  static filters = {
-    // Built-in filter types, applied to the property of the same name:
-    title: { filter: 'text' },
-    genre: { filter: 'equals' },
-    publishedAt: { filter: 'date-range' },
-
-    // A built-in type applied to several properties, combined with OR:
-    search: { filter: 'text', properties: ['title', 'summary'] },
-
-    // A filter with its own handler and validated parameters:
-    price: {
-      parameters: {
-        min: { type: 'number' },
-        max: { type: 'number' }
-      },
-      handler(query, { min, max }) {
-        if (min != null) query.where('price', '>=', min)
-        if (max != null) query.where('price', '<=', max)
-      }
-    },
-
-    // A plain function:
-    inStock: query => query.where('stock', '>', 0)
+  static modifiers = {
+    cheaperThan: (query, price) => query.where('price', '<', price)
   }
 }
-```
 
-The built-in types are `'text'` (with an operator: `'contains'`, `'equals'`,
-`'starts-with'` or `'ends-with'`, and `'contains'` when the operator is left
-out or empty; `%` and `_` in the text match literally), `'equals'` (one value, or a list of values that the property
-matches any of, where `null` matches `NULL`) and `'date-range'` (`from` and `to`, either `null` for an open
-range), see [`filters`](../../api/server/model.md#static-filters).
-
-In code, `applyFilter()` takes the name and the arguments:
-
-```js
-const books = await Book.query()
-  .applyFilter('title', 'starts-with', 'The')
-  .applyFilter('inStock')
-```
-
-These filters are for the code of the server. Requests use the filters that
-model controllers declare, see
-[Filters](controllers.md#filters).
-
-A `!` before the name negates a filter: `applyFilter('!genre', 'poetry')`
-returns the books that the `genre` filter leaves out, as `NOT (...)`. Where the filter
-compares a column with a value, rows where that column is `NULL` are left out
-as well, as SQL doesn't match `NULL` either way. A filter
-and its negation can be applied together, and `allowFilter` treats both as the
-same filter.
-
-Filters are applied immediately, unlike scopes, which are applied when the
-query runs. Applying a filter that isn't defined throws a
-[`QueryBuilderError`](errors.md).
-
-Each filter runs inside a where group, so it can only add conditions: joins
-that it adds, e.g. with `joinRelated()`, are dropped. To filter by related
-models, use a `whereExists()` subquery of the relation. A filter of
-`Author`, applied as `applyFilter('wrote', 'Emma')`:
-
-```js
-wrote: {
-  parameters: {
-    title: { type: 'string' }
-  },
-  handler(query, { title }) {
-    query.whereExists(Author.$books.query().where('books.title', title))
-  }
-}
-```
-
-`allowFilter()` restricts the filters that `find()` applies from its
-`filter` parameter.
-
-### Parameters
-
-`parameters` describes the filter's arguments as schemas, like the
-[properties](models.md#properties) of models. The arguments are coerced to the
-schemas' types and validated; invalid arguments respond with a
-[`ValidationError`](errors.md#validation-errors).
-
-- An **object** of schemas passes the arguments to the handler as one object,
-  keyed by the parameter names, as in `price` above.
-- An **array** of schemas with `name` passes them as separate arguments.
-  Set it on a function, as an object definition reads an array as
-  `[parameters, options]`. A filter of `Review`:
-
-  ```js
-  minRating: Object.assign(
-    (query, rating) => query.where('rating', '>=', rating),
-    { parameters: [{ name: 'rating', type: 'integer', range: [1, 5] }] }
-  )
-  ```
-
-### Filter types
-
-More filter types can be registered with
-[`QueryFilters`](../../api/server/query-builder.md#queryfilters):
-
-```js
-import { QueryFilters } from '@ditojs/objection'
-
-QueryFilters.register('prefix', {
-  parameters: {
-    text: { type: 'string' }
-  },
-  handler(query, property, { text }) {
-    query.where(property, 'like', `${text}%`)
-  }
-})
+const books = await Book.query().modify('cheaperThan', 20)
 ```

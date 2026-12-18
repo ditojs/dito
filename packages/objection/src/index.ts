@@ -3,8 +3,7 @@ export {
   type ObjectionAdapter,
   type ObjectionAdapterOptions,
   type Models,
-  type AssetReference,
-  type CompiledParametersValidator
+  type AssetReference
 } from './ObjectionAdapter.ts'
 export * from './models/index.ts'
 export * from './query/index.ts'

@@ -6,9 +6,7 @@ import type {
   ModelScopes,
   ModelModifiers,
   ModelModifier,
-  ModelFilters,
   ModelHooks,
-  ModelFilterFunction,
   ModelProperty,
   ModelRelation
 } from '@ditojs/objection'
@@ -146,19 +144,6 @@ describe('Model', () => {
       to: 'Chapter.bookId',
       graphOptions: { removed: 'preserve' }
     })
-  })
-
-  it('filters handler receives typed query builder', () => {
-    const filter: ModelFilterFunction<Model> = (
-      query,
-      ...args
-    ) => {
-      expectTypeOf(query).not.toBeAny()
-      expectTypeOf(query)
-        .toMatchTypeOf<QueryBuilder<Model>>()
-      return query
-    }
-    assertType<ModelFilterFunction<Model>>(filter)
   })
 
   it('hooks keys match lifecycle patterns', () => {

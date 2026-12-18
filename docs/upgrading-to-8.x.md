@@ -263,7 +263,7 @@ export const books = defineModelController({
 'get search': defineAction({
   query: z.object({ text: z.string(), limit: z.number().int().default(20) }),
   handler: ({ createQuery, query: { text, limit } }) =>
-    createQuery().applyFilter('search', text).limit(limit)
+    createQuery().modify('search', text).limit(limit)
 })
 ```
 
@@ -353,8 +353,18 @@ member = {
   where all filters of the model were allowed, and `allowFilter` is removed.
   Declare the filters of the admin's filter panels on each controller, see
   [Filters](guide/server/controllers.md#filters):
-  `filters: { title: defineTextFilter() }`. The `filters` of models stay for
-  `applyFilter()` in the code of the server.
+  `filters: { title: defineTextFilter() }`.
+- Models have no `filters`, and `applyFilter()`, `allowFilter()`,
+  `QueryFilters` and the `filter` parameter of `find()` are removed. A
+  condition that the code of the server shares becomes a modifier:
+  `static modifiers = { search: (query, text) => … }`, applied with
+  `query.modify('search', text)`. A relation applies it in its `modify`
+  function, and `filter` only takes a function or an object there, as in
+  Objection.js. The
+  `equals` filter type goes with them: a controller filter with a schema
+  alone compares the property of its name.
+- `adapter.compileParametersValidator()` and the type `ParameterSchema`,
+  which validated the parameters of model filters, are removed.
 - The `text` filter type matches `%` and `_` in the text literally, where
   they were wildcards.
 - `'get'` lists at most 1000 rows, and answers 400 for longer lists without

@@ -217,6 +217,16 @@ describe('saves of model controllers', () => {
       expect(await getAmounts()).toEqual([null, null, null])
     })
 
+    it('leaves out hidden properties of single related records', async () => {
+      const { status, data } = await request('POST', 'step-plans', {
+        name: 'New',
+        step: { title: 'Only', cost: 10 }
+      })
+      expect(status).toBe(201)
+      expect(data.step.title).toBe('Only')
+      expect(await getAmounts()).toEqual([null, null])
+    })
+
     it('keeps the id of the path', async () => {
       const { id } = await insertPlan()
       for (const path of ['plans', 'plain-plans']) {

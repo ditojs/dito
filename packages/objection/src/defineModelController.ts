@@ -43,6 +43,8 @@ declare module '@ditojs/server' {
   }
 }
 
+type QueryParameter = QueryParameterOptionKey | 'filter'
+
 export interface ModelControllerDefinition extends ControllerDefinition {
   model: typeof Model
   // The scopes that requests may use next to those of `scope`: none by
@@ -51,7 +53,7 @@ export interface ModelControllerDefinition extends ControllerDefinition {
   // The filters that requests may use with the `filter` parameter, by name.
   filters?: Record<string, Filter>
   // The query parameters that requests may use: all by default.
-  allowParam?: QueryParameterOptionKey | QueryParameterOptionKey[]
+  allowParam?: QueryParameter | QueryParameter[]
   // The most rows that `get` lists, 1000 by default. Longer lists need a
   // `range` or `limit` within it, and `Infinity` lifts the limit.
   maxRows?: number

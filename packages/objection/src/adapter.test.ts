@@ -262,6 +262,10 @@ describe('ObjectionAdapter', () => {
   })
 
   describe('schema validators', () => {
+    it('compiles no validator without a schema', () => {
+      expect(createAdapter().compileJsonSchema(null)).toBeNull()
+    })
+
     it('compiles plain JSON schemas with open objects', () => {
       const adapter = createAdapter()
       const validate = adapter.compileJsonSchema(
@@ -296,70 +300,6 @@ describe('ObjectionAdapter', () => {
       const validateServings = compile({ type: 'integer', range: [1, 10] })
       expect(validateServings(4)).toBe(true)
       expect(validateServings(12)).toBe(false)
-    })
-  })
-
-  describe('parameter validators', () => {
-    it('rejects invalid parameter definitions', () => {
-      const adapter = createAdapter()
-      // @ts-expect-error Invalid on purpose.
-      expect(() => adapter.compileParametersValidator('title')).toThrow(
-        'Invalid parameters definition: title'
-      )
-    })
-
-    it('returns no validator without parameters', () => {
-      const adapter = createAdapter()
-      const { list, schema, validate, asObject } =
-        adapter.compileParametersValidator(null)
-      expect({ list, schema, validate, asObject }).toEqual({
-        list: [],
-        schema: null,
-        validate: null,
-        asObject: false
-      })
-    })
-
-    it('skips empty entries in parameter objects', () => {
-      const adapter = createAdapter()
-      const { list, asObject } = adapter.compileParametersValidator({
-        title: { type: 'string' },
-        skipped: null
-      })
-      expect(asObject).toBe(true)
-      expect(list).toEqual([{ name: 'title', type: 'string' }])
-    })
-
-    it('excludes member parameters from the validated schema', () => {
-      const adapter = createAdapter({ models: { Recipe } })
-      const { list, schema } = adapter.compileParametersValidator([
-        { name: 'recipe', from: 'member' },
-        { name: 'servings', type: 'integer' }
-      ])
-      expect(list.map(({ name }) => name)).toEqual(['recipe', 'servings'])
-      expect(Object.keys(schema.properties)).toEqual(['servings'])
-    })
-
-    it('validates parameters borrowed from other request objects', () => {
-      const adapter = createAdapter()
-      const { list, schema, validate } = adapter.compileParametersValidator({
-        page: { type: 'integer', from: 'query' }
-      })
-      expect(list).toEqual([{ name: 'page', type: 'integer', from: 'query' }])
-      expect(schema.properties.page).toEqual({ type: 'integer' })
-      expect(() => validate!({ page: 'first' })).toThrow()
-    })
-
-    it('detects references to model schemas', () => {
-      const adapter = createAdapter({ models: { Recipe } })
-      expect(
-        adapter.compileParametersValidator({ recipe: { type: 'Recipe' } })
-          .hasModelRefs
-      ).toBe(true)
-      expect(
-        adapter.compileParametersValidator({ title: { type: 'string' } })
-          .hasModelRefs
-      ).toBe(false)
     })
   })
 

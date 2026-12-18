@@ -20,11 +20,6 @@ describe('QueryBuilder: chainable configuration methods', () => {
     const query = Item.query()
     expect(query.clearAllowScope()).toBe(query)
   })
-
-  it('returns the query builder from allowFilter()', () => {
-    const query = Item.query()
-    expect(query.allowFilter('text')).toBe(query)
-  })
 })
 
 describe('QueryBuilder: child queries', () => {

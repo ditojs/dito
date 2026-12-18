@@ -199,7 +199,6 @@ describe('convertRelation(): Dito.js-style options', () => {
       calls,
       find: (object: unknown) => calls.push(['find', object]),
       applyScope: (...args: unknown[]) => calls.push(['applyScope', ...args]),
-      applyFilter: (filter: unknown) => calls.push(['applyFilter', filter]),
       modify: (modifier: (query: unknown) => void) => {
         calls.push(['modify'])
         modifier(query)
@@ -570,41 +569,6 @@ describe('convertRelation(): Dito.js-style options', () => {
     const query = createQuery()
     modify(query)
     expect(query.calls).toEqual([['applyScope', 'published', false]])
-  })
-
-  it('applies named filters before scopes and modify', () => {
-    const { modify } = convertRelation(
-      {
-        relation: 'hasMany',
-        from: 'Author.id',
-        to: 'Book.authorId',
-        filter: { publishedAfter: [2000] },
-        scope: 'published'
-      },
-      models
-    )
-    const query = createQuery()
-    modify(query)
-    expect(query.calls).toEqual([
-      ['applyFilter', { publishedAfter: [2000] }],
-      ['modify'],
-      ['applyScope', 'published', false]
-    ])
-  })
-
-  it('applies named filters without a modify function', () => {
-    const { modify } = convertRelation(
-      {
-        relation: 'hasMany',
-        from: 'Author.id',
-        to: 'Book.authorId',
-        filter: 'recent'
-      },
-      models
-    )
-    const query = createQuery()
-    modify(query)
-    expect(query.calls).toEqual([['applyFilter', 'recent']])
   })
 })
 
