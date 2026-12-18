@@ -367,6 +367,7 @@ describe('createAdmin() in development', () => {
 
   it('authorizes the sources of the views', async () => {
     expect((await request('/admin/views/books.js')).status).toBe(401)
+    expect((await request('/admin//views/books.js')).status).toBe(404)
     expect((await request('/admin/shared.js')).status).toBe(200)
   })
 
