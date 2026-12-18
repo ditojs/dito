@@ -15,13 +15,7 @@ their message and data as JSON. A model validation error, e.g. for an empty
   "message": "The provided data for the Book model is not valid",
   "status": 400,
   "errors": {
-    "title": [
-      {
-        "message": "is required",
-        "keyword": "format",
-        "params": { "format": "required" }
-      }
-    ]
+    "title": [{ "message": "is required", "keyword": "custom" }]
   }
 }
 ```
@@ -242,16 +236,15 @@ new RelationError(error?)
 new ValidationError(error?)
 ```
 
-400. Failed validation of models and of the parameters of filters. Mostly
-     created by
-     [`app.createValidationError()`](application.md#createvalidationerror), with
-     `data`:
+400. Failed validation of the parameters of filters, and of the passwords of
+     users. Models throw the error of
+     [`createValidationError()`](controllers.md#createvalidationerror) instead,
+     see [Model validation](validation.md#errors). With `data`:
 
-| Property | Description                                                                                        |
-| -------- | -------------------------------------------------------------------------------------------------- |
-| `type`   | `'ModelValidation'`, `'FilterValidation'` or `'BodyValidation'`.                                   |
-| `errors` | Errors by data path (not for `'BodyValidation'`), see [`parseErrors()`](validator.md#parseerrors). |
-| `json`   | The validated data, when `log.errors.json` of the adapter is set.                                  |
+| Property | Description                                                      |
+| -------- | ---------------------------------------------------------------- |
+| `type`   | `'ModelValidation'`, `'FilterValidation'` or `'BodyValidation'`. |
+| `errors` | Errors by data path (not for `'BodyValidation'`).                |
 
 #### Example
 

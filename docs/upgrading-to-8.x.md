@@ -7,8 +7,8 @@ This guide describes how to upgrade an app from Dito.js 7.x to 8.x.
 `Application` keeps the configuration, services and storages, but serves no
 requests: controllers are plain objects, and the app creates and starts its
 server itself. The models move to `@ditojs/objection`, whose adapter has their
-knex and validator. Models, queries, validation and the admin's schemas stay
-as they are.
+knex. Models validate with Zod instead of Ajv, see [Validation](#validation).
+Models, queries and the admin's schemas stay as they are otherwise.
 
 ## Packages
 
@@ -17,15 +17,15 @@ as they are.
 imports first: unchanged imports of `Application`, `Model` and the others fail
 in `@ditojs/server` as missing exports.
 
-| Package                | 8.x                                                                                                                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@ditojs/app`          | `Application`, `Storage`, `Service`, `ResponseError` and the errors of requests, storages and services                                                                               |
-| `@ditojs/server`       | `createHono()`, `createApi()`, `defineController()`, `defineAction()`, `defineMixin()`, `HttpError`                                                                                  |
-| `@ditojs/server/node`  | `serve()`, `getClientAddress()`                                                                                                                                                      |
-| `@ditojs/objection`    | `Model`, `QueryBuilder`, `Validator`, the mixins, the errors of models and of the database, the `dito` CLI, `createObjectionAdapter()`, `defineModelController()`, `defineUploads()` |
-| `@ditojs/auth`         | `createUsers()`, `useSession()`                                                                                                                                                      |
-| `@ditojs/admin/server` | `createAdmin()`                                                                                                                                                                      |
-| `@ditojs/admin/vite`   | `defineAdminViteConfig()`                                                                                                                                                            |
+| Package                | 8.x                                                                                                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ditojs/app`          | `Application`, `Storage`, `Service`, `ResponseError` and the errors of requests, storages and services                                                                  |
+| `@ditojs/server`       | `createHono()`, `createApi()`, `defineController()`, `defineAction()`, `defineMixin()`, `HttpError`                                                                     |
+| `@ditojs/server/node`  | `serve()`, `getClientAddress()`                                                                                                                                         |
+| `@ditojs/objection`    | `Model`, `QueryBuilder`, the mixins, the errors of models and of the database, the `dito` CLI, `createObjectionAdapter()`, `defineModelController()`, `defineUploads()` |
+| `@ditojs/auth`         | `createUsers()`, `useSession()`                                                                                                                                         |
+| `@ditojs/admin/server` | `createAdmin()`                                                                                                                                                         |
+| `@ditojs/admin/vite`   | `defineAdminViteConfig()`                                                                                                                                               |
 
 ### Dependencies
 
@@ -103,18 +103,16 @@ closed, so `services: [app]` runs `app.start()` and `app.stop()`.
 application. `app.setup()` sets up its models, and `app.start()` and
 `app.stop()` run its cleanup of expired records:
 
-| 7.x                                                                      | 8.x                                                              |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| `new Application({ models, validator })`, `config.knex`                  | `createObjectionAdapter(app, { models, validator, knex })`       |
-| `config.assets`, `config.app.deleteExpiredRecordsEvery`                  | `assets` and `deleteExpiredRecordsEvery` of the adapter          |
-| `config.log.sql`, `.schema`, `.relations`, `.errors.sql`, `.errors.json` | `log` of the adapter, with the same keys                         |
-| `app.knex`, `app.models`, `app.validator`, `app.getModel()`              | `adapter.knex`, `adapter.models` and the others                  |
-| `app.compileJsonSchema()`, `app.createValidationError()`                 | `adapter.compileJsonSchema()`, `adapter.createValidationError()` |
-| `app.createAssets()`, `app.releaseUnusedAssets()`                        | `adapter.createAssets()`, `adapter.releaseUnusedAssets()`        |
-| `app.deleteExpiredRecords()`, `app.findOrphanedFiles()`                  | `adapter.deleteExpiredRecords()`, `adapter.findOrphanedFiles()`  |
-| `Application<Models>`, `useApp<Models>()`                                | `createObjectionAdapter<Models>()`                               |
-| `validate(data, { app })` of schemas                                     | `validate(data, { app, adapter })`                               |
-| `dito <command> <path of the module that exports the app>`               | The same, with a module that exports the adapter as its default  |
+| 7.x                                                                      | 8.x                                                             |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `new Application({ models })`, `config.knex`                             | `createObjectionAdapter(app, { models, knex })`                 |
+| `config.assets`, `config.app.deleteExpiredRecordsEvery`                  | `assets` and `deleteExpiredRecordsEvery` of the adapter         |
+| `config.log.sql`, `.schema`, `.relations`, `.errors.sql`, `.errors.json` | `log` of the adapter, with the same keys                        |
+| `app.knex`, `app.models`, `app.getModel()`                               | `adapter.knex`, `adapter.models` and the others                 |
+| `app.createAssets()`, `app.releaseUnusedAssets()`                        | `adapter.createAssets()`, `adapter.releaseUnusedAssets()`       |
+| `app.deleteExpiredRecords()`, `app.findOrphanedFiles()`                  | `adapter.deleteExpiredRecords()`, `adapter.findOrphanedFiles()` |
+| `Application<Models>`, `useApp<Models>()`                                | `createObjectionAdapter<Models>()`                              |
+| `dito <command> <path of the module that exports the app>`               | The same, with a module that exports the adapter as its default |
 
 Models read their adapter from `Model.adapter`, next to `Model.app`, and the
 `dito console` has `adapter` next to `app`.
@@ -664,6 +662,91 @@ mixin, at the same paths, see [Uploads](guide/server/storages.md#uploads):
 - Uploads take files only: requests with other form fields answer 400.
 - `readFile()`, `listKeys()` and `listFiles()` of a storage that doesn't
   implement them throw an `AssetError`, instead of resolving to `undefined`.
+
+## Validation
+
+Models validate their data with Zod schemas that Dito.js generates from their
+properties, instead of Ajv, see [Validation](guide/server/validation.md).
+
+Invalid data throws the error of `createValidationError()` of
+`@ditojs/server`, an `HttpError` with status 400, instead of a
+`ValidationError`. Its `errors` hold Zod's issue code as `keyword`, without
+`params`:
+
+```js
+// 7.x
+{ "title": [{ "message": "is required", "keyword": "format", "params": { "format": "required" } }] }
+// 8.x
+{ "title": [{ "message": "is required", "keyword": "custom" }] }
+```
+
+- Missing keys of `required` lists are reported at their own path with
+  `is required`, not at the object with
+  `must have required property 'title'`.
+- Some messages change, e.g. `must be between 1 and 10` of `range` is now
+  `must be 1 or more` or `must be 10 or less`, `must match format "email"` is
+  now `must be a valid email address`, and failed alternatives report
+  `invalid_union` at the alternative's path instead of the errors inside it.
+  [Model validation](api/server/validation.md#errors) lists the messages.
+- `required: true` rejects `null` also for `nullable` values.
+- Unknown keywords, formats, types and `instanceof` names, and `$ref`s to URLs,
+  throw when the adapter sets up the models. `not`, `if`, `uniqueItems`,
+  `exclusiveMinimum` and `exclusiveMaximum` aren't supported.
+- `jsonSchema` of models doesn't hold their relations.
+- `$beforeValidate(jsonSchema, json, options)` can still change `json`, but a
+  schema that it returns is ignored.
+- `prefixItems` tuples accept fewer items unless `minItems` requires them, as
+  in JSON Schema.
+
+`validate()` functions receive `{ data, app, adapter, options }`, with
+`patch`, `async` and `graph` in `options`. `validateAsync` is gone: `validate`
+functions may be async. `parentData`, `rootData`, `instancePath`, `parentKey`,
+`parentIndex`, `ctx` and `validator` are gone: rules that compare values go on
+the value that contains them. An item check that read its list moves to the
+list:
+
+```js
+// 7.x
+items: {
+  type: 'string',
+  validate: ({ data, parentData, parentIndex }) =>
+    parentData.indexOf(data) === parentIndex
+}
+// 8.x
+type: 'array',
+items: { type: 'string' },
+validate: ({ data }) => new Set(data).size === data.length
+```
+
+Their messages, like those of formats, complete the sentence
+`The {field} field {message}.` of the admin, e.g.
+`throw new Error('must be unique')`.
+
+Formats of apps are Zod schemas, in the `formats` option of
+`createObjectionAdapter()`. Keywords and types of apps are gone: use
+`validate()` or definitions instead.
+
+```js
+// 7.x
+new Application({
+  validator: new Validator({
+    formats: {
+      slug: { validate: value => /^[a-z-]+$/.test(value), message: 'is no slug' }
+    }
+  })
+})
+// 8.x
+createObjectionAdapter(app, {
+  formats: { slug: z.string().regex(/^[a-z-]+$/, 'is no slug') }
+})
+```
+
+These are removed: `Validator`, `adapter.validator`,
+`adapter.compileJsonSchema()`, `adapter.compileDitoSchema()`,
+`adapter.createValidationError()`, `Model.createValidator()`,
+`Model.getValidator()`, `convertSchema()`, `addRelationSchemas()`, the exports
+`keywords` and `formats`, and the dependency of `@ditojs/objection` on
+`@ditojs/schema`.
 
 ## Errors
 

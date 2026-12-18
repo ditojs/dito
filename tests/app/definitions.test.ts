@@ -153,8 +153,7 @@ class Library extends Model {
   } as any
 }
 
-// The same variants with a discriminator, which Ajv only supports with the
-// tag directly in the `properties` of each variant:
+// The same variants with a discriminator, with the tag in their `allOf` parts:
 class Archive extends Model {
   declare id: number
 
@@ -190,7 +189,7 @@ describe('Definitions in model properties', () => {
       () => null,
       error => error
     )
-    return error?.data?.errors
+    return error?.errors
   }
 
   it('keeps definitions with `unevaluatedProperties: true` open', async () => {
@@ -214,7 +213,7 @@ describe('Definitions in model properties', () => {
     expect(
       await getErrors(Library.query().insert({ motto: 42 } as any))
     ).toEqual({
-      motto: [expect.objectContaining({ keyword: 'type' })]
+      motto: [expect.objectContaining({ keyword: 'invalid_type' })]
     })
   })
 
@@ -229,17 +228,15 @@ describe('Definitions in model properties', () => {
         Library.query().insert({ edition: { ...edition, pages: 502 } } as any)
       )
     ).toEqual({
-      edition: [expect.objectContaining({ keyword: 'unevaluatedProperties' })]
+      edition: [expect.objectContaining({ keyword: 'unrecognized_keys' })]
     })
   })
 
-  // Alternatives also report the errors of the other alternatives:
-  async function expectUnevaluated(json: object) {
+  // Alternatives that all fail report it as one error of the union:
+  async function expectRejected(json: object, keyword = 'unrecognized_keys') {
     const [key] = Object.keys(json)
     expect(await getErrors(Library.query().insert(json as any))).toEqual({
-      [key]: expect.arrayContaining([
-        expect.objectContaining({ keyword: 'unevaluatedProperties' })
-      ])
+      [key]: [expect.objectContaining({ keyword })]
     })
   }
 
@@ -249,7 +246,7 @@ describe('Definitions in model properties', () => {
         await getErrors(Library.query().insert({ pet } as any))
       ).toBeUndefined()
     }
-    await expectUnevaluated({ pet: { meow: 'Purr', woof: 'Wuff' } })
+    await expectRejected({ pet: { meow: 'Purr', woof: 'Wuff' } })
   })
 
   it('closes references in `oneOf`', async () => {
@@ -258,7 +255,10 @@ describe('Definitions in model properties', () => {
         await getErrors(Library.query().insert({ animal } as any))
       ).toBeUndefined()
     }
-    await expectUnevaluated({ animal: { meow: 'Purr', woof: 'Wuff' } })
+    await expectRejected(
+      { animal: { meow: 'Purr', woof: 'Wuff' } },
+      'invalid_union'
+    )
   })
 
   it('closes references next to properties at the outer level', async () => {
@@ -267,7 +267,7 @@ describe('Definitions in model properties', () => {
       tagged
     } as any)
     expect(library.tagged).toEqual(tagged)
-    await expectUnevaluated({ tagged: { ...tagged, legs: 4 } })
+    await expectRejected({ tagged: { ...tagged, legs: 4 } }, 'invalid_union')
   })
 
   it('closes references next to other evaluated properties', async () => {
@@ -283,9 +283,15 @@ describe('Definitions in model properties', () => {
       extended
     } as any)
     expect(library).toMatchObject({ combined, patterned, labeled, extended })
-    await expectUnevaluated({ combined: { ...combined, legs: 4 } })
-    await expectUnevaluated({ patterned: { ...patterned, legs: 4 } })
-    await expectUnevaluated({ labeled: { ...labeled, legs: 4 } })
+    await expectRejected(
+      { combined: { ...combined, legs: 4 } },
+      'invalid_union'
+    )
+    await expectRejected(
+      { patterned: { ...patterned, legs: 4 } },
+      'invalid_union'
+    )
+    await expectRejected({ labeled: { ...labeled, legs: 4 } }, 'invalid_union')
   })
 
   it('validates references as variants of a discriminator', async () => {
@@ -296,8 +302,8 @@ describe('Definitions in model properties', () => {
       caption
     } as any)
     expect(library).toMatchObject({ figure, caption })
-    await expectUnevaluated({ figure: { ...figure, text: 'Hello' } })
-    await expectUnevaluated({ caption: { ...caption, url: 'a.png' } })
+    await expectRejected({ figure: { ...figure, text: 'Hello' } })
+    await expectRejected({ caption: { ...caption, url: 'a.png' } })
   })
 
   it('validates variants that combine a base through `allOf`', async () => {
@@ -320,17 +326,21 @@ describe('Definitions in model properties', () => {
         await getErrors(Library.query().insert({ sections: [section] } as any))
       ).toEqual({
         'sections/0': [
-          expect.objectContaining({ keyword: 'unevaluatedProperties' })
+          expect.objectContaining({ keyword: 'invalid_union' })
         ]
       })
     }
   })
 
-  it('rejects discriminators with the tag in `allOf` parts', async () => {
-    const app = createTestApp({ models: { Archive } })
-    await expect(app.adapter.setupModels()).rejects.toThrow(
-      'discriminator: oneOf subschemas (or referenced schemas) must have ' +
-      '"properties/type"'
-    )
+  it('reads the tags of discriminators from `allOf` parts', () => {
+    createTestApp({ models: { Archive } })
+    const sections = [
+      { id: 'a', type: 'chapter', title: 'One' },
+      { type: 'appendix', letter: 'A' }
+    ]
+    expect(Archive.fromJson({ sections })).toMatchObject({ sections })
+    expect(() =>
+      Archive.fromJson({ sections: [{ type: 'appendix', title: 'One' }] })
+    ).toThrow('The provided data for the Archive model is not valid')
   })
 })

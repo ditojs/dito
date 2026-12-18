@@ -5,7 +5,6 @@ import {
   isPlainObject,
   isArray,
   isFunction,
-  isPromise,
   isEmpty,
   asArray,
   clone,
@@ -24,17 +23,22 @@ import { EventEmitter } from '@ditojs/app/internal'
 import { formatDatabaseFile } from '../utils/asset.ts'
 import { formatJson } from '../utils/json.ts'
 import { KnexHelper } from '../lib/KnexHelper.ts'
+import { convertRelations } from '../schema/index.ts'
 import {
   convertSchema,
-  addRelationSchemas,
-  convertRelations
-} from '../schema/index.ts'
+  convertModel,
+  collectDefinitions,
+  getIssueMessage,
+  type ConvertOptions
+} from '../schema/schema.ts'
 import { populateGraph, filterGraph, ensureModel } from '../graph/index.ts'
 import { NotFoundError, ResponseError } from '@ditojs/app'
+import { createValidationError, type ValidationIssue } from '@ditojs/server'
 import { GraphError, ModelError, RelationError } from '../errors/index.ts'
 import RelationAccessor from './RelationAccessor.ts'
 import definitions from './definitions/index.ts'
 import type { Knex } from 'knex'
+import type { z } from 'zod'
 import type { Application, AssetFile, Storage } from '@ditojs/app'
 import type { ObjectionAdapter } from '../ObjectionAdapter.ts'
 import type { EventCallbacks } from '@ditojs/app/internal'
@@ -151,9 +155,6 @@ const Implementation = class Model extends ObjectionModel {
   static adapter: ObjectionAdapter = null!
   static app: Application = null!
   static isInitialized = false
-  static referenceValidator: ReturnType<
-    ObjectionAdapter['compileDitoSchema']
-  > | null = null
 
   // Define a default constructor to allow new Model(json) as a short-cut to
   // `Model.fromJson(json, { skipValidation: true })`
@@ -330,12 +331,13 @@ const Implementation = class Model extends ObjectionModel {
     }
     json ||= this
     const inputJson = json
+    const { constructor } = this
 
     const shallow = !options.graph
     if (shallow) {
       json = clone(json, { shallow: true })
       // Strip away relations.
-      for (const key of this.constructor.getRelationNames()) {
+      for (const key of constructor.getRelationNames()) {
         delete json[key]
       }
       // We can mutate `json` now that we took a copy of it.
@@ -344,26 +346,42 @@ const Implementation = class Model extends ObjectionModel {
         mutable: true
       }
     }
-
-    const validator = this.constructor.getValidator()
-    const args = {
-      options,
-      model: this,
-      json,
-      ctx: Object.create(null)
+    // We need to clone the input json if we are about to set default values.
+    if (
+      !options.mutable &&
+      !options.patch &&
+      hasDefaults(constructor.definition.properties)
+    ) {
+      json = clone(json)
     }
 
-    validator.beforeValidate(args)
-    const result = validator.validate(args)
-    const handleResult = (result: PlainObject) => {
-      validator.afterValidate(args)
-      // If `json` was shallow-cloned, copy over the possible default values.
-      return shallow ? Object.assign(inputJson, result) : result
+    // Objection's hook may change `json`, but the schema stays the model's:
+    if (this.$beforeValidate !== objection.Model.prototype.$beforeValidate) {
+      this.$beforeValidate(constructor.jsonSchema, json, options)
+    }
+    const { patch = false, async = false, graph = false } = options
+    const schema = constructor._getValidationSchema({ patch, async, graph })
+    const handleResult = (result: z.ZodSafeParseResult<unknown>) => {
+      if (result.success) {
+        // Zod returns copies of objects, so copy its defaults to `json`, which
+        // keeps its instances:
+        assignDefaults(json, result.data)
+        // If `json` was shallow-cloned, copy over the possible default values.
+        return shallow ? Object.assign(inputJson, json) : json
+      } else {
+        throw constructor.createValidationError({
+          type: 'ModelValidation',
+          issues: result.error.issues,
+          options,
+          json
+        })
+      }
     }
     // Handle both async and sync validation here:
-    return isPromise(result)
-      ? result.then(handleResult)
-      : handleResult(result)
+    const params = { error: getIssueMessage }
+    return async
+      ? schema.safeParseAsync(json, params).then(handleResult)
+      : handleResult(schema.safeParse(json, params))
   }
 
   async $validateGraph(options: ModelOptions = {}) {
@@ -503,26 +521,21 @@ const Implementation = class Model extends ObjectionModel {
   }
 
   static isReference(obj: unknown): boolean {
-    let validator = this.referenceValidator
-    if (!validator) {
+    return this._getCached('jsonSchema:referenceSchema', () =>
       // For `data` to be considered a reference, it needs to hold only one
       // value that is either the target's id, or an Objection.js #ref value:
-      validator = this.referenceValidator = this.adapter.compileDitoSchema(
+      convertSchema(
         {
           oneOf: [
             {
               type: 'object',
               // Support composite keys and add a property for each key:
-              properties: this.getIdPropertyArray().reduce(
-                (idProperties: SchemaObject, idProperty) => {
-                  idProperties[idProperty] = {
-                    type: this.getProperty(idProperty)!.type
-                  }
-                  return idProperties
-                },
-                {}
-              ),
-              unevaluatedProperties: false
+              properties: Object.fromEntries(
+                this.getIdPropertyArray().map(idProperty => [
+                  idProperty,
+                  { type: this.getProperty(idProperty)!.type }
+                ])
+              )
             },
             {
               type: 'object',
@@ -530,17 +543,13 @@ const Implementation = class Model extends ObjectionModel {
                 [this.uidRefProp]: {
                   type: 'string'
                 }
-              },
-              unevaluatedProperties: false
+              }
             }
           ]
         },
-        // Receive `false` instead of thrown exceptions when validation fails:
-        { throw: false }
+        this.adapter
       )
-    }
-    // The schema above compiles to a synchronous validator:
-    return validator!(obj) as boolean
+    ).safeParse(obj).success
   }
 
   static get relationMappings() {
@@ -556,19 +565,36 @@ const Implementation = class Model extends ObjectionModel {
     return this._getCached(
       'jsonSchema',
       () => {
-        const schema = convertSchema({
-          type: 'object',
-          properties: this.definition.properties
-        })
-        addRelationSchemas(this, schema.properties)
-        // Merge in root-level schema additions
-        assignDeeply(schema, this.definition.schema)
+        // Merge in root-level schema additions:
+        const schema = assignDeeply(
+          { type: 'object', properties: { ...this.definition.properties } },
+          this.definition.schema
+        )
         return {
           $id: this.name,
-          ...schema
+          ...schema,
+          definitions: collectDefinitions(schema)
         }
       },
       {}
+    )
+  }
+
+  // The Zod schema that validates the model's data, per kind of validation:
+  static _getValidationSchema({
+    patch = false,
+    async = false,
+    graph = false
+  }: ConvertOptions) {
+    const name = [
+      patch ? 'patch' : 'insert',
+      async && 'async',
+      graph && 'graph'
+    ]
+      .filter(Boolean)
+      .join('-')
+    return this._getCached(`jsonSchema:${name}Schema`, () =>
+      convertModel(this, { patch, async, graph })
     )
   }
 
@@ -752,7 +778,13 @@ const Implementation = class Model extends ObjectionModel {
       // Temporarily set cache to an empty object to prevent endless
       // recursion with interdependent jsonSchema related calls...
       entry.value = empty
-      entry.value = calculate()
+      try {
+        entry.value = calculate()
+      } catch (error) {
+        // Calculate again on the next call, instead of returning `empty`:
+        entry.value = undefined
+        throw error
+      }
       // Clear child dependencies once parent value has changed:
       entry.cache = {}
     }
@@ -1067,41 +1099,47 @@ const Implementation = class Model extends ObjectionModel {
   }
 
   // @override
-  static createValidator() {
-    // Use a shared validator per app, so model schema can reference each other.
-    // NOTE: The Dito.js Validator class creates and manages this shared
-    // Objection Validator instance for us, we just need to return it here:
-    return this.adapter.validator
-  }
-
-  // @override
   static createValidationError({
     type,
     message,
     errors,
+    issues = [],
     options,
     json
   }: {
     type: string
     message?: string
-    errors: Parameters<
-      ObjectionAdapter['createValidationError']
-    >[0]['errors']
+    errors?: unknown
+    issues?: readonly ValidationIssue[]
     options?: ModelOptions & { dataPath?: string }
     json?: PlainObject
   }) {
     switch (type) {
-      case 'ModelValidation':
-        return this.adapter.createValidationError({
-          type,
-          message: (
-            message ||
-            `The provided data for the ${this.name} model is not valid`
-          ),
-          errors,
-          options,
-          json
-        })
+      case 'ModelValidation': {
+        // Objection passes the paths of nested models in its own notation,
+        // e.g. `.pets[0]`, or `[1].pets[0]` for array input:
+        const dataPath = parseDataPath(options?.dataPath ?? []).map(key =>
+          /^\d+$/.test(key) ? +key : key
+        )
+        const error = createValidationError(
+          issues.map(issue => ({
+            ...issue,
+            path: [...dataPath, ...(issue.path ?? [])]
+          })),
+          {
+            type,
+            message: (
+              message ||
+              `The provided data for the ${this.name} model is not valid`
+            )
+          }
+        )
+        // Only include the JSON data in the error if `log.errors.json` is set:
+        if (this.adapter.config.log.errors?.json) {
+          error.data.json = json
+        }
+        return error
+      }
       case 'RelationExpression':
       case 'UnallowedRelation':
         return new RelationError({ type, message, errors })
@@ -1536,6 +1574,34 @@ function loadAssetDataPaths(query: QueryBuilder, dataPaths: string[]) {
 }
 
 const noop = () => {}
+
+function hasDefaults(schema: unknown): boolean {
+  return isArray(schema)
+    ? schema.some(hasDefaults)
+    : isObject(schema) &&
+      Object.entries(schema).some(
+        ([key, value]) => key === 'default' || hasDefaults(value)
+      )
+}
+
+function assignDefaults(data: unknown, parsed: unknown) {
+  if (
+    data !== parsed &&
+    (isObject(data) || isArray(data)) &&
+    (isObject(parsed) || isArray(parsed))
+  ) {
+    const target: PlainObject = data
+    for (const [key, value] of Object.entries(parsed)) {
+      if (target[key] === undefined) {
+        // Zod also returns the keys of getters such as `password` of users,
+        // which return `undefined` and mustn't be set:
+        if (value !== undefined) target[key] = value
+      } else {
+        assignDefaults(target[key], value)
+      }
+    }
+  }
+}
 
 function getFilesPerAssetDataPath(
   modelClass: ModelClass,

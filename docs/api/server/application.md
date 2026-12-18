@@ -19,7 +19,6 @@ Its event methods are Dito.js' asynchronous event emitter, see
 const app = new Application({
   basePath,
   config,
-  validator,
   events,
   services,
   models
@@ -33,14 +32,13 @@ options are optional.
 
 #### Parameters
 
-| Name        | Type                                             | Description                                                                                                                                                                                                      |
-| ----------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `basePath`  | `string`                                         | The project directory: disk storage paths are resolved against it, and [`db:seed`](#dbseed) and [`db:create_migration`](#dbcreate_migration) use its `seeds` and `migrations` folders. Default: `process.cwd()`. |
-| `config`    | [`ApplicationConfig`](#applicationconfig)        | The configuration.                                                                                                                                                                                               |
-| `validator` | [`Validator`](validator.md)                      | A custom validator. Default: `new Validator()`.                                                                                                                                                                  |
-| `events`    | `Record<string, Function \| Function[]>`         | Event listeners, keyed by event name. Several comma-separated names may share one key. See [Events](#events).                                                                                                    |
-| `services`  | `Record<string, Service \| Class<Service>>`      | Services to add, see [`addServices()`](#addservices).                                                                                                                                                            |
-| `models`    | `Record<string, Class<Model>> \| Class<Model>[]` | Models to add, see [`addModels()`](#addmodels).                                                                                                                                                                  |
+| Name       | Type                                             | Description                                                                                                                                                                                                      |
+| ---------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `basePath` | `string`                                         | The project directory: disk storage paths are resolved against it, and [`db:seed`](#dbseed) and [`db:create_migration`](#dbcreate_migration) use its `seeds` and `migrations` folders. Default: `process.cwd()`. |
+| `config`   | [`ApplicationConfig`](#applicationconfig)        | The configuration.                                                                                                                                                                                               |
+| `events`   | `Record<string, Function \| Function[]>`         | Event listeners, keyed by event name. Several comma-separated names may share one key. See [Events](#events).                                                                                                    |
+| `services` | `Record<string, Service \| Class<Service>>`      | Services to add, see [`addServices()`](#addservices).                                                                                                                                                            |
+| `models`   | `Record<string, Class<Model>> \| Class<Model>[]` | Models to add, see [`addModels()`](#addmodels).                                                                                                                                                                  |
 
 #### Example
 
@@ -131,7 +129,6 @@ app: {
 | `keys`           | `string[] \| undefined`        | The `app.keys` of the configuration.                                                                                                         |
 | `knex`           | `Knex`                         | The Knex instance.                                                                                                                           |
 | `isRunning`      | `boolean`                      | Whether the application is started.                                                                                                          |
-| `validator`      | [`Validator`](validator.md)    | The shared validator of all models.                                                                                                          |
 | `storages`       | `Record<string, Storage>`      | Storages by name. Augment `ApplicationStorages` for typed access.                                                                            |
 | `services`       | `Record<string, Service>`      | Services by name. Augment `ApplicationServices` for typed access.                                                                            |
 | `models`         | `Record<string, Class<Model>>` | Model classes by class name.                                                                                                                 |
@@ -442,9 +439,9 @@ app.addModels({ Book, Author })
 ```
 
 Adds model classes under their class names, calls each one's
-[`configure(app)`](model.md#static-configure), then adds their JSON schemas to
-the validator, so that the foreign keys of relations are included regardless of
-the order of the models. Logs schemas and relations as set in
+[`configure(app)`](model.md#static-configure), after all of them are added, so
+that the foreign keys of relations are included regardless of the order of the
+models. Logs schemas and relations as set in
 [`config.log`](#configlog). Throws for values that aren't model classes.
 
 #### Parameters
@@ -513,35 +510,7 @@ app.denormalizeIdentifier('created_at') // 'createdAt'
 Converts a column name to its property name through Knex's
 `postProcessResponse`. Returns `string`.
 
-## Validation
-
-### compileJsonSchema()
-
-```js
-const validate = app.compileJsonSchema(jsonSchema, options?)
-```
-
-Compiles a plain JSON schema with the app's [validator](validator.md). Returns
-`ValidateFunction | null`: `null` without a schema.
-
-### compileDitoSchema()
-
-```js
-const validate = app.compileDitoSchema(schema, options?)
-```
-
-Like `compileJsonSchema()`, but takes Dito.js' schema format of model
-properties, with `required: true`, the types `date`, `datetime`, `timestamp`
-and `text`, and model names as types.
-
-### createValidationError()
-
-```js
-throw app.createValidationError({ type, message, errors, options, json })
-```
-
-Creates a [`ValidationError`](errors.md) from Ajv errors. `json` is only kept
-with `log.errors.json` of the adapter. _Hook._ Returns [`ValidationError`](errors.md).
+## Errors and logging
 
 ### createDatabaseError()
 
@@ -553,8 +522,6 @@ Wraps an Objection `DBError` in a [`DatabaseError`](errors.md), moving the SQL
 query out of the message (kept with `log.errors.sql` of the adapter).
 _Hook._ Returns
 [`DatabaseError`](errors.md).
-
-## Errors and logging
 
 ### logError()
 

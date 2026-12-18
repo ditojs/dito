@@ -17,7 +17,7 @@ import {
 import { RelationError } from '../errors/index.ts'
 import type { RelationType } from 'objection'
 import type { ModelClass } from '../models/Model.ts'
-import type { PlainObject, SchemaObject, OrArrayOf } from '../types.ts'
+import type { PlainObject, OrArrayOf } from '../types.ts'
 
 // objection's relation classes, which its types only declare on `Model`:
 /** @internal */
@@ -282,45 +282,4 @@ export function convertRelations(
     }
   }
   return converted
-}
-
-/**
- * Adds JSON schema properties for each of the modelClass' relations.
- */
-export function addRelationSchemas(
-  modelClass: ModelClass,
-  properties: SchemaObject
-) {
-  for (const relationInstance of Object.values(modelClass.getRelations())) {
-    const { name, ownerModelClass, relatedModelClass } = relationInstance
-    const relationDefinition = ownerModelClass.definition.relations[name]
-    const isOneToOne = relationInstance.isOneToOne()
-    const { owner } = relationDefinition
-    const $ref = relatedModelClass.name
-    const anyOf: SchemaObject[] = []
-    if (isOneToOne) {
-      // Allow null-value on one-to-one relations
-      anyOf.push({ type: 'null' })
-    }
-    if (!owner) {
-      // Allow reference objects for relations that don't own their data.
-      anyOf.push({ relate: $ref })
-    }
-    // Validate everything else as the model itself, in `else` and not in
-    // `anyOf`, where Ajv doesn't apply the model's defaults:
-    const items =
-      anyOf.length > 0
-        ? {
-            if: anyOf.length > 1 ? { anyOf } : anyOf[0],
-            else: { $ref }
-          }
-        : { $ref }
-    properties[name] = isOneToOne
-      ? items
-      : {
-          type: 'array',
-          items
-        }
-  }
-  return properties
 }

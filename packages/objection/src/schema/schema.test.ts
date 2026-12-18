@@ -1,1212 +1,1001 @@
-import { convertSchema } from './schema.ts'
+import { z } from 'zod'
+import { Application } from '@ditojs/app'
+import { createObjectionAdapter } from '../ObjectionAdapter.ts'
+import { Model, type ModelProperties } from '../models/Model.ts'
+import {
+  convertSchema,
+  getIssueMessage,
+  type ConvertOptions
+} from './schema.ts'
 import type { SchemaObject } from '../types.ts'
 
+class Author extends Model {
+  static properties: ModelProperties = {
+    name: { type: 'string', required: true }
+  }
+}
+
+const adapter = createObjectionAdapter(
+  new Application({ config: { log: { silent: true } } }),
+  {
+    models: { Author },
+    formats: {
+      slug: z.string().regex(/^[a-z0-9-]+$/, 'must be a slug'),
+      // Formats without messages of their own get the ones of the issues:
+      numeric: z.union([z.number(), z.boolean()]),
+      never: z.string().refine(() => false)
+    }
+  }
+)
+
+// The issues of validating `data`, as the validation errors report them:
+function validate(
+  schema: SchemaObject,
+  data: unknown,
+  options?: ConvertOptions
+) {
+  const result = convertSchema(schema, adapter, options).safeParse(data, {
+    error: getIssueMessage
+  })
+  return result.success
+    ? []
+    : result.error.issues.map(({ path, code, message }) => ({
+        path,
+        code,
+        message
+      }))
+}
+
+function parse(schema: SchemaObject, data: unknown, options?: ConvertOptions) {
+  return convertSchema(schema, adapter, options).parse(data)
+}
+
 describe('convertSchema()', () => {
-  it('expands objects with properties to full JSON schemas', () => {
-    const properties = {
-      myString: {
-        type: 'string'
-      },
-      myNumber: {
-        type: 'number'
-      },
-      myInteger: {
-        type: 'integer'
-      },
-      myBoolean: {
-        type: 'boolean'
-      },
-      myObject: {
-        type: 'object'
-      },
-      myArray: {
-        type: 'array'
-      }
-    }
-    expect(
-      convertSchema({
-        type: 'object',
-        properties
-      })
-    ).toEqual({
-      type: 'object',
-      properties,
-      unevaluatedProperties: false
-    })
-  })
-
-  it('supports falsy default values', () => {
-    const properties = {
-      myString: {
-        type: 'string',
-        default: ''
-      },
-      myNumber: {
-        type: 'number',
-        default: 0
-      },
-      myInteger: {
-        type: 'integer',
-        default: 0
-      },
-      myBoolean: {
-        type: 'boolean',
-        default: false
-      },
-      myObject: {
-        type: 'object',
-        default: null
-      },
-      myArray: {
-        type: 'array',
-        default: null
-      }
-    }
-    expect(
-      convertSchema({
-        type: 'object',
-        properties
-      })
-    ).toEqual({
-      type: 'object',
-      properties,
-      unevaluatedProperties: false
-    })
-  })
-
-  it(`expands 'text' types to 'string' JSON schema types`, () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myText: {
-            type: 'text'
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myText: {
-          type: 'string'
-        }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it('adds `required` arrays and formats for required properties', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myString: {
-            type: 'string',
-            required: true
-          },
-          myNumber: {
-            type: 'number',
-            required: true
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myString: {
-          type: 'string',
-          format: 'required'
-        },
-        myNumber: {
-          type: 'number',
-          format: 'required'
-        }
-      },
-      unevaluatedProperties: false,
-      required: ['myString', 'myNumber']
-    })
-  })
-
-  it('preserves JSON schema-style `required` arrays', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        required: ['myString', 'myNumber'],
-        properties: {
-          myString: { type: 'string' },
-          myNumber: { type: 'number' }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myString: { type: 'string' },
-        myNumber: { type: 'number' }
-      },
-      unevaluatedProperties: false,
-      required: ['myString', 'myNumber']
-    })
-  })
-
-  it(`expands 'object' schemas with properties to JSON schemas allowing no unevaluated properties`, () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myText: {
-            type: 'object',
-            properties: {}
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myText: {
-          type: 'object',
-          unevaluatedProperties: false,
-          properties: {}
-        }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it('preserves pre-existing settings for no unevaluated properties', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myText: {
-            type: 'object',
-            unevaluatedProperties: true,
-            properties: {}
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myText: {
-          type: 'object',
-          unevaluatedProperties: true,
-          properties: {}
-        }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it('expands nested object schemas with required properties', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myText: {
-            type: 'object',
-            properties: {
-              myProperty: {
-                type: 'text',
-                required: true
-              }
-            }
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myText: {
-          type: 'object',
-          properties: {
-            myProperty: {
-              type: 'string',
-              format: 'required'
-            }
-          },
-          unevaluatedProperties: false,
-          required: ['myProperty']
-        }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it(`expands 'object' schemas with patternProperties`, () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myText: {
-            type: 'object',
-            patternProperties: {
-              '^.*$': {
-                type: 'text'
-              }
-            }
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myText: {
-          type: 'object',
-          patternProperties: {
-            '^.*$': {
-              type: 'string'
-            }
-          },
-          unevaluatedProperties: false
-        }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it('expands datetime types to their JSON schema representation', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myDate: {
-            type: 'date'
-          },
-          myDateTime: {
-            type: 'datetime'
-          },
-          myTimeStamp: {
-            type: 'timestamp'
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myDate: {
-          type: ['string', 'object'],
-          format: 'date-time'
-        },
-        myDateTime: {
-          type: ['string', 'object'],
-          format: 'date-time'
-        },
-        myTimeStamp: {
-          type: ['string', 'object'],
-          format: 'date-time'
-        }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it('expands unrecognized types to `$ref` references', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myModel: {
-            type: 'MyModel'
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myModel: {
-          $ref: 'MyModel'
-        }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it(`expands unrecognized types to \`instanceof\` keywords when the \`useInstanceOf\` option is provided`, () => {
-    expect(
-      convertSchema(
+  describe('types', () => {
+    it('validates the JSON types and text', () => {
+      expect(validate({ type: 'string' }, 'Dune')).toEqual([])
+      expect(validate({ type: 'text' }, 'Dune')).toEqual([])
+      expect(validate({ type: 'integer' }, 1.5)).toEqual([
         {
-          type: 'object',
-          properties: {
-            myModel: {
-              type: 'MyModel'
-            }
-          }
-        },
-        {
-          useInstanceOf: true
+          path: [],
+          code: 'invalid_type',
+          message: 'must be a whole number'
         }
+      ])
+      expect(validate({ type: 'string' }, 1)).toEqual([
+        {
+          path: [],
+          code: 'invalid_type',
+          message: 'must be a string'
+        }
+      ])
+      expect(validate({ type: 'boolean' }, true)).toEqual([])
+      expect(validate({ type: 'null' }, null)).toEqual([])
+      expect(validate({ type: ['string', 'number'] }, 1)).toEqual([])
+      expect(validate({ type: ['string', 'null'] }, null)).toEqual([])
+    })
+
+    it('accepts dates and date strings for the date types', () => {
+      for (const type of ['date', 'datetime', 'timestamp']) {
+        expect(validate({ type }, new Date())).toEqual([])
+        expect(validate({ type }, '2026-10-20')).toEqual([])
+        expect(validate({ type }, '2026-10-20T12:00:00Z')).toEqual([])
+        expect(validate({ type }, '2026-10-20T12:00:00+02:00')).toEqual([])
+        expect(validate({ type }, 'tomorrow')).toEqual([
+          { path: [], code: 'invalid_union', message: 'must be a date' }
+        ])
+      }
+    })
+
+    it('validates model names as the data of the model', () => {
+      const schema = {
+        type: 'object',
+        properties: { author: { type: 'Author' } }
+      }
+      expect(validate(schema, { author: { name: 'Frank' } })).toEqual([])
+      expect(validate(schema, { author: { name: 1 } })).toEqual([
+        {
+          path: ['author', 'name'],
+          code: 'invalid_type',
+          message: 'must be a string'
+        }
+      ])
+      expect(validate(schema, { author: {} })).toEqual([
+        { path: ['author', 'name'], code: 'custom', message: 'is required' }
+      ])
+    })
+
+    it('rejects unknown types', () => {
+      expect(() => convertSchema({ type: 'Editor' }, adapter)).toThrow(
+        `Unknown type 'Editor'.`
       )
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myModel: {
-          type: 'object',
-          instanceof: 'MyModel'
-        }
-      },
-      unevaluatedProperties: false
     })
   })
 
-  it('handles `nullable: true` correctly (now natively supported)', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myString: {
-            type: 'string',
-            nullable: true
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myString: {
-          type: 'string',
-          nullable: true
-        }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it(`handles \`nullable: true\` references correctly`, () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myModel: {
-            type: 'MyModel',
-            nullable: true
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myModel: {
-          if: { type: 'null' },
-          else: { $ref: 'MyModel' }
-        }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it('keeps the default of `nullable: true` references outside', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myModel: {
-            type: 'MyModel',
-            nullable: true,
-            default: null
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myModel: {
-          if: { type: 'null' },
-          else: { $ref: 'MyModel' },
-          default: null
-        }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it(`handles \`nullable: true\` dates correctly (now natively supported)`, () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myDate: {
-            type: 'date',
-            nullable: true
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myDate: {
-          type: ['string', 'object'],
-          format: 'date-time',
-          nullable: true
-        }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it(`handles \`nullable: true\` enums correctly`, () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myEnum: {
-            type: 'string',
-            enum: ['one', 'two', 'three'],
-            nullable: true
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myEnum: {
-          type: 'string',
-          enum: ['one', 'two', 'three', null],
-          nullable: true
-        }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it('converts schemas within oneOf properties', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myList: {
-            type: 'array',
-            items: {
-              oneOf: [
-                {
-                  type: 'object',
-                  properties: {
-                    prop1: {
-                      type: 'string',
-                      required: true
-                    },
-                    prop2: {
-                      type: 'number',
-                      required: true
-                    }
-                  }
-                },
-                {
-                  type: 'object',
-                  properties: {
-                    prop3: {
-                      type: 'string',
-                      required: true
-                    },
-                    prop4: {
-                      type: 'number',
-                      required: true
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myList: {
-          type: 'array',
-          items: {
-            oneOf: [
-              {
-                type: 'object',
-                properties: {
-                  prop1: {
-                    type: 'string',
-                    format: 'required'
-                  },
-                  prop2: {
-                    type: 'number',
-                    format: 'required'
-                  }
-                },
-                required: ['prop1', 'prop2'],
-                unevaluatedProperties: false
-              },
-              {
-                type: 'object',
-                properties: {
-                  prop3: {
-                    type: 'string',
-                    format: 'required'
-                  },
-                  prop4: {
-                    type: 'number',
-                    format: 'required'
-                  }
-                },
-                required: ['prop3', 'prop4'],
-                unevaluatedProperties: false
-              }
-            ]
-          }
-        }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it('supports `required: true` on object', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          myObject: {
-            type: 'object',
-            required: true,
-            properties: {
-              prop1: {
-                type: 'string',
-                required: true
-              },
-              prop2: {
-                type: 'number',
-                required: true
-              }
-            }
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        myObject: {
-          type: 'object',
-          format: 'required',
-          properties: {
-            prop1: {
-              format: 'required',
-              type: 'string'
-            },
-            prop2: {
-              format: 'required',
-              type: 'number'
-            }
-          },
-          unevaluatedProperties: false,
-          required: ['prop1', 'prop2']
-        }
-      },
-      unevaluatedProperties: false,
-      required: ['myObject']
-    })
-  })
-
-  it('processes discriminator schemas correctly', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        discriminator: { propertyName: 'foo' },
-        oneOf: [
-          {
-            properties: {
-              foo: { const: 'x' },
-              a: {
-                type: 'string',
-                required: true
-              }
-            }
-          },
-          {
-            properties: {
-              foo: { enum: ['y', 'z'] },
-              b: {
-                type: 'string',
-                required: true
-              }
-            }
-          }
-        ]
-      })
-    ).toEqual({
-      type: 'object',
-      unevaluatedProperties: false,
-      allOf: [
+  describe('checks', () => {
+    it('reports the messages of Zod', () => {
+      expect(validate({ type: 'string', minLength: 3 }, 'ab')).toEqual([
         {
-          discriminator: { propertyName: 'foo' },
-          oneOf: [
-            {
-              properties: {
-                foo: { const: 'x' },
-                a: {
-                  type: 'string',
-                  format: 'required'
-                }
-              },
-              required: ['a']
-            },
-            {
-              properties: {
-                foo: { enum: ['y', 'z'] },
-                b: {
-                  type: 'string',
-                  format: 'required'
-                }
-              },
-              required: ['b']
-            }
-          ],
-          required: ['foo']
+          path: [],
+          code: 'too_small',
+          message: 'must be at least 3 characters long'
         }
-      ]
+      ])
+      expect(validate({ type: 'string', maxLength: 3 }, 'abcd')).toEqual([
+        {
+          path: [],
+          code: 'too_big',
+          message: 'must be at most 3 characters long'
+        }
+      ])
+      expect(validate({ type: 'string', pattern: '^[a-z]+$' }, 'A')).toEqual([
+        {
+          path: [],
+          code: 'invalid_format',
+          message: 'must match pattern "^[a-z]+$"'
+        }
+      ])
+      expect(validate({ type: 'integer', minimum: 1 }, 0)).toEqual([
+        {
+          path: [],
+          code: 'too_small',
+          message: 'must be 1 or more'
+        }
+      ])
+      expect(validate({ type: 'number', maximum: 5 }, 6)).toEqual([
+        {
+          path: [],
+          code: 'too_big',
+          message: 'must be 5 or less'
+        }
+      ])
+      expect(validate({ type: 'integer', multipleOf: 5 }, 7)).toEqual([
+        {
+          path: [],
+          code: 'not_multiple_of',
+          message: 'must be a multiple of 5'
+        }
+      ])
+      expect(validate({ type: 'array', minItems: 1 }, [])).toEqual([
+        {
+          path: [],
+          code: 'too_small',
+          message: 'must contain at least one item'
+        }
+      ])
+      expect(validate({ type: 'array', maxItems: 1 }, [1, 2])).toEqual([
+        {
+          path: [],
+          code: 'too_big',
+          message: 'must contain at most one item'
+        }
+      ])
+      expect(validate({ enum: ['a', 'b'] }, 'c')).toEqual([
+        {
+          path: [],
+          code: 'invalid_value',
+          message: 'must be one of the allowed values'
+        }
+      ])
+      expect(validate({ const: 'a' }, 'b')).toEqual([
+        {
+          path: [],
+          code: 'invalid_value',
+          message: 'must be equal to constant'
+        }
+      ])
+    })
+
+    it('compares enum and const values of objects by equality', () => {
+      const schema = { enum: [{ x: 1 }, [1, 2]] }
+      expect(validate(schema, { x: 1 })).toEqual([])
+      expect(validate(schema, [1, 2])).toEqual([])
+      expect(validate(schema, { x: 2 })).toEqual([
+        {
+          path: [],
+          code: 'custom',
+          message: 'must be one of the allowed values'
+        }
+      ])
+    })
+
+    it('validates `range` as minimum and maximum', () => {
+      const schema = { type: 'integer', range: [1, 5] }
+      expect(validate(schema, 1)).toEqual([])
+      expect(validate(schema, 5)).toEqual([])
+      expect(validate(schema, 0)).toEqual([
+        {
+          path: [],
+          code: 'too_small',
+          message: 'must be 1 or more'
+        }
+      ])
+      expect(() => convertSchema({ type: 'number', range: [1] }, adapter))
+        .toThrow('Invalid range: [1].')
+    })
+
+    it('validates `decimals`', () => {
+      expect(validate({ type: 'number', decimals: 2 }, 1.25)).toEqual([])
+      expect(validate({ type: 'number', decimals: 2 }, 1)).toEqual([])
+      expect(validate({ type: 'number', decimals: 2 }, 1.255)).toEqual([
+        {
+          path: [],
+          code: 'custom',
+          message: 'must be a number with at most 2 decimal places'
+        }
+      ])
+      expect(validate({ type: 'number', decimals: 1 }, 1.25)).toEqual([
+        {
+          path: [],
+          code: 'custom',
+          message: 'must be a number with at most one decimal place'
+        }
+      ])
+      expect(validate({ type: 'number', decimals: 0 }, 1.5)).toEqual([
+        { path: [], code: 'custom', message: 'must be a whole number' }
+      ])
+      expect(validate({ type: 'number', decimals: 2 }, 1e-7)).toHaveLength(1)
+      expect(validate({ type: 'number', decimals: '*' }, 1.255)).toEqual([])
+      expect(() => convertSchema({ type: 'number', decimals: -1 }, adapter))
+        .toThrow('Invalid decimals: -1.')
+    })
+
+    it('validates `instanceof` with constructors, their names and models', () => {
+      expect(validate({ instanceof: 'Date' }, new Date())).toEqual([])
+      expect(validate({ instanceof: [Date] }, new Date())).toEqual([])
+      expect(validate({ instanceof: 'Author' }, new Author())).toEqual([])
+      expect(validate({ instanceof: ['Date', 'Buffer'] }, 'today')).toEqual([
+        {
+          path: [],
+          code: 'custom',
+          message: 'must be an instance of Date, Buffer'
+        }
+      ])
+      expect(() => convertSchema({ instanceof: 42 }, adapter)).toThrow(
+        'Invalid instanceof: 42.'
+      )
+      expect(() => convertSchema({ instanceof: 'Shelf' }, adapter)).toThrow(
+        'Invalid instanceof: Shelf.'
+      )
     })
   })
 
-  it('closes objects combined through allOf at the outer level', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        allOf: [
-          { properties: { title: { type: 'string' } } },
-          { properties: { year: { type: 'integer' } } }
-        ]
-      })
-    ).toEqual({
+  describe('formats', () => {
+    it('validates the standard formats with the checks of Zod', () => {
+      expect(validate({ format: 'email' }, 'ada@example.com')).toEqual([])
+      expect(validate({ format: 'email' }, 'ada')).toEqual([
+        {
+          path: [],
+          code: 'invalid_format',
+          message: 'must be a valid email address'
+        }
+      ])
+      expect(validate({ format: 'uri' }, 'https://example.com')).toEqual([])
+      expect(validate({ format: 'date' }, '2026-10-20')).toEqual([])
+      expect(validate({ format: 'date-time' }, '2026-10-20')).toHaveLength(1)
+      expect(validate({ format: 'hostname' }, 'example.com')).toEqual([])
+    })
+
+    it(`validates Dito.js' own formats`, () => {
+      expect(validate({ format: 'color' }, '#ff8800')).toEqual([])
+      expect(validate({ type: 'color' }, '#f80')).toEqual([])
+      expect(validate({ type: 'color' }, 'orange')).toEqual([
+        { path: [], code: 'invalid_format', message: 'must be a hex color' }
+      ])
+      expect(validate({ format: 'empty' }, '')).toEqual([])
+      expect(validate({ format: 'empty' }, 'milk')).toEqual([
+        { path: [], code: 'too_big', message: 'must be empty' }
+      ])
+    })
+
+    it('validates the formats of the app together with other checks', () => {
+      const schema = { type: 'string', format: 'slug', maxLength: 4 }
+      expect(validate(schema, 'dune')).toEqual([])
+      expect(validate(schema, 'Dune')).toEqual([
+        { path: [], code: 'invalid_format', message: 'must be a slug' }
+      ])
+      expect(validate(schema, 'dune-2')).toEqual([
+        {
+          path: [],
+          code: 'too_big',
+          message: 'must be at most 4 characters long'
+        }
+      ])
+    })
+
+    it('rejects unknown formats', () => {
+      expect(() => convertSchema({ format: 'isbn' }, adapter)).toThrow(
+        `Unknown format 'isbn'.`
+      )
+    })
+  })
+
+  describe('required', () => {
+    const schema = {
       type: 'object',
-      allOf: [
-        { properties: { title: { type: 'string' } } },
-        { properties: { year: { type: 'integer' } } }
-      ],
-      unevaluatedProperties: false
+      properties: {
+        title: { type: 'string', required: true },
+        year: { type: 'integer' },
+        isbn: { type: 'string' }
+      },
+      required: ['isbn']
+    }
+
+    it(`rejects missing, null and empty values with Dito.js' required`, () => {
+      const issue = {
+        path: ['title'],
+        code: 'custom',
+        message: 'is required'
+      }
+      expect(validate(schema, { isbn: '1' })).toEqual([issue])
+      expect(validate(schema, { title: null, isbn: '1' })).toEqual([issue])
+      expect(validate(schema, { title: '', isbn: '1' })).toEqual([issue])
+    })
+
+    it('rejects null for nullable required values', () => {
+      const schema = { type: 'string', nullable: true, required: true }
+      expect(validate(schema, null)).toEqual([
+        { path: [], code: 'custom', message: 'is required' }
+      ])
+    })
+
+    it('requires the keys of JSON Schema `required` arrays', () => {
+      expect(validate(schema, { title: 'Dune' })).toEqual([
+        {
+          path: ['isbn'],
+          code: 'invalid_type',
+          message: 'is required'
+        }
+      ])
+    })
+
+    it('validates only the given properties in patches', () => {
+      expect(validate(schema, {}, { patch: true })).toEqual([])
+      expect(validate(schema, { title: '' }, { patch: true })).toEqual([
+        { path: ['title'], code: 'custom', message: 'is required' }
+      ])
     })
   })
 
-  it(`doesn't close the typed parts of allOf on their own`, () => {
-    expect(
-      convertSchema({
+  describe('defaults', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        title: { type: 'string', default: '' },
+        isPublic: { type: 'boolean', default: false },
+        createdAt: { type: 'timestamp', default: 'now()' },
+        options: {
+          type: 'object',
+          default: {},
+          properties: { size: { type: 'integer', default: 1 } }
+        }
+      }
+    }
+
+    it('applies defaults, also nested and falsy ones', () => {
+      expect(parse(schema, {})).toEqual({
+        title: '',
+        isPublic: false,
+        options: { size: 1 }
+      })
+    })
+
+    it('applies no defaults in patches', () => {
+      expect(parse(schema, {}, { patch: true })).toEqual({})
+    })
+  })
+
+  describe('combined schemas', () => {
+    const tooShort = {
+      path: [],
+      code: 'too_small',
+      message: 'must be at least 10 characters long'
+    }
+
+    it('applies the checks of schemas and their references', () => {
+      const schema = {
+        $ref: '#name',
+        minLength: 10,
+        definitions: { '#name': { type: 'string', minLength: 2 } }
+      }
+      expect(validate(schema, 'Dune')).toEqual([tooShort])
+      expect(validate({ ...schema, minLength: 1 }, 'D')).toEqual([
+        { ...tooShort, message: 'must be at least 2 characters long' }
+      ])
+    })
+
+    it('applies the checks of all parts of allOf', () => {
+      const schema = {
+        type: 'string',
+        allOf: [{ pattern: '^D' }, { pattern: 'e$' }]
+      }
+      expect(validate(schema, 'Dune')).toEqual([])
+      expect(validate(schema, 'Done.')).toEqual([
+        {
+          path: [],
+          code: 'invalid_format',
+          message: 'must match pattern "e$"'
+        }
+      ])
+      expect(validate(schema, 'dune')).toEqual([
+        {
+          path: [],
+          code: 'invalid_format',
+          message: 'must match pattern "^D"'
+        }
+      ])
+    })
+
+    it('takes nullable from the schema over its reference', () => {
+      const schema = {
+        $ref: '#name',
+        nullable: false,
+        definitions: { '#name': { type: 'string', nullable: true } }
+      }
+      expect(validate(schema, null)).toEqual([
+        { path: [], code: 'invalid_type', message: 'must be a string' }
+      ])
+      expect(validate({ ...schema, nullable: undefined }, null)).toEqual([])
+    })
+  })
+
+  describe('objects', () => {
+    it('closes objects with properties', () => {
+      const schema = {
+        type: 'object',
+        properties: { title: { type: 'string' } }
+      }
+      expect(validate(schema, { title: 'Dune', year: 1965 })).toEqual([
+        {
+          path: [],
+          code: 'unrecognized_keys',
+          message: 'must NOT have unevaluated properties'
+        }
+      ])
+    })
+
+    it('keeps objects without properties open', () => {
+      expect(validate({ type: 'object' }, { year: 1965 })).toEqual([])
+      expect(
+        validate(
+          {
+            type: 'object',
+            properties: { title: { type: 'string' } },
+            unevaluatedProperties: true
+          },
+          { year: 1965 }
+        )
+      ).toEqual([])
+    })
+
+    it('validates patternProperties and additionalProperties', () => {
+      const schema = {
+        type: 'object',
+        properties: { title: { type: 'string' } },
+        patternProperties: { '^x-': { type: 'integer' } }
+      }
+      expect(validate(schema, { 'title': 'Dune', 'x-year': 1965 })).toEqual([])
+      expect(validate(schema, { 'x-year': '1965' })).toEqual([
+        {
+          path: ['x-year'],
+          code: 'invalid_type',
+          message: 'must be a whole number'
+        }
+      ])
+      expect(validate(schema, { year: 1965 })).toEqual([
+        {
+          path: [],
+          code: 'unrecognized_keys',
+          message: 'must NOT have unevaluated properties'
+        }
+      ])
+      const record = {
+        type: 'object',
+        additionalProperties: { type: 'integer' }
+      }
+      expect(validate(record, { a: 1 })).toEqual([])
+      expect(validate(record, { a: 'b' })).toHaveLength(1)
+    })
+
+    it('closes objects combined through allOf at the outer level', () => {
+      const schema = {
         type: 'object',
         allOf: [
           { type: 'object', properties: { title: { type: 'string' } } },
           { type: 'object', properties: { year: { type: 'integer' } } }
         ]
-      })
-    ).toEqual({
-      type: 'object',
-      allOf: [
-        { type: 'object', properties: { title: { type: 'string' } } },
-        { type: 'object', properties: { year: { type: 'integer' } } }
-      ],
-      unevaluatedProperties: false
+      }
+      expect(validate(schema, { title: 'Dune', year: 1965 })).toEqual([])
+      expect(validate(schema, { title: 'Dune', isbn: '1' })).toEqual([
+        {
+          path: [],
+          code: 'unrecognized_keys',
+          message: 'must NOT have unevaluated properties'
+        }
+      ])
     })
-  })
 
-  it('keeps JSON Schema `required` arrays of properties', () => {
-    expect(
-      convertSchema({
+    it('extends base definitions through allOf', () => {
+      const schema = {
         type: 'object',
         properties: {
-          cover: {
+          book: {
+            allOf: [
+              { $ref: '#Work' },
+              { properties: { pages: { type: 'integer' } } }
+            ]
+          }
+        },
+        definitions: {
+          '#Work': {
             type: 'object',
-            required: ['url'],
-            properties: {
-              url: { type: 'string' },
-              title: { type: 'string', required: true }
-            }
+            properties: { title: { type: 'string', required: true } }
           }
         }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        cover: {
-          type: 'object',
-          required: ['url', 'title'],
-          properties: {
-            url: { type: 'string' },
-            title: { type: 'string', format: 'required' }
-          },
-          unevaluatedProperties: false
+      }
+      expect(validate(schema, { book: { title: 'Dune', pages: 412 } }))
+        .toEqual([])
+      expect(validate(schema, { book: { pages: 412, isbn: '1' } })).toEqual([
+        {
+          path: ['book', 'title'],
+          code: 'custom',
+          message: 'is required'
+        },
+        {
+          path: ['book'],
+          code: 'unrecognized_keys',
+          message: 'must NOT have unevaluated properties'
         }
-      },
-      unevaluatedProperties: false
+      ])
+    })
+
+    it('validates nullable objects', () => {
+      const schema = {
+        type: 'object',
+        nullable: true,
+        properties: { title: { type: 'string' } }
+      }
+      expect(validate(schema, null)).toEqual([])
+      expect(validate(schema, { title: 'Dune' })).toEqual([])
     })
   })
 
-  it('supports nested Dito.js definitions', () => {
-    expect(
-      convertSchema(
+  describe('arrays', () => {
+    it('validates items and prefixItems', () => {
+      expect(validate({ type: 'array', items: { type: 'integer' } }, [1, 'a']))
+        .toEqual([
+          {
+            path: [1],
+            code: 'invalid_type',
+            message: 'must be a whole number'
+          }
+        ])
+    })
+
+    it('validates fixed-length tuples', () => {
+      const tuple = {
+        type: 'array',
+        prefixItems: [{ type: 'string' }, { type: 'integer' }],
+        items: false,
+        minItems: 1
+      }
+      expect(validate(tuple, ['a'])).toEqual([])
+      expect(validate(tuple, ['a', 1])).toEqual([])
+      expect(validate(tuple, [])).toEqual([
         {
-          type: 'object',
-          properties: {
-            prop1: {
-              $ref: '#type1'
-            },
-            prop2: {
-              type: 'object',
-              properties: {
-                prop3: {
-                  $ref: '#type2'
-                }
-              },
-              definitions: {
-                '#type2': {
-                  type: 'object',
-                  properties: {
-                    prop4: {
-                      type: 'string'
-                    },
+          path: [],
+          code: 'too_small',
+          message: 'must contain at least one item'
+        }
+      ])
+      expect(validate(tuple, ['a', 'b'])).toEqual([
+        { path: [1], code: 'invalid_type', message: 'must be a whole number' }
+      ])
+      expect(validate(tuple, ['a', 1, 2])).toEqual([
+        { path: [], code: 'too_big', message: 'must contain at most 2 items' }
+      ])
+      // Without `minItems`, tuple items are optional, as in JSON Schema:
+      expect(validate({ ...tuple, minItems: undefined }, [])).toEqual([])
+    })
 
-                    prop5: {
-                      $ref: '#type3'
-                    }
-                  },
+    it('validates tuples with the rest of their items', () => {
+      const tuple = {
+        type: 'array',
+        prefixItems: [{ type: 'string' }],
+        items: { type: 'integer' },
+        maxItems: 3
+      }
+      expect(validate(tuple, ['a', 1, 2])).toEqual([])
+      expect(validate(tuple, ['a', 'b'])).toEqual([
+        { path: [1], code: 'invalid_type', message: 'must be a whole number' }
+      ])
+      expect(validate(tuple, ['a', 1, 2, 3])).toEqual([
+        { path: [], code: 'too_big', message: 'must contain at most 3 items' }
+      ])
+    })
 
-                  definitions: {
-                    '#type3': {
-                      type: 'boolean'
-                    }
-                  }
-                }
+    it('requires the items that minItems asks for beyond the tuple', () => {
+      const tuple = {
+        type: 'array',
+        prefixItems: [{ type: 'string' }],
+        items: { type: 'integer' },
+        minItems: 3
+      }
+      expect(validate(tuple, ['a', 1, 2])).toEqual([])
+      expect(validate(tuple, ['a', 1])).toEqual([
+        {
+          path: [],
+          code: 'too_small',
+          message: 'must contain at least 3 items'
+        }
+      ])
+    })
+
+    it('limits tuples without rest to maxItems below their length', () => {
+      const tuple = {
+        type: 'array',
+        prefixItems: [{ type: 'string' }, { type: 'integer' }],
+        items: false,
+        maxItems: 1
+      }
+      expect(validate(tuple, ['a'])).toEqual([])
+      expect(validate(tuple, ['a', 1])).toEqual([
+        { path: [], code: 'too_big', message: 'must contain at most one item' }
+      ])
+    })
+
+    it.for([
+      // The longest tuple decides the length, in any order:
+      [[[{ type: 'string' }], [{ type: 'string' }, { type: 'integer' }]]],
+      [[[{ type: 'string' }, { type: 'integer' }], [{ type: 'string' }]]]
+    ] as const)('merges the tuples of allOf parts', ([parts]) => {
+      const schema = {
+        allOf: parts.map(prefixItems => ({ type: 'array', prefixItems }))
+      }
+      expect(validate(schema, ['a', 1])).toEqual([])
+      expect(validate(schema, ['a'])).toEqual([])
+      expect(validate(schema, ['a', 'b'])).toEqual([
+        { path: [1], code: 'invalid_type', message: 'must be a whole number' }
+      ])
+    })
+
+    it('only accepts empty lists for items: false without a tuple', () => {
+      const schema = { type: 'array', items: false }
+      expect(validate(schema, [])).toEqual([])
+      expect(validate(schema, [1])).toHaveLength(1)
+    })
+  })
+
+  describe('alternatives', () => {
+    const schema = {
+      type: 'array',
+      items: {
+        oneOf: [
+          {
+            type: 'object',
+            properties: { title: { type: 'string', required: true } }
+          },
+          {
+            type: 'object',
+            properties: { name: { type: 'string', required: true } }
+          }
+        ]
+      }
+    }
+
+    it('validates oneOf alternatives', () => {
+      expect(validate(schema, [{ title: 'Dune' }, { name: 'Frank' }]))
+        .toEqual([])
+      expect(validate(schema, [{ year: 1965 }])).toEqual([
+        {
+          path: [0],
+          code: 'invalid_union',
+          message: 'must match exactly one schema in oneOf'
+        }
+      ])
+    })
+
+    it('validates anyOf alternatives', () => {
+      const schema = { anyOf: [{ type: 'string' }, { type: 'integer' }] }
+      expect(validate(schema, 'a')).toEqual([])
+      expect(validate(schema, 1)).toEqual([])
+      expect(validate(schema, true)).toHaveLength(1)
+    })
+
+    it('picks alternatives by their discriminator', () => {
+      const schema = {
+        type: 'object',
+        properties: { id: { type: 'integer' } },
+        discriminator: { propertyName: 'type' },
+        oneOf: [
+          {
+            properties: {
+              type: { const: 'book' },
+              pages: { type: 'integer', required: true }
+            }
+          },
+          {
+            properties: {
+              type: { enum: ['film', 'series'] },
+              minutes: { type: 'integer' }
+            }
+          }
+        ]
+      }
+      expect(validate(schema, { id: 1, type: 'book', pages: 412 })).toEqual([])
+      expect(validate(schema, { type: 'series', minutes: 50 })).toEqual([])
+      expect(validate(schema, { type: 'book', pages: 'many' })).toEqual([
+        {
+          path: ['pages'],
+          code: 'invalid_type',
+          message: 'must be a whole number'
+        }
+      ])
+      expect(validate(schema, { type: 'book', pages: 1, minutes: 1 })).toEqual([
+        {
+          path: [],
+          code: 'unrecognized_keys',
+          message: 'must NOT have unevaluated properties'
+        }
+      ])
+      expect(validate(schema, { type: 'song' })).toEqual([
+        {
+          path: ['type'],
+          code: 'invalid_union',
+          message: 'must be one of the allowed values'
+        }
+      ])
+    })
+
+    it('reports a discriminated union that is not an object', () => {
+      const schema = {
+        discriminator: { propertyName: 'type' },
+        oneOf: [{ properties: { type: { const: 'book' } } }]
+      }
+      expect(validate(schema, 'book')).toEqual([
+        { path: [], code: 'invalid_type', message: 'must be an object' }
+      ])
+    })
+
+    it('keeps the discriminator required in patches', () => {
+      const schema = {
+        discriminator: { propertyName: 'type' },
+        oneOf: [
+          {
+            properties: { type: { const: 'book' }, pages: { type: 'integer' } }
+          }
+        ]
+      }
+      expect(validate(schema, { type: 'book' }, { patch: true })).toEqual([])
+      expect(validate(schema, { pages: 1 }, { patch: true })).toHaveLength(1)
+    })
+  })
+
+  describe('definitions', () => {
+    it('resolves nested definitions from anywhere in the schema', () => {
+      const schema = {
+        type: 'object',
+        properties: {
+          year: { $ref: '#year' },
+          work: {
+            type: 'object',
+            properties: { author: { $ref: '#author' } },
+            definitions: {
+              '#author': {
+                type: 'object',
+                properties: { name: { $ref: '#name' } },
+                definitions: { '#name': { type: 'string' } }
+              }
+            }
+          }
+        },
+        definitions: { '#year': { type: 'integer' } }
+      }
+      expect(validate(schema, { year: 1965, work: { author: { name: 'F' } } }))
+        .toEqual([])
+      expect(validate(schema, { work: { author: { name: 1 } } })).toEqual([
+        {
+          path: ['work', 'author', 'name'],
+          code: 'invalid_type',
+          message: 'must be a string'
+        }
+      ])
+    })
+
+    it('keeps object definitions without properties open', () => {
+      const schema = {
+        type: 'object',
+        properties: { data: { $ref: '#data' } },
+        definitions: { '#data': { type: 'object' } }
+      }
+      expect(validate(schema, { data: { any: 1 } })).toEqual([])
+    })
+
+    it('validates recursive schemas', () => {
+      const step: SchemaObject = {
+        $ref: '#step',
+        definitions: {
+          '#step': {
+            type: 'object',
+            properties: { name: { type: 'text' } }
+          }
+        }
+      }
+      step.definitions['#step'].properties.substeps = {
+        type: 'array',
+        items: step
+      }
+      const data = { name: 'a', substeps: [{ name: 'b', substeps: [] }] }
+      expect(validate(step, data)).toEqual([])
+      expect(validate(step, { substeps: [{ substeps: [{ name: 1 }] }] }))
+        .toEqual([
+          {
+            path: ['substeps', 0, 'substeps', 0, 'name'],
+            code: 'invalid_type',
+            message: 'must be a string'
+          }
+        ])
+    })
+
+    it('validates directly self-referencing schemas', () => {
+      const step: SchemaObject = {
+        type: 'object',
+        properties: { name: { type: 'text' } }
+      }
+      step.properties.substeps = { type: 'array', items: step }
+      expect(validate(step, { substeps: [{ name: 'b' }] })).toEqual([])
+      expect(validate(step, { substeps: [{ size: 1 }] })).toHaveLength(1)
+    })
+
+    it('rejects nested definitions without a leading #', () => {
+      expect(() =>
+        convertSchema(
+          { type: 'object', definitions: { year: { type: 'integer' } } },
+          adapter
+        )
+      ).toThrow(
+        `Invalid definition 'year', the name of nested Dito.js definitions ` +
+        `must start with '#'.`
+      )
+    })
+
+    it('rejects duplicate nested definitions with different schemas', () => {
+      expect(() =>
+        convertSchema(
+          {
+            type: 'object',
+            definitions: { '#year': { type: 'integer' } },
+            properties: {
+              work: {
+                type: 'object',
+                definitions: { '#year': { type: 'string' } }
               }
             }
           },
-
-          definitions: {
-            '#type1': {
-              type: 'integer'
-            }
-          }
-        }
+          adapter
+        )
+      ).toThrow(
+        `Invalid definition '#year', declared twice with different schemas.`
       )
-    ).toEqual({
-      type: 'object',
-      unevaluatedProperties: false,
-      properties: {
-        prop1: {
-          $ref: '#/definitions/#type1',
-          unevaluatedProperties: false
-        },
-        prop2: {
-          type: 'object',
-          unevaluatedProperties: false,
-          properties: {
-            prop3: {
-              $ref: '#/definitions/#type2',
-              unevaluatedProperties: false
-            }
-          }
-        }
-      },
-      definitions: {
-        '#type1': {
-          type: 'integer'
-        },
-        '#type2': {
-          type: 'object',
-          properties: {
-            prop4: {
-              type: 'string'
-            },
-            prop5: {
-              $ref: '#/definitions/#type3',
-              unevaluatedProperties: false
-            }
-          }
-        },
-        '#type3': {
-          type: 'boolean'
-        }
+    })
+
+    it('rejects unknown definitions and external references', () => {
+      expect(() => convertSchema({ $ref: '#year' }, adapter)).toThrow(
+        `Unknown definition '#year'.`
+      )
+      expect(() =>
+        convertSchema({ $ref: 'https://example.com/year.json' }, adapter)
+      ).toThrow(`Unsupported reference 'https://example.com/year.json'.`)
+    })
+  })
+
+  // The messages complete the admin's sentence `The ${label} field ${message}.`
+  describe('messages', () => {
+    it.for([
+      [{ type: 'string' }, 1, 'invalid_type', 'must be a string'],
+      [{ type: 'integer' }, 1.5, 'invalid_type', 'must be a whole number'],
+      [{ type: 'array' }, {}, 'invalid_type', 'must be a list'],
+      [{ type: 'object' }, [], 'invalid_type', 'must be an object'],
+      [
+        { type: ['integer', 'string', 'null'] },
+        true,
+        'invalid_union',
+        'must be a whole number, a string or null'
+      ],
+      [{ type: 'string', minLength: 1 }, '', 'too_small', 'must not be empty'],
+      [
+        { type: 'string', maxLength: 1 },
+        'ab',
+        'too_big',
+        'must be at most one character long'
+      ],
+      [
+        { type: 'array', minItems: 2 },
+        [1],
+        'too_small',
+        'must contain at least 2 items'
+      ],
+      [
+        { type: 'array', maxItems: 2 },
+        [1, 2, 3],
+        'too_big',
+        'must contain at most 2 items'
+      ],
+      [{ type: 'number', minimum: 0.5 }, 0, 'too_small', 'must be 0.5 or more'],
+      [{ format: 'uri' }, 'here', 'invalid_format', 'must be a valid URL'],
+      [{ format: 'uuid' }, '1', 'invalid_format', 'must be a valid UUID'],
+      [
+        { format: 'date-time' },
+        '2026',
+        'invalid_format',
+        'must be a valid date and time'
+      ],
+      [
+        { enum: [1, 2] },
+        3,
+        'invalid_value',
+        'must be one of the allowed values'
+      ],
+      [{ const: 1 }, 3, 'invalid_value', 'must be equal to constant'],
+      [
+        { anyOf: [{ type: 'string' }, { type: 'integer' }] },
+        true,
+        'invalid_union',
+        'must match a schema in anyOf'
+      ]
+    ] as const)(
+      'reports %o with %o as %s: %s',
+      ([schema, data, code, message]) => {
+        expect(validate(schema, data)).toEqual([{ path: [], code, message }])
       }
-    })
-  })
-
-  it('closes definitions where they are used, except in parts', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          address: { $ref: '#Address' },
-          office: {
-            type: 'object',
-            allOf: [
-              { $ref: '#Address' },
-              { properties: { floor: { type: 'integer' } } }
-            ]
-          },
-          meta: { $ref: '#Meta' }
-        },
-        definitions: {
-          '#Address': {
-            type: 'object',
-            properties: { street: { type: 'string' } }
-          },
-          '#Meta': { type: 'object' }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        address: {
-          $ref: '#/definitions/#Address',
-          unevaluatedProperties: false
-        },
-        office: {
-          type: 'object',
-          allOf: [
-            { $ref: '#/definitions/#Address' },
-            { properties: { floor: { type: 'integer' } } }
-          ],
-          unevaluatedProperties: false
-        },
-        meta: {
-          $ref: '#/definitions/#Meta',
-          unevaluatedProperties: false
-        }
-      },
-      definitions: {
-        '#Address': {
-          type: 'object',
-          properties: { street: { type: 'string' } }
-        },
-        '#Meta': { type: 'object', unevaluatedProperties: true }
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it('rejects nested definitions without a leading #', () => {
-    expect(() =>
-      convertSchema({
-        type: 'object',
-        properties: {
-          ingredient: { $ref: '#ingredient' }
-        },
-        definitions: {
-          ingredient: { type: 'string' }
-        }
-      })
-    ).toThrow(
-      `Invalid definition 'ingredient', the name of nested Dito.js ` +
-      `definitions must start with '#'`
     )
+
+    it('words the issues of formats that have no messages', () => {
+      expect(validate({ format: 'numeric' }, 'a')).toEqual([
+        {
+          path: [],
+          code: 'invalid_union',
+          message: 'must match a schema in anyOf'
+        }
+      ])
+      expect(validate({ format: 'never' }, 'a')).toEqual([
+        { path: [], code: 'custom', message: 'is invalid' }
+      ])
+    })
+
+    it('reports missing keys as required', () => {
+      const schema = {
+        type: 'object',
+        properties: { title: { type: 'string' } },
+        required: ['title']
+      }
+      expect(validate(schema, {})).toEqual([
+        { path: ['title'], code: 'invalid_type', message: 'is required' }
+      ])
+    })
   })
 
-  it('rejects duplicate nested definitions with different schemas', () => {
+  it('rejects properties with the schema false', () => {
     expect(() =>
-      convertSchema({
-        type: 'object',
-        properties: {
-          starter: {
-            type: 'object',
-            properties: { dish: { $ref: '#dish' } },
-            definitions: { '#dish': { type: 'string' } }
-          },
-          dessert: {
-            type: 'object',
-            properties: { dish: { $ref: '#dish' } },
-            definitions: { '#dish': { type: 'integer' } }
-          }
-        }
-      })
-    ).toThrow(/Duplicate nested definition for '#dish' with different schema/)
+      convertSchema({ type: 'object', properties: { title: false } }, adapter)
+    ).toThrow('Unsupported schema: false')
   })
 
-  it('merges identical nested definitions declared in multiple places', () => {
-    const converted = convertSchema({
-      type: 'object',
-      properties: {
-        starter: {
-          type: 'object',
-          properties: { dish: { $ref: '#dish' } },
-          definitions: { '#dish': { type: 'string' } }
-        },
-        dessert: {
-          type: 'object',
-          properties: { dish: { $ref: '#dish' } },
-          definitions: { '#dish': { type: 'string' } }
-        }
-      }
-    })
-    expect(converted.definitions).toEqual({ '#dish': { type: 'string' } })
+  it('rejects unknown keywords', () => {
+    expect(() =>
+      convertSchema({ type: 'array', item: { type: 'string' } }, adapter)
+    ).toThrow(`Unknown keyword 'item' in schema.`)
   })
 
-  it('propagates definitions of shared sub-schemas to every root', () => {
-    // The same schema object is converted from different roots, so the second
-    // conversion is served from the cache and still needs its definitions.
-    const course = {
-      type: 'object',
-      properties: { dish: { $ref: '#dish' } },
-      definitions: { '#dish': { type: 'string' } }
+  it('ignores the metadata of properties', () => {
+    const schema = {
+      type: 'integer',
+      primary: true,
+      unsigned: true,
+      index: true,
+      hidden: true,
+      description: 'The id'
     }
-    const menu = convertSchema({
-      type: 'object',
-      properties: { course }
-    })
-    const tastingMenu = convertSchema({
-      type: 'object',
-      properties: { first: course, second: course }
-    })
-    expect(menu.definitions).toEqual({ '#dish': { type: 'string' } })
-    expect(tastingMenu.definitions).toEqual({ '#dish': { type: 'string' } })
-    expect(tastingMenu.properties.first).toBe(tastingMenu.properties.second)
-  })
-
-  it('returns cached root schemas together with their definitions', () => {
-    const recipe = {
-      type: 'object',
-      properties: { dish: { $ref: '#dish' } },
-      definitions: { '#dish': { type: 'string' } }
-    }
-    const first = convertSchema(recipe)
-    const second = convertSchema(recipe)
-    expect(second).toEqual(first)
-    expect(second.definitions).toEqual({ '#dish': { type: 'string' } })
-  })
-
-  it('converts schemas that reference themselves through definitions', () => {
-    // A shared schema that is contained in its own nested definition, the way
-    // recursive content structures are declared across schema modules.
-    const step: SchemaObject = {
-      $ref: '#step',
-      definitions: {
-        '#step': {
-          type: 'object',
-          properties: {
-            name: { type: 'text' }
-          }
-        }
-      }
-    }
-    step.definitions['#step'].properties.substeps = {
-      type: 'array',
-      items: step
-    }
-    const converted = convertSchema({
-      type: 'object',
-      properties: { step }
-    })
-    const reference = {
-      $ref: '#/definitions/#step',
-      unevaluatedProperties: false
-    }
-    expect(converted.properties.step).toEqual(reference)
-    expect(converted.definitions['#step']).toEqual({
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        substeps: {
-          type: 'array',
-          items: reference
-        }
-      }
-    })
-  })
-
-  it('converts root schemas that are referenced from their definitions', () => {
-    const recipe: SchemaObject = {
-      type: 'object',
-      properties: {
-        step: {
-          $ref: '#step',
-          definitions: {
-            '#step': {
-              type: 'object',
-              properties: {}
-            }
-          }
-        }
-      }
-    }
-    recipe.properties.step.definitions['#step'].properties.recipe = recipe
-    const converted = convertSchema(recipe)
-    const { recipe: nestedRecipe } = converted.definitions['#step'].properties
-    expect(nestedRecipe.properties.step).toEqual({
-      $ref: '#/definitions/#step',
-      unevaluatedProperties: false
-    })
-    expect(nestedRecipe).not.toHaveProperty('definitions')
-  })
-
-  it('rejects schemas again after their conversion failed', () => {
-    const recipe = {
-      type: 'object',
-      definitions: {
-        ingredient: { type: 'string' }
-      }
-    }
-    expect(() => convertSchema(recipe)).toThrow(/Invalid definition/)
-    expect(() => convertSchema(recipe)).toThrow(/Invalid definition/)
-  })
-
-  it('converts directly self-referencing schemas', () => {
-    const step: SchemaObject = {
-      type: 'object',
-      properties: {
-        name: { type: 'text' }
-      }
-    }
-    step.properties.substeps = { type: 'array', items: step }
-    const converted = convertSchema(step)
-    expect(converted.properties.name).toEqual({ type: 'string' })
-    expect(converted.properties.substeps.items).toBe(converted)
-  })
-
-  it('combines required with an existing format through allOf', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          email: {
-            type: 'string',
-            format: 'email',
-            required: true
-          }
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      properties: {
-        email: {
-          type: 'string',
-          allOf: [{ format: 'email' }, { format: 'required' }]
-        }
-      },
-      required: ['email'],
-      unevaluatedProperties: false
-    })
-  })
-
-  it('combines datetime and required formats through allOf', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          servedAt: {
-            type: 'datetime',
-            required: true
-          }
-        }
-      }).properties.servedAt
-    ).toEqual({
-      type: ['string', 'object'],
-      allOf: [{ format: 'required' }, { format: 'date-time' }]
-    })
-  })
-
-  it(`removes 'now()' default values meant for the database`, () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        properties: {
-          createdAt: {
-            type: 'timestamp',
-            default: 'now()'
-          }
-        }
-      }).properties.createdAt
-    ).toEqual({
-      type: ['string', 'object'],
-      format: 'date-time'
-    })
-  })
-
-  it('converts the items of prefixItems and items schemas', () => {
-    expect(
-      convertSchema({
-        type: 'array',
-        prefixItems: [{ type: 'text' }],
-        items: { type: 'Ingredient' }
-      })
-    ).toEqual({
-      type: 'array',
-      prefixItems: [{ type: 'string' }],
-      items: { $ref: 'Ingredient' }
-    })
-  })
-
-  it('keeps full URL references unmodified', () => {
-    const $ref = 'https://example.com/schemas/ingredient.json'
-    expect(convertSchema({ $ref })).toEqual({ $ref })
-  })
-
-  it('converts additionalProperties schemas', () => {
-    expect(
-      convertSchema({
-        type: 'object',
-        additionalProperties: {
-          type: 'text'
-        }
-      })
-    ).toEqual({
-      type: 'object',
-      additionalProperties: {
-        type: 'string'
-      },
-      unevaluatedProperties: false
-    })
-  })
-
-  it('treats null options like the default options', () => {
-    // @ts-expect-error Null on purpose.
-    expect(convertSchema({ type: 'text' }, null)).toEqual({ type: 'string' })
-  })
-
-  it(`keeps 'null' types instead of converting them to references`, () => {
-    expect(convertSchema({ type: 'null' })).toEqual({ type: 'null' })
-  })
-
-  it('does not add formats that allOf already contains', () => {
-    expect(
-      convertSchema({
-        type: 'datetime',
-        allOf: [{ format: 'date-time' }]
-      })
-    ).toEqual({
-      type: ['string', 'object'],
-      allOf: [{ format: 'date-time' }]
-    })
-  })
-
-  it('keeps boolean schemas unmodified', () => {
-    expect(convertSchema({ type: 'array', items: true })).toEqual({
-      type: 'array',
-      items: true
-    })
-  })
-
-  it('keeps boolean schemas nested in arrays of schemas unmodified', () => {
-    expect(
-      convertSchema({
-        type: 'array',
-        prefixItems: [true, { type: 'text' }],
-        items: false,
-        oneOf: [true, false]
-      })
-    ).toEqual({
-      type: 'array',
-      prefixItems: [true, { type: 'string' }],
-      items: false,
-      oneOf: [true, false]
-    })
-  })
-
-  it('returns cached root schemas without definitions unchanged', () => {
-    const recipe = {
-      type: 'object',
-      properties: { dish: { type: 'string' } }
-    }
-    const first = convertSchema(recipe)
-    const second = convertSchema(recipe)
-    expect(first).not.toHaveProperty('definitions')
-    expect(second).toEqual(first)
-  })
-
-  it('adds formats to an existing allOf without a format', () => {
-    expect(
-      convertSchema({
-        type: 'date',
-        allOf: [{ minimum: 1 }]
-      })
-    ).toEqual({
-      type: ['string', 'object'],
-      allOf: [{ minimum: 1 }, { format: 'date-time' }]
-    })
+    expect(validate(schema, 1)).toEqual([])
   })
 })

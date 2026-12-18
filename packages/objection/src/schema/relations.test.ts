@@ -7,13 +7,13 @@ import {
 } from 'objection'
 import { Model, type ModelRelations } from '../models/index.ts'
 import { Application } from '@ditojs/app'
+import { HttpError } from '@ditojs/server'
 import { createObjectionAdapter } from '../ObjectionAdapter.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import {
   getRelationClass,
   convertRelation,
-  convertRelations,
-  addRelationSchemas
+  convertRelations
 } from './relations.ts'
 import type { PlainObject } from '../types.ts'
 
@@ -129,58 +129,6 @@ describe('convertRelation()', () => {
       modify: 'myScope'
     }
     expect(convertRelation(relation, models)).toEqual(relation)
-  })
-})
-
-describe('addRelationSchemas()', () => {
-  class ModelOne extends Model {
-    static relations: PlainObject = {
-      modelTwo: {
-        relation: 'belongs-to',
-        from: 'ModelOne.modelTwoId',
-        to: 'ModelTwo.id'
-      }
-    }
-  }
-
-  class ModelTwo extends Model {
-    static relations: PlainObject = {
-      modelOnes: {
-        relation: 'has-many',
-        from: 'ModelTwo.id',
-        to: 'ModelOne.modelTwoId',
-        owner: true
-      }
-    }
-  }
-
-  // Add both to an adapter, so that they know each other:
-  createObjectionAdapter(
-    new Application({ config: { log: { silent: true } } }),
-    { models: { ModelOne, ModelTwo } }
-  )
-
-  it('adds correct property schema for a belongs-to relation', () => {
-    expect(addRelationSchemas(ModelOne, {})).toEqual({
-      modelTwo: {
-        if: {
-          anyOf: [
-            { type: 'null' },
-            { relate: 'ModelTwo' }
-          ]
-        },
-        else: { $ref: 'ModelTwo' }
-      }
-    })
-  })
-
-  it('adds correct property schema for a has-many owner relation', () => {
-    expect(addRelationSchemas(ModelTwo, {})).toEqual({
-      modelOnes: {
-        type: 'array',
-        items: { $ref: 'ModelOne' }
-      }
-    })
   })
 })
 
@@ -536,8 +484,12 @@ describe('convertRelations()', () => {
   })
 })
 
-describe('addRelationSchemas(): one-to-one owner relations', () => {
-  class Profile extends Model {}
+describe('validation of relations in graphs', () => {
+  class Profile extends Model {
+    static properties: PlainObject = {
+      bio: { type: 'string' }
+    }
+  }
 
   class Member extends Model {
     static relations: ModelRelations = {
@@ -546,21 +498,79 @@ describe('addRelationSchemas(): one-to-one owner relations', () => {
         from: 'Member.id',
         to: 'Profile.memberId',
         owner: true
+      },
+      team: {
+        relation: 'belongsTo',
+        from: 'Member.teamId',
+        to: 'Team.id'
+      }
+    }
+  }
+
+  class Team extends Model {
+    static properties: PlainObject = {
+      name: { type: 'string' }
+    }
+
+    static relations: ModelRelations = {
+      members: {
+        relation: 'hasMany',
+        from: 'Team.id',
+        to: 'Member.teamId',
+        owner: true
       }
     }
   }
 
   createObjectionAdapter(
     new Application({ config: { log: { silent: true } } }),
-    { models: { Member, Profile } }
+    { models: { Member, Profile, Team } }
   )
 
-  it('allows null and the model, but no references', () => {
-    expect(addRelationSchemas(Member, {})).toEqual({
-      profile: {
-        if: { type: 'null' },
-        else: { $ref: 'Profile' }
+  const getErrors = (callback: () => unknown) => {
+    try {
+      callback()
+    } catch (error) {
+      if (error instanceof HttpError) {
+        return error.errors
       }
+      throw error
+    }
+    return null
+  }
+
+  it('accepts null and references where the relation allows them', () => {
+    const json = { profile: null, team: { '#ref': 'a' } }
+    expect(getErrors(() => Member.fromJson(json, { graph: true }))).toBe(null)
+  })
+
+  it('validates related data as the related model, with nested paths', () => {
+    expect(
+      getErrors(() =>
+        Team.fromJson(
+          {
+            members: [{ profile: { bio: 'B' } }, { profile: { bio: 1 } }]
+          },
+          { graph: true }
+        )
+      )
+    ).toEqual({
+      'members/1/profile/bio': [
+        {
+          keyword: 'invalid_type',
+          message: 'must be a string'
+        }
+      ]
+    })
+    expect(
+      getErrors(() => Member.fromJson({ team: { name: 1 } }, { graph: true }))
+    ).toEqual({
+      'team/name': [
+        {
+          keyword: 'invalid_type',
+          message: 'must be a string'
+        }
+      ]
     })
   })
 })

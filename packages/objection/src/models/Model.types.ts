@@ -1,6 +1,8 @@
 import type * as objection from 'objection'
 import type { ModelOptions as ObjectionModelOptions } from 'objection'
 import type { Knex } from 'knex'
+import type { z } from 'zod'
+import type { HttpError, ValidationIssue } from '@ditojs/server'
 import type {
   Class,
   ConditionalKeys,
@@ -11,7 +13,6 @@ import type {
 import type { DateFormat, NumberFormat, TimeFormat } from '@ditojs/utils'
 import type { Application } from '@ditojs/app'
 import type { ObjectionAdapter } from '../ObjectionAdapter.ts'
-import type { Validator } from '../schema/Validator.ts'
 import type { NotFoundError, ResponseError } from '@ditojs/app'
 import type { EventEmitter } from '@ditojs/app'
 import type { KnexHelper } from '../lib/KnexHelper.ts'
@@ -272,8 +273,6 @@ export interface ModelOptions extends ObjectionModelOptions {
   trusted?: boolean
   /** @internal */
   skipParseRelations?: boolean
-  /** @internal */
-  coerceTypes?: boolean
 }
 
 type ModelHookFunction<$Model extends Model, $Result> = (
@@ -362,14 +361,14 @@ export declare class Model extends ObjectionModel {
 
   /**
    * Additional JSON Schema properties that are deep-merged
-   * into the model's compiled schema (built from
+   * into the model's schema (built from
    * {@link Model.properties}). Used for example to add
    * a custom `validate` function for cross-field validation.
    *
    * @example
    * ```ts
    * static schema = {
-   *   validate({ data, options }) {
+   *   validate({ data }) {
    *     if (!data.name) {
    *       throw new Error('Name is required')
    *     }
@@ -406,7 +405,10 @@ export declare class Model extends ObjectionModel {
     objection.RelationMapping<Model>
   >
 
-  /** Returns the cached converted JSON schema. */
+  /**
+   * Returns the cached JSON schema of the model's properties, with
+   * {@link Model.schema} merged in and the nested definitions collected.
+   */
   static get jsonSchema(): Record<string, any>
   /** Aliases `computedAttributes`. */
   static get virtualAttributes(): string[]
@@ -542,23 +544,19 @@ export declare class Model extends ObjectionModel {
   ): NotFoundError
 
   /**
-   * Returns the shared application validator.
-   * @override
-   */
-  static createValidator(): Validator
-
-  /**
-   * Creates a typed validation or relation error from
-   * raw error data.
+   * Creates a typed validation or relation error from raw error data, and
+   * the validation error of `@ditojs/server` from the issues of model
+   * validation.
    * @override
    */
   static createValidationError(error: {
     type: string
     message?: string
-    errors: any[]
+    errors?: unknown
+    issues?: readonly ValidationIssue[]
     options?: Record<string, any>
     json?: any
-  }): ResponseError
+  }): ResponseError | HttpError
 
   /** Starts a new transaction. */
   static transaction(): Promise<objection.Transaction>
@@ -951,7 +949,12 @@ export declare class Model extends ObjectionModel {
   /** @internal */
   static getConcurrency(knex?: Knex): number
   /** @internal */
-  static getValidator(): Validator
+  static _getValidationSchema(options: {
+    patch?: boolean
+    async?: boolean
+    graph?: boolean
+  }): z.ZodType
+
   /** @internal */
   static _getAssetFiles(
     json: PlainObject,
@@ -1315,8 +1318,6 @@ type ModelDataProperties<$Model extends Model = Model> = {
     ? ModelDataProperties<$Model[K]>
     : $Model[K]
 }
-
-/** The Ajv options of a validator. */
 
 type SerializeModelPropertyValue<T> = T extends (infer U)[]
   ? SerializeModelPropertyValue<U>[]

@@ -1,12 +1,8 @@
 import { vi } from 'vitest'
 import * as objection from 'objection'
 import type { Knex } from 'knex'
-import {
-  Application,
-  NotFoundError,
-  ResponseError,
-  ValidationError
-} from '@ditojs/app'
+import { Application, NotFoundError, ResponseError } from '@ditojs/app'
+import { HttpError } from '@ditojs/server'
 import { createObjectionAdapter } from '../ObjectionAdapter.ts'
 import { GraphError, ModelError, RelationError } from '../errors/index.ts'
 import { Model, type ModelClass, type ModelRelations } from './Model.ts'
@@ -319,6 +315,75 @@ describe('Model.getReference() and Model.isReference()', () => {
   })
 })
 
+describe('Model.versionProperty', () => {
+  it('is null for models without a version', () => {
+    class Book extends Model {
+      static properties = { title: { type: 'string' } }
+    }
+    createAdapter({ Book })
+    expect(Book.versionProperty).toBeNull()
+  })
+
+  it('finds integer versions', () => {
+    class Book extends Model {
+      static properties = { revision: { type: 'integer', version: true } }
+    }
+    createAdapter({ Book })
+    expect(Book.versionProperty).toBe('revision')
+  })
+
+  it('finds timestamp versions', () => {
+    class Book extends Model {
+      static properties = { updatedAt: { type: 'timestamp', version: true } }
+    }
+    createAdapter({ Book })
+    expect(Book.versionProperty).toBe('updatedAt')
+  })
+
+  it('rejects several version properties', () => {
+    class Book extends Model {
+      static properties = {
+        revision: { type: 'integer', version: true },
+        edition: { type: 'integer', version: true }
+      }
+    }
+    createAdapter({ Book })
+    expect(() => Book.versionProperty).toThrow(
+      'Invalid version properties: revision, edition. Only one property can be the version.'
+    )
+  })
+
+  it('rejects versions that are neither integers nor timestamps', () => {
+    class Book extends Model {
+      static properties = { revision: { type: 'string', version: true } }
+    }
+    createAdapter({ Book })
+    expect(() => Book.versionProperty).toThrow(
+      `Invalid version property 'revision' of type 'string'. Versions are of type 'timestamp' or 'integer'.`
+    )
+  })
+})
+
+describe('Model#$formatDatabaseJson()', () => {
+  class Event extends Model {
+    static properties = { day: { type: 'date' } }
+  }
+
+  createAdapter({ Event })
+
+  it('stores dates as their plain date', () => {
+    expect(
+      new Event().$formatDatabaseJson({ day: new Date('2026-12-18T10:00:00Z') })
+    ).toEqual({ day: '2026-12-18' })
+  })
+
+  it('keeps dates that are not Date objects', () => {
+    expect(new Event().$formatDatabaseJson({ day: '2026-12-18' })).toEqual({
+      day: '2026-12-18'
+    })
+  })
+})
+
 describe('Model attribute lists', () => {
   class Event extends Model {
     static properties = {
@@ -413,21 +478,20 @@ describe('Model.jsonSchema', () => {
     expect(Author.jsonSchema.$id).toBe('Author')
   })
 
-  it('includes converted properties and merged root-level schema', () => {
-    const { properties, required } = Author.jsonSchema
-    expect(properties.name).toEqual({
+  it('includes the properties and the merged root-level schema', () => {
+    expect(Author.jsonSchema.properties.name).toEqual({
       type: 'string',
-      format: 'required',
+      required: true,
       maxLength: 40
     })
-    expect(required).toEqual(['name'])
   })
 
-  it('includes schemas for relations', () => {
-    expect(Author.jsonSchema.properties.books).toEqual({
-      type: 'array',
-      items: { if: { relate: 'Book' }, else: { $ref: 'Book' } }
-    })
+  it('validates with the merged root-level schema', () => {
+    expect(() => Author.fromJson({ name: 'a'.repeat(41) })).toThrow(HttpError)
+  })
+
+  it('leaves out relations', () => {
+    expect(Author.jsonSchema.properties).not.toHaveProperty('books')
   })
 
   it('caches the schema', () => {
@@ -589,7 +653,7 @@ describe('Model#$setJson() with $initialize()', () => {
 
   it('still validates after calling $initialize()', () => {
     expect(() => Edition.fromJson({ title: 'Orphan' })).toThrow(
-      ValidationError
+      HttpError
     )
     expect(initialized).toEqual(['Orphan'])
   })
@@ -676,7 +740,7 @@ describe('Model#$validate()', () => {
       { title: 'Soup', ingredients: [{ name: 3 }] },
       { skipValidation: true }
     )
-    await expect(recipe.$validateGraph()).rejects.toThrow(ValidationError)
+    await expect(recipe.$validateGraph()).rejects.toThrow(HttpError)
   })
 
   it('resolves to the model when graph validation passes', async () => {
@@ -692,7 +756,86 @@ describe('Model#$validate()', () => {
     expect(recipe.servings).toBe(2)
     await expect(
       Recipe.fromJson({ title: '' }, { async: true })
-    ).rejects.toThrow(ValidationError)
+    ).rejects.toThrow(HttpError)
+  })
+  it('lets `$beforeValidate()` change the json, but not the schema', () => {
+    class Stew extends Model {
+      static properties = {
+        title: { type: 'string' }
+      }
+
+      $beforeValidate(schema: SchemaObject, json: PlainObject) {
+        expect(schema).toBe(Stew.jsonSchema)
+        delete json.draft
+        return { type: 'object' }
+      }
+    }
+    createAdapter({ Stew })
+    // The keys that it removes aren't validated:
+    expect(() => Stew.fromJson({ title: 'Stew', draft: true })).not.toThrow()
+    expect(() => Stew.fromJson({ title: 1 })).toThrow(HttpError)
+  })
+
+  it(`doesn't call the default \`$beforeValidate()\` of objection`, () => {
+    const $beforeValidate = vi.spyOn(
+      objection.Model.prototype,
+      '$beforeValidate'
+    )
+    Recipe.fromJson({ title: 'Soup' })
+    expect($beforeValidate).not.toHaveBeenCalled()
+    $beforeValidate.mockRestore()
+  })
+
+  it('applies copies of the defaults to each record', () => {
+    class Menu extends Model {
+      declare courses: string[][]
+
+      static properties = {
+        // Zod copies the default and the arrays it validates, not their items:
+        courses: { type: 'array', default: [['soup']] }
+      }
+    }
+    createAdapter({ Menu })
+    expect(Menu.fromJson({}).courses[0]).not.toBe(Menu.fromJson({}).courses[0])
+  })
+
+  it('applies defaults of alternatives without changing the json', () => {
+    class Menu extends Model {
+      static properties = {
+        options: {
+          anyOf: [
+            {
+              type: 'object',
+              properties: { size: { type: 'integer', default: 1 } }
+            },
+            { type: 'null' }
+          ]
+        }
+      }
+    }
+    createAdapter({ Menu })
+    const json = { options: {} }
+    expect(new Menu().$validate(json, { graph: true })).toEqual({
+      options: { size: 1 }
+    })
+    expect(json).toEqual({ options: {} })
+  })
+
+  it('applies nested defaults without changing the json of graphs', () => {
+    class Menu extends Model {
+      static properties = {
+        options: {
+          type: 'object',
+          properties: { size: { type: 'integer', default: 1 } }
+        }
+      }
+    }
+    createAdapter({ Menu })
+    const json = { options: {} }
+    expect(new Menu().$validate(json, { graph: true })).toEqual({
+      options: { size: 1 }
+    })
+    expect(json).toEqual({ options: {} })
   })
 })
 
@@ -734,8 +877,8 @@ describe('Model validation of relations and nullable references', () => {
   async function getGraphErrors(json: PlainObject) {
     const book = Book.fromJson(json, { skipValidation: true })
     const error = await book.$validateGraph().catch(error => error)
-    expect(error).toBeInstanceOf(ValidationError)
-    return error.data.errors
+    expect(error).toBeInstanceOf(HttpError)
+    return error.errors
   }
 
   it('accepts null and references for relations', async () => {
@@ -750,8 +893,7 @@ describe('Model validation of relations and nullable references', () => {
       'author/name': [
         {
           message: 'must be a string',
-          keyword: 'type',
-          params: { type: 'string' }
+          keyword: 'invalid_type'
         }
       ]
     })
@@ -759,8 +901,7 @@ describe('Model validation of relations and nullable references', () => {
       author: [
         {
           message: 'must be an object',
-          keyword: 'type',
-          params: { type: 'object' }
+          keyword: 'invalid_type'
         }
       ]
     })
@@ -930,7 +1071,7 @@ describe('Model.getPropertyOrRelationAtDataPath(): relations', () => {
 describe('Model error factories', () => {
   class Book extends Model {}
 
-  const adapter = createAdapter({ Book })
+  createAdapter({ Book })
 
   it('creates not-found errors with and without ids', () => {
     const withId = Book.query().findById(7).context()
@@ -956,21 +1097,36 @@ describe('Model error factories', () => {
   it('creates model validation errors with a default message', () => {
     const error = Book.createValidationError({
       type: 'ModelValidation',
-      errors: [
-        {
-          instancePath: '/title',
-          keyword: 'type',
-          message: 'must be string',
-          params: {}
-        }
-      ]
+      issues: [{ path: ['title'], code: 'invalid_type', message: 'Invalid' }]
     })
-    expect(error).toBeInstanceOf(ValidationError)
-    expect(error.message).toBe(
-      'The provided data for the Book model is not valid'
-    )
-    expect(error.data?.errors).toEqual({
-      title: [{ keyword: 'type', message: 'must be string', params: {} }]
+    expect(error).toBeInstanceOf(HttpError)
+    expect(error.toJSON()).toEqual({
+      type: 'ModelValidation',
+      message: 'The provided data for the Book model is not valid',
+      status: 400,
+      errors: { title: [{ keyword: 'invalid_type', message: 'Invalid' }] }
+    })
+  })
+
+  it('prefixes the paths of issues with the data path of nested models', () => {
+    const error = Book.createValidationError({
+      type: 'ModelValidation',
+      issues: [{ path: ['title'], message: 'Invalid' }],
+      options: { dataPath: '[1].chapters[2]' }
+    })
+    expect(error.toJSON().errors).toEqual({
+      '1/chapters/2/title': [{ message: 'Invalid' }]
+    })
+  })
+
+  it('prefixes the data path without issue paths', () => {
+    const error = Book.createValidationError({
+      type: 'ModelValidation',
+      issues: [{ message: 'Invalid' }],
+      options: { dataPath: '[1].chapters[2]' }
+    })
+    expect(error.toJSON().errors).toEqual({
+      '1/chapters/2': [{ message: 'Invalid' }]
     })
   })
 
@@ -983,10 +1139,6 @@ describe('Model error factories', () => {
     const generic = create('Other')
     expect(generic).toBeInstanceOf(ResponseError)
     expect(generic.message).toBe('Other')
-  })
-
-  it(`uses the adapter's shared validator`, () => {
-    expect(Book.createValidator()).toBe(adapter.validator)
   })
 })
 
@@ -1179,5 +1331,17 @@ describe('Model.query()', () => {
     expect(Book.query().constructor).toBe(Book.QueryBuilder)
     expect(Book.useLimitInFirst).toBe(true)
     expect(objection.Model.isPrototypeOf(Book)).toBe(true)
+  })
+
+  it('selects the columns of modifiers that start with @', () => {
+    expect(toSQL(Book.query().modify('@title'))).toBe(
+      'select "title" from "Book"'
+    )
+  })
+
+  it('rejects unknown modifiers', () => {
+    expect(() => Book.query().modify('missing')).toThrow(
+      'Unable to determine modify function from provided value: "missing".'
+    )
   })
 })

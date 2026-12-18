@@ -1,5 +1,5 @@
 import type { ModelProperties } from '@ditojs/objection'
-import { ValidationError } from '@ditojs/app'
+import { HttpError } from '@ditojs/server'
 import { Model, TimestampedModel, UserMixin } from '@ditojs/objection'
 import {
   createTestApp,
@@ -191,16 +191,16 @@ describe('UserMixin', () => {
       expect(await patron.$verifyPassword('1234')).toBe(true)
       expect(() =>
         Patron.fromJson({ username: 'dave', pin: '123' } as any)
-      ).toThrow(ValidationError)
+      ).toThrow(HttpError)
     })
 
     it('rejects passwords of less than 8 characters', async () => {
       expect(() =>
         Librarian.fromJson({ email: 'c@example.com', password: '' } as any)
-      ).toThrow(ValidationError)
+      ).toThrow(HttpError)
       await expect(
         alice.$query().patch({ password: 'seven77' } as any)
-      ).rejects.toThrow(ValidationError)
+      ).rejects.toThrow(HttpError)
       expect(await alice.$verifyPassword('open sesame')).toBe(true)
     })
 

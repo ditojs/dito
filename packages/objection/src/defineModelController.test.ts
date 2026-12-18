@@ -240,7 +240,7 @@ describe('defineModelController()', () => {
     expect(created.data).toMatchObject({
       type: 'ModelValidation',
       status: 400,
-      errors: { name: [{ keyword: 'type' }] }
+      errors: { name: [{ keyword: 'invalid_type' }] }
     })
     const patched = await request('PATCH', 'authors/1', { name: 1 })
     expect(patched.status).toBe(400)

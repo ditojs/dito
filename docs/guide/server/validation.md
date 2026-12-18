@@ -1,60 +1,49 @@
 # Validation
 
-Dito.js validates data with [Ajv](https://ajv.js.org/), against JSON schemas
-that it builds from your definitions. One validator, `app.validator`, is
-shared by all models and controllers, so that schemas can reference each other
-by model name.
+Models validate their data with [Zod](https://zod.dev/) schemas that Dito.js
+generates from their [properties](models.md#properties). Controllers validate
+the parameters and responses of their actions with Zod schemas of their own,
+see [Controllers](controllers.md#parameters).
 
 ## What is validated
 
-- **Models**, when data is inserted, updated or patched, and when a model is
-  created from data with `Model.fromJson()`. The schema comes from the
-  [properties](models.md#properties). Patches only validate the given
-  properties: `required` and defaults don't apply to them.
-- **Action parameters and responses** of controllers, against their
-  `parameters` and `response` schemas, see
-  [Controllers](controllers.md#parameters).
-- **Filter parameters**, see [Queries](queries.md#parameters).
+Models validate their data when it is inserted, updated or patched, and when a
+model is created from data with `Model.fromJson()`. Patches only validate the
+given properties: `required` and defaults don't apply to them.
 
-Data that fails validation throws a `ValidationError`, which the server sends
-to the client with status 400:
+Invalid data throws the error of
+[`createValidationError()`](controllers.md#errors), which the server
+sends to the client with status 400:
 
 ```json
 {
   "message": "The provided data for the Order model is not valid",
   "type": "ModelValidation",
+  "status": 400,
   "errors": {
-    "number": [
-      {
-        "message": "is required",
-        "keyword": "format",
-        "params": { "format": "required" }
-      }
-    ],
+    "number": [{ "message": "is required", "keyword": "custom" }],
     "lines/2/quantity": [
-      {
-        "message": "must be 1 or more",
-        "keyword": "minimum",
-        "params": { "comparison": ">=", "limit": 1 }
-      }
+      { "message": "must be 1 or more", "keyword": "too_small" }
     ]
   }
 }
 ```
 
-`errors` holds the errors by the data path of the value. The admin shows them
-next to the fields of these paths. [Errors](errors.md#validation-errors)
-shows how to throw such errors yourself.
+`errors` holds the errors by the data path of the value, with Zod's issue code
+as `keyword`. The admin shows them next to the fields of these paths, as
+`The {field} field {message}.` [Model validation](../../api/server/validation.md#errors)
+lists the messages.
 
 ## Schemas
 
 Schemas are [JSON schemas](https://json-schema.org/understanding-json-schema/)
 with some additions, described in [Models: properties](models.md#properties):
 `required: true` rejects `null` and `''` too, `nullable: true` accepts `null`,
-`type` can name a model or a registered [type](#types-formats-and-keywords),
-and objects with `properties` reject properties that aren't listed. Shared
-pieces of schemas are described in
+`type` can name a model, and objects with `properties` reject properties that
+aren't listed. Shared pieces of schemas are described in
 [Reusable schemas](models.md#reusable-schemas).
+[Model validation](../../api/server/validation.md) lists the keywords, formats
+and types, and how combined schemas are closed.
 
 ## Variants
 
@@ -107,57 +96,53 @@ export class Book extends Model {
 
 - The base marks the tag as `format: { type: 'string', required: true }`, and
   the outer schema extends it with `$ref`, next to `discriminator` and `oneOf`.
-- Each variant fixes the tag with `const` or `enum` directly in its own
-  `properties`. A variant can add shared pieces through `allOf`, like
-  `narration` here.
+- Each variant fixes the tag with `const` or `enum`, in its own `properties` or
+  in those of its `allOf` parts. A variant can add shared pieces through
+  `allOf`, like `narration` here.
 - The outer schema rejects unknown properties, and properties of the other
   variants: `{ format: 'print', minutes: 300 }` fails.
 - A missing tag, or one that no variant has, fails, also in patches.
 
-Variants written as `allOf: [{ $ref: '#EditionBase' }, { properties: … }]`
-don't work with a `discriminator`: Ajv needs the tag in the `properties` of
-each variant, and throws `discriminator: oneOf subschemas (or referenced
-schemas) must have "properties/format"` when it validates. Without a
-`discriminator`, such variants validate, but Ajv tries each of them.
-[Schema extensions](../../api/server/validator.md#schema-extensions) lists
-how Dito.js closes these schemas.
+Without a `discriminator`, `oneOf` tries each variant, and data that no variant
+accepts fails with one error, `must match exactly one schema in oneOf`.
 
 ## Custom validation
 
 `validate` is a function that validates a value in code. It receives the value
-as `data`, along with its parent as `parentData` and the root data:
+as `data`, the application and the adapter as `app` and `adapter`, and the kind
+of validation as `options`, with `patch`, `async` and `graph`:
 
 ```js
 static properties = {
-  stock: {
-    type: 'integer',
-    validate({ data, parentData }) {
-      if (parentData.isAvailable && data === 0) {
-        throw new Error('needs to be above 0 for available books')
+  title: {
+    type: 'string',
+    validate({ data }) {
+      if (data !== data.trim()) {
+        throw new Error('must not have surrounding white-space')
       }
     }
   }
 }
 ```
 
-Returning `false` fails validation. Throwing fails it with the error's message.
+Returning `false` fails validation. Throwing fails it with the error's message,
+which completes the sentence `The {field} field {message}.` in the admin.
 Returning nothing or `true` passes.
 
-The [`Validator` API](../../api/server/validator.md#validate) lists all
-arguments, among them `app`, the application.
+`validate` only sees its own value. Rules that compare values go on the value
+that contains them: the object of the properties, or the list of the items.
 
 ### Validating a whole model
 
-`static schema` is merged into the model's JSON schema. A `validate` function
-there receives the whole model's data, to check properties against each
-other:
+`static schema` is merged into the model's schema. A `validate` function there
+receives the whole model's data, to check properties against each other:
 
 ```js
 export class Book extends Model {
   static schema = {
     validate({ data }) {
       if (data.isAvailable && !data.publishedAt) {
-        throw new Error('An available book needs a publication date')
+        throw new Error('needs a publication date when available')
       }
     }
   }
@@ -182,83 +167,41 @@ static properties = {
 ```
 
 Async functions only run in asynchronous validation, and are skipped
-otherwise. Asynchronous validation is used for the parameters and responses of
-controller actions, by `Model.fromJson(json, { async: true })` and by
-`model.$validateGraph()`. Inserts, updates and patches validate synchronously,
-without them. To check such properties when saving, validate first:
+otherwise. Asynchronous validation is used by
+`Model.fromJson(json, { async: true })` and by `model.$validateGraph()`.
+Inserts, updates and patches validate synchronously, without them. To check
+such properties when saving, validate first:
 
 ```js
 const customer = await Customer.fromJson(data, { async: true })
 await Customer.query().insert(customer)
 ```
 
-## Types, formats and keywords
+## Formats
 
-Applications can register their own schema types, formats and keywords. Pass
-them to a `Validator` and give it to the application:
+Apps add their own formats as Zod schemas, with the option `formats` of
+`createObjectionAdapter()`. A property with the format is validated by its
+schema, together with its other checks:
 
 ```js
-import { Application } from '@ditojs/app'
-import { Validator } from '@ditojs/objection'
+import { z } from 'zod'
 
-const validator = new Validator({
-  types: {
-    // `type: 'price'`:
-    price: { type: 'number', minimum: 0, multipleOf: 0.01 }
-  },
-
+const adapter = createObjectionAdapter(app, {
+  models,
   formats: {
-    // `format: 'isbn'`:
-    isbn: {
-      validate: value => /^97[89]\d{10}$/.test(value),
-      message: 'needs to be an ISBN-13'
-    }
-  },
-
-  keywords: {
-    // `maxWords: 300`:
-    maxWords: {
-      type: 'string',
-      metaSchema: { type: 'integer' },
-      validate: (max, value) => value.split(/\s+/).length <= max,
-      message: 'has too many words'
-    }
+    isbn: z.string().regex(/^97[89]\d{10}$/, 'must be an ISBN-13')
   }
 })
-
-const app = new Application({ config, models, controllers, validator })
 ```
 
 ```js
 static properties = {
-  price: { type: 'price', required: true },
-  isbn: { type: 'string', format: 'isbn' },
-  summary: { type: 'text', maxWords: 300 }
+  isbn: { type: 'string', format: 'isbn' }
 }
 ```
 
-- A **type** is a schema registered under a name. Properties use it as their
-  `type`.
-- A **format** is an
-  [Ajv format definition](https://ajv.js.org/guide/formats.html): an object
-  whose `validate` is a function or a regular expression.
-- A **keyword** is an [Ajv keyword definition](https://ajv.js.org/keywords.html)
-  without its `keyword` name, which is the key.
-
-Formats and keywords take a `message` that replaces Ajv's error message.
-
-Keep them in modules of their own and import them as namespaces:
-
-```js
-import * as keywords from './schema/keywords.js'
-import * as formats from './schema/formats.js'
-import * as types from './schema/types.js'
-
-const validator = new Validator({ keywords, formats, types })
-```
-
-The [`Validator` API](../../api/server/validator.md) lists the built-in
-keywords, formats and types, and the Ajv options.
+Their messages are kept as they are, so word them to complete the sentence
+`The {field} field {message}.`
 
 ## Validating in code
 
@@ -266,26 +209,6 @@ Models validate themselves when they are saved. To validate data without
 saving it, create a model from it, or call `$validate()`:
 
 ```js
-const book = Book.fromJson(data) // Throws a ValidationError
-book.$validate()                 // Validates the instance again
-```
-
-Other data can be validated with a schema compiled by the application's
-validator, in Dito.js' format through `compileDitoSchema()`, or as plain JSON
-schema through `compileJsonSchema()`:
-
-```js
-const validate = app.compileDitoSchema(
-  {
-    type: 'object',
-    properties: {
-      email: { type: 'string', format: 'email', required: true }
-    }
-  },
-  { throw: false }
-)
-
-if (!validate(data)) {
-  console.log(validate.errors)
-}
+const book = Book.fromJson(data) // Throws the validation error
+book.$validate() // Validates the instance again
 ```

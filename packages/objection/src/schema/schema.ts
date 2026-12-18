@@ -1,5 +1,18 @@
-import { isObject, isArray, isString, isEmpty, equals } from '@ditojs/utils'
-import type { SchemaObject, LiteralUnion } from '../types.ts'
+import { z } from 'zod'
+import {
+  isObject,
+  isArray,
+  isFunction,
+  isAsync,
+  isPromise,
+  asArray,
+  equals,
+  clone
+} from '@ditojs/utils'
+import { asset, color } from './types/index.ts'
+import type { ObjectionAdapter } from '../ObjectionAdapter.ts'
+import type { ModelClass, Relation } from '../models/Model.ts'
+import type { SchemaObject, LiteralUnion, OrArrayOf } from '../types.ts'
 
 export type SchemaType = LiteralUnion<
   | 'string'
@@ -16,422 +29,833 @@ export type SchemaType = LiteralUnion<
   | 'color'
 >
 
-// The options are shared with the validator, see `compileDitoSchema()`:
-type ConvertOptions = { useInstanceOf?: boolean; [key: string]: any }
+// Inserts apply `required` and the defaults, patches only validate the given
+// properties. Async `validate()` functions only run in async validation. Graphs
+// validate relations too. `validate()` receives these options:
+export interface ConvertOptions {
+  patch?: boolean
+  async?: boolean
+  graph?: boolean
+}
 
-type Role = 'definition' | 'part' | 'alternative' | null
+interface Context extends Required<ConvertOptions> {
+  adapter: ObjectionAdapter
+  definitions: SchemaObject
+  schemas: Map<unknown, z.ZodType>
+}
 
-// Schemas are converted as objects, arrays of schemas, or booleans:
+// Schemas are objects, or booleans:
 type AnySchema = any
 
-interface Entry {
-  schema: AnySchema
-  definitions: SchemaObject
-  parentEntries: Entry[]
-}
-
-const schemaCaches: Record<string, WeakMap<object, Entry>> = {}
-
-function getSchemaCache(options: ConvertOptions, role: Role) {
-  const key = Object.entries({ ...options, role })
-    .toSorted()
-    .map(([key, value]) => `${key}:${value}`)
-    .join(',')
-  return (schemaCaches[key] ||= new WeakMap())
-}
-
-// `role` is 'definition' for the top level of definitions, 'part' for the
-// items of `allOf`, which aren't closed on their own, and 'alternative' for the
-// items of `anyOf` and `oneOf` whose references are closed at the outer level.
 export function convertSchema(
   schema: AnySchema,
-  options: ConvertOptions = {},
-  parentEntry: Entry | null = null,
-  role: Role = null
-): AnySchema {
-  if (!isObject(schema) && !isArray(schema)) {
-    // Boolean schemas (`true`, `false`) and other non-object values have
-    // nothing to convert, and can't be used as keys of the schema cache.
-    return schema
-  }
-
-  const original = schema
-  const isRoot = parentEntry === null
-
-  const schemaCache = getSchemaCache(options, role)
-  if (schemaCache.has(original)) {
-    const { schema, definitions, parentEntries } = schemaCache.get(original)!
-    parentEntries.push(parentEntry!)
-    if (!isEmpty(definitions)) {
-      if (isRoot) {
-        return { ...schema, definitions }
-      } else {
-        mergeDefinitions(parentEntry!.definitions, definitions)
-      }
-    }
-    // During circular references, this is the converted schema that is still
-    // being completed, see `entry.schema` below.
-    return schema
-  }
-
-  const entry: Entry = {
-    schema: null,
-    definitions: {},
-    parentEntries: parentEntry ? [parentEntry] : []
-  }
-
-  // To prevent circular references, cache the entry before all conversion work.
-  schemaCache.set(original, entry)
-
-  let definitions: SchemaObject | null = null
-  let jsonType: string | null = null
-  let unwrappedSchema: SchemaObject | null = null
-  if (isArray(schema)) {
-    // Needed for allOf, anyOf, oneOf, not, items, see below. The items are
-    // converted once `entry.schema` is set, see below:
-    schema = []
-  } else {
-    // Create a shallow clone so we can modify and return:
-    // Also collect and propagate the definitions up to the root schema through
-    // `options.definitions`, as passed from `Model static get jsonSchema()`:
-    const { definitions: defs, ...rest }: SchemaObject = schema
-    definitions = defs
-    schema = rest
-    const { $ref, type }: { $ref: unknown; type: string } = schema
-    jsonType = jsonTypes[type] ?? null
-
-    if (schema.required === true) {
-      // Our 'required' is not the same as JSON Schema's: Use the 'required'
-      // format instead that only validates if the required value is not empty,
-      // meaning neither nullish nor an empty string. The JSON schema `required`
-      // array is generated separately below through `convertProperties()`.
-      delete schema.required
-      schema = addFormat(schema, 'required')
-    }
-
-    if (isString($ref)) {
-      // If the $ref is a nested Dito.js definition, convert it to a JSON schema
-      // reference. If it is a full URL, use it as is.
-      schema.$ref = $ref.startsWith('#')
-        ? `#/definitions/${$ref}`
-        : $ref
-    } else if (isString(type)) {
-      if (jsonType) {
-        schema.type = jsonType
-      } else if (['date', 'datetime', 'timestamp'].includes(type)) {
-        // Date properties can be submitted both as a string or a Date object.
-        // Provide validation through date-time format, which in Ajv appears
-        // to handle both types correctly.
-        schema.type = ['string', 'object']
-        schema = addFormat(schema, 'date-time')
-      } else if (type !== 'null') {
-        // A reference to another model as nested JSON data, use $ref or
-        // instanceof instead of type, based on the passed option:
-        if (options.useInstanceOf) {
-          schema.type = 'object'
-          schema.instanceof = type
-        } else {
-          // Move `type` to `$ref`, but still keep other properties for now,
-          // to support `nullable`.
-          delete schema.type
-          // TODO: Consider moving to `model` keyword instead that would support
-          // model validation and still could be combined with other keywords.
-          schema.$ref = type
-        }
-      }
-    }
-    if (excludeDefaults[schema.default]) {
-      delete schema.default
-    }
-    // `nullable` may wrap the schema in `else` below, but its nested schemas
-    // remain on the wrapped schema:
-    unwrappedSchema = schema
-    if (schema.nullable) {
-      if (schema.$ref) {
-        // `$ref` doesn't play with `nullable`, so convert to `if` / `else`,
-        // where Ajv applies the defaults of the referenced schema, unlike in
-        // `oneOf`. Keep the property's own default outside, for Ajv to see:
-        const { default: value } = schema
-        delete schema.nullable
-        delete schema.default
-        schema = {
-          if: { type: 'null' },
-          else: schema,
-          ...(value !== undefined && { default: value })
-        }
-      } else if (schema.enum && !schema.enum.includes(null)) {
-        // Make nullable work with enum, see the issue for more details:
-        // https://github.com/ajv-validator/ajv/issues/1471
-        schema.enum.push(null)
-      }
-    }
-  }
-
-  entry.schema = schema
-
-  try {
-    // Only convert nested schemas and definitions once `entry.schema` is set,
-    // so that circular references resolve to the schema being converted.
-    if (isArray(original)) {
-      for (const item of original) {
-        schema.push(convertSchema(item, options, entry, role))
-      }
-    } else {
-      convertNestedSchemas(unwrappedSchema!, jsonType, options, entry, role)
-    }
-    if (definitions) {
-      mergeDefinitions(
-        entry.definitions,
-        convertDefinitions(definitions, options, entry)!
-      )
-    }
-  } catch (error) {
-    // Don't serve the partially converted schema from the cache:
-    schemaCache.delete(original)
-    throw error
-  }
-
-  if (!isEmpty(entry.definitions)) {
-    // Propagate the definitions up the parent entry chains, that due to
-    // circular references may not be up to date yet.
-    mergeDefinitionsRecursively(entry, entry.definitions)
-    if (isRoot) {
-      // Don't add the definitions to the cached schema itself, as it may be
-      // referenced from within the definitions, or reused as a nested schema:
-      return { ...schema, definitions: entry.definitions }
-    }
-  }
-
-  return schema
+  adapter: ObjectionAdapter,
+  options: ConvertOptions = {}
+) {
+  return convert(schema, createContext(schema, adapter, options))
 }
 
-function convertNestedSchemas(
-  schema: SchemaObject,
-  jsonType: string | null,
-  options: ConvertOptions,
-  entry: Entry,
-  role: Role
-) {
-  // Convert array items
-  schema.prefixItems &&= convertSchema(schema.prefixItems, options, entry)
-  schema.items &&= convertSchema(schema.items, options, entry)
-
-  // Handle nested allOf, anyOf, oneOf & co. fields. References in `anyOf` and
-  // `oneOf` are closed on their own, except next to properties that they don't
-  // evaluate, or next to a discriminator, as Ajv only finds its tag in plain
-  // references. Parts, alternatives and definitions are closed outside too,
-  // where their siblings or users may evaluate other properties:
-  const isClosedOutside = (
-    role ||
-    schema.discriminator ||
-    schema.properties ||
-    schema.additionalProperties ||
-    schema.patternProperties ||
-    schema.$ref
+// Validate models by their properties, and by their relations in graphs. The
+// model's own `validate()` sees the relations too:
+export function convertModel(modelClass: ModelClass, options: ConvertOptions) {
+  const { validate, ...jsonSchema } = modelClass.jsonSchema
+  const context = createContext(jsonSchema, modelClass.adapter, options)
+  const relations = context.graph
+    ? Object.values(modelClass.getRelations())
+    : []
+  const schema = convert(jsonSchema, context)
+  return addValidateChecks(
+    relations.length > 0
+      ? schema.and(
+          z.strictObject(
+            Object.fromEntries(
+              relations.map(relation => [
+                relation.name,
+                convertRelation(relation, options).optional()
+              ])
+            )
+          )
+        )
+      : schema,
+    [{ validate }],
+    context
   )
-  for (const key of ['allOf', 'anyOf', 'oneOf', 'not']) {
-    if (key in schema) {
-      schema[key] = convertSchema(
-        schema[key],
-        options,
-        entry,
-        key === 'allOf'
-          ? 'part'
-          : compositionKeys.includes(key) && isClosedOutside
-            ? 'alternative'
-            : null
-      )
-    }
-  }
+}
 
-  let hasConvertedProperties = false
-  if (schema.properties) {
-    const { properties, required } = convertProperties(
-      schema.properties,
-      options,
-      entry
-    )
-    schema.properties = properties
-    if (required.length > 0) {
-      schema.required = [...new Set([...(schema.required ?? []), ...required])]
-    }
-    hasConvertedProperties = true
+function createContext(
+  schema: AnySchema,
+  adapter: ObjectionAdapter,
+  { patch = false, async = false, graph = false }: ConvertOptions
+): Context {
+  return {
+    adapter,
+    patch,
+    async,
+    graph,
+    definitions: collectDefinitions(schema),
+    schemas: new Map()
   }
-  if (isObject(schema.additionalProperties)) {
-    schema.additionalProperties = convertSchema(
-      schema.additionalProperties,
-      options,
-      entry
+}
+
+// Collect the nested definitions of a schema, which `$ref` reaches by name
+// from anywhere in it:
+export function collectDefinitions(
+  schema: AnySchema,
+  definitions: SchemaObject = {},
+  visited = new Set<unknown>()
+) {
+  if ((isObject(schema) || isArray(schema)) && !visited.has(schema)) {
+    visited.add(schema)
+    const entries: [string, unknown][] = Object.entries(
+      (isObject(schema) && schema.definitions) || {}
     )
-    hasConvertedProperties = true
-  }
-  if (isObject(schema.patternProperties)) {
-    // TODO: Don't we need to handle required here too?
-    const { properties } = convertProperties(
-      schema.patternProperties,
-      options,
-      entry
-    )
-    schema.patternProperties = properties
-    hasConvertedProperties = true
-  }
-  const { discriminator } = schema
-  const hasComposition = compositionKeys.some(key => key in schema)
-  const isReference = !!schema.$ref?.startsWith('#/definitions/')
-  if (!('unevaluatedProperties' in schema)) {
-    if (role === 'definition') {
-      // As intended by JSON Schema 2020-12, we close definitions where they're
-      // used: what the `$ref` target evaluates counts there, so definitions
-      // stay reusable as bases. Objects without properties stay open:
-      if (
-        jsonType === 'object' &&
-        !hasConvertedProperties &&
-        !hasComposition &&
-        !isReference &&
-        !discriminator
-      ) {
-        schema.unevaluatedProperties = true
+    for (const [name, definition] of entries) {
+      if (!name.startsWith('#')) {
+        throw new Error(
+          `Invalid definition '${
+            name
+          }', the name of nested Dito.js definitions must start with '#'.`
+        )
       }
-    } else if (
-      // Objects combined from parts are closed at the outer level, where
-      // `unevaluatedProperties` sees the properties of all parts:
-      role !== 'part' && (
-        jsonType && hasConvertedProperties ||
-        jsonType === 'object' && hasComposition ||
-        discriminator ||
-        // `unevaluatedProperties` only applies to objects, and also sees what
-        // an explicit `unevaluatedProperties: true` of the target evaluated:
-        isReference && role !== 'alternative'
+      if (name in definitions && !equals(definitions[name], definition)) {
+        throw new Error(
+          `Invalid definition '${name}', declared twice with different schemas.`
+        )
+      }
+      definitions[name] ??= definition
+    }
+    for (const value of Object.values(schema)) {
+      collectDefinitions(value, definitions, visited)
+    }
+  }
+  return definitions
+}
+
+function convert(schema: AnySchema, context: Context): z.ZodType {
+  const { schemas } = context
+  if (!schemas.has(schema)) {
+    // Recursive schemas reach themselves through `z.lazy()` while converting:
+    schemas.set(
+      schema,
+      z.lazy(() => schemas.get(schema)!)
+    )
+    schemas.set(schema, convertSources(getSources(schema, context), context))
+  }
+  return schemas.get(schema)!
+}
+
+// Flatten a schema with the definitions that it references and the parts of
+// its `allOf` into a list of sources, which validate as one schema. This way,
+// objects are closed at the outer level and see the properties of all parts.
+// The schema comes after its reference, so its own `type`, `nullable` and
+// `default` win:
+function getSources(schema: AnySchema, context: Context): SchemaObject[] {
+  if (isObject(schema)) {
+    for (const key in schema) {
+      if (!knownKeywords.has(key)) {
+        throw new Error(`Unknown keyword '${key}' in schema.`)
+      }
+    }
+    const { $ref, type, allOf }: SchemaObject = schema
+    const reference =
+      typeof $ref === 'string'
+        ? getDefinition($ref, context)
+        : typeof type === 'string'
+          ? (builtInTypes[type] ?? null)
+          : null
+    const sources = reference ? getSources(reference, context) : []
+    // Object definitions without properties or alternatives stay open
+    // wherever they're used:
+    if (
+      typeof $ref === 'string' &&
+      reference.type === 'object' &&
+      !sources.some(
+        source => hasObjectKeywords(source) || source.oneOf || source.anyOf
       )
     ) {
-      // Invert the logic of `unevaluatedProperties` so that it needs to be
-      // explicitly set to `true`:
-      schema.unevaluatedProperties = false
+      sources.push({ unevaluatedProperties: true })
     }
-  }
-  if (discriminator) {
-    // Ajv evaluates `unevaluatedProperties` before `discriminator` in the
-    // same schema object, so we move it with its `oneOf` into an `allOf` part,
-    // with the tag that Ajv needs to be required. `Model.getProperty()` needs
-    // the implied type, as it can't infer it from the moved keywords:
-    const { oneOf } = schema
-    delete schema.discriminator
-    delete schema.oneOf
-    schema.type ??= 'object'
-    schema.allOf = [
-      ...(schema.allOf ?? []),
-      { discriminator, oneOf, required: [discriminator.propertyName] }
+    return [
+      ...sources,
+      schema,
+      ...(allOf?.flatMap((part: AnySchema) => getSources(part, context)) ?? [])
     ]
-  }
-}
-
-function convertProperties(
-  schemaProperties: SchemaObject,
-  options: ConvertOptions,
-  entry: Entry
-) {
-  const properties: SchemaObject = {}
-  const required: string[] = []
-  for (const [key, property] of Object.entries(schemaProperties)) {
-    properties[key] = convertSchema(property, options, entry)
-    // Only Dito.js' `required: true`, not JSON Schema's `required` array:
-    if (property?.required === true) {
-      required.push(key)
-    }
-  }
-  return { properties, required }
-}
-
-function convertDefinitions(
-  definitions: SchemaObject,
-  options: ConvertOptions,
-  entry: Entry
-) {
-  let converted: SchemaObject | null = null
-  for (const [key, schema] of Object.entries(definitions)) {
-    if (!key.startsWith('#')) {
-      throw new Error(
-        `Invalid definition '${
-          key
-        }', the name of nested Dito.js definitions must start with '#': ${
-          JSON.stringify(schema)
-        }`
-      )
-    }
-    converted ??= {}
-    converted[key] = convertSchema(schema, options, entry, 'definition')
-  }
-  return converted
-}
-
-function mergeDefinitions(definitions: SchemaObject, defs: SchemaObject) {
-  for (const [key, def] of Object.entries(defs)) {
-    const definition = definitions[key]
-    if (definition && !equals(definition, def)) {
-      throw new Error(
-        `Duplicate nested definition for '${key}' with different schema: ${
-          JSON.stringify(def, null, 2)
-        }, ${
-          JSON.stringify(definition, null, 2)
-        }`
-      )
-    }
-    definitions[key] ??= def
-  }
-}
-
-function mergeDefinitionsRecursively(
-  entry: Entry,
-  definitions: SchemaObject,
-  visited = new WeakSet<Entry>()
-) {
-  if (!visited.has(entry)) {
-    visited.add(entry)
-
-    if (definitions !== entry.definitions) {
-      mergeDefinitions(entry.definitions, definitions)
-    }
-    for (const parentEntry of entry.parentEntries) {
-      mergeDefinitionsRecursively(parentEntry, definitions, visited)
-    }
-  }
-}
-
-function addFormat(schema: SchemaObject, newFormat: string) {
-  // Support multiple `format` keywords through `allOf`:
-  const { allOf, format, ...rest } = schema
-  if (format || allOf) {
-    if (!allOf?.find(({ format }: SchemaObject) => format === newFormat)) {
-      schema = {
-        ...rest,
-        allOf: [
-          ...(allOf ?? []),
-          ...(format ? [{ format }] : []),
-          { format: newFormat }
-        ]
-      }
-    }
+  } else if (schema === false) {
+    throw new Error('Unsupported schema: false')
   } else {
-    schema.format = newFormat
+    return []
+  }
+}
+
+function getDefinition($ref: string, context: Context) {
+  if ($ref.startsWith('#')) {
+    const definition = context.definitions[$ref]
+    if (!definition) {
+      throw new Error(`Unknown definition '${$ref}'.`)
+    }
+    return definition
+  } else {
+    throw new Error(`Unsupported reference '${$ref}'.`)
+  }
+}
+
+function convertSources(
+  sources: SchemaObject[],
+  context: Context
+): z.ZodType {
+  const index = sources.findIndex(({ oneOf, anyOf }) => oneOf || anyOf)
+  let schema =
+    index >= 0
+      ? convertAlternatives(sources, index, context)
+      : convertValue(sources, context)
+  if (sources.findLast(({ nullable }) => nullable !== undefined)?.nullable) {
+    schema = schema.nullable()
+  }
+  if (sources.some(({ required }) => required === true)) {
+    // Dito.js' `required` means neither nullish nor an empty string:
+    schema = z
+      .unknown()
+      .refine(value => value != null && value !== '', 'is required')
+      .pipe(schema)
   }
   return schema
 }
 
-// Table to translate schema types to JSON schema types. Other types are allowed
-// also, e.g. 'date', 'datetime', 'timestamp', but they need special treatment.
-// Anything not recognized as a type is used as a $ref instead.
-const jsonTypes: Record<string, string> = {
-  string: 'string',
-  text: 'string',
-  number: 'number',
-  integer: 'integer',
-  boolean: 'boolean',
-  object: 'object',
-  array: 'array'
+function convertAlternatives(
+  sources: SchemaObject[],
+  index: number,
+  context: Context
+): z.ZodType {
+  const { oneOf, anyOf, discriminator, ...source } = sources[index]
+  // Validate each alternative together with all other sources, which only the
+  // whole schema makes nullable, required and checks with `validate()`:
+  const others = sources.map((other, i) => ({
+    ...(i === index ? source : other),
+    nullable: false,
+    required: isArray(other.required) ? other.required : false,
+    validate: undefined
+  }))
+  const alternatives: AnySchema[] = oneOf ?? anyOf
+  const variantsSources = alternatives.map(alternative => [
+    ...others,
+    ...getSources(alternative, context)
+  ])
+  const variants: z.ZodType<unknown, any>[] = variantsSources.map(sources =>
+    convertSources(sources, context)
+  )
+  if (discriminator) {
+    const { propertyName } = discriminator
+    // Zod picks the variant by the values of its tag, which it can only read
+    // from plain objects:
+    const [first, ...rest] = variants.map((variant, i) =>
+      z
+        .looseObject({
+          [propertyName]: z.literal(
+            getTagValues(variantsSources[i], propertyName)
+          )
+        })
+        .pipe(variant)
+    )
+    return addValidateChecks(
+      z.discriminatedUnion(propertyName, [first, ...rest], {
+        // Only the tag's own issue, the other ones get the messages of
+        // `getIssueMessage()`:
+        error: issue =>
+          issue.code !== 'invalid_union'
+            ? undefined
+            : isObject(issue.input) && issue.input[propertyName] != null
+              ? 'must be one of the allowed values'
+              : 'is required'
+      }),
+      sources,
+      context
+    )
+  } else {
+    return addValidateChecks(
+      oneOf
+        ? z.xor(variants, 'must match exactly one schema in oneOf')
+        : z.union(variants, 'must match a schema in anyOf'),
+      sources,
+      context
+    )
+  }
 }
 
-const compositionKeys = ['allOf', 'anyOf', 'oneOf']
-
-const excludeDefaults: Record<string, boolean> = {
-  'now()': true
+function getTagValues(sources: SchemaObject[], name: string) {
+  for (const { properties } of sources) {
+    const { const: value, enum: values } = properties?.[name] ?? {}
+    if (value !== undefined || values) {
+      return value !== undefined ? [value] : values
+    }
+  }
+  throw new Error(`Invalid discriminator '${name}' without values.`)
 }
+
+function convertValue(sources: SchemaObject[], context: Context) {
+  // All sources apply their checks, as in JSON Schema:
+  const hasKeyword = (...keys: string[]) =>
+    sources.some(source => keys.some(key => source[key] != null))
+  const getValues = (key: string) =>
+    sources.map(source => source[key]).filter(value => value != null)
+  const type: OrArrayOf<string> | undefined = sources
+    .map(({ type }) => type)
+    .findLast(
+      type => (
+        type !== undefined &&
+        !(typeof type === 'string' && type in builtInTypes)
+      )
+    )
+  const impliedType = sources.some(hasObjectKeywords)
+    ? 'object'
+    : hasKeyword('items', 'prefixItems', 'minItems', 'maxItems')
+      ? 'array'
+      : hasKeyword('minLength', 'maxLength', 'pattern', 'format')
+        ? 'string'
+        : hasKeyword('minimum', 'maximum', 'multipleOf', 'range', 'decimals')
+          ? 'number'
+          : null
+
+  const convertType = (type: string): z.ZodType => {
+    switch (type) {
+      case 'string':
+      case 'text': {
+        let schema = z.string()
+        for (const { minLength, maxLength, pattern } of sources) {
+          if (minLength != null) schema = schema.min(minLength)
+          if (maxLength != null) schema = schema.max(maxLength)
+          if (pattern) {
+            schema = schema.regex(
+              new RegExp(pattern, 'u'),
+              `must match pattern "${pattern}"`
+            )
+          }
+        }
+        return getValues('format').reduce<z.ZodType>(
+          (schema, format) => schema.and(getFormat(format, context)),
+          schema
+        )
+      }
+      case 'number':
+      case 'integer': {
+        let schema =
+          type === 'integer'
+            ? // Zod reports values that aren't numbers as expected numbers:
+              z.int({
+                error: issue =>
+                  issue.code === 'invalid_type'
+                    ? getTypeMessage(['integer'])
+                    : undefined
+              })
+            : z.number()
+        for (const source of sources) {
+          const { minimum, maximum, multipleOf, range, decimals } = source
+          if (range && !(isArray(range) && range.length === 2)) {
+            throw new Error(`Invalid range: ${JSON.stringify(range)}.`)
+          }
+          for (const min of [minimum, range?.[0]]) {
+            if (min != null) schema = schema.min(min)
+          }
+          for (const max of [maximum, range?.[1]]) {
+            if (max != null) schema = schema.max(max)
+          }
+          if (multipleOf != null) schema = schema.multipleOf(multipleOf)
+          if (decimals != null && decimals !== '*') {
+            schema = schema.refine(...getDecimalsCheck(decimals))
+          }
+        }
+        return schema
+      }
+      case 'boolean':
+        return z.boolean()
+      case 'null':
+        return z.null()
+      case 'array': {
+        const minItems = Math.max(0, ...getValues('minItems'))
+        const maxItems = Math.min(...getValues('maxItems'))
+        const items = getValues('items')
+        const rest = items.includes(false)
+          ? null
+          : convertAll(items.length > 0 ? items : [true], context)
+        const prefixItems = getValues('prefixItems')
+        if (prefixItems.length > 0) {
+          // As in JSON Schema, only `minItems` requires the items of tuples,
+          // which check their own length within `prefixItems`:
+          const longest = prefixItems.reduce((longest, items) =>
+            items.length > longest.length ? items : longest
+          )
+          const { length } = longest
+          const tuple = z.tuple(
+            longest.map((_: AnySchema, index: number) => {
+              const schema = convertAll(
+                prefixItems.map(items => items[index] ?? true),
+                context
+              )
+              return index < minItems ? schema : schema.optional()
+            })
+          )
+          return (rest ? tuple.rest(rest) : tuple).check(
+            ...(minItems > length ? [z.minLength(minItems)] : []),
+            ...(
+              maxItems < Infinity && (rest || maxItems < length)
+                ? [z.maxLength(maxItems)]
+                : []
+            )
+          )
+        } else {
+          let schema = z.array(rest ?? z.never())
+          if (minItems > 0) schema = schema.min(minItems)
+          if (maxItems < Infinity) schema = schema.max(maxItems)
+          return schema
+        }
+      }
+      case 'object':
+        return convertObject(sources, context)
+      case 'date':
+      case 'datetime':
+      case 'timestamp':
+        return dateSchema
+      default: {
+        const modelClass = context.adapter.models[type]
+        if (!modelClass) {
+          throw new Error(`Unknown type '${type}'.`)
+        }
+        // Data of models in properties holds its relations, as in graphs:
+        const { patch, async } = context
+        return z.lazy(() =>
+          modelClass._getValidationSchema({ patch, async, graph: true })
+        )
+      }
+    }
+  }
+
+  const typeNames = asArray(type ?? impliedType ?? [])
+  const valueSources = sources.filter(
+    source => source.enum || source.const !== undefined
+  )
+  let schema: z.ZodType =
+    valueSources.length > 0
+      ? valueSources
+          .map((source): z.ZodType =>
+            convertValues(source.enum ?? [source.const])
+          )
+          .reduce((schema, other) => schema.and(other))
+      : typeNames.length > 1
+        ? z.union(typeNames.map(convertType), getTypeMessage(typeNames))
+        : typeNames.length > 0
+          ? convertType(typeNames[0])
+          : z.unknown()
+  for (const instanceOf of getValues('instanceof')) {
+    schema = schema.refine(...getInstanceOfCheck(instanceOf, context))
+  }
+  return addValidateChecks(schema, sources, context)
+}
+
+function addValidateChecks(
+  schema: z.ZodType,
+  sources: SchemaObject[],
+  context: Context
+) {
+  for (const { validate } of sources) {
+    if (validate && (context.async || !isAsync(validate))) {
+      schema = schema.superRefine(getValidateCheck(validate, context))
+    }
+  }
+  return schema
+}
+
+function convertValues(values: unknown[]) {
+  return values.every(value => !isObject(value) && !isArray(value))
+    ? z.literal(values as z.core.util.Literal[])
+    : z.unknown().refine(
+        value => values.some(entry => equals(entry, value)),
+        'must be one of the allowed values'
+      )
+}
+
+function convertObject(sources: SchemaObject[], context: Context) {
+  const propertiesByKey: Record<string, AnySchema[]> = {}
+  const patternProperties: Record<string, AnySchema[]> = {}
+  const requiredKeys = new Set<string>()
+  let additionalProperties: AnySchema = null
+  let isOpen = false
+  for (const source of sources) {
+    for (const [key, property] of Object.entries<AnySchema>(
+      source.properties ?? {}
+    )) {
+      ;(propertiesByKey[key] ??= []).push(property)
+      if (property?.required === true) {
+        requiredKeys.add(key)
+      }
+    }
+    for (const key of Array.isArray(source.required) ? source.required : []) {
+      requiredKeys.add(key)
+    }
+    for (const [pattern, property] of Object.entries<AnySchema>(
+      source.patternProperties ?? {}
+    )) {
+      ;(patternProperties[pattern] ??= []).push(property)
+    }
+    if (isObject(source.additionalProperties)) {
+      additionalProperties = source.additionalProperties
+    }
+    isOpen ||= (
+      source.additionalProperties === true ||
+      source.unevaluatedProperties === true
+    )
+  }
+
+  const { patch } = context
+  const shape: Record<string, z.ZodType> = {}
+  for (const key of requiredKeys) {
+    propertiesByKey[key] ??= [true]
+  }
+  for (const [key, properties] of Object.entries(propertiesByKey)) {
+    const schema = convertAll(properties, context)
+    const value = properties.findLast(
+      property => (
+        property?.default !== undefined && property.default !== 'now()'
+      )
+    )?.default
+    shape[key] = patch
+      ? schema.optional()
+      : value !== undefined
+        ? schema.prefault(() => clone(value))
+        : requiredKeys.has(key)
+          ? schema
+          : schema.optional()
+  }
+  const object: z.ZodType = additionalProperties
+    ? z.object(shape).catchall(convert(additionalProperties, context))
+    : isOpen || !sources.some(hasObjectKeywords)
+      ? z.looseObject(shape)
+      : z.strictObject(shape)
+  // Zod's intersections only reject the keys that both sides reject, so the
+  // properties and the patterns see each other's keys:
+  return Object.entries(patternProperties).reduce<z.ZodType>(
+    (schema, [pattern, properties]) =>
+      schema.and(
+        z.record(
+          z.string().regex(new RegExp(pattern, 'u')),
+          convertAll(properties, context)
+        )
+      ),
+    object
+  )
+}
+
+function convertAll(schemas: AnySchema[], context: Context) {
+  return schemas
+    .map(schema => convert(schema, context))
+    .reduce((schema, other) => schema.and(other))
+}
+
+function convertRelation(relation: Relation, options: ConvertOptions) {
+  const { name, ownerModelClass, relatedModelClass } = relation
+  const { owner } = ownerModelClass.definition.relations[name]
+  const isOneToOne = relation.isOneToOne()
+  // Accept null in one-to-one relations and references in relations that don't
+  // own their data, and validate everything else as the related model. Zod
+  // has no conditional schemas, so we parse the model's schema ourselves:
+  const item = z.any().transform((value, payload) => {
+    if (
+      value === null && isOneToOne ||
+      !owner && relatedModelClass.isReference(value)
+    ) {
+      return value
+    } else {
+      const schema = relatedModelClass._getValidationSchema(options)
+      const handleResult = (result: z.ZodSafeParseResult<unknown>) => {
+        if (result.success) {
+          return result.data
+        } else {
+          // `addIssue()` takes the issues as plain objects:
+          for (const issue of result.error.issues) {
+            payload.addIssue({ ...issue })
+          }
+          return z.NEVER
+        }
+      }
+      const params = { error: getIssueMessage }
+      return options.async
+        ? schema.safeParseAsync(value, params).then(handleResult)
+        : handleResult(schema.safeParse(value, params))
+    }
+  })
+  return isOneToOne ? item : z.array(item)
+}
+
+function getFormat(name: string, context: Context) {
+  const format = context.adapter.config.formats[name] ?? formats[name]
+  if (!format) {
+    throw new Error(`Unknown format '${name}'.`)
+  }
+  return format
+}
+
+function getDecimalsCheck(decimals: number) {
+  if (!(Number.isInteger(decimals) && decimals >= 0)) {
+    throw new Error(`Invalid decimals: ${JSON.stringify(decimals)}.`)
+  }
+  return [
+    (value: number) => (
+      (numberFormat.format(value).split('.')[1] ?? '').length <= decimals
+    ),
+    decimals === 0
+      ? 'must be a whole number'
+      : decimals === 1
+        ? 'must be a number with at most one decimal place'
+        : `must be a number with at most ${decimals} decimal places`
+  ] as const
+}
+
+function getInstanceOfCheck(
+  instanceOf: OrArrayOf<string | Function>,
+  context: Context
+) {
+  const ctors = asArray(instanceOf).map(type =>
+    typeof type === 'string'
+      ? constructors[type] ?? context.adapter.models[type] ?? null
+      : isFunction(type)
+        ? type
+        : null
+  )
+  if (ctors.includes(null)) {
+    throw new Error(`Invalid instanceof: ${String(instanceOf)}.`)
+  }
+  return [
+    (value: unknown) => ctors.some(ctor => ctor && value instanceof ctor),
+    `must be an instance of ${
+      asArray(instanceOf)
+        .map(type => (typeof type === 'string' ? type : type.name))
+        .join(', ')
+    }`
+  ] as const
+}
+
+function getValidateCheck(
+  validate: Function,
+  { adapter, patch, async, graph }: Context
+) {
+  const options = { patch, async, graph }
+  return (data: unknown, payload: z.RefinementCtx) => {
+    const { app } = adapter
+    const handleResult = (result: unknown) => {
+      if (result === false) {
+        payload.addIssue('is invalid')
+      }
+    }
+    // `validate()` functions throw anything, errors without a message are
+    // reported by their string conversion:
+    const handleError = (error: any) =>
+      payload.addIssue(error?.message || String(error))
+    try {
+      const result = validate({ data, app, adapter, options })
+      return isPromise(result)
+        ? result.then(handleResult, handleError)
+        : handleResult(result)
+    } catch (error) {
+      handleError(error)
+    }
+  }
+}
+
+function hasObjectKeywords({
+  properties,
+  patternProperties,
+  additionalProperties
+}: SchemaObject) {
+  return !!(
+    properties ||
+    patternProperties ||
+    additionalProperties === false ||
+    isObject(additionalProperties)
+  )
+}
+
+// The types that Dito.js defines through schemas:
+const builtInTypes: Record<string, SchemaObject> = { asset, color }
+
+const knownKeywords = new Set([
+  // The structure of values:
+  'type',
+  '$ref',
+  '$id',
+  'definitions',
+  'properties',
+  'patternProperties',
+  'additionalProperties',
+  'unevaluatedProperties',
+  'required',
+  'items',
+  'prefixItems',
+  'allOf',
+  'anyOf',
+  'oneOf',
+  'discriminator',
+  'nullable',
+  'default',
+  // Checks of values:
+  'const',
+  'enum',
+  'format',
+  'minimum',
+  'maximum',
+  'multipleOf',
+  'range',
+  'decimals',
+  'minLength',
+  'maxLength',
+  'pattern',
+  'minItems',
+  'maxItems',
+  'instanceof',
+  'validate',
+  // Annotations, and the facts that models and migrations read:
+  'title',
+  'description',
+  '$comment',
+  'examples',
+  'primary',
+  'foreign',
+  'unique',
+  'index',
+  'unsigned',
+  'specificType',
+  'computed',
+  'hidden',
+  'version'
+])
+
+// Dates are validated as `Date` objects, or as strings that `$parseJson()`
+// didn't convert:
+const dateSchema = z.union(
+  [z.date(), z.iso.date(), z.iso.datetime({ offset: true })],
+  'must be a date'
+)
+
+// The messages of model validation complete the sentences of the admin,
+// `The ${label} field ${message}.`, so we give Zod's issues our own, as
+// `@ditojs/schema` words them. Messages that schemas set themselves win:
+export function getIssueMessage(issue: z.core.$ZodRawIssue) {
+  switch (issue.code) {
+    case 'invalid_type':
+      return issue.input === undefined
+        ? 'is required'
+        : getTypeMessage([issue.expected])
+    case 'too_small':
+    case 'too_big': {
+      const isSmall = issue.code === 'too_small'
+      const limit = Number(isSmall ? issue.minimum : issue.maximum)
+      return issue.origin === 'string'
+        ? isSmall && limit === 1
+          ? 'must not be empty'
+          : `must be at ${isSmall ? 'least' : 'most'} ${
+              limit === 1 ? 'one character' : `${limit} characters`
+            } long`
+        : issue.origin === 'array'
+          ? `must contain at ${isSmall ? 'least' : 'most'} ${
+              limit === 1 ? 'one item' : `${limit} items`
+            }`
+          : `must be ${limit} or ${isSmall ? 'more' : 'less'}`
+    }
+    case 'invalid_format':
+      return `must be a valid ${formatNames[issue.format] ?? issue.format}`
+    case 'invalid_value':
+      return issue.values.length === 1
+        ? 'must be equal to constant'
+        : 'must be one of the allowed values'
+    case 'not_multiple_of':
+      return `must be a multiple of ${issue.divisor}`
+    case 'unrecognized_keys':
+      return 'must NOT have unevaluated properties'
+    case 'invalid_union':
+      return 'must match a schema in anyOf'
+    default:
+      return 'is invalid'
+  }
+}
+
+function getTypeMessage(types: string[]) {
+  const names = types.map(type => typeNames[type] ?? 'an object')
+  const last = names.pop()
+  return `must be ${names.length > 0 ? `${names.join(', ')} or ${last}` : last}`
+}
+
+// The names of the types in messages, also those that Zod expects:
+const typeNames: Record<string, string> = {
+  string: 'a string',
+  text: 'a string',
+  number: 'a number',
+  integer: 'a whole number',
+  int: 'a whole number',
+  boolean: 'a boolean',
+  null: 'null',
+  array: 'a list',
+  tuple: 'a list',
+  date: 'a date',
+  datetime: 'a date',
+  timestamp: 'a date'
+}
+
+const formatNames: Record<string, string> = {
+  email: 'email address',
+  url: 'URL',
+  uuid: 'UUID',
+  date: 'date',
+  time: 'time',
+  datetime: 'date and time',
+  hostname: 'hostname',
+  ipv4: 'IPv4 address',
+  ipv6: 'IPv6 address'
+}
+
+// The formats of JSON Schema, and Dito.js' own:
+const formats: Record<string, z.ZodType> = {
+  'date': z.iso.date(),
+  'time': z.iso.time(),
+  // Times with an optional zone, as ajv-formats checks them:
+  'iso-time': z
+    .string()
+    .regex(
+      /^([01]\d|2[0-3]):[0-5]\d:([0-5]\d|60)(\.\d+)?(z|[+-]([01]\d|2[0-3])(:?[0-5]\d)?)?$/i,
+      'must be a valid time'
+    ),
+  'date-time': z.iso.datetime({ offset: true }),
+  'email': z.email(),
+  'uri': z.url(),
+  'url': z.url(),
+  'uuid': z.uuid(),
+  'hostname': z.hostname(),
+  'ipv4': z.ipv4(),
+  'ipv6': z.ipv6(),
+  // The hex colors that the admin's color type stores: `#rgb`, `#rgba`,
+  // `#rrggbb` or `#rrggbbaa`:
+  'color': z
+    .string()
+    .regex(
+      /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i,
+      'must be a hex color'
+    ),
+  'empty': z.string().max(0, 'must be empty'),
+  // Only a hint for the admin's inputs:
+  'password': z.string()
+}
+
+const constructors: Record<string, Function> = {
+  Object,
+  Array,
+  Function,
+  String,
+  Number,
+  Boolean,
+  Date,
+  RegExp,
+  Buffer
+}
+
+// Format numbers with all their decimals and without exponent, as
+// `String(1e-7)` is `'1e-7'`:
+const numberFormat = new Intl.NumberFormat('en', {
+  maximumFractionDigits: 100,
+  useGrouping: false
+})

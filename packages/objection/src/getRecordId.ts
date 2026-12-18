@@ -3,12 +3,22 @@ import { extendContext } from '@ditojs/server/internal'
 import type { Id, Model } from './models/index.ts'
 import type { ModelControllerDefinition } from './defineModelController.ts'
 
-// Validate an id, such as the one of the path, and convert it to the type of
-// the model's id:
+// Convert an id, such as the one of the path, to the type of the model's id,
+// and validate it:
 export function getRecordId(model: typeof Model, id: Id) {
   const reference = model.getReference(id)
+  for (const name of model.getIdPropertyArray()) {
+    const value = reference[name]
+    if (
+      ['integer', 'number'].includes(model.getProperty(name)?.type) &&
+      typeof value === 'string' &&
+      /^-?\d+(\.\d+)?$/.test(value)
+    ) {
+      reference[name] = +value
+    }
+  }
   // eslint-disable-next-line new-cap
-  new model().$validate(reference, { coerceTypes: true, patch: true })
+  new model().$validate(reference, { patch: true })
   return reference.$id()
 }
 

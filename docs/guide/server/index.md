@@ -20,8 +20,8 @@ They build on these libraries:
 - [Objection.js](https://vincit.github.io/objection.js/) is the ORM, and
   [Knex.js](https://knexjs.org/) builds its SQL queries. Dito.js models are
   Objection.js models, with declarative definitions on top.
-- [Ajv](https://ajv.js.org/) validates the data against JSON schemas that
-  Dito.js builds from the model definitions.
+- [Zod](https://zod.dev/) validates the data, with schemas that Dito.js
+  generates from the model definitions.
 
 A small bookshop server looks like this:
 

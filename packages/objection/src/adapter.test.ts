@@ -1,7 +1,8 @@
 import { vi } from 'vitest'
-import type { ErrorObject } from 'ajv'
 import type { DBError } from 'objection'
+import { z } from 'zod'
 import { Application, type ApplicationConfig } from '@ditojs/app'
+import { HttpError } from '@ditojs/server'
 import {
   createObjectionAdapter,
   type ObjectionAdapterOptions
@@ -24,6 +25,18 @@ function createAdapter({ config, ...options }: AdapterOptions = {}) {
     }),
     options
   )
+}
+
+function getError(callback: () => unknown) {
+  try {
+    callback()
+  } catch (error) {
+    if (error instanceof HttpError) {
+      return error
+    }
+    throw error
+  }
+  throw new Error('Expected an error')
 }
 
 class Recipe extends Model {
@@ -199,9 +212,6 @@ describe('ObjectionAdapter', () => {
       const adapter = createAdapter()
       adapter.addModel(Ingredient)
       expect(adapter.getModel('Ingredient')).toBe(Ingredient)
-      expect(adapter.validator.schemas).toContainEqual(
-        expect.objectContaining({ $id: 'Ingredient' })
-      )
     })
 
     it('logs model classes in relations by their names', () => {
@@ -241,7 +251,7 @@ describe('ObjectionAdapter', () => {
       }
       const adapter = createAdapter({ models: { Pantry } })
       await expect(adapter.setupModels()).rejects.toThrow(
-        'strict mode: unknown keyword: "item"'
+        `Unknown keyword 'item' in schema.`
       )
     })
 
@@ -252,82 +262,71 @@ describe('ObjectionAdapter', () => {
           reviews: { relation: 'hasMany', from: 'Book.id', to: 'Review.bookId' }
         }
       }
-      const adapter = createAdapter({ models: { Review, Book } })
-      const schema = adapter.validator.schemas.find(
-        ({ $id }) => $id === 'Review'
-      )
-      expect(schema!.properties.bookId).toMatchObject({ type: 'integer' })
+      createAdapter({ models: { Review, Book } })
+      expect(Review.jsonSchema.properties.bookId).toMatchObject({
+        type: 'integer'
+      })
       expect(Review.definition.properties.bookId).toMatchObject({
         foreign: true
       })
     })
   })
 
-  describe('schema validators', () => {
-    it('compiles no validator without a schema', () => {
-      expect(createAdapter().compileJsonSchema(null)).toBeNull()
+  describe('formats', () => {
+    class Page extends Model {
+      static properties = {
+        slug: { type: 'string', format: 'slug', maxLength: 8 }
+      }
+    }
+
+    createAdapter({
+      models: { Page },
+      formats: {
+        slug: z.string().regex(/^[a-z0-9-]+$/, 'must be a slug')
+      }
     })
 
-    it('compiles plain JSON schemas with open objects', () => {
-      const adapter = createAdapter()
-      const validate = adapter.compileJsonSchema(
-        {
-          type: 'object',
-          properties: { title: { $ref: '#/$defs/title' } },
-          required: ['title'],
-          $defs: { title: { type: 'string' } }
-        },
-        { throw: false }
-      )!
-      expect(validate({ title: 'Soup', servings: 2 })).toBe(true)
-      expect(validate({ title: 2 })).toBe(false)
-      expect(validate({})).toBe(false)
+    it('validates properties with the formats of the app', () => {
+      expect(Page.fromJson({ slug: 'about-us' }).slug).toBe('about-us')
+      expect(() => Page.fromJson({ slug: 'About' })).toThrow(HttpError)
     })
 
-    it(`compiles Dito.js' schema format`, () => {
-      const adapter = createAdapter()
-      const compile = (schema: SchemaObject) =>
-        adapter.compileDitoSchema(schema, { throw: false })!
-      const validateEmail = compile({
-        type: 'string',
-        format: 'email',
-        required: true
+    it('reports the messages of the formats of the app', () => {
+      const error = getError(() => Page.fromJson({ slug: 'About us' }))
+      expect(error.errors).toEqual({
+        slug: [{ message: 'must be a slug', keyword: 'invalid_format' }]
       })
-      expect(validateEmail('')).toBe(false)
-      expect(validateEmail('ada@example.com')).toBe(true)
-      const validateDate = compile({ type: 'date' })
-      expect(validateDate('2026-10-20T12:00:00Z')).toBe(true)
-      expect(validateDate(new Date())).toBe(true)
-      expect(validateDate('tomorrow')).toBe(false)
-      const validateServings = compile({ type: 'integer', range: [1, 10] })
-      expect(validateServings(4)).toBe(true)
-      expect(validateServings(12)).toBe(false)
     })
   })
 
   describe('errors', () => {
     it('only includes the json data in validation errors when enabled', () => {
-      const errors = [
-        { instancePath: '/title', keyword: 'type', message: 'is wrong' }
-      ] as ErrorObject[]
-      const create = (log: ObjectionAdapterOptions['log']) =>
-        createAdapter({ config: { log: {} }, log }).createValidationError({
-          type: 'ParameterValidation',
-          message: 'Invalid',
-          errors,
-          json: { title: 1 }
-        })
+      class Note extends Model {
+        static properties = {
+          title: { type: 'string' }
+        }
+      }
+      const create = (log: ObjectionAdapterOptions['log']) => {
+        createAdapter({ config: { log: {} }, log, models: { Note } })
+        return getError(() => Note.fromJson({ title: 1 }))
+      }
       const withJson = create({ errors: { json: true } })
       expect(withJson.status).toBe(400)
       expect(withJson.toJSON()).toEqual({
-        message: 'Invalid',
-        type: 'ParameterValidation',
+        message: 'The provided data for the Note model is not valid',
+        type: 'ModelValidation',
+        status: 400,
         errors: {
-          title: [{ message: 'is wrong', keyword: 'type' }]
+          title: [
+            {
+              message: 'must be a string',
+              keyword: 'invalid_type'
+            }
+          ]
         },
         json: { title: 1 }
       })
-      expect(create({}).data?.json).toBeUndefined()
+      expect(create({}).data.json).toBeUndefined()
     })
 
     it('separates the SQL query from database error messages', () => {

@@ -10,15 +10,14 @@ import type {
   ModelProperty,
   ModelRelations,
   ModelRelation,
+  ObjectionAdapter,
   ObjectionAdapterOptions,
-  Keyword,
-  Format,
-  Validator,
   Schema
 } from '@ditojs/objection'
 import { Service } from '@ditojs/app'
 import { Model, UserModel } from '@ditojs/objection'
-import type { RelationMapping, ValidatorContext } from 'objection'
+import type { RelationMapping } from 'objection'
+import { z } from 'zod'
 import type * as ModelsType from '../../app/models'
 import { Task, Tag } from '../../app/models'
 
@@ -892,12 +891,12 @@ describe('Schema<$Value>.validate — typed data param', () => {
     assertType<ModelProperty<string>>(prop)
   })
 
-  it('passes the instance path and the context of the validation', () => {
+  it('passes the app and the adapter', () => {
     const prop: ModelProperty<string> = {
       type: 'string',
-      validate({ instancePath, ctx }) {
-        expectTypeOf(instancePath).toBeString()
-        expectTypeOf(ctx).toEqualTypeOf<ValidatorContext>()
+      validate({ app, adapter }) {
+        expectTypeOf(app).toEqualTypeOf<Application>()
+        expectTypeOf(adapter).toEqualTypeOf<ObjectionAdapter>()
         return true
       }
     }
@@ -1132,57 +1131,17 @@ describe('ApplicationStorages — typed storage registry', () => {
   })
 })
 
-describe('Validator — custom keywords and formats', () => {
-  it('accepts custom keywords', () => {
-    const keyword: Keyword = {
-      type: ['number', 'integer'],
-      macro(config: [number, number]) {
-        return { minimum: config[0], maximum: config[1] }
-      }
+describe('Model validation — formats and keywords', () => {
+  it('accepts Zod schemas as the formats of the adapter', () => {
+    const options: ObjectionAdapterOptions = {
+      formats: { slug: z.string().regex(/^[a-z0-9-]+$/, 'must be a slug') }
     }
-    assertType<Keyword>(keyword)
+    assertType<ObjectionAdapterOptions>(options)
+    // @ts-expect-error - formats are Zod schemas
+    assertType<ObjectionAdapterOptions>({ formats: { slug: /^[a-z]+$/ } })
   })
 
-  it('accepts custom keywords with message and silent', () => {
-    const keyword: Keyword = {
-      type: ['number', 'integer'],
-      validate(_schema: boolean, value: number) {
-        return value % 2 === 0
-      },
-      message: 'must be even',
-      silent: false
-    }
-    assertType<Keyword>(keyword)
-  })
-
-  it('accepts custom formats', () => {
-    const format: Format = {
-      validate: (value: string) => value.startsWith('hello')
-    }
-    assertType<Format>(format)
-  })
-
-  it('accepts custom formats with regex validate and message', () => {
-    const format: Format = {
-      validate: /^[a-f0-9]{40}$/,
-      message: 'needs to be in SHA-1 format'
-    }
-    assertType<Format>(format)
-  })
-
-  it('Validator constructor accepts custom keywords and formats', () => {
-    expectTypeOf<Validator>().toBeObject()
-    expectTypeOf<ConstructorParameters<typeof Validator>[0]>()
-      .toMatchTypeOf<
-        | {
-            keywords?: Record<string, Keyword>
-            formats?: Record<string, Format>
-          }
-        | undefined
-      >()
-  })
-
-  it('Schema allows custom keyword properties', () => {
+  it(`Schema allows Dito.js' keywords`, () => {
     const schema: Schema<number> = {
       type: 'integer',
       range: [0, 100]
@@ -1190,7 +1149,7 @@ describe('Validator — custom keywords and formats', () => {
     assertType<Schema<number>>(schema)
   })
 
-  it('ModelProperty allows custom keyword properties', () => {
+  it(`ModelProperty allows Dito.js' keywords`, () => {
     const prop: ModelProperty<number> = {
       type: 'integer',
       range: [0, 100],
@@ -1199,7 +1158,7 @@ describe('Validator — custom keywords and formats', () => {
     assertType<ModelProperty<number>>(prop)
   })
 
-  it('ModelProperties allows custom keywords on fields', () => {
+  it(`ModelProperties allows Dito.js' keywords on fields`, () => {
     class _Good extends Model {
       declare score: number
 
