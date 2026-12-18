@@ -131,6 +131,25 @@ Returning nothing or `true` passes.
 
 `validate` only sees its own value. Rules that compare values go on the value
 that contains them: the object of the properties, or the list of the items.
+From there, a returned list reports the errors where they belong, each as a
+message or with the `path` within the value:
+
+```js
+static properties = {
+  chapters: {
+    type: 'array',
+    items: { type: 'object' },
+    validate: ({ data }) =>
+      data.flatMap(({ pages }, index) =>
+        pages > 0
+          ? []
+          : [{ path: [index, 'pages'], message: 'must be positive' }]
+      )
+  }
+}
+```
+
+An empty list passes.
 
 ### Validating a whole model
 

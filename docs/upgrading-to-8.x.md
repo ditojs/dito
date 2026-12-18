@@ -720,6 +720,10 @@ items: { type: 'string' },
 validate: ({ data }) => new Set(data).size === data.length
 ```
 
+To report an error at the item or property that it is about, as the check
+did in its old place, return a list of errors with their `path`, see
+[Custom validation](guide/server/validation.md#custom-validation).
+
 Their messages, like those of formats, complete the sentence
 `The {field} field {message}.` of the admin, e.g.
 `throw new Error('must be unique')`.

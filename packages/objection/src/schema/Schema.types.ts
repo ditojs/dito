@@ -5,6 +5,11 @@ import type { LiteralUnion, OrArrayOf } from '../types.ts'
 
 /* -------------------- Extended from JSON Schema types -------------------- */
 
+export type ValidateResult =
+  | boolean
+  | void
+  | (string | { message: string; path?: PropertyKey[] })[]
+
 /**
  * Dito.js JSON Schema type, extending the JSON Schema type with Dito.js'
  * keywords (`validate`, `instanceof`). Models validate their data with Zod
@@ -25,16 +30,17 @@ import type { LiteralUnion, OrArrayOf } from '../types.ts'
  */
 export type Schema<$Value = any> = JSONSchemaType<$Value> & {
   /**
-   * Checks the value as a Zod refinement does: returning `false` or throwing
-   * fails, with the message of the thrown error. Async functions only run in
-   * async validation.
+   * Checks the value: returning `false` or throwing fails, with the message
+   * of the thrown error. A returned list holds the errors, as messages or
+   * with the `path` within the value that they are about. Async functions
+   * only run in async validation.
    */
   validate?: (params: {
     data: $Value
     app: Application
     adapter: ObjectionAdapter
     options: { patch: boolean; async: boolean; graph: boolean }
-  }) => boolean | void | Promise<boolean | void>
+  }) => ValidateResult | Promise<ValidateResult>
 
   /**
    * Validates whether the value is an instance of at least one of the passed
