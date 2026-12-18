@@ -158,8 +158,8 @@ static properties = {
   email: {
     type: 'string',
     format: 'email',
-    async validate({ data, app }) {
-      const Customer = app.getModel('Customer')
+    async validate({ data, adapter }) {
+      const Customer = adapter.getModel('Customer')
       return !(await Customer.findOne({ email: data }))
     }
   }

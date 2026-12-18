@@ -265,7 +265,7 @@ export const books = defineModelController({
 'get search': defineAction({
   query: z.object({ text: z.string(), limit: z.number().int().default(20) }),
   handler: ({ createQuery, query: { text, limit } }) =>
-    createQuery().modify('search', text).limit(limit)
+    createQuery().where('title', 'ilike', `%${text}%`).limit(limit)
 })
 ```
 
@@ -428,22 +428,22 @@ const published = { where: { isArchived: false } }
 const books = await Book.query().find(published)
 ```
 
-| 7.x                                                            | 8.x                                                                        |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `static scopes = { published: query => … }`                    | A shape constant: `const published = { where: { isArchived: false } }`     |
-| `withScope('x')`, `applyScope('x')`                            | `find(x)`                                                                  |
-| A scope that is an object of parameters, `find({ order })`     | `find({ orderBy: { publishedAt: 'desc' } })`, and `limit()` and `offset()` |
-| The `default` scope, `ignoreScope()`, `clearWithScope()`       | Removed: queries only apply what they are given                            |
-| A graph scope: `withScope('^x')`                               | A shape per relation in `with`: `find({ with: { books: x } })`             |
-| `scope` of a relation                                          | The shape of the relation in `with`, or a `modify` function                |
-| A modifier in a relation expression: `withGraph('books(x)')`   | Nested `with`: `find({ with: { author: { with: { books: x } } } })`        |
-| `modify` and `filter` of a relation as an object               | A function                                                                 |
-| The modifier prefixes `^`, `!`, `~` and `*`                    | Removed                                                                    |
-| `QueryParameters`, `QueryParameterOptions`, `allowParam`       | Removed: model controllers take `filter`, `order` and `range` of requests  |
-| The scope `timestamped` of `TimestampedMixin`                  | `find({ columns: { createdAt: true, updatedAt: true } })`                  |
-| `sessionScope` of `UserMixin`                                  | `find` of `createUsers()`                                                  |
-| `getScope()`, `hasScope()`, `getModifiers()`                   | Removed, with `scopes` and `modifiers` of `Model.definition`               |
-| `ModelScope`, `ModelScopes`, `ModelModifier`, `ModelModifiers` | Removed                                                                    |
+| 7.x                                                                                           | 8.x                                                                        |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `static scopes = { published: query => … }`                                                   | A shape constant: `const published = { where: { isArchived: false } }`     |
+| `withScope('x')`, `applyScope('x')`                                                           | `find(x)`                                                                  |
+| A scope that is an object of parameters, `find({ order })`                                    | `find({ orderBy: { publishedAt: 'desc' } })`, and `limit()` and `offset()` |
+| The `default` scope, `ignoreScope()`, `clearWithScope()`, `allowScope()`, `clearAllowScope()` | Removed: queries only apply what they are given                            |
+| A graph scope: `withScope('^x')`                                                              | A shape per relation in `with`: `find({ with: { books: x } })`             |
+| `scope` of a relation                                                                         | The shape of the relation in `with`, or a `modify` function                |
+| A modifier in a relation expression: `withGraph('books(x)')`                                  | Nested `with`: `find({ with: { author: { with: { books: x } } } })`        |
+| `modify` and `filter` of a relation as an object                                              | A function                                                                 |
+| The modifier prefixes `^`, `!`, `~` and `*`                                                   | Removed                                                                    |
+| `QueryParameters`, `QueryParameterOptions`, `QueryParameterOptionKey`, `allowParam`           | Removed: model controllers take `filter`, `order` and `range` of requests  |
+| The scope `timestamped` of `TimestampedMixin`                                                 | `find({ columns: { createdAt: true, updatedAt: true } })`                  |
+| `sessionScope` of `UserMixin`                                                                 | `find` of `createUsers()`                                                  |
+| `getScope()`, `hasScope()`, `getModifiers()`                                                  | Removed, with `scopes` and `modifiers` of `Model.definition`               |
+| `ModelScope`, `ModelScopes`, `ModelModifier`, `ModelModifiers`                                | Removed                                                                    |
 
 The `static modifiers` of Objection.js still work as in Objection.js, but
 Dito.js doesn't merge them along the class chain any more.
