@@ -36,8 +36,8 @@ export interface Where {
 export interface Shape {
   // The properties to load, or all without it:
   columns?: Record<string, true>
-  // The relations to load, each with its own shape:
-  with?: Record<string, Shape>
+  // The relations to load, each with its own shape, or `true` for all of it:
+  with?: Record<string, Shape | true>
   where?: Where
   orderBy?: Record<string, 'asc' | 'desc'>
   // Changes the query of Objection, for what the data can't say:
@@ -117,14 +117,14 @@ export function applyShape<Q extends QueryBuilder<any>>(
     query.orderBy(getColumn(property), direction)
   }
   for (const [name, relation] of Object.entries(relations)) {
-    // Each relation says what it loads, so that none loads all by accident:
-    if (!isPlainObject(relation)) {
+    const shape = relation === true ? {} : relation
+    if (!isPlainObject(shape)) {
       throw new Error(`Invalid shape of the relation '${name}'.`)
     }
     query
       .withGraph(name)
       .modifyGraph<Model>(name, related => {
-        applyShape(related, relation)
+        applyShape(related, shape)
       })
   }
   changeQuery?.(query)
