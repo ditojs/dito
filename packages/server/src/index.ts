@@ -1,4 +1,5 @@
 export type {
+  ActionDefinition,
   ActionSettings,
   Actions,
   Adapter,
@@ -13,6 +14,7 @@ export type {
   Logger,
   Middleware,
   MixinDefinition,
+  ReportError,
   RequestContext,
   Service,
   Transact,

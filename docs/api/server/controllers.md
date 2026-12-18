@@ -211,9 +211,10 @@ Invalid requests respond with the error of
 const action = defineAction({ query?, body?, handler, ...settings })
 ```
 
-Returns the [action object](#action-options) as it is. In TypeScript, it
-infers the types of `query` and `body` of the handler context, and of
-`c.req.valid('query')` and `c.req.valid('json')`, from the schemas.
+Returns the [action object](#action-options) as it is, an `ActionDefinition`.
+In TypeScript, it infers the types of `query` and `body` of the handler
+context, and of `c.req.valid('query')` and `c.req.valid('json')`, from the
+schemas.
 
 ### Handler
 
@@ -554,7 +555,9 @@ import {
 ```
 
 Runs the [models](model.md) of an [`Application`](application.md) on
-`@ditojs/server`.
+`@ditojs/server`. It exports the types of its definitions too:
+`ModelControllerDefinition`, `RelationDefinition`, `UploadDefinition`, and
+`Filter` with the `FilterWhere` of its `where` function.
 
 ## createObjectionAdapter()
 

@@ -2,7 +2,9 @@ export { createObjectionAdapter } from './createObjectionAdapter.ts'
 export {
   defineDateRangeFilter,
   defineFilter,
-  defineTextFilter
+  defineTextFilter,
+  type Filter,
+  type FilterWhere
 } from './filters.ts'
 export { defineUploads, type UploadDefinition } from './defineUploads.ts'
 export {
