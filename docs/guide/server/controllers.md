@@ -583,7 +583,7 @@ GET /api/books?filter=price:10,20&filter=title:"contains","garden"
 - `filter` applies the [filters](#filters) of the controller.
 - `order` sorts by a property that clients see, `asc` or `desc`:
   `order=title desc`. A third word, `first` or `last`, places the `null`
-  values.
+  values. It replaces the `orderBy` of `find`.
 - `range` is the first and the last row, counted from 0.
 
 ### Settings

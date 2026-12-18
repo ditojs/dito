@@ -329,6 +329,28 @@ describe('lists of model controllers', () => {
     }
   })
 
+  it('replaces `orderBy` of `find` with the order of the request', async () => {
+    const find = { orderBy: { year: 'desc' } } satisfies Find
+    expect(await getTitles('', { find })).toEqual([
+      'Neuromancer',
+      'Dune',
+      'Ulysses',
+      'Emma'
+    ])
+    expect(await getTitles('order=title', { find })).toEqual([
+      'Dune',
+      'Emma',
+      'Neuromancer',
+      'Ulysses'
+    ])
+    expect(await getTitles('order=', { find })).toEqual([
+      'Neuromancer',
+      'Dune',
+      'Ulysses',
+      'Emma'
+    ])
+  })
+
   it('passes the context of the request to `find`', async () => {
     const request = createRequest(
       app,

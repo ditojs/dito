@@ -129,6 +129,8 @@ function applyRange(query: QueryBuilder<Model, any>, value: any) {
 
 function applyOrder(query: QueryBuilder<Model, any>, value: any) {
   if (value) {
+    // The order of the request replaces the one of the shape:
+    query.clearOrder()
     for (const entry of asArray(value)) {
       const [propertyName, direction, nulls] = entry.trim().split(/\s+/)
       if (direction && !['asc', 'desc'].includes(direction)) {
