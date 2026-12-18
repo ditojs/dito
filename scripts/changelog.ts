@@ -23,7 +23,6 @@ const packages = [
   'admin',
   'ui',
   'router',
-  'schema',
   'utils',
   'build'
 ]

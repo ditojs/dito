@@ -1,4 +1,4 @@
-import { keywords } from '@ditojs/schema'
+import { keywords } from './definitions.ts'
 import * as validatorExports from './index.ts'
 import type {
   Validations,
@@ -87,7 +87,7 @@ describe('validators', () => {
     })
   })
 
-  it('takes the keywords from @ditojs/schema', () => {
+  it('takes the keywords from the definitions', () => {
     for (const name of [
       'decimals',
       'maxItems',

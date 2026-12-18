@@ -1,4 +1,4 @@
-import { formats } from '@ditojs/schema'
+import { formats } from './definitions.ts'
 import type { Validator } from '../utils/schema/validation.ts'
 
 export const required: Validator = {

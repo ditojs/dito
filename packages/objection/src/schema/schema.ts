@@ -751,8 +751,8 @@ const dateSchema = z.union(
 )
 
 // The messages of model validation complete the sentences of the admin,
-// `The ${label} field ${message}.`, so we give Zod's issues our own, as
-// `@ditojs/schema` words them. Messages that schemas set themselves win:
+// `The ${label} field ${message}.`, so we give Zod's issues our own, as the
+// validators of the admin word them. Messages that schemas set themselves win:
 export function getIssueMessage(issue: z.core.$ZodRawIssue) {
   switch (issue.code) {
     case 'invalid_type':

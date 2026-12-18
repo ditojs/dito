@@ -16,7 +16,6 @@
     "@ditojs/auth": "workspace:^",
     "@ditojs/server": "workspace:^",
     "@ditojs/objection": "workspace:^",
-    "@ditojs/schema": "workspace:^",
     "@ditojs/app": "workspace:^",
     "@ditojs/utils": "workspace:^",
     "@electric-sql/pglite": "^0.6.1",
