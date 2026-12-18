@@ -23,7 +23,13 @@ import {
   pickBy
 } from '@ditojs/utils'
 import { getListOptions, listRecords, type RecordOptions } from './lists.ts'
-import { applyShape, mergeShapes, resolveFind, type Find } from './shapes.ts'
+import {
+  applyShape,
+  getCheckShape,
+  mergeShapes,
+  resolveFind,
+  type Find
+} from './shapes.ts'
 import { createDefaultActions } from './createDefaultActions.ts'
 import type { ModelControllerDefinition } from './defineModelController.ts'
 import { checkDelta, getRelationGraph } from './delta.ts'
@@ -58,20 +64,31 @@ export function createModelController(
     throw new Error(`Invalid action: '${recordVersionKey}' is reserved.`)
   }
 
+  // All records of the model, or those of the parent in a relation:
+  const createModelQuery = (context: RequestContext) => (
+    relation?.createQuery(context) ?? model.query(context.database)
+  )
+
   // The records that the controller finds, which actions narrow by their own
   // `find`:
-  const createQuery = (context: RequestContext, find?: Find) => {
-    const query = (
-      relation?.createQuery(context) ??
-      model.query(context.database)
-    )
-    return applyShape(
-      query,
+  const createQuery = (context: RequestContext, find?: Find) =>
+    applyShape(
+      createModelQuery(context),
       mergeShapes(
         resolveFind(definition.find, context),
         resolveFind(find, context)
       )
     )
+
+  // Also custom actions and saves only work on records that the controller
+  // finds: those of its relation, within `where` of its `find`.
+  const checkRecord = async (context: RequestContext, id: any) => {
+    const shape = resolveFind(definition.find, context)
+    if (relation || shape?.where) {
+      await applyShape(createModelQuery(context), getCheckShape(model, shape))
+        .findById(id)
+        .throwIfNotFound()
+    }
   }
 
   const fetchRecord = async (
@@ -85,7 +102,12 @@ export function createModelController(
       .throwIfNotFound()
 
   const defaultActions = pickBy(
-    createDefaultActions(definition, createQuery, relation?.relate),
+    createDefaultActions(
+      definition,
+      createQuery,
+      checkRecord,
+      relation?.relate
+    ),
     (action, key) => keys.includes(key)
   )
 
@@ -108,10 +130,7 @@ export function createModelController(
     if (isRecordAction(c.var.action)) {
       const context = createRequestContext(c)
       const id = await resolveRecordId(definition, context, context.params.id)
-      // Also custom actions and saves of graphs only find these records:
-      if (relation || definition.find) {
-        await fetchRecord(context, id)
-      }
+      await checkRecord(context, id)
       c.set('id', id)
       c.set('fetchRecord', options =>
         fetchRecord(createRequestContext(c), id, options)

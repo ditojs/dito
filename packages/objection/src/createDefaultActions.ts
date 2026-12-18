@@ -16,6 +16,7 @@ import { getNextVersion } from './version.ts'
 export function createDefaultActions(
   { model, find, graph = false }: ModelControllerDefinition,
   createQuery: (context: RequestContext) => QueryBuilder<Model>,
+  checkRecord: (context: RequestContext, id: any) => Promise<void>,
   relate?: RelationOptions['relate']
 ): Actions {
   // Objection can't save graphs through relations or conditions. The record is
@@ -29,7 +30,7 @@ export function createDefaultActions(
   // Saves have to leave their records where the action finds them, or fail
   // and roll back with the transaction of the action:
   const checkSaved = async (context: RequestContext, record: Model) => {
-    await createQuery(context).findById(record.$id()).throwIfNotFound()
+    await checkRecord(context, record.$id())
     return record
   }
 

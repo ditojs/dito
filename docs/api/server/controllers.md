@@ -599,16 +599,16 @@ Creates the controller of a model. Returns `ControllerDefinition`. The
 definition, `ModelControllerDefinition`, takes the keys of
 [`defineController()`](#definecontroller) and these:
 
-| Key         | Type                                 | Default          | Description                                                                                                                                                                                                               |
-| ----------- | ------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`     | `typeof Model`                       |                  | The [model](model.md). Required.                                                                                                                                                                                          |
-| `find`      | `Shape \| (context) => Shape`        |                  | [What all actions find and load](#shapes), as data or by the request. Record actions respond with 404 for the records that it leaves out, and saves that leave their record outside of it respond with 404 and roll back. |
-| `filters`   | `Record<string, Filter>`             |                  | The [filters](../../guide/server/controllers.md#filters) that the `filter` query parameter may use: schemas, or the results of `defineFilter()`, `defineTextFilter()` and `defineDateRangeFilter()`.                      |
-| `maxRows`   | `number`                             | `1000`           | The most rows that a list answers. Longer lists respond with 400 and need a `range` within it. `Infinity` lifts the limit.                                                                                                |
-| `graph`     | `boolean`                            | `false`          | `post` and `patch :id` also save the related records in the body, with the [graph methods](query-builder.md#graph-methods).                                                                                               |
-| `delta`     | `boolean`                            |                  | Whether `patch :id` takes [deltas](#deltas), if the model has a version. An action setting: `'patch :id': { delta: false }` turns it off for a handler that reads the whole record.                                       |
-| `resolveId` | `(context) => unknown`               | `({ id }) => id` | Resolves the id of a record action before it is validated, for aliases such as `self`. It gets the `RequestContext` with `id` as sent, and may be asynchronous.                                                           |
-| `relations` | `Record<string, RelationDefinition>` |                  | Routes the related records of each record, see [Relations](#relations).                                                                                                                                                   |
+| Key         | Type                                 | Default          | Description                                                                                                                                                                                                                        |
+| ----------- | ------------------------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`     | `typeof Model`                       |                  | The [model](model.md). Required.                                                                                                                                                                                                   |
+| `find`      | `Shape \| (context) => Shape`        |                  | [What all actions find and load](#shapes), as data or by the request. Record actions respond with 404 for the records that its `where` leaves out, and saves that leave their record outside of it respond with 404 and roll back. |
+| `filters`   | `Record<string, Filter>`             |                  | The [filters](../../guide/server/controllers.md#filters) that the `filter` query parameter may use: schemas, or the results of `defineFilter()`, `defineTextFilter()` and `defineDateRangeFilter()`.                               |
+| `maxRows`   | `number`                             | `1000`           | The most rows that a list answers. Longer lists respond with 400 and need a `range` within it. `Infinity` lifts the limit.                                                                                                         |
+| `graph`     | `boolean`                            | `false`          | `post` and `patch :id` also save the related records in the body, with the [graph methods](query-builder.md#graph-methods).                                                                                                        |
+| `delta`     | `boolean`                            |                  | Whether `patch :id` takes [deltas](#deltas), if the model has a version. An action setting: `'patch :id': { delta: false }` turns it off for a handler that reads the whole record.                                                |
+| `resolveId` | `(context) => unknown`               | `({ id }) => id` | Resolves the id of a record action before it is validated, for aliases such as `self`. It gets the `RequestContext` with `id` as sent, and may be asynchronous.                                                                    |
+| `relations` | `Record<string, RelationDefinition>` |                  | Routes the related records of each record, see [Relations](#relations).                                                                                                                                                            |
 
 ### Default actions
 
@@ -769,8 +769,8 @@ takes the keys of `defineModelController()` except `model`, `path` and
 
 - Without their own, relations use the `graph`, `delta` and `transacted` of
   their controller, but not its `find`.
-- All actions only find the related records of the parent. The `find` of its
-  controller has to find the parent, else they respond with 404.
+- All actions only find the related records of the parent. The `where` of
+  the `find` of its controller has to find the parent, else they respond with 404.
 - Relations with `owner: true` insert and delete their records. In the
   others, `post` links the existing record with the `id` of the body, along
   with the extra columns of the join table, and `delete :id` unlinks it.

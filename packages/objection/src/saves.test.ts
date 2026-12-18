@@ -10,6 +10,7 @@ import {
   type Find,
   type ModelControllerDefinition
 } from './index.ts'
+import { collectSelects } from './test/collectSelects.ts'
 import { createRequest } from './test/createRequest.ts'
 
 const versionHeader = 'Dito-Record-Version'
@@ -153,6 +154,29 @@ describe('saves of model controllers', () => {
     const steps = await Step.query().orderBy('title')
     return steps.map(({ title }) => title)
   }
+
+  // Each select reads its table once: the record, then its steps.
+  const getTables = (selects: string[]) =>
+    selects.map(sql => sql.match(/ from "(\w+)"/)![1])
+
+  it('reads a record once, with its relations', async () => {
+    const { id } = await insertPlan()
+    const selects = await collectSelects(app.adapter, () =>
+      request('GET', `plans/${id}`)
+    )
+    expect(getTables(selects)).toEqual(['Plan', 'Step'])
+  })
+
+  it('reads a record once after changing it', async () => {
+    const { id } = await insertPlan()
+    const url = `plain-plans/${id}`
+    const version = await loadVersion(url)
+    const selects = await collectSelects(app.adapter, () =>
+      request('PATCH', url, { name: 'New' }, version)
+    )
+    // The first locks the version of the record:
+    expect(getTables(selects)).toEqual(['Plan', 'Plan', 'Step'])
+  })
 
   describe('with `graph`', () => {
     it('creates a record with its related records', async () => {

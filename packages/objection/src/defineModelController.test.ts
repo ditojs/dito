@@ -289,6 +289,23 @@ describe('defineModelController()', () => {
       expect(data).toEqual({ id: 1, name: 'Ada L.' })
       expect((await request('POST', 'authors/9/rename')).status).toBe(404)
     })
+
+    it('checks records by `where` of `find` alone', async () => {
+      let count = 0
+      const request = createAuthorsRequest({
+        find: {
+          where: { name: { like: 'A%' } },
+          // Only runs to load records:
+          query() {
+            count++
+          }
+        },
+        actions: { 'post :id/check': ({ id }) => ({ id }) }
+      })
+      expect((await request('POST', 'authors/1/check')).data).toEqual({ id: 1 })
+      expect((await request('POST', 'authors/2/check')).status).toBe(404)
+      expect(count).toBe(0)
+    })
   })
 
   describe('`createQuery()`', () => {

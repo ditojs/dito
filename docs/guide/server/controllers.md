@@ -640,7 +640,9 @@ Shapes are strict: other keys throw, and so do conditions that compare with
 `find` can also be a function of the [context](#handler-context) that
 returns the shape. With it, customers only find their own orders, in the
 list, by id, and in `fetchRecord()` of their own actions. Record actions
-respond with 404 for the others:
+respond with 404 for the others, before their handlers run. This check only
+reads the id of the record within `where`, so conditions belong there, not in
+`query`:
 
 ```js
 export const orders = defineModelController({
@@ -657,7 +659,7 @@ export const orders = defineModelController({
 
 Shapes are data, so apps share them as constants and combine them by spread.
 
-Saves have to leave their records where `find` finds them: `post` and
+Saves have to leave their records within `where` of `find`: `post` and
 `patch :id` respond with 404 and roll back when the saved record falls outside
 of it, such as an order that a customer moves to another customer. Saves in
 [relations](#relations) also keep their records in the parent. With
