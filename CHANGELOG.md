@@ -3,6 +3,13 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 7.3.1 (2026-12-18)
+
+### Fixes
+
+- **admin:** Keep the opened route, including its query and fragment, when
+  logging in without an existing session.
+
 ## 7.3.0 (2026-12-17)
 
 ### Behaviour changes
