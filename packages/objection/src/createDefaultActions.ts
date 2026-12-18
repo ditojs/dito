@@ -203,15 +203,18 @@ function getWritableData(
 }
 
 // The most rows that a request asks for with `range` and `limit`, which
-// `find()` has validated. It applies the one that comes last:
-function getRequestedCount({ range, limit }: Record<string, unknown>) {
+// `find()` has validated, also in their array notation. It applies the one
+// that comes last:
+function getRequestedCount(parameters: Record<string, unknown>) {
   const counts: number[] = []
-  if (range) {
-    const [start, end] = isString(range) ? range.split(',') : asArray(range)
-    counts.push(Number(end) - Number(start) + 1)
-  }
-  if (limit !== undefined) {
-    counts.push(Number(limit))
+  for (const [key, value] of Object.entries(parameters)) {
+    const parameter = key.endsWith('[]') ? key.slice(0, -2) : key
+    if (parameter === 'range' && value) {
+      const [start, end] = isString(value) ? value.split(',') : asArray(value)
+      counts.push(Number(end) - Number(start) + 1)
+    } else if (parameter === 'limit') {
+      counts.push(Number(value))
+    }
   }
   return counts.length > 0 ? Math.max(...counts) : undefined
 }
