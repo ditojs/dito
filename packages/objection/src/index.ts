@@ -19,7 +19,7 @@ export {
   type FilterWhere
 } from './filters.ts'
 export { defineListAction } from './lists.ts'
-export type { Find } from './shapes.ts'
+export type { Find, Shape } from './shapes.ts'
 export { defineUploads, type UploadDefinition } from './defineUploads.ts'
 export {
   defineModelController,

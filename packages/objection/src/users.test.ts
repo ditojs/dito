@@ -21,8 +21,7 @@ import {
   createTestDatabase,
   destroyTestApp
 } from './test/createTestApp.ts'
-import { defineModelController } from './index.ts'
-import type { Shape } from './shapes.ts'
+import { defineModelController, type Shape } from './index.ts'
 import { createRequest } from './test/createRequest.ts'
 
 class Session extends SessionModel {}

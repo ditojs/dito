@@ -651,7 +651,8 @@ which `fetchRecords()` applies.
 ### Shapes
 
 `find` of a controller, of its relations and of its actions is a shape, or a
-function of the [handler context](#handler-context) that returns one:
+function of the [handler context](#handler-context) that returns one. Their
+types are `Shape` and `Find`:
 
 | Key       | Type                              | Description                                                                            |
 | --------- | --------------------------------- | -------------------------------------------------------------------------------------- |
