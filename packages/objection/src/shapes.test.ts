@@ -260,37 +260,44 @@ describe('shapes', () => {
   })
 
   describe('mergeShapes()', () => {
-    it('finds what both find, with the relations of both', async () => {
-      const shape = mergeShapes(
-        {
-          columns: { id: true, title: true },
-          with: { author: { columns: { name: true } } },
-          where: { year: { isNotNull: true } },
-          orderBy: { year: 'asc' }
-        },
-        {
-          columns: { title: true },
-          with: {
-            author: { where: { name: 'Ada' } },
-            tags: { columns: { name: true } }
-          },
-          where: { year: { gt: 1842 } }
-        }
-      )
-      expect(shape.orderBy).toEqual({ year: 'asc' })
+    const first: Shape = {
+      columns: { id: true, title: true },
+      with: { author: { columns: { name: true } } },
+      where: { year: { isNotNull: true } },
+      orderBy: { year: 'asc' },
+      query: query => query.where('title', 'Notes')
+    }
+
+    it('takes the second shape within the conditions of the first', async () => {
+      const shape = mergeShapes(first, {
+        columns: { title: true },
+        with: { tags: { columns: { name: true } } },
+        where: { year: { gt: 1842 } }
+      })
+      expect(shape).toEqual({
+        columns: { title: true },
+        with: { tags: { columns: { name: true } } },
+        where: { AND: [{ year: { isNotNull: true } }, { year: { gt: 1842 } }] }
+      })
       expect(await find(Book, shape)).toEqual([
-        { title: 'Engines', author: { name: 'Ada' }, tags: [{ name: 'old' }] }
+        { title: 'Engines', tags: [{ name: 'old' }] }
       ])
     })
 
-    it('changes the query by both', async () => {
-      const shape = mergeShapes(
-        { query: query => query.where('year', '>', 1800) },
-        { query: query => query.where('title', 'Notes') }
-      )
-      expect(await find(Book, { ...shape, columns: { title: true } })).toEqual([
-        { title: 'Notes' }
-      ])
+    it('keeps the conditions of the first without ones in the second', () => {
+      expect(mergeShapes(first, { columns: { title: true } })).toEqual({
+        columns: { title: true },
+        where: { year: { isNotNull: true } }
+      })
+    })
+
+    it('takes the first shape without a second', () => {
+      expect(mergeShapes(first)).toBe(first)
+    })
+
+    it('takes the second shape without conditions in the first', () => {
+      const second: Shape = { columns: { title: true } }
+      expect(mergeShapes({ orderBy: { year: 'asc' } }, second)).toBe(second)
     })
   })
 })

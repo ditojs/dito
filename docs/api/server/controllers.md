@@ -674,10 +674,11 @@ by its operators, which all have to hold:
 `AND` and `OR` take a list of conditions, `NOT` takes one. Operands of `null`
 or `undefined` throw.
 
-An action's `find` goes on top of the controller's: the conditions of both
-hold, the relations of both are loaded, shapes of the same relation combine
-the same way, both `query` functions run, and `columns` and `orderBy` are
-those of the action where it has them.
+An action's `find` is used as it is, within the `where` of the controller's:
+the conditions of both hold, and the action doesn't take over the controller's
+`columns`, `with`, `orderBy` or `query`. Without a `find`, an action takes the
+controller's. So restrict which records a controller finds in `where`, or in
+`authorize`, and use `query` for what the records select and load.
 
 ### Lists
 
@@ -690,7 +691,7 @@ fetchRecords: (options?: Find | { find?: Find; maxRows?: number }) => Promise
 ```
 
 It loads the list that the request asks for, through the `find` of the
-controller with the given one on top. `maxRows` replaces the one of the
+controller, or the given one within its `where`. `maxRows` replaces the one of the
 controller. It reads three query parameters, with all values of repeated
 ones, and responds with 400 for others:
 

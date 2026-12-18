@@ -65,26 +65,20 @@ export function resolveFind(find: Find | undefined, context: RequestContext) {
   return isFunction(find) ? find(context) : find
 }
 
-// The shape of both: all conditions hold, the relations of both load, and
-// `columns` and `orderBy` are those of the second, where it has them.
-export function mergeShapes(first: Shape = {}, second: Shape = {}): Shape {
-  const shape = { ...first, ...second }
-  if (first.where && second.where) {
-    shape.where = { AND: [first.where, second.where] }
-  }
-  if (first.with && second.with) {
-    shape.with = { ...first.with }
-    for (const [name, relation] of Object.entries(second.with)) {
-      shape.with[name] = mergeShapes(first.with[name], relation)
-    }
-  }
-  if (first.query && second.query) {
-    shape.query = query => {
-      first.query!(query)
-      second.query!(query)
-    }
-  }
-  return shape
+// The shape of an action with a `find` of its own: the action's shape as it
+// is, within the records that `where` of the controller finds. Without one,
+// the action takes the shape of the controller.
+export function mergeShapes(first: Shape = {}, second?: Shape): Shape {
+  return second
+    ? first.where
+      ? {
+          ...second,
+          where: second.where
+            ? { AND: [first.where, second.where] }
+            : first.where
+        }
+      : second
+    : first
 }
 
 export function applyShape<Q extends QueryBuilder<any>>(

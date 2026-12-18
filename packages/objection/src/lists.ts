@@ -17,8 +17,8 @@ export type RecordOptions = Find | { find?: Find }
 export type ListOptions = Find | { find?: Find; maxRows?: number }
 
 // Tell the options of an action from its `find` alone:
-export function getListOptions(options: ListOptions) {
-  return isFind(options) ? { find: options } : options
+export function getListOptions(options?: ListOptions) {
+  return options ? (isFind(options) ? { find: options } : options) : {}
 }
 
 function isFind(options: ListOptions): options is Find {
@@ -26,7 +26,7 @@ function isFind(options: ListOptions): options is Find {
 }
 
 // Declare an action that lists the records of its controller, with its own
-// `find` on top of the controller's, and its own `maxRows`:
+// `find` within what the controller finds, and its own `maxRows`:
 export function defineListAction(options?: ListOptions): Handler {
   return ({ fetchRecords }) => fetchRecords(options)
 }
