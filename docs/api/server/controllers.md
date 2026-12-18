@@ -696,11 +696,11 @@ controller, or the given one within its `where`. `maxRows` replaces the one of t
 controller. It reads three query parameters, with all values of repeated
 ones, and responds with 400 for others:
 
-| Parameter | Value                                | Effect                                                                         |
-| --------- | ------------------------------------ | ------------------------------------------------------------------------------ |
-| `filter`  | `name:arguments`                     | Applies the [filters](../../guide/server/controllers.md#filters) of `filters`. |
-| `order`   | `property [asc\|desc] [first\|last]` | Sorts by a property that clients see, with `null` values first or last.        |
-| `range`   | `from,to`                            | The rows from `from` to `to`, counted from 0, as `{ total, results }`.         |
+| Parameter | Value                                | Effect                                                                                                |
+| --------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `filter`  | `name:arguments`                     | Applies the [filters](../../guide/server/controllers.md#filters) of `filters`.                        |
+| `order`   | `property [asc\|desc] [first\|last]` | Sorts by a property that clients see, with `null` values first or last. Replaces `orderBy` of `find`. |
+| `range`   | `from,to`                            | The rows from `from` to `to`, counted from 0, as `{ total, results }`.                                |
 
 The parameters of an action's own `query` schema are left out, for its
 handler.
