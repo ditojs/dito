@@ -11,6 +11,7 @@ import {
   destroyTestApp
 } from './test/createTestApp.ts'
 import {
+  defineListAction,
   defineModelController,
   type Find,
   type ModelControllerDefinition
@@ -306,6 +307,25 @@ describe('defineModelController()', () => {
       expect((await request('POST', 'authors/2/check')).status).toBe(404)
       expect(count).toBe(0)
     })
+  })
+
+  it('uses the `find` of actions as it is, within `where` of the controller', async () => {
+    const request = createAuthorsRequest({
+      find: {
+        columns: { id: true },
+        where: { name: { like: 'A%' } },
+        // Not a restriction for actions with their own `find`:
+        query: query => query.where('id', 0)
+      },
+      actions: {
+        'get': true,
+        'get names': defineListAction({ columns: { name: true } })
+      }
+    })
+    expect((await request('GET', 'authors')).data).toEqual([])
+    expect((await request('GET', 'authors/names')).data).toEqual([
+      { name: 'Ada' }
+    ])
   })
 
   describe('`createQuery()`', () => {

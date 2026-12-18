@@ -206,32 +206,32 @@ export const books = defineModelController({
 })
 ```
 
-| 7.x                                                   | 8.x                                                                                         |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `class Books extends Controller`                      | `defineController({ path: 'books', actions })`                                              |
-| `class Books extends ModelController`                 | `defineModelController({ model: Book, path: 'books', actions })`                            |
-| `modelClass`, also looked up by the class name        | `model`, required                                                                           |
-| `path`, by default the class name                     | `path`, required, see [Paths](guide/server/controllers.md#paths)                            |
-| `actions`, `collection`                               | `actions` with the same keys: `'get'`, `'post'`, `'get in-stock'`                           |
-| `member`                                              | `actions` with keys that start with `:id`: `'get :id'`, `'patch :id'`, `'post :id/publish'` |
-| `allow: ['get', 'post']`                              | `'get': true, 'post': true`                                                                 |
-| `allow: ['*']`, an inherited action set to `false`    | Removed: list each action                                                                   |
-| The path `.`, the `path` option of actions            | The key of the action                                                                       |
-| `scope`                                               | `find: { where: { published: true } }`, for all actions of the controller                   |
-| `scope` of an action                                  | `defineListAction(find)`, `fetchRecords(find)` and `fetchRecord(find)`, on top of `find`    |
-| `allowScope`, `allowParam`                            | Removed: requests take `filter`, `order` and `range`                                        |
-| `allowFilter`                                         | `filters`, see [Filters](guide/server/controllers.md#filters)                               |
-| `graph`, `delta`, `transacted`                        | The same settings                                                                           |
-| `relations: { books: { relation, member } }`          | `relations: { books: { actions } }`, see [Relations](guide/server/controllers.md#relations) |
-| `assets`                                              | `mixins: [defineUploads()]`, see [Uploads](#uploads)                                        |
-| `static hooks`, `before` and `after` of actions       | Handlers that call `next()`, or `middleware`                                                |
-| A shared base class                                   | `defineMixin()` and `mixins`                                                                |
-| `super.patch(ctx, modify)`                            | `next()`, with `find` of the controller in place of `modify`                                |
-| `this.query()`                                        | `createQuery()` of the context, with the `find` of the controller                           |
-| `this.app`, `this.controller`, `this.logger`          | The app of the module, e.g. `useApp()`                                                      |
-| `getMember()`, `from: 'member'`                       | `fetchRecord()` of the context                                                              |
-| `execute()`, `executeAndFetch()` and the others       | Removed: query the model with `database`                                                    |
-| `configure()`, `setup()`, `initialize()`, `compose()` | Removed                                                                                     |
+| 7.x                                                   | 8.x                                                                                              |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `class Books extends Controller`                      | `defineController({ path: 'books', actions })`                                                   |
+| `class Books extends ModelController`                 | `defineModelController({ model: Book, path: 'books', actions })`                                 |
+| `modelClass`, also looked up by the class name        | `model`, required                                                                                |
+| `path`, by default the class name                     | `path`, required, see [Paths](guide/server/controllers.md#paths)                                 |
+| `actions`, `collection`                               | `actions` with the same keys: `'get'`, `'post'`, `'get in-stock'`                                |
+| `member`                                              | `actions` with keys that start with `:id`: `'get :id'`, `'patch :id'`, `'post :id/publish'`      |
+| `allow: ['get', 'post']`                              | `'get': true, 'post': true`                                                                      |
+| `allow: ['*']`, an inherited action set to `false`    | Removed: list each action                                                                        |
+| The path `.`, the `path` option of actions            | The key of the action                                                                            |
+| `scope`                                               | `find: { where: { published: true } }`, for all actions of the controller                        |
+| `scope` of an action                                  | `defineListAction(find)`, `fetchRecords(find)` and `fetchRecord(find)`, within `where` of `find` |
+| `allowScope`, `allowParam`                            | Removed: requests take `filter`, `order` and `range`                                             |
+| `allowFilter`                                         | `filters`, see [Filters](guide/server/controllers.md#filters)                                    |
+| `graph`, `delta`, `transacted`                        | The same settings                                                                                |
+| `relations: { books: { relation, member } }`          | `relations: { books: { actions } }`, see [Relations](guide/server/controllers.md#relations)      |
+| `assets`                                              | `mixins: [defineUploads()]`, see [Uploads](#uploads)                                             |
+| `static hooks`, `before` and `after` of actions       | Handlers that call `next()`, or `middleware`                                                     |
+| A shared base class                                   | `defineMixin()` and `mixins`                                                                     |
+| `super.patch(ctx, modify)`                            | `next()`, with `find` of the controller in place of `modify`                                     |
+| `this.query()`                                        | `createQuery()` of the context, with the `find` of the controller                                |
+| `this.app`, `this.controller`, `this.logger`          | The app of the module, e.g. `useApp()`                                                           |
+| `getMember()`, `from: 'member'`                       | `fetchRecord()` of the context                                                                   |
+| `execute()`, `executeAndFetch()` and the others       | Removed: query the model with `database`                                                         |
+| `configure()`, `setup()`, `initialize()`, `compose()` | Removed                                                                                          |
 
 ### Actions
 
@@ -384,7 +384,9 @@ member = {
   and load, see [Finding records](guide/server/controllers.md#finding-records):
   the default handlers, `createQuery()`, `fetchRecords()` and `fetchRecord()`,
   but not the queries that handlers create from the model. Actions can't
-  replace its conditions, only narrow them down with a `find` of their own.
+  replace its `where`, only narrow it down with a `find` of their own, which
+  is otherwise used as it is. So restrictions of a controller belong in
+  `where` or `authorize`, not in `query`.
   The scopes that a controller applied become its shape: their selects
   `columns`, their relations `with`, their conditions `where`, and the rest a
   `query` function.

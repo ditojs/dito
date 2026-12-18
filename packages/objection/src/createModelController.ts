@@ -95,7 +95,7 @@ export function createModelController(
     context: RequestContext,
     // Ids have the type of the model's id, as `id` of the actions:
     id: any,
-    options: RecordOptions = {}
+    options?: RecordOptions
   ) =>
     createQuery(context, getListOptions(options).find)
       .findById(id)
@@ -117,7 +117,7 @@ export function createModelController(
   const setupVariables: Middleware = async (c, next) => {
     // Read the context on each call, for the transaction of the action:
     c.set('createQuery', () => createQuery(createRequestContext(c)))
-    c.set('fetchRecords', async (options = {}) => {
+    c.set('fetchRecords', async options => {
       const context = createRequestContext(c)
       const list = getListOptions(options)
       return listRecords(

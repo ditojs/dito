@@ -676,10 +676,10 @@ stays with `authorize`, see [Authorization](#authorization).
 
 A controller often has more than one list: the one of its `get`, and others
 for the options of a select, or for a part of its records.
-`defineListAction()` declares such a list. It takes a `find` of its own, on
-top of the one of the controller: the conditions of both hold, so it can only
-narrow down which records the controller finds. The relations of both are
-loaded, and its `columns` and `orderBy` replace those of the controller:
+`defineListAction()` declares such a list. It takes a `find` of its own,
+which is used as it is: the list doesn't take over the `columns`, `with`,
+`orderBy` or `query` of the controller. Only the `where` of the controller
+stays, so the list can only narrow down which records the controller finds:
 
 ```js
 import { defineListAction, defineModelController } from '@ditojs/objection'
@@ -947,8 +947,9 @@ context has two more keys:
   ids respond with 400.
 - `fetchRecord()` loads the record through the `find` of the controller, or
   responds with 404. Each call reads it again, so that an action can respond
-  with what it changed. It takes a `find` of its own, to load more or less of
-  the record: `fetchRecord({ with: { chapters: {} } })`.
+  with what it changed. It takes a `find` of its own, which is used as it is
+  within the `where` of the controller, as for
+  [list actions](#list-actions): `fetchRecord({ with: { chapters: {} } })`.
 
 ```js
 // POST /api/books/:id/publish
