@@ -154,10 +154,12 @@ export function createRelationController(
     verb === 'get' || (authorize ?? parentPatch) !== undefined
       ? async context => {
           const { params, c } = context
-          c.set(
-            'parentId',
-            await resolveRecordId(parentDefinition, context, params.parentId!)
+          const parentId = await resolveRecordId(
+            parentDefinition,
+            context,
+            params.parentId!
           )
+          c.set('parentId', parentId)
           const parentContext = {
             ...context,
             params: { ...params, id: params.parentId }
@@ -165,7 +167,7 @@ export function createRelationController(
           return (
             (await isAuthorized(parentContext, parentGet)) && (
               authorize !== undefined
-                ? isAuthorized(context, authorize)
+                ? isAuthorized({ ...context, parentId }, authorize)
                 : verb === 'get' || isAuthorized(parentContext, parentPatch!)
             )
           )
