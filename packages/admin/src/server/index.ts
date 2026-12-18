@@ -75,9 +75,9 @@ export function createAdmin(options: CreateAdminOptions): AdminServer {
       })
   )
   if (isProtected) {
-    // Case-insensitive file systems serve the views in any case, and Windows
-    // also as `views.` or `views::$INDEX_ALLOCATION`, which the route of
-    // `authorize` doesn't match.
+    // Case-insensitive file systems serve the views in any case, Windows also
+    // as `views.` or `views::$INDEX_ALLOCATION`, and Vite behind more than one
+    // slash, which the route of `authorize` doesn't match.
     app.use('*', async (c, next) => {
       const file = getFilePath(c.req.path)
       if (viewsPathPattern.test(file) && !file.startsWith('/views/')) {
@@ -154,7 +154,7 @@ export function createAdmin(options: CreateAdminOptions): AdminServer {
 
 const buildFilePattern = /^\/(assets|views)\/[^/]+\.\w+$/
 // With the `u` flag, it also matches the `ſ` that file systems read as `s`.
-const viewsPathPattern = /^\/views[/.:]/iu
+const viewsPathPattern = /^\/+views[/.:]/iu
 
 async function startVite(
   configOrFile: InlineConfig | string
