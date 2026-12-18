@@ -13,7 +13,6 @@ import type { PlainObject } from '../types.ts'
 // any user model class, as `mixin()` returns the type of the class it receives:
 export type UserModelClass = ModelClass & {
   credentialClass: ModelClass | null
-  sessionQuery(trx?: Knex.Transaction): QueryBuilder
   credentialQuery(trx?: Knex.Transaction): QueryBuilder
 }
 
@@ -175,10 +174,6 @@ export const UserMixin = mixin<ModelClass>(
         }
       }
 
-      static sessionQuery(trx?: Knex.Transaction) {
-        return this.query(trx)
-      }
-
       static credentialQuery(trx?: Knex.Transaction) {
         return this.credentialClass!.query(trx).where('userModel', this.name)
       }
@@ -201,11 +196,6 @@ export const UserMixin = mixin<ModelClass>(
 
     /** Defines the password property that sets the hash. */
     setup(): void
-
-    /** @internal */
-    sessionQuery(
-      trx?: Knex.Transaction
-    ): QueryBuilder<InstanceType<typeof UserModel>>
   }
 
 // The cost of the password hashes, also of the dummy one:

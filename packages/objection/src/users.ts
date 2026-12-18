@@ -16,6 +16,7 @@ import type { QueryBuilder } from './query/index.ts'
 import { isObject } from '@ditojs/utils'
 import type { Knex } from 'knex'
 import { getRecordId } from './getRecordId.ts'
+import { applyShape, getCheckShape, type Shape } from './shapes.ts'
 
 type UserRecord = InstanceType<typeof UserModel> & AuthUser
 type CredentialRecord = InstanceType<typeof CredentialModel> & Credential
@@ -57,13 +58,30 @@ export function createSessionStore(adapter: ObjectionAdapter): SessionStore {
 
 export function createUserSource(
   adapter: ObjectionAdapter,
-  model: typeof UserModel
+  model: typeof UserModel,
+  find: Shape = {}
 ): UserSource<UserRecord> {
   const { usernameProperty, passwordProperty } = model.definition.options
+  // Logins and sessions read these of each user, also where `find` leaves
+  // them out:
+  const shape: Shape = find.columns
+    ? {
+        ...find,
+        columns: {
+          ...find.columns,
+          ...getCheckShape(model).columns,
+          [usernameProperty]: true,
+          hash: true
+        }
+      }
+    : find
   // Actions can change users along with other records:
   const getTransaction = () => adapter.app.requestLocals.transaction
   const createQuery = () =>
-    model.sessionQuery(getTransaction()) as QueryBuilder<UserRecord>
+    applyShape(
+      model.query(getTransaction()) as QueryBuilder<UserRecord>,
+      shape
+    )
 
   return {
     name: model.name,
