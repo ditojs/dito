@@ -20,9 +20,12 @@ const kinds = ['Behaviour changes', 'Deprecations', 'New', 'Fixes', 'Internal']
 const packages = [
   'server',
   'app',
+  'objection',
+  'auth',
   'admin',
   'ui',
   'router',
+  'schema',
   'utils',
   'build'
 ]
