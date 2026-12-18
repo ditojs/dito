@@ -38,7 +38,7 @@ explains the concepts; these pages list the members.
 - [Auth](auth.md): the API of `@ditojs/auth`.
 - [Service](service.md): application services.
 - [Storage](storage.md): file storages and asset files.
-- [Validator](validator.md): schemas, keywords, formats and types.
+- [Model validation](validation.md): schemas, keywords, formats and types.
 - [Errors](errors.md): the errors of `@ditojs/app`.
 
 ## Classes
@@ -51,7 +51,6 @@ explains the concepts; these pages list the members.
 | [`QueryBuilder`](query-builder.md)                           | The query builder of models.            |
 | [`Service`](service.md)                                      | The base class of services.             |
 | [`Storage`](storage.md), [`AssetFile`](storage.md#assetfile) | File storages and their files.          |
-| [`Validator`](validator.md)                                  | The JSON schema validator.              |
 
 ## Mixins and models
 
@@ -67,11 +66,9 @@ explains the concepts; these pages list the members.
 
 | Export                                                                        | Description                                                     |
 | ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| [`keywords`, `formats`, `types`](validator.md)                                | The built-in schema keywords, formats and types.                |
-| [`convertSchema()`](validator.md#convertschema)                               | Converts a Dito.js schema to a JSON schema.                     |
+| [`types`](validation.md#built-in-types)                                       | The built-in schema types.                                      |
 | [`convertRelations()`, `convertRelation()`](model.md#relation-helpers)        | Convert relation definitions to Objection.js relation mappings. |
 | [`getRelationClass()`, `isThroughRelationClass()`](model.md#relation-helpers) | Map relation type names to Objection.js relation classes.       |
-| [`addRelationSchemas()`](model.md#relation-helpers)                           | Adds the schemas of a model's relations to its properties.      |
 
 ## Command line
 
@@ -96,6 +93,6 @@ Main TypeScript types, besides the classes above:
 | `ModelProperty`, `ModelProperties`, `ModelRelation`, `ModelRelations`, `ModelHooks`, `ModelAsset(s)` | [Model definitions](model.md#definitions).                                              |
 | `GraphWriteOptions`                                                                                  | [Query builder](query-builder.md) options.                                              |
 | `StorageConfig`, `DiskStorageConfig`, `S3StorageConfig`                                              | [Storage](storage.md) configurations.                                                   |
-| `Schema`, `Keyword`, `Format`                                                                        | [Schemas](validator.md).                                                                |
+| `Schema`                                                                                             | [Schemas](validation.md#schemas).                                                       |
 | `Id`, `Page`, `SerializedModel`                                                                      | Ids, `range` results, and the JSON of models.                                           |
 | `FromModel`                                                                                          | [Instance types derived from definitions](../../guide/server/models.md#deriving-types). |

@@ -644,21 +644,12 @@ importers:
 
   packages/objection:
     dependencies:
-      '@ditojs/schema':
-        specifier: workspace:^
-        version: link:../schema
       '@ditojs/utils':
         specifier: workspace:^
         version: link:../utils
       '@types/multer':
         specifier: ^2.3.0
         version: 2.3.0
-      ajv:
-        specifier: ^8.20.0
-        version: 8.20.0
-      ajv-formats:
-        specifier: ^3.0.1
-        version: 3.0.1(ajv@8.20.0)
       bcryptjs:
         specifier: ^3.0.3
         version: 3.0.3

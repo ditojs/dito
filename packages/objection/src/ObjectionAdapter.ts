@@ -23,15 +23,12 @@ import { HttpError, type Adapter } from '@ditojs/server'
 import {
   AssetError,
   ResponseError,
-  ValidationError,
   type Application,
   type AssetFile,
   type Storage
 } from '@ditojs/app'
 import { generatedKeyRegExp, resolveFileUrl } from '@ditojs/app/internal'
-import { Validator } from './schema/Validator.ts'
 import { drivers } from './drivers/index.ts'
-import { convertSchema } from './schema/index.ts'
 import { DatabaseError } from './errors/index.ts'
 import {
   checkDuration,
@@ -51,7 +48,8 @@ import type {
 } from './models/Model.ts'
 import type { AssetModel } from './models/AssetModel.ts'
 import type { QueryBuilder } from './query/index.ts'
-import type { OrArrayOf, PlainObject, SchemaObject } from './types.ts'
+import type { z } from 'zod'
+import type { OrArrayOf, PlainObject } from './types.ts'
 
 // The values that the adapter keeps for the handling of a request:
 declare module '@ditojs/app' {
@@ -63,8 +61,6 @@ declare module '@ditojs/app' {
 }
 
 export type Models = Record<string, ModelClass>
-
-type ValidatorOptions = Parameters<Validator['compile']>[1]
 
 type Asset = InstanceType<typeof AssetModel>
 
@@ -90,7 +86,12 @@ export interface ObjectionAdapterOptions<$Models extends Models = Models> {
     typeParsers?: Record<number, (value: any) => any>
   }
   models?: $Models | ModelClass[]
-  validator?: Validator
+  /**
+   * Zod schemas by format name, which validate the string properties with the
+   * format of the same name, e.g.
+   * `{ slug: z.string().regex(/^[a-z0-9-]+$/, 'must be a slug') }`.
+   */
+  formats?: Record<string, z.ZodType>
   /** Nothing is logged if the logging of the application is turned off. */
   log?: {
     /**
@@ -172,7 +173,7 @@ export interface ObjectionAdapterOptions<$Models extends Models = Models> {
 }
 
 // The `adapter` of `createApi()` and `createUsers()` for the models of `app`,
-// with their knex, validator and asset records. `database` is its knex, or the
+// with their knex, formats and asset records. `database` is its knex, or the
 // transaction in transacted actions, for `Model.query(database)`.
 export function createObjectionAdapter<$Models extends Models = Models>(
   app: Application,
@@ -189,12 +190,12 @@ export class ObjectionAdapter<$Models extends Models = Models>
   declare app: Application
   declare knex: Knex.Knex
   declare models: $Models
-  declare validator: Validator
   // The options of the adapter, those of the assets with their defaults:
   declare config: Pick<
     ObjectionAdapterOptions,
     'knex' | 'session' | 'authentication'
   > & {
+    formats: NonNullable<ObjectionAdapterOptions['formats']>
     log: NonNullable<ObjectionAdapterOptions['log']>
     assets: Required<NonNullable<ObjectionAdapterOptions['assets']>>
   }
@@ -204,7 +205,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
     {
       knex,
       models,
-      validator,
+      formats = {},
       log = {},
       session,
       authentication,
@@ -215,6 +216,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
     this.app = app
     this.config = {
       knex,
+      formats,
       log: app.config.log.silent ? {} : log,
       session,
       authentication,
@@ -249,8 +251,6 @@ export class ObjectionAdapter<$Models extends Models = Models>
         usage: 'Use a duration up to 24 days, or `false` to turn it off.'
       }
     )
-    this.validator = validator || new Validator()
-    this.validator.adapter = this
     this.models = Object.create(null)
     this.setupKnex()
     if (models) {
@@ -363,12 +363,9 @@ export class ObjectionAdapter<$Models extends Models = Models>
       }
     }
     // Then, configure all models, which registers their relations with the
-    // related models, before their schemas with the foreign keys are added:
+    // related models and adds the foreign keys to their properties:
     for (const modelClass of models) {
       modelClass.configure(this)
-    }
-    for (const modelClass of models) {
-      this.validator.addSchema(modelClass.getJsonSchema())
     }
     this.logModels(models)
   }
@@ -378,8 +375,8 @@ export class ObjectionAdapter<$Models extends Models = Models>
       Object.values(this.models)
         .filter(modelClass => !modelClass.isInitialized)
         .map(async modelClass => {
-          // Compile the schema on setup, to throw on invalid schemas early:
-          this.validator.getAjv().getSchema(modelClass.getJsonSchema().$id)
+          // Convert the schema on setup, to throw on invalid schemas early:
+          modelClass._getValidationSchema({})
           // While `setup()` is used for internal dito things, `initialize()` is
           // called async and meant to be used by the user, without the need to
           // call `super.initialize()`.
@@ -468,41 +465,6 @@ export class ObjectionAdapter<$Models extends Models = Models>
       }
     }
     return assetConfig
-  }
-
-  compileJsonSchema(
-    jsonSchema: SchemaObject | null,
-    options?: ValidatorOptions
-  ) {
-    return jsonSchema
-      ? this.validator.compile(jsonSchema, options)
-      : null
-  }
-
-  compileDitoSchema(schema: SchemaObject, options?: ValidatorOptions) {
-    return this.compileJsonSchema(convertSchema(schema, options), options)
-  }
-
-  createValidationError({
-    type,
-    message,
-    errors,
-    options,
-    json
-  }: {
-    type: string
-    message?: string
-    errors: Parameters<Validator['parseErrors']>[0]
-    options?: { dataPath?: string }
-    json?: unknown
-  }) {
-    return new ValidationError({
-      type,
-      message,
-      errors: this.validator.parseErrors(errors, options),
-      // Only include the JSON data in the error if `log.errors.json`is set.
-      json: this.config.log.errors?.json ? json : undefined
-    })
   }
 
   createDatabaseError(error: DBError) {

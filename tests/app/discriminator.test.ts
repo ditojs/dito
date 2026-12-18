@@ -98,7 +98,7 @@ describe('Discriminator in model properties', () => {
       () => null,
       error => error
     )
-    return error?.data?.errors
+    return error?.errors
   }
 
   async function insertBook() {
@@ -132,10 +132,10 @@ describe('Discriminator in model properties', () => {
     const unknown = [{ type: 'heading', text: 'Title', subtitle: 'Sub' }]
     const errors = {
       'blocks/0': [
-        expect.objectContaining({
-          keyword: 'unevaluatedProperties',
-          params: { unevaluatedProperty: 'subtitle' }
-        })
+        {
+          keyword: 'unrecognized_keys',
+          message: 'must NOT have unevaluated properties'
+        }
       ]
     }
     expect(
@@ -155,10 +155,10 @@ describe('Discriminator in model properties', () => {
       )
     ).toEqual({
       caption: [
-        expect.objectContaining({
-          keyword: 'unevaluatedProperties',
-          params: { unevaluatedProperty: 'text' }
-        })
+        {
+          keyword: 'unrecognized_keys',
+          message: 'must NOT have unevaluated properties'
+        }
       ]
     })
   })
@@ -170,10 +170,10 @@ describe('Discriminator in model properties', () => {
       )
     ).toEqual({
       cover: [
-        expect.objectContaining({
-          keyword: 'unevaluatedProperties',
-          params: { unevaluatedProperty: 'color' }
-        })
+        {
+          keyword: 'unrecognized_keys',
+          message: 'must NOT have unevaluated properties'
+        }
       ]
     })
   })
@@ -184,12 +184,12 @@ describe('Discriminator in model properties', () => {
         Book.query().insert({ blocks: [{ type: 'video' }] } as any)
       )
     ).toEqual({
-      'blocks/0': expect.arrayContaining([
-        expect.objectContaining({
-          keyword: 'discriminator',
-          message: 'value of tag "type" must be in oneOf'
-        })
-      ])
+      'blocks/0/type': [
+        {
+          keyword: 'invalid_union',
+          message: 'must be one of the allowed values'
+        }
+      ]
     })
     const { id } = await insertBook()
     expect(
@@ -199,12 +199,7 @@ describe('Discriminator in model properties', () => {
           .patch({ cover: { url: 'cover.png' } } as any)
       )
     ).toEqual({
-      cover: expect.arrayContaining([
-        expect.objectContaining({
-          keyword: 'required',
-          params: { missingProperty: 'type' }
-        })
-      ])
+      'cover/type': [{ keyword: 'invalid_union', message: 'is required' }]
     })
   })
 })

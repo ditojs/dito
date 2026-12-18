@@ -83,7 +83,8 @@ status, as `DatabaseError`s with status 500 do.
 
 ## Error classes
 
-Dito.js throws its own errors for invalid data (`ValidationError`, 400),
+Dito.js throws its own errors for invalid data (the error of
+[`createValidationError()`](controllers.md#errors) and `ValidationError`, 400),
 database errors (`DatabaseError`), missing models (`NotFoundError`, 404),
 invalid query parameters, graphs and relations (`QueryBuilderError`,
 `GraphError`, `RelationError`, 400), and invalid files (`AssetError`, 400).
@@ -92,7 +93,7 @@ status.
 
 ## Validation errors
 
-`ValidationError`s hold the errors of each invalid value, keyed by the data
+Validation errors hold the errors of each invalid value, keyed by the data
 path of the value, and a `type` that tells what was validated, e.g.
 `'ModelValidation'` or `'FilterValidation'`:
 
@@ -102,13 +103,7 @@ path of the value, and a `type` that tells what was validated, e.g.
   "message": "The provided data for the Order model is not valid",
   "status": 400,
   "errors": {
-    "quantity": [
-      {
-        "message": "must be 1 or more",
-        "keyword": "minimum",
-        "params": { "comparison": ">=", "limit": 1 }
-      }
-    ]
+    "quantity": [{ "message": "must be 1 or more", "keyword": "too_small" }]
   }
 }
 ```

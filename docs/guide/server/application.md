@@ -19,9 +19,7 @@ export default app
 ```
 
 Besides the [configuration](configuration.md), the [models](models.md) and
-the [services](services.md), the constructor takes a `validator` with your own
-keywords and formats (see [Validation](validation.md#types-formats-and-keywords)),
-`events`, and `basePath`, the folder that relative paths start from, e.g. of
+the [services](services.md), the constructor takes `events`, and `basePath`, the folder that relative paths start from, e.g. of
 `migrations/`, `seeds/` and disk storages. The
 [`Application` API](../../api/server/application.md#constructor) lists all
 options. Storages aren't an option: the application creates them from
@@ -121,7 +119,7 @@ defined.
 - `app.getModel(name)`, `app.getService(name)` and `app.getStorage(name)`
   return what was registered, or `null`.
 - `app.models`, `app.services` and `app.storages` hold all of them.
-- `app.knex` is the Knex instance, `app.validator` the validator.
+- `app.knex` is the Knex instance.
 - `app.logger` is a [Pino](https://getpino.io/) logger.
 - `app.requestLocals` holds the `transaction` of the current request while a
   [transacted](controllers.md#transactions) action of an API with

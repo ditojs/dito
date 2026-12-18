@@ -1,5 +1,5 @@
 import { hyphenate } from '@ditojs/utils'
-import { ValidationError } from '@ditojs/app'
+import { HttpError } from '@ditojs/server'
 import { Model, type ModelProperty } from '@ditojs/objection'
 import '../../packages/admin/src/types/index.ts'
 import SchemaContext from '../../packages/admin/src/SchemaContext.ts'
@@ -10,8 +10,8 @@ import type { Api, Data } from '../../packages/admin/src/utils/types.ts'
 import { createTestApp } from '../utils/app.ts'
 
 // The properties that the admin derives from the fields of every type with a
-// value, validated by the server's real `Validator`, which compiles schemas in
-// strict mode and rejects keywords and formats that it doesn't know:
+// value, validated by the server's model validation, which rejects keywords and
+// formats that it doesn't know:
 const fields = {
   title: { type: 'text', required: true, maxLength: 20 },
   code: { type: 'text', minLength: 3, pattern: '^[A-Z]+$' },
@@ -126,7 +126,7 @@ describe('The properties of fields on the server', async () => {
     static properties = properties as Record<string, ModelProperty>
   }
 
-  // The app sets up the model with its validator:
+  // The app sets up the model and the schemas that validate it:
   const app = createTestApp({ models: { Entry } })
 
   afterAll(() => app.adapter.knex.destroy())
@@ -191,8 +191,8 @@ describe('The properties of fields on the server', async () => {
       Entry.fromJson({ ...valid, ...values })
       return []
     } catch (err) {
-      if (err instanceof ValidationError) {
-        return Object.keys(err.data!.errors as Data).sort()
+      if (err instanceof HttpError) {
+        return Object.keys(err.errors!).sort()
       } else {
         throw err
       }

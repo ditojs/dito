@@ -31,24 +31,24 @@ The model's properties as JSON schemas, extended by these keywords. The `id`
 property (`type: 'integer', primary: true`), the foreign keys of relations, and
 Objection's `#id` / `#ref` properties are added automatically.
 
-| Key            | Type                | Description                                                                                                                                                                                                                                                                                                                                                          |
-| -------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`         | `SchemaType`        | `'string'`, `'text'`, `'number'`, `'integer'`, `'boolean'`, `'object'`, `'array'`, `'null'`, `'date'`, `'datetime'`, `'timestamp'`, `'color'` (hex colors: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`), `'asset'` (an [asset file](storage.md#assetfileobject)), another [registered type](validator.md#types), or the name of a model, validated as that model's data. |
-| `required`     | `boolean`           | Requires a non-empty value: neither `null`, `undefined` nor `''`.                                                                                                                                                                                                                                                                                                    |
-| `default`      | `any`               | The default value. `'now()'` is only used by migrations, not by validation.                                                                                                                                                                                                                                                                                          |
-| `nullable`     | `boolean`           | Allows `null`, and makes the column nullable in migrations.                                                                                                                                                                                                                                                                                                          |
-| `primary`      | `boolean`           | Marks the primary key. Several primary properties form a composite key.                                                                                                                                                                                                                                                                                              |
-| `foreign`      | `boolean`           | Marks a foreign key; migrations add a reference to the related table.                                                                                                                                                                                                                                                                                                |
-| `version`      | `boolean`           | Marks the property that holds the model's version, a `timestamp` or an `integer`. Every update writes the next version, and saves of records that changed since they were loaded fail, see [Stale saves](../../guide/server/controllers.md#stale-saves).                                                                                                             |
-| `index`        | `boolean`           | Adds an index in migrations.                                                                                                                                                                                                                                                                                                                                         |
-| `unique`       | `boolean \| string` | Adds a unique constraint in migrations. Properties with the same string share one constraint.                                                                                                                                                                                                                                                                        |
-| `unsigned`     | `boolean`           | Makes an integer column unsigned in migrations.                                                                                                                                                                                                                                                                                                                      |
-| `computed`     | `boolean`           | A value that has no column, set by a getter or a `select … as`. Removed before writing to the database.                                                                                                                                                                                                                                                              |
-| `hidden`       | `boolean`           | Removed when converting to JSON, e.g. for secrets.                                                                                                                                                                                                                                                                                                                   |
-| `specificType` | `string`            | A database-specific column type for migrations.                                                                                                                                                                                                                                                                                                                      |
+| Key            | Type                | Description                                                                                                                                                                                                                                                                                                           |
+| -------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`         | `SchemaType`        | `'string'`, `'text'`, `'number'`, `'integer'`, `'boolean'`, `'object'`, `'array'`, `'null'`, `'date'`, `'datetime'`, `'timestamp'`, `'color'` (hex colors: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`), `'asset'` (an [asset file](storage.md#assetfileobject)), or the name of a model, validated as that model's data. |
+| `required`     | `boolean`           | Requires a non-empty value: neither `null`, `undefined` nor `''`.                                                                                                                                                                                                                                                     |
+| `default`      | `any`               | The default value. `'now()'` is only used by migrations, not by validation.                                                                                                                                                                                                                                           |
+| `nullable`     | `boolean`           | Allows `null`, and makes the column nullable in migrations.                                                                                                                                                                                                                                                           |
+| `primary`      | `boolean`           | Marks the primary key. Several primary properties form a composite key.                                                                                                                                                                                                                                               |
+| `foreign`      | `boolean`           | Marks a foreign key; migrations add a reference to the related table.                                                                                                                                                                                                                                                 |
+| `version`      | `boolean`           | Marks the property that holds the model's version, a `timestamp` or an `integer`. Every update writes the next version, and saves of records that changed since they were loaded fail, see [Stale saves](../../guide/server/controllers.md#stale-saves).                                                              |
+| `index`        | `boolean`           | Adds an index in migrations.                                                                                                                                                                                                                                                                                          |
+| `unique`       | `boolean \| string` | Adds a unique constraint in migrations. Properties with the same string share one constraint.                                                                                                                                                                                                                         |
+| `unsigned`     | `boolean`           | Makes an integer column unsigned in migrations.                                                                                                                                                                                                                                                                       |
+| `computed`     | `boolean`           | A value that has no column, set by a getter or a `select … as`. Removed before writing to the database.                                                                                                                                                                                                               |
+| `hidden`       | `boolean`           | Removed when converting to JSON, e.g. for secrets.                                                                                                                                                                                                                                                                    |
+| `specificType` | `string`            | A database-specific column type for migrations.                                                                                                                                                                                                                                                                       |
 
-The keywords of the [validator](validator.md), e.g. `validate`,
-`validateAsync`, `instanceof`, `range` and `relate`, are available as well.
+The keywords of [model validation](validation.md#schemas), e.g. `validate`,
+`instanceof`, `range` and `decimals`, are available as well.
 
 ```js
 static properties = {
@@ -340,8 +340,8 @@ const book = Book.fromJson(json, options?)
 const book = await Book.fromJson(json, { async: true })
 ```
 
-Objection.js' `fromJson()`. With `async: true`, asynchronous validation
-(`validateAsync`) is supported and a promise is returned.
+Objection.js' `fromJson()`. With `async: true`, async `validate()` functions
+run too, and a promise is returned.
 
 #### Parameters
 
@@ -540,18 +540,12 @@ Creates the [`NotFoundError`](errors.md) of `findById()`, `…ById()` and
 static createValidationError({ type, message, errors, options, json })
 ```
 
-Creates the errors of validation (`ValidationError`, through
-[`app.createValidationError()`](application.md#createvalidationerror)), relation
-expressions (`RelationError`) and invalid graphs (`GraphError`). _Hook._
-
-### `static` createValidator()
-
-```js
-static createValidator()
-```
-
-Returns `app.validator`, shared by all models so that their schemas can
-reference each other.
+Creates the errors of relation expressions (`RelationError`) and invalid
+graphs (`GraphError`), and with `type: 'ModelValidation'` and Zod's `issues`
+the error of [`createValidationError()`](controllers.md#createvalidationerror)
+of model validation. It prefixes the paths of the issues with the data path of
+nested models in `options.dataPath`, and holds the validated data in
+`data.json` when `log.errors.json` of the adapter is set. _Hook._
 
 ### `static` propertyNameToColumnName() / columnNameToPropertyName()
 
@@ -656,8 +650,10 @@ await book.$validate(json, { async: true })
 ```
 
 Validates `json` (default: the instance) against the model's schema; with
-`graph: true` including relations, else without them. Asynchronous keywords
-(`validateAsync`) only run with `async: true`, which returns a promise.
+`graph: true` including relations, else without them. Async `validate()`
+functions only run with `async: true`, which returns a promise. Calls
+`$beforeValidate(jsonSchema, json, options)` first if the model defines it,
+which may change `json`; a schema that it returns is ignored.
 `skipValidation: true` returns `json` unvalidated. Returns The validated data,
 or a promise of it.
 
@@ -735,22 +731,20 @@ import {
   convertRelations,
   convertRelation,
   getRelationClass,
-  isThroughRelationClass,
-  addRelationSchemas
+  isThroughRelationClass
 } from '@ditojs/objection'
 ```
 
 The functions that turn [`relations`](#static-relations) into Objection.js
-relation mappings and schemas. Models call them; they're exported for tools
+relation mappings. Models call them; they're exported for tools
 that work with relation definitions directly.
 
-| Function                                               | Description                                                                                                                                                                                             |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `convertRelations(ownerModelClass, relations, models)` | Converts all relation definitions of a model to relation mappings, keyed by name. Errors are thrown as `RelationError`s naming the relation.                                                            |
-| `convertRelation(relation, models)`                    | Converts one relation definition. `models` maps model names to classes, to resolve `from`, `to`, `through` and `modelClass`.                                                                            |
-| `getRelationClass(relation)`                           | The Objection.js relation class of a relation type name (`'hasMany'`) or class name (`'HasManyRelation'`), or the relation class itself. `undefined` for unknown names, `null` for other values.        |
-| `isThroughRelationClass(relationClass)`                | Whether the class is `ManyToManyRelation` or `HasOneThroughRelation` (returns the class, or `undefined`).                                                                                               |
-| `addRelationSchemas(modelClass, properties)`           | Adds a schema property for each relation of the model to `properties` and returns it: an array for many-relations, `null` allowed for one-relations, references allowed unless the relation is `owner`. |
+| Function                                               | Description                                                                                                                                                                                      |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `convertRelations(ownerModelClass, relations, models)` | Converts all relation definitions of a model to relation mappings, keyed by name. Errors are thrown as `RelationError`s naming the relation.                                                     |
+| `convertRelation(relation, models)`                    | Converts one relation definition. `models` maps model names to classes, to resolve `from`, `to`, `through` and `modelClass`.                                                                     |
+| `getRelationClass(relation)`                           | The Objection.js relation class of a relation type name (`'hasMany'`) or class name (`'HasManyRelation'`), or the relation class itself. `undefined` for unknown names, `null` for other values. |
+| `isThroughRelationClass(relationClass)`                | Whether the class is `ManyToManyRelation` or `HasOneThroughRelation` (returns the class, or `undefined`).                                                                                        |
 
 ```js
 const mapping = convertRelation(

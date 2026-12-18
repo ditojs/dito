@@ -1,19 +1,16 @@
-import type * as objection from 'objection'
 import type { Application } from '@ditojs/app'
 import type { ObjectionAdapter } from '../ObjectionAdapter.ts'
-import type { Validator } from './Validator.ts'
 import type { SchemaType } from './schema.ts'
 import type { LiteralUnion, OrArrayOf } from '../types.ts'
 
-/* ---------------------- Extended from Ajv JSON Schema --------------------- */
+/* -------------------- Extended from JSON Schema types -------------------- */
 
 /**
- * Dito.js JSON Schema type, extending the AJV JSON Schema type with
- * Dito.js-specific validation keywords (`validate`, `validateAsync`,
- * `instanceof`).
+ * Dito.js JSON Schema type, extending the JSON Schema type with Dito.js'
+ * keywords (`validate`, `instanceof`). Models validate their data with Zod
+ * schemas that Dito.js generates from it.
  *
- * Used throughout the framework for model property definitions, action
- * parameters, and response schemas.
+ * Used throughout the framework for model property definitions.
  *
  * @template $Value - The TypeScript type that this schema validates against.
  *
@@ -22,42 +19,23 @@ import type { LiteralUnion, OrArrayOf } from '../types.ts'
  * const schema: Schema<string> = {
  *   type: 'string',
  *   minLength: 1,
- *   validate: ({ data, app }) => typeof data === 'string'
+ *   validate: ({ data }) => data.trim() === data
  * }
  * ```
  */
 export type Schema<$Value = any> = JSONSchemaType<$Value> & {
-  // keywords/_validate.js
+  /**
+   * Checks the value as a Zod refinement does: returning `false` or throwing
+   * fails, with the message of the thrown error. Async functions only run in
+   * async validation.
+   */
   validate?: (params: {
     data: $Value
-    parentData: object | unknown[]
-    rootData: object | unknown[]
-    instancePath: string
-    parentIndex?: number
-    parentKey?: string
-    ctx: objection.ValidatorContext
     app: Application
     adapter: ObjectionAdapter
-    validator: Validator
-    options: unknown
-  }) => boolean | void
+    options: { patch: boolean; async: boolean; graph: boolean }
+  }) => boolean | void | Promise<boolean | void>
 
-  // keywords/_validate.js
-  validateAsync?: (params: {
-    data: $Value
-    parentData: object | unknown[]
-    rootData: object | unknown[]
-    instancePath: string
-    parentIndex?: number
-    parentKey?: string
-    ctx: objection.ValidatorContext
-    app: Application
-    adapter: ObjectionAdapter
-    validator: Validator
-    options: unknown
-  }) => Promise<boolean | void>
-
-  // keywords/_instanceof.js
   /**
    * Validates whether the value is an instance of at least one of the passed
    * types.
@@ -113,10 +91,7 @@ type JSONType<
 interface NumberKeywords {
   minimum?: number
   maximum?: number
-  exclusiveMinimum?: number
-  exclusiveMaximum?: number
   multipleOf?: number
-  format?: string
   range?: [number, number]
   decimals?: number | '*'
 }
@@ -127,19 +102,16 @@ interface StringKeywords {
   format?: LiteralUnion<
     | 'date'
     | 'time'
-    | 'uri'
-    | 'uri-reference'
-    | 'uri-template'
+    | 'date-time'
     | 'email'
+    | 'uri'
+    | 'url'
+    | 'uuid'
     | 'hostname'
     | 'ipv4'
     | 'ipv6'
-    | 'uuid'
-    | 'json-pointer'
-    | 'relative-json-pointer'
-    | 'datetime'
-    | 'timestamp'
     | 'color'
+    | 'empty'
   >
 }
 
@@ -222,13 +194,8 @@ type UncheckedJSONSchemaType<T, IsPartial extends boolean> = (
                       false
                     >[]
                     items?: UncheckedJSONSchemaType<T[0], false> | false
-                    contains?: UncheckedPartialSchema<T[0]>
                     minItems?: number
                     maxItems?: number
-                    minContains?: number
-                    maxContains?: number
-                    uniqueItems?: true
-                    additionalItems?: never
                   }
                 : T extends Record<string, any>
                   ? {
@@ -236,9 +203,7 @@ type UncheckedJSONSchemaType<T, IsPartial extends boolean> = (
                       additionalProperties?:
                         | boolean
                         | UncheckedJSONSchemaType<T[string], false>
-                      unevaluatedProperties?:
-                        | boolean
-                        | UncheckedJSONSchemaType<T[string], false>
+                      unevaluatedProperties?: boolean
                       properties?: IsPartial extends true
                         ? Partial<UncheckedPropertiesSchema<T>>
                         : UncheckedPropertiesSchema<T>
@@ -246,25 +211,6 @@ type UncheckedJSONSchemaType<T, IsPartial extends boolean> = (
                         string,
                         UncheckedJSONSchemaType<T[string], false>
                       >
-                      propertyNames?: Omit<
-                        UncheckedJSONSchemaType<string, false>,
-                        'type'
-                      > & {
-                        type?: 'string'
-                      }
-                      dependencies?: {
-                        [K in keyof T]?:
-                          | Readonly<(keyof T)[]>
-                          | UncheckedPartialSchema<T>
-                      }
-                      dependentRequired?: {
-                        [K in keyof T]?: Readonly<(keyof T)[]>
-                      }
-                      dependentSchemas?: {
-                        [K in keyof T]?: UncheckedPartialSchema<T>
-                      }
-                      minProperties?: number
-                      maxProperties?: number
                     } & (IsPartial extends true
                       ? {
                           required: Readonly<(keyof T)[] | boolean>
@@ -289,16 +235,11 @@ type UncheckedJSONSchemaType<T, IsPartial extends boolean> = (
       allOf?: Readonly<UncheckedPartialSchema<T>[]>
       anyOf?: Readonly<UncheckedPartialSchema<T>[]>
       oneOf?: Readonly<UncheckedPartialSchema<T>[]>
-      if?: UncheckedPartialSchema<T>
-      then?: UncheckedPartialSchema<T>
-      else?: UncheckedPartialSchema<T>
-      not?: UncheckedPartialSchema<T>
     })
 ) & {
   [keyword: string]: any
   $id?: string
   $ref?: string
-  $defs?: Record<string, UncheckedJSONSchemaType<any, false>>
   definitions?: Record<string, UncheckedJSONSchemaType<any, false>>
 }
 

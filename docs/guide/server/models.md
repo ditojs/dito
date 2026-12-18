@@ -134,8 +134,7 @@ A few things to know about types:
 - `default: 'now()'` is a database default only: migrations use the current
   time, validation ignores it.
 
-[Validation](validation.md#types-formats-and-keywords) explains how to register
-your own types.
+[Validation](validation.md#formats) explains how to add your own formats.
 
 ### Automatic properties
 
@@ -162,9 +161,8 @@ Objects with `properties` don't accept other properties: inserting a book with
 a property that isn't defined fails validation. The same goes for objects
 combined from parts with `allOf`, `anyOf` or `oneOf`, and for references to
 [definitions](#reusable-schemas). Set `unevaluatedProperties: true` on an
-object schema to allow them. The
-[schema extensions](../../api/server/validator.md#schema-extensions) list
-where Dito.js closes schemas.
+object schema to allow them. [Objects](../../api/server/validation.md#objects)
+lists where Dito.js closes schemas.
 
 Data stored earlier can still hold properties that were removed from a schema
 since. Saving it fails validation, so declare the properties that code writes.
@@ -580,8 +578,8 @@ Dito.js models:
   are inherited and merged along the class chain.
 - Relations reference models and properties (`'Book.authorId'`), not tables
   and columns, and don't need the related model classes to be imported.
-- Validation uses one Ajv instance shared by all models, with Dito.js'
-  keywords, formats and types.
+- Validation uses Zod schemas that Dito.js generates from the properties, see
+  [Validation](validation.md).
 - The query builder adds shapes with `find()`, and graph methods, and
   common query methods are available directly on the model class.
 - Relations are reachable through `$name` accessors.

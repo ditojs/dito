@@ -1,4 +1,5 @@
-import { NotFoundError, ValidationError } from '@ditojs/app'
+import { NotFoundError } from '@ditojs/app'
+import { HttpError } from '@ditojs/server'
 import {
   Model,
   DatabaseError,
@@ -630,8 +631,8 @@ describe('Dito.js graph handling', () => {
         const error = await Book.query()
           .insertGraph(data)
           .catch(error => error)
-        expect(error).toBeInstanceOf(ValidationError)
-        return Object.keys(error.data.errors)
+        expect(error).toBeInstanceOf(HttpError)
+        return Object.keys(error.errors)
       }
       const chapters = [{ title: 'Prologue' }, { title: 42 }]
       expect(await getErrorPaths({ title: 'Earthsea', chapters })).toEqual([

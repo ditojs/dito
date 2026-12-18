@@ -10,7 +10,6 @@ export * from './query/index.ts'
 export * from './schema/index.ts'
 export * from './mixins/index.ts'
 export * from './errors/index.ts'
-export * from './schema/Validator.ts'
 export type { KnexHelper } from './lib/KnexHelper.ts'
 export {
   defineDateRangeFilter,
