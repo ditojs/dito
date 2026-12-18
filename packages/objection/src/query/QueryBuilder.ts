@@ -314,7 +314,7 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
     return super[method](data)
   }
 
-  find(shape: Shape) {
+  find(shape: Shape | string) {
     applyShape(this as unknown as PublicQueryBuilder<Model>, shape)
     return this
   }

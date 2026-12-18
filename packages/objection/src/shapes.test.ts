@@ -1,4 +1,4 @@
-import { Model, type ModelProperties } from './index.ts'
+import { Model, type ModelProperties, type ModelShapes } from './index.ts'
 import { applyShape, mergeShapes, type Shape } from './shapes.ts'
 import {
   createTestApp,
@@ -15,7 +15,13 @@ class Author extends Model {
   static override relations: any = {
     books: { relation: 'hasMany', from: 'Author.id', to: 'Book.authorId' }
   }
+
+  static override shapes: ModelShapes = {
+    names: { columns: { name: true } }
+  }
 }
+
+let earliestYear = 1843
 
 class Book extends Model {
   static override properties: ModelProperties = {
@@ -32,6 +38,19 @@ class Book extends Model {
       to: 'Tag.id',
       through: { from: 'BookTag.bookId', to: 'BookTag.tagId' }
     }
+  }
+
+  static override shapes: ModelShapes = {
+    titles: { columns: { title: true }, orderBy: { title: 'asc' } },
+    withAuthor: {
+      columns: { title: true },
+      with: { author: 'names' },
+      where: { year: 1843 }
+    },
+    recent: () => ({
+      columns: { title: true },
+      where: { year: { gte: earliestYear } }
+    })
   }
 }
 
@@ -68,7 +87,7 @@ describe('shapes', () => {
 
   afterAll(() => destroyTestApp(app))
 
-  const find = async (model: typeof Model, shape: Shape) =>
+  const find = async (model: typeof Model, shape: Shape | string) =>
     JSON.parse(JSON.stringify(await applyShape(model.query(), shape)))
 
   const findTitles = async (where: Shape['where']) => {
@@ -266,6 +285,43 @@ describe('shapes', () => {
           })
         )
       ).toEqual([{ title: 'Notes' }, { title: 'Engines' }])
+    })
+  })
+
+  describe('named shapes', () => {
+    it('finds with the shape that the model names', async () => {
+      expect(await find(Book, 'titles')).toEqual([
+        { title: 'Anonymous' },
+        { title: 'Engines' },
+        { title: 'Notes' }
+      ])
+      expect(JSON.parse(JSON.stringify(await Book.find('titles')))).toEqual(
+        await find(Book, 'titles')
+      )
+    })
+
+    it('loads relations with the shapes that their models name', async () => {
+      expect(await find(Book, 'withAuthor')).toEqual([
+        { title: 'Engines', author: { name: 'Ada' } }
+      ])
+    })
+
+    it('calls shapes that are functions on each use', async () => {
+      expect(await find(Book, 'recent')).toEqual([{ title: 'Engines' }])
+      earliestYear = 1844
+      expect(await find(Book, 'recent')).toEqual([])
+    })
+
+    it('rejects names that the model does not have', async () => {
+      expect(() => applyShape(Book.query(), 'names')).toThrow(
+        `Unknown shape of the model 'Book': 'names'.`
+      )
+      expect(() => applyShape(Book.query(), 'toString')).toThrow(
+        `Unknown shape of the model 'Book': 'toString'.`
+      )
+      await expect(find(Book, { with: { author: 'titles' } })).rejects.toThrow(
+        `Unknown shape of the model 'Author': 'titles'.`
+      )
     })
   })
 

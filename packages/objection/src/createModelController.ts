@@ -75,15 +75,15 @@ export function createModelController(
     applyShape(
       createModelQuery(context),
       mergeShapes(
-        resolveFind(definition.find, context),
-        resolveFind(find, context)
+        resolveFind(model, definition.find, context),
+        resolveFind(model, find, context)
       )
     )
 
   // Also custom actions and saves only work on records that the controller
   // finds: those of its relation, within `where` of its `find`.
   const checkRecord = async (context: RequestContext, id: any) => {
-    const shape = resolveFind(definition.find, context)
+    const shape = resolveFind(model, definition.find, context)
     if (relation || shape?.where) {
       await applyShape(createModelQuery(context), getCheckShape(model, shape))
         .findById(id)

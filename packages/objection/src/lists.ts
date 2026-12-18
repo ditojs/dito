@@ -22,7 +22,11 @@ export function getListOptions(options?: ListOptions) {
 }
 
 function isFind(options: ListOptions): options is Find {
-  return isFunction(options) || !('find' in options || 'maxRows' in options)
+  return (
+    isFunction(options) ||
+    isString(options) ||
+    !('find' in options || 'maxRows' in options)
+  )
 }
 
 // Declare an action that lists the records of its controller, with its own

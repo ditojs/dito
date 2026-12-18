@@ -34,12 +34,13 @@ Differences to Objection.js that apply to all queries:
 query.find(shape)
 ```
 
-Applies a [shape](controllers.md#shapes) to the query: the properties and
+Applies a [shape](controllers.md#shapes), or the one that the model
+[names](model.md#static-shapes) so, to the query: the properties and
 relations it loads, the records it finds and their order. Each call adds to the
 query, so that it also chains with `findById()`, on related queries and on
 writes such as `patch()`. Also available as
 [`Model.find()`](model.md#query-short-cuts). Returns `this`. Throws for keys
-and values that shapes don't support.
+and values that shapes don't support, and for unknown names.
 
 ```js
 const book = await Book.query()

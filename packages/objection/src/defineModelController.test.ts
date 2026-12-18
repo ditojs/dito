@@ -4,7 +4,7 @@ import {
   type HandlerContext,
   type RequestContext
 } from '@ditojs/server'
-import { Model, type ModelProperties } from './index.ts'
+import { Model, type ModelProperties, type ModelShapes } from './index.ts'
 import {
   createTestApp,
   createTestDatabase,
@@ -26,6 +26,11 @@ class Author extends Model {
   static override properties: ModelProperties = {
     name: { type: 'string', required: true, unique: 'name' },
     secret: { type: 'string', nullable: true, hidden: true }
+  }
+
+  static override shapes: ModelShapes = {
+    startingWithA: { where: { name: { like: 'A%' } } },
+    names: { columns: { name: true } }
   }
 }
 
@@ -324,6 +329,22 @@ describe('defineModelController()', () => {
     })
     expect((await request('GET', 'authors')).data).toEqual([])
     expect((await request('GET', 'authors/names')).data).toEqual([
+      { name: 'Ada' }
+    ])
+  })
+
+  it('takes the names of shapes of the model for `find`', async () => {
+    const request = createAuthorsRequest({
+      find: 'startingWithA',
+      actions: {
+        'get names': defineListAction('names'),
+        'get first': ({ fetchRecords }) => fetchRecords({ find: 'names' })
+      }
+    })
+    expect((await request('GET', 'authors/names')).data).toEqual([
+      { name: 'Ada' }
+    ])
+    expect((await request('GET', 'authors/first')).data).toEqual([
       { name: 'Ada' }
     ])
   })

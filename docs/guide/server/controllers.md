@@ -625,6 +625,10 @@ loads of them. It is a shape, plain data with these keys, all optional:
   whatever it names.
 - `with` names the relations to load, each with a shape of its own, which can
   have all of these keys again. `true` loads all properties of a relation.
+
+Instead of a shape, `find` and a relation in `with` also take the name of one
+of the [shapes of the model](queries.md#named-shapes): `find: 'listed'`.
+
 - `where` holds the conditions by property, which all have to hold:
   `{ customerId: 1 }`. An object compares with `eq`, `ne`, `gt`, `gte`, `lt`,
   `lte`, `in`, `notIn`, `like`, `notLike`, `ilike`, `notIlike`,

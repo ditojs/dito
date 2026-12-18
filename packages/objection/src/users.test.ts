@@ -12,6 +12,7 @@ import {
   SessionModel,
   UserModel,
   type ModelProperties,
+  type ModelShapes,
   type ModelRelations
 } from './index.ts'
 import { TOTP } from 'otpauth'
@@ -37,6 +38,10 @@ class Member extends UserModel {
   static override properties: ModelProperties = {
     teamId: { type: 'integer', nullable: true },
     roles: { type: 'array', items: { type: 'string' }, nullable: true }
+  }
+
+  static override shapes: ModelShapes = {
+    withRoles: { columns: { roles: true } }
   }
 }
 
@@ -535,7 +540,7 @@ describe('users of Objection models', () => {
   })
 
   describe('with `find`', () => {
-    const createMembers = (find: Shape) =>
+    const createMembers = (find: Shape | string) =>
       createUsers(Member, {
         adapter: app.adapter,
         secrets: ['cookie secret'],
@@ -554,15 +559,18 @@ describe('users of Objection models', () => {
       expect(user).toMatchObject({ id: ada.id })
     })
 
-    it('loads its columns, and those that logins need', async () => {
-      const members = createMembers({ columns: { roles: true } })
-      const user = await members.verifyLogin('ada', 'open sesame')
-      expect(user!.toJSON()).toEqual({
-        id: ada.id,
-        username: 'ada',
-        roles: ['editor']
-      })
-    })
+    it.each([[{ columns: { roles: true as const } }], ['withRoles']])(
+      'loads the columns of %j, and those that logins need',
+      async find => {
+        const members = createMembers(find)
+        const user = await members.verifyLogin('ada', 'open sesame')
+        expect(user!.toJSON()).toEqual({
+          id: ada.id,
+          username: 'ada',
+          roles: ['editor']
+        })
+      }
+    )
   })
 
   it('finds users by id, also for ids of no user', async () => {
