@@ -5,7 +5,7 @@ export class ResponseError extends Error {
   declare status: number
   /**
    * Whether the message and data are meant for the client. With `false`, the
-   * client receives a generic message, unless `config.env` is `'development'`.
+   * client receives a generic message.
    */
   declare expose?: boolean
   /** Additional error data, e.g. its `code`, sent along with the message. */

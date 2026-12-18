@@ -43,8 +43,8 @@ hono.route(
 - `get`, `post`, `get :id`, `patch :id` and `delete :id` have default handlers.
 - `get`, `get :id` and `delete :id` take the query parameters `scope`, `filter`,
   `order`, `range`, `limit` and `offset`.
-- `scope`, `allowScope`, `allowParam`, `graph` and `delta` work
-  as in the model controllers of `@ditojs/app`. An action can have its own
+- `scope`, `allowScope`, `allowParam`, `graph` and `delta` are settings of
+  the controller. An action can have its own
   `scope`, and `patch :id` its own `delta`, in place of the controller's.
 - In actions that start with `:id`, `id` is the id of the path in the type of the
   model's id, and `getRecord()` loads the record through the action's `scope`, or
