@@ -16,7 +16,7 @@ import {
   type PasswordResetOptions
 } from './passwordReset.ts'
 import { login, setPassword, verifyLogin } from './passwords.ts'
-import { getSession } from './sessions.ts'
+import { getPasswordFingerprint, getSession } from './sessions.ts'
 import { createTotp, type TotpOptions } from './totp.ts'
 import {
   getUserIdentifier,
@@ -132,6 +132,7 @@ export function defineUserActions<U extends AuthUser>({
           const session = getSession(c)
           session.value.pendingLogin = {
             user: getUserIdentifier(source, user),
+            passwordFingerprint: getPasswordFingerprint(user.hash),
             expires: Date.now() + authenticationTimeout
           }
           session.regenerate()
@@ -275,7 +276,14 @@ export function defineUserActions<U extends AuthUser>({
             throw createAuthError('Missing or expired login', 400)
           }
           const user = await source.findById(parsed.id)
-          if (!user) throw createAuthError('Code is incorrect')
+          // The password of the first step has to be the current one still:
+          if (
+            !user ||
+            pendingLogin!.passwordFingerprint !==
+            getPasswordFingerprint(user.hash)
+          ) {
+            throw createAuthError('Code is incorrect')
+          }
           await totp.verifyCode(user, code)
           delete session.value.pendingLogin
           return completeLogin(c, user)

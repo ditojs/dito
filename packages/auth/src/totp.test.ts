@@ -234,6 +234,19 @@ describe('totp()', () => {
     ).toMatchObject({ status: 401, data: { message: 'Code is incorrect' } })
   })
 
+  it('rejects the codes of pending logins once the password changed', async () => {
+    await setUpTotp()
+    expect((await login(other)).data).toEqual({ codeRequired: true })
+    expect(
+      (await client.post('/admins/password', { password: 'another secret' }))
+        .status
+    ).toBe(204)
+    vi.advanceTimersByTime(30_000)
+    expect(
+      await other.post('/admins/login-code', { code: generate() })
+    ).toMatchObject({ status: 401, data: { message: 'Code is incorrect' } })
+  })
+
   it('rejects the codes of pending logins of deleted users', async () => {
     await setUpTotp()
     await login(other)
