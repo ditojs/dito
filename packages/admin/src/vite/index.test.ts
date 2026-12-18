@@ -10,6 +10,10 @@ import {
 } from 'vite'
 import { defineAdminViteConfig } from './index.ts'
 
+// What Vite calls the config with, to build and to serve:
+const buildEnv = { command: 'build', mode: 'production' } as const
+const serveEnv = { command: 'serve', mode: 'development' } as const
+
 describe('defineAdminViteConfig()', () => {
   const root = path.join(import.meta.dirname, '../test/admin-app')
   let dist: string
@@ -22,7 +26,7 @@ describe('defineAdminViteConfig()', () => {
         base: '/admin',
         build: { outDir: dist },
         logLevel: 'silent'
-      })
+      })(buildEnv)
     )
   }, 30000)
 
@@ -38,7 +42,7 @@ describe('defineAdminViteConfig()', () => {
           base: '/admin',
           build: { outDir: path.join(folder, 'dist') },
           logLevel: 'silent'
-        })
+        })(buildEnv)
       )
       return await fs.readdir(path.join(folder, 'dist', 'views'))
     } finally {
@@ -51,6 +55,30 @@ describe('defineAdminViteConfig()', () => {
     expect.stringMatching(/^views-.*\.css$/),
     expect.stringMatching(/^views-.*\.js$/)
   ]
+
+  it('defines the config for the mode of Vite', async () => {
+    const getConfig = defineAdminViteConfig({ root, base: '/admin' })
+    const built = await getConfig(buildEnv)
+    expect(built.mode).toBe('production')
+    expect(built.build!.rolldownOptions).toBeDefined()
+    const served = await getConfig(serveEnv)
+    expect(served.mode).toBe('development')
+    expect(served.build).toEqual({})
+  })
+
+  it('resolves `build.outDir` against the working directory', async () => {
+    const getOutDir = async (outDir?: string) =>
+      (
+        await defineAdminViteConfig({
+          root,
+          base: '/admin',
+          build: { outDir }
+        })(buildEnv)
+      ).build!.outDir
+    expect(await getOutDir('dist/admin')).toBe(path.resolve('dist/admin'))
+    expect(await getOutDir(dist)).toBe(dist)
+    expect(await getOutDir()).toBeUndefined()
+  })
 
   it('builds the views and their styles into files of their own', async () => {
     expect(await fs.readdir(path.join(dist, 'views'))).toEqual(viewsFiles)
@@ -99,14 +127,14 @@ describe('defineAdminViteConfig()', () => {
     }
   })
   it(`adds the lists of the app's config to the default ones`, async () => {
-    const options = { root, base: '/admin', mode: 'development' } as const
-    const defaults = await defineAdminViteConfig(options)
+    const options = { root, base: '/admin' }
+    const defaults = await defineAdminViteConfig(options)(serveEnv)
     const config = await defineAdminViteConfig({
       ...options,
       plugins: [{ name: 'catalog' }],
       optimizeDeps: { exclude: ['catalog-utils'] },
       resolve: { alias: [{ find: '#views', replacement: '/views' }] }
-    })
+    })(serveEnv)
     const getNames = ({ plugins }: InlineConfig) =>
       (plugins as (Plugin | null)[]).map(plugin => plugin?.name)
     expect(getNames(config)).toEqual([...getNames(defaults), 'catalog'])
@@ -124,7 +152,9 @@ describe('defineAdminViteConfig()', () => {
   it('defines the config for roots that only exist when building', async () => {
     // Tools load the config from other directories, e.g. knip:
     const root = path.join(os.tmpdir(), 'dito-admin-missing')
-    const config = await defineAdminViteConfig({ root, base: '/admin' })
+    const config = await defineAdminViteConfig({ root, base: '/admin' })(
+      buildEnv
+    )
     expect(config.root).toBe(root)
   })
 
@@ -214,10 +244,8 @@ describe('defineAdminViteConfig()', () => {
     ) {
       const root = path.join(dir, 'app')
       const server = await createServer({
-        ...(await defineAdminViteConfig({
-          ...config,
-          root,
-          base: '/admin',
+        ...(await defineAdminViteConfig({ ...config, root, base: '/admin' })({
+          command: 'serve',
           mode
         })),
         logLevel: 'silent',
@@ -298,9 +326,8 @@ describe('defineAdminViteConfig()', () => {
     async function getExcludedPackages() {
       const config = await defineAdminViteConfig({
         root: path.join(dir, 'app'),
-        base: '/admin',
-        mode: 'development'
-      })
+        base: '/admin'
+      })(serveEnv)
       return config.optimizeDeps!.exclude
     }
 

@@ -7,8 +7,8 @@ import { contextStorage } from 'hono/context-storage'
 import type { HttpBindings } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { RESPONSE_ALREADY_SENT } from '@hono/node-server/utils/response'
-import type { InlineConfig, ViteDevServer } from 'vite'
-import { asArray, isArray, isString } from '@ditojs/utils'
+import type { InlineConfig, UserConfigFn, ViteDevServer } from 'vite'
+import { asArray, isArray, isFunction, isString } from '@ditojs/utils'
 import {
   isAuthorized,
   type Authorize,
@@ -36,13 +36,13 @@ export interface CreateAdminOptions {
   // anyone, a role or a list of roles, of which the user needs one, or a
   // function of `c`. Denied requests get 401, or 403 with a user.
   authorize: Authorize
-  // The Vite config of development, or the path of its file, such as one
-  // that exports `defineAdminViteConfig()` from `@ditojs/admin/vite`.
+  // The Vite config of development, such as `defineAdminViteConfig()` from
+  // `@ditojs/admin/vite`, or the path of the file that exports it.
   // With it, Vite serves the admin's sources, which needs the Node server of
   // `@hono/node-server`. Vite's own urls, such as `/@fs/`, stay open, so only
   // use it in development. The HMR websocket listens on its `server.port`, by
   // default a free one.
-  vite?: InlineConfig | string
+  vite?: InlineConfig | UserConfigFn | string
 }
 
 export type AdminServer = Hono<DitoEnv> & {
@@ -157,22 +157,25 @@ const buildFilePattern = /^\/(assets|views)\/[^/]+\.\w+$/
 const viewsPathPattern = /^\/+views[/.:]/iu
 
 async function startVite(
-  configOrFile: InlineConfig | string
+  configOrFile: InlineConfig | UserConfigFn | string
 ): Promise<ViteDevServer> {
   const { createServer, loadConfigFromFile, mergeConfig } = await import('vite')
-  const config = isString(configOrFile)
+  const env = { command: 'serve', mode: 'development' } as const
+  const config: InlineConfig = isString(configOrFile)
     ? {
         ...(await loadConfigFromFile(
-          { command: 'serve', mode: 'development' },
+          env,
           path.resolve(configOrFile),
           undefined,
           undefined,
           undefined,
           'native'
         ))!.config,
-        configFile: false as const
+        configFile: false
       }
-    : configOrFile
+    : isFunction(configOrFile)
+      ? await configOrFile(env)
+      : configOrFile
   const port = config.server?.port ?? (await getFreePort())
   return createServer(
     mergeConfig(

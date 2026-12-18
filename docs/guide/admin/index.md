@@ -74,11 +74,11 @@ login, is public.
 `forceDragFallback`, see
 [AdminContext](../../api/admin/admin.md#settings).
 
-With `vite`, a Vite configuration or the path of its file, the admin serves
-its sources through Vite with hot reloading. Only use it in development, as
-Vite's own URLs aren't protected. As one of the `services` of `serve()`, the
-admin stops Vite along with the server. Without `vite`, it serves the build in
-`dist`.
+With `vite`, the configuration of `defineAdminViteConfig()` or the path of
+its file, the admin serves its sources through Vite with hot reloading. Only
+use it in development, as Vite's own URLs aren't protected. As one of the
+`services` of `serve()`, the admin stops Vite along with the server. Without
+`vite`, it serves the build in `dist`.
 
 `defineAdminViteConfig()` of `@ditojs/admin/vite` defines the Vite
 configuration, for development and for the build. Add `admin.vite.config.js`
@@ -86,25 +86,25 @@ to the app's root folder:
 
 ```js
 // admin.vite.config.js
-import path from 'node:path'
 import { defineAdminViteConfig } from '@ditojs/admin/vite'
 
-export default ({ mode }) =>
-  defineAdminViteConfig({
-    // The folder with the admin's sources, `index.html` and `index.js`:
-    root: 'src/admin',
-    // The path the admin is served at, as in `createAdmin()`:
-    base: '/admin',
-    mode,
-    // Where the production build of the admin goes:
-    build: { outDir: path.resolve('dist/admin') }
-  })
+export default defineAdminViteConfig({
+  // The folder with the admin's sources, `index.html` and `index.js`:
+  root: 'src/admin',
+  // The path the admin is served at, as in `createAdmin()`:
+  base: '/admin',
+  // Where the production build of the admin goes:
+  build: { outDir: 'dist/admin' }
+})
 ```
 
-It takes `root`, `base` and `mode`, and Vite options to merge, e.g. `resolve`
-aliases. To build the admin, run `vite build --config admin.vite.config.js`.
-The build puts the views into a file of their own below `views`, which
-`authorize` protects, so keep the views in the `views` folder of `root`.
+It takes `root` and `base`, and Vite options to merge, e.g. `resolve`
+aliases. `root` and `build.outDir` are relative to the working directory. It
+returns a function that Vite calls with its mode: `vite build` builds the
+admin for production, and `createAdmin()` serves its sources for development.
+To build the admin, run `vite build --config admin.vite.config.js`. The build
+puts the views into a file of their own below `views`, which `authorize`
+protects, so keep the views in the `views` folder of `root`.
 
 ## The admin entry
 
