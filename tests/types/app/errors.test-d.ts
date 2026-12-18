@@ -3,12 +3,10 @@ import type {
   ResponseError,
   NotFoundError,
   ValidationError,
-  DatabaseError,
   AuthorizationError,
-  AuthenticationError,
-  ModelError,
-  GraphError
+  AuthenticationError
 } from '@ditojs/app'
+import type { DatabaseError, ModelError, GraphError } from '@ditojs/objection'
 
 describe('Errors', () => {
   it('ResponseError has status and is an Error', () => {

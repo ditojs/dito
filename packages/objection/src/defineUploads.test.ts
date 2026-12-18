@@ -3,23 +3,19 @@ import os from 'node:os'
 import path from 'node:path'
 import { createApi, createHono, defineController } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
+import { type AssetFile } from '@ditojs/app'
 import {
   AssetMixin,
   Model,
-  type AssetFile,
   type ModelAssets,
   type ModelProperties
-} from '@ditojs/app'
+} from './index.ts'
 import {
   createTestApp,
   createTestDatabase,
   destroyTestApp
-} from '../../../tests/app/setup.ts'
-import {
-  createObjectionAdapter,
-  defineModelController,
-  defineUploads
-} from './index.ts'
+} from './test/createTestApp.ts'
+import { defineModelController, defineUploads } from './index.ts'
 
 class Asset extends AssetMixin(Model) {}
 
@@ -60,21 +56,21 @@ describe('defineUploads()', () => {
     hono.route(
       '/',
       createApi({
-        adapter: createObjectionAdapter(app),
+        adapter: app.adapter,
         onError: () => {},
         controllers: [
           defineModelController({
             path: 'stories',
             model: Story,
             authorize: true,
-            mixins: [defineUploads(app, Story.definition.assets!)],
+            mixins: [defineUploads(app.adapter, Story.definition.assets!)],
             actions: { 'post': true, 'patch :id': true }
           }),
           defineController({
             path: 'imports',
             authorize: () => false,
             mixins: [
-              defineUploads(app, {
+              defineUploads(app.adapter, {
                 '**': {
                   storage: 'files',
                   authorize: true,
@@ -237,7 +233,9 @@ describe('defineUploads()', () => {
   })
 
   it('throws for unknown storages', () => {
-    expect(() => defineUploads(app, { file: { storage: 'none' } })).toThrow(
+    expect(() =>
+      defineUploads(app.adapter, { file: { storage: 'none' } })
+    ).toThrow(
       `Unknown storage: 'none'.`
     )
   })

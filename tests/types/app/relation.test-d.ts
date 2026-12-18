@@ -1,5 +1,5 @@
 import { assertType, describe, it } from 'vitest'
-import type { ModelRelation, QueryBuilder } from '@ditojs/app'
+import type { ModelRelation, QueryBuilder } from '@ditojs/objection'
 
 describe('ModelRelation', () => {
   it('accepts basic belongsTo relation', () => {

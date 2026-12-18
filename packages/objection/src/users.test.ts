@@ -13,15 +13,15 @@ import {
   UserModel,
   type ModelProperties,
   type ModelRelations
-} from '@ditojs/app'
+} from './index.ts'
 import { TOTP } from 'otpauth'
 import { createClient } from '../../server/src/test/client.ts'
 import {
   createTestApp,
   createTestDatabase,
   destroyTestApp
-} from '../../../tests/app/setup.ts'
-import { createObjectionAdapter, defineModelController } from './index.ts'
+} from './test/createTestApp.ts'
+import { defineModelController } from './index.ts'
 import { createRequest } from './test/createRequest.ts'
 
 class Session extends SessionModel {}
@@ -65,12 +65,8 @@ describe('users of Objection models', () => {
   const models = { Session, Credential, Member, Guest, Team }
   const app = createTestApp({
     models,
-    config: {
-      app: {
-        session: { modelClass: 'Session' },
-        authentication: { credentials: { modelClass: 'Credential' } }
-      }
-    }
+    session: { modelClass: 'Session' },
+    authentication: { credentials: { modelClass: 'Credential' } }
   })
   let ada: Member
   let bob: Member
@@ -79,7 +75,7 @@ describe('users of Objection models', () => {
     await createTestDatabase(app)
     // The test database has columns also for computed properties:
     for (const { tableName } of [Member, Guest]) {
-      await app.knex.schema.alterTable(tableName, table => {
+      await app.adapter.knex.schema.alterTable(tableName, table => {
         table.dropColumn('password')
       })
     }
@@ -87,7 +83,8 @@ describe('users of Objection models', () => {
   })
 
   beforeEach(async () => {
-    for (const name of Object.keys(models)) await app.knex(name).delete()
+    for (const name of Object.keys(models))
+      await app.adapter.knex(name).delete()
     ada = await insertMember('ada')
     bob = await insertMember('bob')
   })
@@ -110,7 +107,7 @@ describe('users of Objection models', () => {
     reconfirmAfter?: number
     controllers?: ControllerDefinition[]
   } = {}) {
-    const adapter = createObjectionAdapter(app)
+    const { adapter } = app
     const members = createUsers(Member, {
       adapter,
       secrets: ['cookie secret'],
@@ -492,7 +489,7 @@ describe('users of Objection models', () => {
     })
 
     it('stores them by user, type and key', async () => {
-      const credentials = createObjectionAdapter(app).createCredentials(Member)
+      const credentials = app.adapter.createCredentials(Member)
       const data = { counter: 0 }
       const { id } = await credentials.insert(ada, 'passkey', {
         key: 'key-1',
@@ -523,7 +520,7 @@ describe('users of Objection models', () => {
     })
 
     it('locks no credential of users without one', async () => {
-      const credentials = createObjectionAdapter(app).createCredentials(Member)
+      const credentials = app.adapter.createCredentials(Member)
       expect(
         await credentials.lockFirst(bob, 'totp', async credential => credential)
       ).toBe(null)
@@ -538,7 +535,7 @@ describe('users of Objection models', () => {
   })
 
   it('finds users by id, also for ids of no user', async () => {
-    const source = createObjectionAdapter(app).createUserSource(Member)
+    const source = app.adapter.createUserSource(Member)
     expect(await source.findById(`${ada.id}`)).toMatchObject({ id: ada.id })
     expect(await source.findById('0')).toBe(null)
     expect(await source.findById('none')).toBe(null)
@@ -548,10 +545,10 @@ describe('users of Objection models', () => {
 describe('createUsers() without models to store in', () => {
   it('names the missing setting', async () => {
     const app = createTestApp({ models: { Guest: class extends UserModel {} } })
-    const adapter = createObjectionAdapter(app)
-    expect(() => adapter.createSessionStore()).toThrow(`'app.session'`)
+    const { adapter } = app
+    expect(() => adapter.createSessionStore()).toThrow(`'session'`)
     expect(() => adapter.createCredentials(UserModel)).toThrow(
-      `'app.authentication.credentials'`
+      `'authentication.credentials'`
     )
     await destroyTestApp(app)
   })

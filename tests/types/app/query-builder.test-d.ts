@@ -1,5 +1,5 @@
 import { expectTypeOf, assertType, describe, it } from 'vitest'
-import type { QueryBuilder, Model } from '@ditojs/app'
+import type { QueryBuilder, Model } from '@ditojs/objection'
 
 interface Pet extends Model {
   name: string

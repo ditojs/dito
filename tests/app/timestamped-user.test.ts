@@ -1,10 +1,6 @@
-import type { ModelProperties } from '@ditojs/app'
-import {
-  Model,
-  TimestampedModel,
-  UserMixin,
-  ValidationError
-} from '@ditojs/app'
+import type { ModelProperties } from '@ditojs/objection'
+import { ValidationError } from '@ditojs/app'
+import { Model, TimestampedModel, UserMixin } from '@ditojs/objection'
 import {
   createTestApp,
   createTestDatabase,
@@ -108,7 +104,7 @@ beforeAll(async () => {
   await app.setup()
   await createTestDatabase(app)
   // The computed `password` property isn't stored in the database.
-  await app.knex.schema.alterTable('Librarian', table => {
+  await app.adapter.knex.schema.alterTable('Librarian', table => {
     table.dropColumn('password')
   })
   alice = await Librarian.query().insertAndFetch({
@@ -181,7 +177,7 @@ describe('TimestampedMixin', () => {
 describe('UserMixin', () => {
   describe('passwords', () => {
     it('stores a hash instead of the password', async () => {
-      const [row] = await app.knex('Librarian').where('id', alice.id)
+      const [row] = await app.adapter.knex('Librarian').where('id', alice.id)
       expect(row.hash).toMatch(/^\$2[aby]\$10\$/)
       expect(row.password).toBeUndefined()
       expect(alice.password).toBeUndefined()

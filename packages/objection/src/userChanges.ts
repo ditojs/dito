@@ -1,6 +1,6 @@
 import type {} from '@ditojs/auth'
 import { HttpError, type HandlerContext } from '@ditojs/server'
-import type { Model } from '@ditojs/app'
+import type { Model } from './models/index.ts'
 import { asArray, isObject } from '@ditojs/utils'
 
 interface UserChange {

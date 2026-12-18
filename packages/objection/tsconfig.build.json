@@ -5,6 +5,7 @@
     // Resolve the dependencies by their published types:
     "customConditions": [],
     "declaration": true,
+    "stripInternal": true,
     "rewriteRelativeImportExtensions": true,
     "rootDir": "src",
     "outDir": "dist"

@@ -1,4 +1,18 @@
-export { createObjectionAdapter } from './createObjectionAdapter.ts'
+export {
+  createObjectionAdapter,
+  type ObjectionAdapter,
+  type ObjectionAdapterOptions,
+  type Models,
+  type AssetReference,
+  type CompiledParametersValidator
+} from './ObjectionAdapter.ts'
+export * from './models/index.ts'
+export * from './query/index.ts'
+export * from './schema/index.ts'
+export * from './mixins/index.ts'
+export * from './errors/index.ts'
+export * from './schema/Validator.ts'
+export type { KnexHelper } from './lib/KnexHelper.ts'
 export {
   defineDateRangeFilter,
   defineFilter,

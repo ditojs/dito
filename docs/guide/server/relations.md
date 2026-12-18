@@ -4,7 +4,7 @@ The static `relations` field describes how a model relates to other models.
 Each key is a relation name, each value describes the relation:
 
 ```js
-import { Model } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 
 export class Book extends Model {
   static relations = {
@@ -253,7 +253,7 @@ own format: a relation class as `relation`, with `modelClass` and `join`. Such
 relations are passed on to Objection.js unchanged:
 
 ```js
-import { Model } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 import { Review } from './Review.js'
 
 export class Book extends Model {

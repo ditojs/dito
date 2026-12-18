@@ -2,25 +2,27 @@ import { assertType, expectTypeOf, describe, it } from 'vitest'
 import {
   type Application,
   type ApplicationConfig,
+  type Services,
+  type Storage,
+  useApp
+} from '@ditojs/app'
+import {
   type AssetReference,
   type CredentialModel,
   type Model,
   type ModelAsset,
-  type Services,
-  type Storage,
-  type UserModel,
-  useApp
-} from '@ditojs/app'
+  type UserModel
+} from '@ditojs/objection'
 import type { Logger } from '@ditojs/server'
-import type { app } from './fixtures.ts'
+import type { adapter, app } from './fixtures.ts'
 
 describe('Application', () => {
   it('models property exists', () => {
-    type App = typeof app
-    expectTypeOf<App['models']>()
+    type Adapter = typeof adapter
+    expectTypeOf<Adapter['models']>()
       .not.toBeAny()
-    expectTypeOf<App['models']>().toHaveProperty('Item')
-    expectTypeOf<App['models']>().toHaveProperty('User')
+    expectTypeOf<Adapter['models']>().toHaveProperty('Item')
+    expectTypeOf<Adapter['models']>().toHaveProperty('User')
   })
 
   it('start and stop return promises', () => {
@@ -31,15 +33,13 @@ describe('Application', () => {
       .toEqualTypeOf<Promise<void>>()
   })
 
-  it('useApp returns the application of the given models', () => {
-    type App = typeof app
+  it('useApp returns the application', () => {
     expectTypeOf(useApp()).toEqualTypeOf<Application>()
-    expectTypeOf(useApp<App['models']>()).toEqualTypeOf<App>()
   })
 
   it('addModels accepts model class map', () => {
-    type App = typeof app
-    expectTypeOf<App['addModels']>().toBeFunction()
+    type Adapter = typeof adapter
+    expectTypeOf<Adapter['addModels']>().toBeFunction()
   })
 
   it('addStorage requires a name for configurations', () => {
@@ -51,30 +51,32 @@ describe('Application', () => {
   })
 
   it('asset methods always return arrays', () => {
-    type App = typeof app
-    expectTypeOf<ReturnType<App['createAssets']>>().toEqualTypeOf<
+    type Adapter = typeof adapter
+    expectTypeOf<ReturnType<Adapter['createAssets']>>().toEqualTypeOf<
       Promise<Model[]>
     >()
-    expectTypeOf<ReturnType<App['releaseUnusedAssets']>>().toEqualTypeOf<
+    expectTypeOf<ReturnType<Adapter['releaseUnusedAssets']>>().toEqualTypeOf<
       Promise<Model[]>
     >()
-    expectTypeOf<App['releaseUnusedAssets']>().toBeCallableWith({
+    expectTypeOf<Adapter['releaseUnusedAssets']>().toBeCallableWith({
       olderThan: 0
     })
-    expectTypeOf<App['releaseUnusedAssets']>().toBeCallableWith({
+    expectTypeOf<Adapter['releaseUnusedAssets']>().toBeCallableWith({
       olderThan: false
     })
-    expectTypeOf<App['releaseUnusedAssets']>().toBeCallableWith({
+    expectTypeOf<Adapter['releaseUnusedAssets']>().toBeCallableWith({
       // @ts-expect-error: `timeThreshold` is renamed to `olderThan`.
       timeThreshold: 0
     })
-    expectTypeOf<ReturnType<App['getAssetReferences']>>().toEqualTypeOf<
+    expectTypeOf<ReturnType<Adapter['getAssetReferences']>>().toEqualTypeOf<
       Promise<AssetReference[]>
     >()
     expectTypeOf<AssetReference['dataPath']>().toEqualTypeOf<string>()
     expectTypeOf<AssetReference['config']>().toEqualTypeOf<ModelAsset>()
     expectTypeOf<
-      Awaited<ReturnType<App['recountAssets']>>['missing'][number]['references']
+      Awaited<
+        ReturnType<Adapter['recountAssets']>
+      >['missing'][number]['references']
     >().toEqualTypeOf<AssetReference[]>()
   })
 

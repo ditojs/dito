@@ -5,7 +5,8 @@ built on web standards, Objection.js and Vue.js.
 
 Released in 2018 under the MIT license, with support by https://lineto.com/
 
-`@ditojs/objection` runs the models of `@ditojs/app` on `@ditojs/server`:
+`@ditojs/objection` has the models of Dito.js, on Objection.js, and runs them on
+`@ditojs/server`:
 
 ```js
 import { createApi, createHono } from '@ditojs/server'
@@ -35,7 +36,7 @@ hono.route(
   createApi({
     controllers: [authors],
     users,
-    adapter: createObjectionAdapter(app)
+    adapter: createObjectionAdapter(app, { knex, models })
   })
 )
 ```
@@ -54,7 +55,7 @@ hono.route(
 - If the model has a version, `patch :id` refuses stale saves with 412, and
   `get :id` also routes `get :id/record-version`.
 - `relations` routes the related records of each record, see below.
-- `em` is the knex of the app, or the transaction of a write. Pass it to each
+- `em` is the knex of the adapter, or the transaction of a write. Pass it to each
   query, and save changes of records explicitly.
 - Changes of the passwords and usernames of existing users need confirmed
   access, also in graphs.

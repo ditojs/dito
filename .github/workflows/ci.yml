@@ -23,7 +23,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # ESLint resolves `@ditojs/app` to its built types, as the type tests do.
+      # ESLint resolves `@ditojs/app` and `@ditojs/objection` to their built
+      # types, as the type tests do.
       - run: pnpm build
       - run: pnpm lint
       - run: pnpm dist:check

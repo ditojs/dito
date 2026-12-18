@@ -1,14 +1,10 @@
 import { defineMixin } from '@ditojs/server'
-import {
-  Model,
-  TimestampedModel,
-  type ModelProperties
-} from '@ditojs/app'
+import { Model, TimestampedModel, type ModelProperties } from './index.ts'
 import {
   createTestApp,
   createTestDatabase,
   destroyTestApp
-} from '../../../tests/app/setup.ts'
+} from './test/createTestApp.ts'
 import {
   defineModelController,
   type ModelControllerDefinition
@@ -371,7 +367,10 @@ describe('saves of model controllers', () => {
 
     it('starts the versions of records without one at 1', async () => {
       const { id } = await Note.query().insertAndFetch({ text: 'Note' })
-      await app.knex(Note.tableName).where({ id }).update({ revision: null })
+      await app.adapter
+        .knex(Note.tableName)
+        .where({ id })
+        .update({ revision: null })
       const url = `notes/${id}`
       const version = await loadVersion(url)
       expect(version).toEqual({ [versionHeader]: 'null' })

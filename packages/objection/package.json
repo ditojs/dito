@@ -2,7 +2,7 @@
   "name": "@ditojs/objection",
   "version": "7.3.0",
   "type": "module",
-  "description": "Dito.js Objection – Objection.js models on the Dito.js Server",
+  "description": "Dito.js Objection – Objection.js models, their validation, controllers and CLI for Dito.js",
   "repository": "https://github.com/ditojs/dito/tree/main/packages/objection",
   "author": "Jürg Lehni <juerg@scratchdisk.com> (http://scratchdisk.com)",
   "license": "MIT",
@@ -10,8 +10,8 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "@ditojs/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
+      "@ditojs/source": "./src/index.ts",
       "import": "./dist/index.js"
     },
     "./package.json": "./package.json"
@@ -23,26 +23,42 @@
     "build": "tsc -p tsconfig.build.json",
     "watch": "tsc -p tsconfig.build.json --watch --preserveWatchOutput"
   },
+  "bin": {
+    "dito": "./src/cli/index.ts"
+  },
   "engines": {
     "node": ">= 24.0.0"
   },
   "dependencies": {
+    "@ditojs/schema": "workspace:^",
     "@ditojs/utils": "workspace:^",
     "@types/multer": "^2.3.0",
-    "multer": "^2.5.0"
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "bcryptjs": "^3.0.3",
+    "eventemitter2": "^6.4.9",
+    "multer": "^2.5.0",
+    "parse-duration": "^2.1.11",
+    "picocolors": "^1.1.1",
+    "pluralize": "^8.0.0",
+    "repl": "^0.1.3",
+    "type-fest": "^6.0.3"
   },
   "peerDependencies": {
     "@ditojs/auth": "workspace:^",
     "@ditojs/server": "workspace:^",
     "@ditojs/app": "workspace:^",
+    "knex": "^3.3.0",
     "objection": "^4.4.5",
     "hono": "^4.13.14",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@ditojs/app": "workspace:^",
     "@ditojs/auth": "workspace:^",
     "@ditojs/server": "workspace:^",
-    "@ditojs/app": "workspace:^",
+    "@types/node": "^26.6.11",
+    "@types/pluralize": "^0.0.33",
     "hono": "^4.13.14",
     "knex": "^3.3.0",
     "objection": "^4.4.5",
@@ -52,6 +68,9 @@
   },
   "publishConfig": {
     "access": "public",
+    "bin": {
+      "dito": "./dist/cli/index.js"
+    },
     "exports": {
       ".": {
         "types": "./dist/index.d.ts",

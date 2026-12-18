@@ -1,5 +1,7 @@
-import type { ModelProperties, StorageConfig } from '@ditojs/app'
-import { Model, AssetFile, Storage } from '@ditojs/app'
+import type { StorageConfig } from '@ditojs/app'
+import type { ModelProperties } from '@ditojs/objection'
+import { AssetFile, Storage } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 import { vi } from 'vitest'
 import {
   createTestApp,
@@ -66,7 +68,7 @@ describe('Model asset hooks', () => {
     const cookbook = await Cookbook.query().insertAndFetch({
       title: 'Soups'
     } as any)
-    const handleAssets = vi.spyOn(app, 'handleAddedAndRemovedAssets')
+    const handleAssets = vi.spyOn(app.adapter, 'handleAddedAndRemovedAssets')
     await Cookbook.query().patchAndFetchById(cookbook.id, {
       title: 'Stews'
     } as any)
@@ -77,7 +79,7 @@ describe('Model asset hooks', () => {
     const cookbook = await Cookbook.query().insertAndFetch({
       title: 'Soups'
     } as any)
-    const handleAssets = vi.spyOn(app, 'handleAddedAndRemovedAssets')
+    const handleAssets = vi.spyOn(app.adapter, 'handleAddedAndRemovedAssets')
     const cover = AssetFile.create({ name: 'cover.txt', data: 'cover' })
     await Cookbook.query().patchAndFetchById(cookbook.id, { cover } as any)
     expect(handleAssets).toHaveBeenCalledOnce()
@@ -87,7 +89,7 @@ describe('Model asset hooks', () => {
   })
 
   it('handles the asset files of all models inserted at once', async () => {
-    const handleAssets = vi.spyOn(app, 'handleAddedAndRemovedAssets')
+    const handleAssets = vi.spyOn(app.adapter, 'handleAddedAndRemovedAssets')
     const cover = AssetFile.create({ name: 'cover.txt', data: 'cover' })
     // Only the second model has asset data:
     await Cookbook.query().insert([

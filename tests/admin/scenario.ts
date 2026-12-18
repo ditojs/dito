@@ -6,7 +6,7 @@ import {
   enterValue,
   type Admin
 } from '../../packages/admin/src/test/mount.ts'
-import type { Model } from '@ditojs/app'
+import type { Model } from '@ditojs/objection'
 import { createTestApp, serveTestApp } from '../utils/app.ts'
 import { createTestDatabase } from '../utils/database.ts'
 import { scenario } from '../e2e/passkeys/app.ts'
@@ -22,11 +22,12 @@ export function startPasskeysApp() {
     users,
     controllers,
     config,
+    adapter,
     setup,
     beforeEach: seed
   } = scenario
   // Hono serves the requests:
-  const app = createTestApp({ models, config })
+  const app = createTestApp({ models, config, ...adapter })
   let url: string
   let close: () => Promise<void>
 
@@ -41,7 +42,7 @@ export function startPasskeysApp() {
 
   afterAll(async () => {
     await close()
-    await app.knex.destroy()
+    await app.adapter.knex.destroy()
   })
 
   beforeEach(async () => {

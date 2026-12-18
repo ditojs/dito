@@ -121,7 +121,7 @@ The static `assets` field of a model names the properties that hold files, and
 the storage of each. The built-in `asset` type validates file objects:
 
 ```js
-import { Model } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 
 export class Book extends Model {
   static properties = {
@@ -199,7 +199,7 @@ The asset model records every stored file: its `key`, its `file` object, its
 `Asset`, made with `AssetMixin`:
 
 ```js
-import { AssetMixin, Model } from '@ditojs/app'
+import { AssetMixin, Model } from '@ditojs/objection'
 
 export class Asset extends AssetMixin(Model) {}
 ```

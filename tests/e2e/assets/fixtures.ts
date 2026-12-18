@@ -5,7 +5,7 @@ import { expect } from '@playwright/test'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { test as base } from '../../utils/browser-errors.js'
 import { defineUploads } from '@ditojs/objection'
-import { AssetModel } from '@ditojs/app'
+import { AssetModel } from '@ditojs/objection'
 import {
   defineScenarioController,
   startScenario
@@ -47,12 +47,12 @@ export const test = base.extend<{ url: string }, { workerUrl: string }>({
             defineScenarioController({
               model: AssetWidget,
               path: 'asset-widgets',
-              mixins: [defineUploads(app, AssetWidget.assets)]
+              mixins: [defineUploads(app.adapter, AssetWidget.assets)]
             }),
             defineScenarioController({
               model: NestedAssetWidget,
               path: 'nested-asset-widgets',
-              mixins: [defineUploads(app, NestedAssetWidget.assets)]
+              mixins: [defineUploads(app.adapter, NestedAssetWidget.assets)]
             })
           ],
           // Serve uploaded files at /uploads, fixture files at /fixtures
@@ -69,7 +69,9 @@ export const test = base.extend<{ url: string }, { workerUrl: string }>({
                 url: '/uploads',
                 allowedImports
               }
-            },
+            }
+          },
+          adapter: {
             assets: {
               deleteUnusedAfter: '0s',
               deleteUnsavedAfter: '24h'

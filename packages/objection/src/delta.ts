@@ -1,13 +1,8 @@
 import { HttpError, type HandlerContext } from '@ditojs/server'
-import type { Model } from '@ditojs/app'
+import type { Model } from './models/index.ts'
 import { asArray } from '@ditojs/utils'
+import { deltaProp } from './graph/records.ts'
 import { versionHeader } from './version.ts'
-
-// Controllers with `delta`, whose model has a version, send the relations that
-// a record holds in this header, like `{ chapters: { pages: {} } }`. Forms then
-// patch only their changes, in a body with `'#delta': true` at its root.
-export const recordGraphHeader = 'Dito-Record-Graph'
-export const deltaProp = '#delta'
 
 type RelationGraph = { [name: string]: RelationGraph }
 

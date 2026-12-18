@@ -1,5 +1,6 @@
-import type { ModelProperties } from '@ditojs/app'
-import { Model, DatabaseError, NotFoundError } from '@ditojs/app'
+import type { ModelProperties } from '@ditojs/objection'
+import { NotFoundError } from '@ditojs/app'
+import { Model, DatabaseError } from '@ditojs/objection'
 import {
   createTestApp,
   createTestDatabase,
@@ -102,8 +103,8 @@ describe('Model persistence', () => {
   afterEach(async () => {
     hookCalls.length = 0
     foundBeforeDelete.length = 0
-    await app.knex('Member').del()
-    await app.knex('Team').del()
+    await app.adapter.knex('Member').del()
+    await app.adapter.knex('Team').del()
   })
 
   async function createTeam(name: string, memberNames: string[]) {
@@ -307,9 +308,9 @@ describe('Model persistence', () => {
       } as any)
       expect(member.joinedOn).toEqual(new Date(2026, 4, 14))
       expect(member.toJSON().joinedOn).toBe('2026-05-14')
-      const { value } = await app
+      const { value } = await app.adapter
         .knex('Member')
-        .first(app.knex.raw('cast(?? as text) as value', ['joinedOn']))
+        .first(app.adapter.knex.raw('cast(?? as text) as value', ['joinedOn']))
       expect(value).toBe('2026-05-14')
     })
   })

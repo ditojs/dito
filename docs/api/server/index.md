@@ -1,7 +1,8 @@
 # @ditojs/app
 
 ```js
-import { Application, Model } from '@ditojs/app'
+import { Application } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 ```
 
 The application of a Dito.js server, with

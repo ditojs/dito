@@ -36,7 +36,7 @@ test.describe('asset lifecycle', () => {
     })
 
     // `deleteUnusedAfter` is 0, so the next run releases file1:
-    await AssetWidget.app!.deleteExpiredRecords()
+    await AssetWidget.adapter.deleteExpiredRecords()
     const asset1 = await Asset.query().findOne({ key: file1.key })
     expect(asset1).toBeUndefined()
 
@@ -56,7 +56,7 @@ test.describe('asset lifecycle', () => {
     await AssetWidget.query().deleteById(id)
 
     // `deleteUnusedAfter` is 0, so the next run releases the file:
-    await AssetWidget.app!.deleteExpiredRecords()
+    await AssetWidget.adapter.deleteExpiredRecords()
     asset = await Asset.query().findOne({ key: fileObj.key })
     expect(asset).toBeUndefined()
   })
@@ -95,8 +95,7 @@ test.describe('asset lifecycle', () => {
       })
 
     // Manually trigger cleanup
-    const app = AssetWidget.app!
-    await app.releaseUnusedAssets()
+    await AssetWidget.adapter.releaseUnusedAssets()
 
     const asset = await Asset.query().findOne({ key: fileObj.key })
     expect(asset).toBeUndefined()
@@ -108,8 +107,7 @@ test.describe('asset lifecycle', () => {
     // File was just uploaded (count=0) but
     // should NOT be cleaned up because
     // deleteUnsavedAfter is 24h
-    const app = AssetWidget.app!
-    await app.releaseUnusedAssets()
+    await AssetWidget.adapter.releaseUnusedAssets()
 
     const asset = await Asset.query().findOne({ key: fileObj.key })
     expect(asset).toBeDefined()

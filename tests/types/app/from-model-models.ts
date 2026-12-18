@@ -1,5 +1,5 @@
-import type { FromModel } from '@ditojs/app'
-import { Model, TimestampedModel } from '@ditojs/app'
+import type { FromModel } from '@ditojs/objection'
+import { Model, TimestampedModel } from '@ditojs/objection'
 import type * as models from './from-model-models'
 
 export class Author extends Model {

@@ -2,14 +2,10 @@ import fs from 'fs/promises'
 import http from 'http'
 import os from 'os'
 import path from 'path'
-import type { ModelProperties, StorageConfig } from '@ditojs/app'
-import {
-  Model,
-  AssetMixin,
-  AssetFile,
-  ResponseError,
-  Storage
-} from '@ditojs/app'
+import type { StorageConfig } from '@ditojs/app'
+import type { ModelProperties } from '@ditojs/objection'
+import { AssetFile, ResponseError, Storage } from '@ditojs/app'
+import { Model, AssetMixin } from '@ditojs/objection'
 import {
   createTestApp,
   createTestDatabase,
@@ -102,13 +98,13 @@ describe('asset handling without an Asset model', () => {
   it('returns arrays from all asset methods', async () => {
     const storage = app.getStorage('memory')!
     const file = AssetFile.create({ name: 'file.txt', data: 'data' })
-    expect(await app.createAssets(storage, [file])).toEqual([])
+    expect(await app.adapter.createAssets(storage, [file])).toEqual([])
     expect(
-      await app.handleAddedAndRemovedAssets(storage, [file], [], [])
+      await app.adapter.handleAddedAndRemovedAssets(storage, [file], [], [])
     ).toEqual([])
-    expect(await app.addForeignAssets(storage, [file])).toEqual([])
-    expect(await app.handleModifiedAssets(storage, [file])).toEqual([])
-    expect(await app.releaseUnusedAssets()).toEqual([])
+    expect(await app.adapter.addForeignAssets(storage, [file])).toEqual([])
+    expect(await app.adapter.handleModifiedAssets(storage, [file])).toEqual([])
+    expect(await app.adapter.releaseUnusedAssets()).toEqual([])
   })
 })
 
@@ -145,7 +141,7 @@ describe('asset handling with an Asset model', () => {
       'addForeignAssets',
       'createAssets'
     ] as const
-    const spies = methodNames.map(name => vi.spyOn(app, name))
+    const spies = methodNames.map(name => vi.spyOn(app.adapter, name))
     try {
       const document = await Document.query().insertAndFetch({
         file: AssetFile.create({ name: 'overridden.txt', data: 'before' })
@@ -263,7 +259,7 @@ describe('Asset handling', () => {
       const file = createForeignFile('chapter.txt', `file://${filePath}`)
       const info = vi.spyOn(app.logger, 'info').mockImplementation(() => {})
       try {
-        const [imported] = await app.addForeignAssets(storage, [file])
+        const [imported] = await app.adapter.addForeignAssets(storage, [file])
         expect(storage.dataByKey.get(file.key)?.toString()).toBe(
           'Chapter one'
         )
@@ -291,7 +287,7 @@ describe('Asset handling', () => {
       const url = 'https://covers.example.com/novel.txt'
       const file = createForeignFile('novel.txt', url)
       try {
-        const imported = await app.addForeignAssets(storage, [file])
+        const imported = await app.adapter.addForeignAssets(storage, [file])
         expect(fetch).toHaveBeenCalledWith(
           url,
           expect.objectContaining({ redirect: 'manual' })
@@ -328,7 +324,9 @@ describe('Asset handling', () => {
         ]) {
           const url = `${source}/${name}`
           await expect(
-            app.addForeignAssets(storage, [createForeignFile(`${name}`, url)])
+            app.adapter.addForeignAssets(storage, [
+              createForeignFile(`${name}`, url)
+            ])
           ).rejects.toThrow(
             `Unable to import asset from '${url}': status ${status}`
           )
@@ -362,7 +360,9 @@ describe('Asset handling', () => {
           const url = `${source}/${name}`
           const file = createForeignFile(name, url)
           await expect(
-            app.addForeignAssets(storage, [file], null, { maxSize: '1kB' })
+            app.adapter.addForeignAssets(storage, [file], null, {
+              maxSize: '1kB'
+            })
           ).rejects.toThrow(
             `Unable to import asset from '${url}': larger than 1 kB`
           )
@@ -380,7 +380,9 @@ describe('Asset handling', () => {
         'secret.txt',
         'https://elsewhere.example.com/secret.txt'
       )
-      await expect(app.addForeignAssets(storage, [file])).rejects.toThrow(
+      await expect(
+        app.adapter.addForeignAssets(storage, [file])
+      ).rejects.toThrow(
         `Unable to import asset from foreign source: 'secret.txt' ` +
         `('https://elsewhere.example.com/secret.txt'): ` +
         'The source needs to be explicitly allowed.'
@@ -410,19 +412,24 @@ describe('Asset handling', () => {
 
     it('rejects unknown files without data or url', async () => {
       const file = createForeignFile('lost.txt')
-      await expect(app.addForeignAssets(storage, [file])).rejects.toThrow(
+      await expect(
+        app.adapter.addForeignAssets(storage, [file])
+      ).rejects.toThrow(
         `Unable to import asset from foreign source: 'lost.txt' ` +
         `('${file.key}')`
       )
     })
 
     it('reuses already imported assets for all files with the same key', async () => {
-      const [asset]: any[] = await app.createAssets(storage, [
+      const [asset]: any[] = await app.adapter.createAssets(storage, [
         await createUploadedFile('known.txt', 'known')
       ])
       const first = { key: asset.key, name: 'first.txt' } as AssetFile
       const second = { key: asset.key, name: 'second.txt' } as AssetFile
-      const imported = await app.addForeignAssets(storage, [first, second])
+      const imported = await app.adapter.addForeignAssets(storage, [
+        first,
+        second
+      ])
       expect(imported).toEqual([])
       expect(first).toMatchObject({ name: 'known.txt', type: 'text/plain' })
       expect(second).toMatchObject({ name: 'known.txt', type: 'text/plain' })
@@ -432,12 +439,16 @@ describe('Asset handling', () => {
   describe('handleModifiedAssets()', () => {
     it('ignores files without data', async () => {
       const file = createForeignFile('unchanged.txt')
-      expect(await app.handleModifiedAssets(storage, [file])).toEqual([])
+      expect(await app.adapter.handleModifiedAssets(storage, [file])).toEqual(
+        []
+      )
     })
 
     it('rejects modified files without an asset', async () => {
       const file = AssetFile.create({ name: 'orphan.txt', data: 'orphan' })
-      await expect(app.handleModifiedAssets(storage, [file])).rejects.toThrow(
+      await expect(
+        app.adapter.handleModifiedAssets(storage, [file])
+      ).rejects.toThrow(
         `Unable to update modified asset from memory source: 'orphan.txt' ` +
         `('${file.key}')`
       )
@@ -451,7 +462,7 @@ describe('Asset handling', () => {
     // after its creation if it is unused, or at its creation if unsaved:
     async function createExpiredAsset(name: string, isUnused: boolean) {
       const file = await createUploadedFile(name, name)
-      await app.createAssets(storage, [file], 0)
+      await app.adapter.createAssets(storage, [file], 0)
       const updatedAt = new Date(Date.now() - 2 * day)
       const createdAt = isUnused ? new Date(Date.now() - 3 * day) : updatedAt
       await Asset.knex()(Asset.tableName)
@@ -463,7 +474,7 @@ describe('Asset handling', () => {
     it('runs through `app.deleteExpiredRecords()`', async () => {
       const unusedKey = await createExpiredAsset('expired-unused.txt', true)
       const unsavedKey = await createExpiredAsset('expired-unsaved.txt', false)
-      await app.deleteExpiredRecords()
+      await app.adapter.deleteExpiredRecords()
       for (const key of [unusedKey, unsavedKey]) {
         expect(await Asset.query().findOne('key', key)).toBeUndefined()
         expect(storage.dataByKey.has(key)).toBe(false)
@@ -473,10 +484,10 @@ describe('Asset handling', () => {
     it('keeps assets with `false` durations', async () => {
       const unusedKey = await createExpiredAsset('kept-unused.txt', true)
       const unsavedKey = await createExpiredAsset('kept-unsaved.txt', false)
-      const assets = app.config.assets!
+      const assets = app.adapter.config.assets
       const { deleteUnusedAfter, deleteUnsavedAfter } = assets
       const getReleasedKeys = async () =>
-        (await app.releaseUnusedAssets()).map((asset: any) => asset.key)
+        (await app.adapter.releaseUnusedAssets()).map((asset: any) => asset.key)
       try {
         assets.deleteUnusedAfter = false
         assets.deleteUnsavedAfter = false
@@ -493,8 +504,8 @@ describe('Asset handling', () => {
 
     it('removes unreferenced assets and their files', async () => {
       const file = await createUploadedFile('unused.txt', 'unused')
-      await app.createAssets(storage, [file], 0)
-      const released: any[] = await app.releaseUnusedAssets({
+      await app.adapter.createAssets(storage, [file], 0)
+      const released: any[] = await app.adapter.releaseUnusedAssets({
         olderThan: 0
       })
       expect(released.map(asset => asset.key)).toContain(file.key)
@@ -504,8 +515,8 @@ describe('Asset handling', () => {
 
     it('keeps referenced assets', async () => {
       const file = await createUploadedFile('used.txt', 'used')
-      await app.createAssets(storage, [file], 1)
-      const released: any[] = await app.releaseUnusedAssets({
+      await app.adapter.createAssets(storage, [file], 1)
+      const released: any[] = await app.adapter.releaseUnusedAssets({
         olderThan: 0
       })
       expect(released.map(asset => asset.key)).not.toContain(file.key)
@@ -514,9 +525,9 @@ describe('Asset handling', () => {
 
     it('rejects invalid durations', async () => {
       const file = await createUploadedFile('pending.txt', 'pending')
-      await app.createAssets(storage, [file], 0)
+      await app.adapter.createAssets(storage, [file], 0)
       await expect(
-        app.releaseUnusedAssets({ olderThan: 'soon' })
+        app.adapter.releaseUnusedAssets({ olderThan: 'soon' })
       ).rejects.toThrow(
         `Invalid duration for 'olderThan': 'soon'. Use a duration, or ` +
         '`false` to keep the assets.'
@@ -527,7 +538,7 @@ describe('Asset handling', () => {
 
     it('emits errors of files that cannot be removed', async () => {
       const file = await createUploadedFile('stuck.txt', 'stuck')
-      await app.createAssets(storage, [file], 0)
+      await app.adapter.createAssets(storage, [file], 0)
       const error = new Error('Storage is read-only')
       const removeFile = vi
         .spyOn(storage, 'removeFile')
@@ -535,7 +546,7 @@ describe('Asset handling', () => {
       const onError = vi.fn()
       app.on('error', onError)
       try {
-        const released: any[] = await app.releaseUnusedAssets({
+        const released: any[] = await app.adapter.releaseUnusedAssets({
           olderThan: 0
         })
         const asset = released.find(asset => asset.key === file.key)
@@ -766,12 +777,18 @@ describe('asset urls', () => {
     expect(poster.image!.url).toBe(`https://old.example.com/${key}`)
     const json = JSON.parse(JSON.stringify(poster))
     await Poster.query().patchById(poster.id, { image: json.image })
-    const row = await app.knex(Poster.tableName).where('id', poster.id).first()
+    const row = await app.adapter
+      .knex(Poster.tableName)
+      .where('id', poster.id)
+      .first()
     const image = parseColumn(row.image)
     expect(image).toMatchObject({ key, name: 'stored.jpg' })
     expect(image).not.toHaveProperty('url')
     expect(image).not.toHaveProperty('signature')
-    const asset = await app.knex(Asset.tableName).where('key', key).first()
+    const asset = await app.adapter
+      .knex(Asset.tableName)
+      .where('key', key)
+      .first()
     expect(parseColumn(asset.file)).not.toHaveProperty('url')
   })
 
@@ -780,7 +797,7 @@ describe('asset urls', () => {
       image: AssetFile.create({ name: 'moved.jpg', data: 'moved' })
     })
     const { key } = poster.image!
-    await app
+    await app.adapter
       .knex(Poster.tableName)
       .where('id', poster.id)
       .update({
@@ -887,7 +904,7 @@ describe('asset reference counting', () => {
     const file = AssetFile.create({ name, data: name })
     await storage.addFile(file, Buffer.from(name))
     storage.signAssetFile(file)
-    await app.createAssets(storage, [file], 0)
+    await app.adapter.createAssets(storage, [file], 0)
     // Uploads happen before their data is saved, and the release tells never
     // persisted assets by `updatedAt = createdAt`, so backdate both:
     const date = new Date(Date.now() - 1000)
@@ -911,7 +928,7 @@ describe('asset reference counting', () => {
     duration: string | number,
     callback: () => Promise<void>
   ) {
-    const assets = app.config.assets!
+    const assets = app.adapter.config.assets
     const { deleteUnusedAfter } = assets
     assets.deleteUnusedAfter = duration
     try {
@@ -1048,7 +1065,7 @@ describe('asset reference counting', () => {
       const { key } = album.cover!
       await Album.query().patchById(album.id, { cover: null })
       expect(storage.dataByKey.has(key)).toBe(true)
-      await app.deleteExpiredRecords()
+      await app.adapter.deleteExpiredRecords()
       expect(await Asset.query().findOne('key', key)).toBeUndefined()
       expect(storage.dataByKey.has(key)).toBe(false)
     })
@@ -1057,7 +1074,7 @@ describe('asset reference counting', () => {
   it('keeps unsaved uploads for `deleteUnsavedAfter` without delay for unused ones', async () => {
     await withDeleteUnusedAfter(0, async () => {
       const pending = await upload('pending.jpg')
-      await app.deleteExpiredRecords()
+      await app.adapter.deleteExpiredRecords()
       expect(await getCount(pending)).toBe(0)
       expect(storage.dataByKey.has(pending.key)).toBe(true)
       await Album.query().insert({ cover: pending })
@@ -1073,7 +1090,7 @@ describe('asset reference counting', () => {
     const { cover } = copy(album)
     await Album.query().deleteById(album.id)
     expect(await getCount(cover!)).toBe(0)
-    await app.releaseUnusedAssets()
+    await app.adapter.releaseUnusedAssets()
     await Album.query().insert({ cover })
     expect(await getCount(cover!)).toBe(1)
   })
@@ -1203,7 +1220,7 @@ describe('asset references', () => {
     const file = AssetFile.create({ name, data: name })
     await storage.addFile(file, Buffer.from(name))
     storage.signAssetFile(file)
-    await app.createAssets(storage, [file], 0)
+    await app.adapter.createAssets(storage, [file], 0)
     // Uploads happen before their data is saved, and the release tells never
     // persisted assets by `updatedAt = createdAt`, so backdate both:
     const date = new Date(Date.now() - 1000)
@@ -1227,7 +1244,7 @@ describe('asset references', () => {
     duration: string | number,
     callback: () => Promise<void>
   ) {
-    const assets = app.config.assets!
+    const assets = app.adapter.config.assets
     const { deleteUnusedAfter } = assets
     assets.deleteUnusedAfter = duration
     try {
@@ -1253,7 +1270,9 @@ describe('asset references', () => {
       photos: [copy(other), copy(file)]
     })
     const track = await Track.query().insertAndFetch({ artwork: copy(file) })
-    const references = await app.getAssetReferences({ keys: [file.key] })
+    const references = await app.adapter.getAssetReferences({
+      keys: [file.key]
+    })
     expect(
       references.map(({ model, id, dataPath, storage }) => ({
         model,
@@ -1288,7 +1307,9 @@ describe('asset references', () => {
   it('includes the asset config that each file was found through', async () => {
     const file = await upload('configured.jpg')
     await Album.query().insert({ cover: copy(file), photos: [copy(file)] })
-    const references = await app.getAssetReferences({ keys: [file.key] })
+    const references = await app.adapter.getAssetReferences({
+      keys: [file.key]
+    })
     expect(
       references.map(({ dataPath, config }) => ({ dataPath, config }))
     ).toEqual(
@@ -1309,13 +1330,17 @@ describe('asset references', () => {
     const artwork = { ...copy(other), name: file.key } as AssetFile
     storage.signAssetFile(artwork)
     await Track.query().insert({ artwork })
-    expect(await app.getAssetReferences({ keys: [file.key] })).toEqual([])
+    expect(await app.adapter.getAssetReferences({ keys: [file.key] })).toEqual(
+      []
+    )
   })
 
   it('finds the references of all files without keys', async () => {
     const file = await upload('listed.jpg')
     await Track.query().insert({ artwork: copy(file) })
-    const references = await app.getAssetReferences({ models: ['Track'] })
+    const references = await app.adapter.getAssetReferences({
+      models: ['Track']
+    })
     expect(references.map(reference => reference.key)).toContain(file.key)
     expect(references.every(reference => reference.model === 'Track')).toBe(
       true
@@ -1324,7 +1349,7 @@ describe('asset references', () => {
 
   it('rejects unknown models', async () => {
     await expect(
-      app.getAssetReferences({ models: ['Unknown'] })
+      app.adapter.getAssetReferences({ models: ['Unknown'] })
     ).rejects.toThrow(`Unknown model: 'Unknown'.`)
   })
 
@@ -1332,10 +1357,16 @@ describe('asset references', () => {
     const file = await upload('stored.jpg')
     await Track.query().insert({ artwork: copy(file) })
     expect(
-      await app.getAssetReferences({ keys: [file.key], storage: 'other' })
+      await app.adapter.getAssetReferences({
+        keys: [file.key],
+        storage: 'other'
+      })
     ).toEqual([])
     expect(
-      await app.getAssetReferences({ keys: [file.key], storage: 'memory' })
+      await app.adapter.getAssetReferences({
+        keys: [file.key],
+        storage: 'memory'
+      })
     ).toHaveLength(1)
   })
 
@@ -1350,7 +1381,7 @@ describe('asset references', () => {
         await insertWithoutHooks({ artwork: copy(file) })
         // Without the counted reference, the next run would release the file:
         await Track.query().deleteById(track.id)
-        await app.deleteExpiredRecords()
+        await app.adapter.deleteExpiredRecords()
         expect(await getCount(file)).toBe(1)
         expect(storage.dataByKey.has(file.key)).toBe(true)
         expect(warn).toHaveBeenCalledWith(
@@ -1370,7 +1401,7 @@ describe('asset references', () => {
     await insertWithoutHooks({ artwork: copy(missed) })
     const track = await Track.query().insertAndFetch({ artwork: copy(left) })
     await Track.knex()(Track.tableName).where('id', track.id).delete()
-    const { changed, missing } = await app.recountAssets()
+    const { changed, missing } = await app.adapter.recountAssets()
     const countsByKey = Object.fromEntries(
       changed.map(({ asset, count }) => [asset.key, [asset.count, count]])
     )
@@ -1380,19 +1411,19 @@ describe('asset references', () => {
     expect(missing).toEqual([])
     expect((await Asset.query().findOne('key', missed.key))?.count).toBe(2)
     expect((await Asset.query().findOne('key', left.key))?.count).toBe(0)
-    expect((await app.recountAssets()).changed).toEqual([])
+    expect((await app.adapter.recountAssets()).changed).toEqual([])
   })
 
   it('only reports wrong counts in a dry run', async () => {
     const file = await upload('recount-dry.jpg')
     await insertWithoutHooks({ artwork: copy(file) })
-    const { changed } = await app.recountAssets({ dryRun: true })
+    const { changed } = await app.adapter.recountAssets({ dryRun: true })
     expect(changed).toContainEqual({
       asset: expect.objectContaining({ key: file.key, count: 0 }),
       count: 1
     })
     expect((await Asset.query().findOne('key', file.key))?.count).toBe(0)
-    await app.recountAssets()
+    await app.adapter.recountAssets()
   })
 
   it('creates the missing assets of referenced files', async () => {
@@ -1404,7 +1435,7 @@ describe('asset references', () => {
     await expect(Track.query().insert({ artwork })).rejects.toThrow(
       `Unable to import asset from foreign source: 'recount-missing.jpg'`
     )
-    const { missing } = await app.recountAssets()
+    const { missing } = await app.adapter.recountAssets()
     expect(missing).toEqual([
       {
         key: file.key,
@@ -1425,7 +1456,7 @@ describe('asset references', () => {
     const track = await Track.query().insertAndFetch({ artwork: copy(file) })
     await Asset.knex()(Asset.tableName).where('key', file.key).delete()
     storage.dataByKey.delete(file.key)
-    const { missing, lost } = await app.recountAssets()
+    const { missing, lost } = await app.adapter.recountAssets()
     expect(missing).toEqual([])
     expect(lost).toEqual([
       {
@@ -1439,7 +1470,9 @@ describe('asset references', () => {
   it('finds files of records that default scopes hide', async () => {
     const file = await upload('hidden.mp4')
     await Clip.query().insert({ hidden: true, video: copy(file) })
-    const references = await app.getAssetReferences({ keys: [file.key] })
+    const references = await app.adapter.getAssetReferences({
+      keys: [file.key]
+    })
     expect(references).toHaveLength(1)
     expect(references[0]).toMatchObject({ model: 'Clip', dataPath: 'video' })
   })
@@ -1448,7 +1481,7 @@ describe('asset references', () => {
     const file = await upload('quoted."x\\y')
     await Track.query().insert({ artwork: copy(file) })
     expect(
-      await app.getAssetReferences({ keys: [file.key] })
+      await app.adapter.getAssetReferences({ keys: [file.key] })
     ).toHaveLength(1)
   })
 
@@ -1461,7 +1494,9 @@ describe('asset references', () => {
       }
     })
     expect(await getCount(file)).toBe(2)
-    const references = await app.getAssetReferences({ keys: [file.key] })
+    const references = await app.adapter.getAssetReferences({
+      keys: [file.key]
+    })
     expect(references.map(reference => reference.dataPath).sort()).toEqual([
       'content/header/file',
       'content/items/0/file'
@@ -1500,7 +1535,9 @@ describe('asset references', () => {
     await Article.knex()(Article.tableName).insert({
       content: JSON.stringify({ header: { file }, items: [{ file }, { file }] })
     })
-    const references = await app.getAssetReferences({ keys: [file.key] })
+    const references = await app.adapter.getAssetReferences({
+      keys: [file.key]
+    })
     const config = { storage: 'memory', readDimensions: true }
     expect(
       references.map(({ dataPath, config }) => ({ dataPath, config }))
@@ -1521,10 +1558,16 @@ describe('asset references', () => {
       content: JSON.stringify({ items: [{ file }] })
     })
     expect(
-      await app.getAssetReferences({ keys: [file.key], storage: 'memory' })
+      await app.adapter.getAssetReferences({
+        keys: [file.key],
+        storage: 'memory'
+      })
     ).toHaveLength(1)
     expect(
-      await app.getAssetReferences({ keys: [file.key], storage: 'other' })
+      await app.adapter.getAssetReferences({
+        keys: [file.key],
+        storage: 'other'
+      })
     ).toEqual([])
   })
 
@@ -1611,7 +1654,7 @@ describe('asset references', () => {
     await Article.knex()(Article.tableName).insert({
       content: JSON.stringify({ items: [{ file }, { file }] })
     })
-    await app.recountAssets()
+    await app.adapter.recountAssets()
     expect(await getCount(file)).toBe(2)
   })
 
@@ -1625,7 +1668,7 @@ describe('asset references', () => {
         await Track.transaction(async trx => {
           await Track.query(trx).patchById(track.id, { artwork: null })
         })
-        await app.deleteExpiredRecords()
+        await app.adapter.deleteExpiredRecords()
         expect(storage.dataByKey.has(key)).toBe(false)
         expect(await Asset.query().findOne('key', key)).toBeUndefined()
       })
@@ -1643,7 +1686,7 @@ describe('asset references', () => {
             throw new Error('Rolled back')
           })
         ).rejects.toThrow('Rolled back')
-        await app.deleteExpiredRecords()
+        await app.adapter.deleteExpiredRecords()
         expect(storage.dataByKey.has(key)).toBe(true)
         expect(await getCount(track.artwork!)).toBe(1)
       })
@@ -1655,7 +1698,7 @@ describe('asset references', () => {
     // A concurrent release needs a second connection, so we release the asset
     // where `addForeignAssets()` would only find it:
     const addForeignAssets = vi
-      .spyOn(app, 'addForeignAssets')
+      .spyOn(app.adapter, 'addForeignAssets')
       .mockImplementation(async () => {
         await Asset.query().delete().where('key', file.key)
         return []
@@ -1705,8 +1748,8 @@ describe('Application.findOrphanedFiles()', () => {
     const tracked = await storeFile('tracked.txt')
     const signed = { ...tracked } as AssetFile
     storage.signAssetFile(signed)
-    await app.createAssets(storage, [signed])
-    const files = await app.findOrphanedFiles()
+    await app.adapter.createAssets(storage, [signed])
+    const files = await app.adapter.findOrphanedFiles()
     expect(files).toEqual([
       {
         storage: 'memory',
@@ -1715,12 +1758,12 @@ describe('Application.findOrphanedFiles()', () => {
       }
     ])
     expect(storage.dataByKey.has(orphaned.key)).toBe(true)
-    expect(await app.findOrphanedFiles({ remove: true })).toEqual(files)
+    expect(await app.adapter.findOrphanedFiles({ remove: true })).toEqual(files)
     expect(storage.dataByKey.has(orphaned.key)).toBe(false)
     for (const file of [recent, referenced, tracked]) {
       expect(storage.dataByKey.has(file.key)).toBe(true)
     }
-    expect(await app.findOrphanedFiles({ olderThan: 0 })).toEqual([
+    expect(await app.adapter.findOrphanedFiles({ olderThan: 0 })).toEqual([
       expect.objectContaining({ key: recent.key })
     ])
   })
@@ -1737,11 +1780,11 @@ describe('Application.findOrphanedFiles()', () => {
     other.dataByKey.set('elsewhere.txt', Buffer.from(''))
     other.lastModifiedByKey.set('elsewhere.txt', date)
     const getKeys = async (options?: { storages: string[] }) =>
-      (await app.findOrphanedFiles(options)).map(file => file.key)
+      (await app.adapter.findOrphanedFiles(options)).map(file => file.key)
     expect(await getKeys({ storages: ['memory'] })).toEqual([file.key])
     expect(await getKeys({ storages: ['other'] })).toEqual(['elsewhere.txt'])
     expect(await getKeys()).toEqual([file.key, 'elsewhere.txt'])
-    await app.findOrphanedFiles({ storages: ['memory'], remove: true })
+    await app.adapter.findOrphanedFiles({ storages: ['memory'], remove: true })
     for (const key of ['backups/dump.sql', 'fonts/']) {
       expect(storage.dataByKey.has(key)).toBe(true)
     }
@@ -1756,7 +1799,7 @@ describe('Application.findOrphanedFiles()', () => {
     const onError = vi.fn()
     app.on('error', onError)
     try {
-      const files = await app.findOrphanedFiles({
+      const files = await app.adapter.findOrphanedFiles({
         storages: ['memory'],
         remove: true
       })
@@ -1769,7 +1812,9 @@ describe('Application.findOrphanedFiles()', () => {
   })
 
   it('rejects invalid durations', async () => {
-    await expect(app.findOrphanedFiles({ olderThan: 'soon' })).rejects.toThrow(
+    await expect(
+      app.adapter.findOrphanedFiles({ olderThan: 'soon' })
+    ).rejects.toThrow(
       `Invalid duration for 'olderThan': 'soon'. Use a duration.`
     )
   })
@@ -1778,10 +1823,10 @@ describe('Application.findOrphanedFiles()', () => {
     class UnlistedStorage extends Storage {}
     app.addStorage(new UnlistedStorage(app, 'unlisted', {} as StorageConfig))
     await expect(
-      app.findOrphanedFiles({ storages: ['unlisted'] })
+      app.adapter.findOrphanedFiles({ storages: ['unlisted'] })
     ).rejects.toThrow(`Unable to list the files of storage 'unlisted'.`)
     await expect(
-      app.findOrphanedFiles({ storages: ['unknown'] })
+      app.adapter.findOrphanedFiles({ storages: ['unknown'] })
     ).rejects.toThrow(`Unknown storage: 'unknown'.`)
   })
 })
@@ -1890,7 +1935,7 @@ describe('attributes of files that are not uploaded', () => {
       const file = AssetFile.create({ name, data })
       await archive.addFile(file, data)
       archive.signAssetFile(file)
-      await app.createAssets(archive, [file])
+      await app.adapter.createAssets(archive, [file])
       storage.signAssetFile(file)
       const { id } = await Photo.query().insert({ image: file })
       await expectAttributes(id, 8, profile)

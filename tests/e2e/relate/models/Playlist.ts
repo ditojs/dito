@@ -2,8 +2,8 @@ import type {
   ModelProperties,
   ModelRelations,
   QueryBuilder
-} from '@ditojs/app'
-import { Model } from '@ditojs/app'
+} from '@ditojs/objection'
+import { Model } from '@ditojs/objection'
 import { Track } from './Track.js'
 
 export interface Playlist {

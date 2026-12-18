@@ -1,5 +1,5 @@
-import type { ModelProperties, ModelProperty } from '@ditojs/app'
-import { Model } from '@ditojs/app'
+import type { ModelProperties, ModelProperty } from '@ditojs/objection'
+import { Model } from '@ditojs/objection'
 
 export interface Entry {
   title: string

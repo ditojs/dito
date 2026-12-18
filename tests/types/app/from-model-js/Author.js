@@ -1,4 +1,4 @@
-import { Model } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 
 export class Author extends Model {
   static properties = /** @type {const} */ ({

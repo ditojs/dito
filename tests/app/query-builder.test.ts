@@ -1,5 +1,5 @@
-import type { ModelProperties } from '@ditojs/app'
-import { Model, QueryBuilder, TimestampedModel } from '@ditojs/app'
+import type { ModelProperties } from '@ditojs/objection'
+import { Model, QueryBuilder, TimestampedModel } from '@ditojs/objection'
 import { knex, type Knex } from 'knex'
 import {
   createTestApp,
@@ -160,7 +160,7 @@ describe('QueryBuilder', () => {
 
   afterEach(async () => {
     for (const table of ['Step', 'Recipe', 'Cook', 'Note']) {
-      await app.knex(table).del()
+      await app.adapter.knex(table).del()
     }
     noteHooks.length = 0
   })

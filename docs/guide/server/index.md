@@ -26,7 +26,8 @@ They build on these libraries:
 A small bookshop server looks like this:
 
 ```js
-import { Application, Model } from '@ditojs/app'
+import { Application } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 import { createApi, createHono } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
 import {
@@ -132,7 +133,8 @@ point each. `@ditojs/server` has a second one, `@ditojs/server/node`, with the
 parts that need Node.js:
 
 ```js
-import { Application, Model } from '@ditojs/app'
+import { Application } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 import { createApi, createHono } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
 ```

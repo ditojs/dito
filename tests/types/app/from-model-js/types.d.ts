@@ -1,4 +1,4 @@
-import type { FromModel } from '@ditojs/app'
+import type { FromModel } from '@ditojs/objection'
 import type * as models from './index.js'
 
 declare module './Author.js' {

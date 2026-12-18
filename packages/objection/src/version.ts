@@ -1,5 +1,5 @@
 import { HttpError, type HandlerContext } from '@ditojs/server'
-import type { Model } from '@ditojs/app'
+import type { Model } from './models/index.ts'
 import { isDate, isNumber } from '@ditojs/utils'
 import type { Context } from 'hono'
 

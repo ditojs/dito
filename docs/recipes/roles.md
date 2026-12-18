@@ -9,7 +9,7 @@ their roles, and the server has to enforce the same rules.
 On the server, users store their roles, and controllers authorize by them:
 
 ```js
-import { Model, UserMixin } from '@ditojs/app'
+import { Model, UserMixin } from '@ditojs/objection'
 import { defineModelController } from '@ditojs/objection'
 
 // `UserMixin` adds `username` and `password`:

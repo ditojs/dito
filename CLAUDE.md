@@ -8,9 +8,10 @@ Dito.js is a declarative web framework with two main components: **Dito.js Serve
 
 ## Package Structure
 
-- **packages/app/**: Application with models, storages, services and CLI
+- **packages/app/**: Application with config, logger, storages and services
 - **packages/server/**: HTTP server on Hono, with controllers and actions
-- **packages/objection/**: Model controllers and uploads, on Objection.js
+- **packages/objection/**: Models, their controllers, uploads and CLI, on
+  Objection.js
 - **packages/auth/**: Users, sessions, passkeys and TOTP
 - **packages/admin/**: Vue.js admin interface with forms, types, and schema components
 - **packages/ui/**: Shared Vue.js UI components and styles

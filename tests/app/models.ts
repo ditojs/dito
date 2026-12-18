@@ -1,5 +1,5 @@
-import type { ModelProperties, ModelRelations } from '@ditojs/app'
-import { Model } from '@ditojs/app'
+import type { ModelProperties, ModelRelations } from '@ditojs/objection'
+import { Model } from '@ditojs/objection'
 
 export class Task extends Model {
   declare id: number

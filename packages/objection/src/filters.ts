@@ -6,7 +6,8 @@ import {
   type ValidationIssue
 } from '@ditojs/server'
 import { convertQueryValue, queryValidation } from '@ditojs/server/internal'
-import { QueryFilters, type Model, type QueryBuilder } from '@ditojs/app'
+import type { Model } from './models/index.ts'
+import { QueryFilters, type QueryBuilder } from './query/index.ts'
 import { asArray, isString } from '@ditojs/utils'
 
 // The condition of a filter: the values of properties, or a function that

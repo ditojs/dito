@@ -998,7 +998,7 @@ inheritance chain, in which case the class is returned as it is. This way a
 mixin is applied only once, also when several mixins include it.
 
 ```js
-import { Model } from '@ditojs/app'
+import { Model } from '@ditojs/objection'
 import { mixin } from '@ditojs/utils'
 
 const Priced = mixin(

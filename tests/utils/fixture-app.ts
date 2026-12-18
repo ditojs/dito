@@ -4,9 +4,10 @@ import { test as base } from './browser-errors.js'
 import type { ControllerDefinition } from '@ditojs/server'
 import {
   defineModelController,
-  type ModelControllerDefinition
+  type Model,
+  type ModelControllerDefinition,
+  type ObjectionAdapterOptions
 } from '@ditojs/objection'
-import type { Model } from '@ditojs/app'
 import { hyphenate } from '@ditojs/utils'
 import { createTestApp, serveTestApp } from './app.js'
 import { createTestDatabase } from './database.js'
@@ -66,6 +67,8 @@ export interface ScenarioOptions {
   tables?: string[]
   /** Extra config merged into the app config. */
   config?: Record<string, unknown>
+  /** Options of the adapter, e.g. the models that store sessions. */
+  adapter?: Omit<ObjectionAdapterOptions, 'knex' | 'models'>
   /** Merged into the admin's api config, e.g. `users` with the path of the
    * users' controller. */
   api?: Record<string, unknown>
@@ -92,6 +95,7 @@ export async function startScenario({
   routes,
   tables = [],
   config,
+  adapter,
   api,
   host,
   port,
@@ -99,7 +103,7 @@ export async function startScenario({
   beforeEach
 }: ScenarioOptions) {
   const modelClasses = Object.values(models)
-  const app = createTestApp({ models, config })
+  const app = createTestApp({ models, config, ...adapter })
   await createTestDatabase(app)
   await setup?.(app)
   const { url, close } = await serveTestApp(app, {
@@ -128,7 +132,7 @@ export async function startScenario({
 
   const reset = async () => {
     for (const table of tables) {
-      await app.knex.table(table).delete()
+      await app.adapter.knex.table(table).delete()
     }
     for (const modelClass of modelClasses.toReversed()) {
       await modelClass.query().delete()
@@ -142,7 +146,7 @@ export async function startScenario({
     // expected "Premature close" errors from in-flight responses.
     app.off('error', app.logError)
     await close()
-    await app.knex.destroy()
+    await app.adapter.knex.destroy()
   }
 
   return { app, url, reset, stop }

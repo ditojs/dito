@@ -3,7 +3,6 @@ import path from 'path'
 import type { Server } from 'http'
 import type { AddressInfo } from 'net'
 import type { Hono } from 'hono'
-import type { Knex } from 'knex'
 import { createAdmin } from '@ditojs/admin/server'
 import { defineAdminViteConfig } from '@ditojs/admin/vite'
 import type { Users } from '@ditojs/auth'
@@ -13,17 +12,21 @@ import {
   type ControllerDefinition
 } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
-import { createObjectionAdapter } from '@ditojs/objection'
-import { Application, type Validator } from '@ditojs/app'
+import {
+  createObjectionAdapter,
+  type ObjectionAdapter,
+  type ObjectionAdapterOptions
+} from '@ditojs/objection'
+import { Application } from '@ditojs/app'
 import { createTestKnex } from './test-knex.js'
 
-type TestApp = Application & { knex: Knex }
+// The application, along with the adapter of its models:
+type TestApp = Application & { adapter: ObjectionAdapter }
 
-interface TestAppOptions {
+interface TestAppOptions extends Omit<ObjectionAdapterOptions, 'models'> {
   services?: Record<string, any>
   models?: Record<string, any>
   config?: Record<string, any>
-  validator?: Validator
 }
 
 const adminRoot = path.resolve(import.meta.dirname, 'admin-app')
@@ -33,35 +36,35 @@ const adminRoot = path.resolve(import.meta.dirname, 'admin-app')
 // address, and then receive its connections.
 const host = '127.0.0.1'
 
-export function createTestApp(
-  options: TestAppOptions = {}
-): TestApp {
-  const knex = createTestKnex()
-
+export function createTestApp({
+  services,
+  models,
+  config,
+  ...options
+}: TestAppOptions = {}): TestApp {
   const app = new Application({
     config: {
       app: { normalizePaths: true },
       log: { silent: true },
       env: 'development',
-      knex,
-      ...options.config
+      ...config
     },
-    services: options.services ?? {},
-    models: options.models ?? {},
-    ...(options.validator && { validator: options.validator })
-  }) as TestApp
-
-  return app
+    services: services ?? {}
+  })
+  const adapter = createObjectionAdapter(app, {
+    knex: createTestKnex(),
+    models: models ?? {},
+    ...options
+  })
+  return Object.assign(app, { adapter })
 }
-
-type Adapter = ReturnType<typeof createObjectionAdapter>
 
 interface ServeTestAppOptions {
   host?: string
   port?: number
   /** The users of the API, who log in through one of the controllers. Without
    * them, the admin gets a stubbed user. */
-  users?: (adapter: Adapter) => Users
+  users?: (adapter: ObjectionAdapter) => Users
   /** The controllers of `/api`, defined once the app is set up, as they read
    * its models. */
   controllers?: (context: {
@@ -91,7 +94,7 @@ export async function serveTestApp(
   options: ServeTestAppOptions = {}
 ) {
   await app.setup()
-  const adapter = createObjectionAdapter(app)
+  const { adapter } = app
   const users = options.users?.(adapter)
   // Without the secure headers, as their content security policy blocks the
   // admin's vite client, e.g. its websocket.

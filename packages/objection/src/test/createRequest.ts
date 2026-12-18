@@ -4,12 +4,11 @@ import {
   type ControllerDefinition,
   type CreateApiOptions
 } from '@ditojs/server'
-import type { Application } from '@ditojs/app'
-import { createObjectionAdapter } from '../index.ts'
+import type { ObjectionAdapter } from '../index.ts'
 
 // Serve the controllers at `/api`, and send them requests with JSON bodies:
 export function createRequest(
-  app: Application,
+  { adapter }: { adapter: ObjectionAdapter },
   controllers: ControllerDefinition[],
   options: Partial<CreateApiOptions> = {}
 ) {
@@ -18,7 +17,7 @@ export function createRequest(
     '/api',
     createApi({
       controllers,
-      adapter: createObjectionAdapter(app),
+      adapter,
       onError: ({ error }) => {
         throw error
       },

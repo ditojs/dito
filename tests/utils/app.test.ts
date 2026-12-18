@@ -31,7 +31,7 @@ describe('serveTestApp()', () => {
         server.close()
       }
       await close()
-      await app.knex.destroy()
+      await app.adapter.knex.destroy()
     }
   })
 })

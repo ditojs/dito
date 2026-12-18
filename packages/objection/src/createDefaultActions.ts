@@ -6,7 +6,8 @@ import {
   type RequestContext
 } from '@ditojs/server'
 import { bodyValidation } from '@ditojs/server/internal'
-import type { Model, QueryBuilder } from '@ditojs/app'
+import type { Model } from './models/index.ts'
+import type { QueryBuilder } from './query/index.ts'
 import {
   asArray,
   isArray,
@@ -19,7 +20,7 @@ import {
 import type { Context } from 'hono'
 import type { ModelControllerDefinition } from './defineModelController.ts'
 import type { RelationOptions } from './createRelationController.ts'
-import { deltaProp } from './delta.ts'
+import { deltaProp } from './graph/records.ts'
 import { applyFilters } from './filters.ts'
 import { getNextVersion } from './version.ts'
 
