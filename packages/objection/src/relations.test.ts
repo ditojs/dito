@@ -34,12 +34,6 @@ class Line extends TimestampedModel {
       owner: true
     }
   }
-
-  static override scopes = {
-    // Scopes can name the table of their model:
-    titles: (query: any) => query.select('Line.id', 'Line.title'),
-    parts: (query: any) => query.withGraph('parts(byName)')
-  }
 }
 
 class Part extends Model {
@@ -49,10 +43,6 @@ class Part extends Model {
   static override properties: ModelProperties = {
     name: { type: 'string', required: true },
     lineId: { type: 'integer', foreign: true, nullable: true }
-  }
-
-  static override modifiers = {
-    byName: (query: any) => query.orderBy('name')
   }
 }
 
@@ -125,11 +115,6 @@ class Order extends Model {
       from: 'Order.id',
       to: 'Note.orderId'
     }
-  }
-
-  static override scopes = {
-    open: (query: any) => query.where('name', 'like', 'Open%'),
-    titles: (query: any) => query.select('id', 'name')
   }
 }
 
@@ -285,7 +270,12 @@ describe('relations of model controllers', () => {
 
   it('saves graphs of records of the parent', async () => {
     const request = createOrdersRequest(
-      { lines: { actions, find: query => query.withScope('parts') } },
+      {
+        lines: {
+          actions,
+          find: { with: { parts: { orderBy: { name: 'asc' } } } }
+        }
+      },
       { graph: true }
     )
     const url = `orders/${first.id}/lines`
@@ -337,7 +327,7 @@ describe('relations of model controllers', () => {
       const url = `orders/${first.id}/order-notes`
       const restricted = createOrdersRequest({
         orderNotes: {
-          find: query => query.where('text', 'Mine'),
+          find: { where: { text: 'Mine' } },
           actions: { post: true }
         }
       })
@@ -475,7 +465,7 @@ describe('relations of model controllers', () => {
   it('only finds parents that `find` of the parent finds', async () => {
     const request = createOrdersRequest(
       { lines: { actions } },
-      { find: query => query.withScope('open') }
+      { find: { where: { name: { like: 'Open%' } } } }
     )
     const url = `orders/${first.id}/lines`
     expect((await request('GET', url)).status).toBe(200)
@@ -537,7 +527,7 @@ describe('relations of model controllers', () => {
   it('applies `find` to the versions of records', async () => {
     const request = createOrdersRequest({
       lines: {
-        find: query => query.where('title', 'Other'),
+        find: { where: { title: 'Other' } },
         actions: { 'get :id': true }
       }
     })
@@ -549,7 +539,7 @@ describe('relations of model controllers', () => {
   it('only changes the records of parents that `find` finds', async () => {
     const request = createOrdersRequest(
       { lines: { actions } },
-      { find: query => query.where('name', 'Closed') }
+      { find: { where: { name: 'Closed' } } }
     )
     const url = `orders/${first.id}/lines`
     for (const [method, path, body] of [
@@ -584,11 +574,11 @@ describe('relations of model controllers', () => {
   })
 
   it('finds its records through its own `find`', async () => {
-    const titles: Find = query => query.withScope('^titles')
+    const titles: Find = { columns: { id: true, title: true } }
     const getKeys = async (relation: Partial<RelationDefinition> = {}) => {
       const request = createOrdersRequest(
         { lines: { actions, ...relation } },
-        { find: titles }
+        { find: { columns: { id: true, name: true } } }
       )
       const { data } = await request('GET', `orders/${first.id}/lines`)
       return Object.keys(data[0]).sort()
@@ -607,7 +597,7 @@ describe('relations of model controllers', () => {
   it('gives custom actions queries of the records of the parent', async () => {
     const request = createOrdersRequest({
       lines: {
-        find: query => query.withScope('titles'),
+        find: { columns: { id: true, title: true } },
         actions: { 'get all': ({ createQuery }) => createQuery() }
       }
     })

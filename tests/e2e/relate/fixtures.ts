@@ -17,7 +17,11 @@ export const test = defineScenario({
       // `graph: true` saves the tracks and the relations between them,
       // including relations to new tracks through Objection's `#id` / `#ref`
       // references.
-      find: query => query.withScope('^withTracks'),
+      // Load the next tracks as references, `{ id }`, which the admin
+      // replaces with their options:
+      find: {
+        with: { tracks: { with: { nextTrack: { columns: { id: true } } } } }
+      },
       graph: true
     })
   ]

@@ -1,16 +1,22 @@
 import { HttpError, type Handler, type RequestContext } from '@ditojs/server'
-import { asArray, isString, mapValues } from '@ditojs/utils'
+import { asArray, isFunction, isString, mapValues } from '@ditojs/utils'
 import type { Context } from 'hono'
 import type { Model } from './models/index.ts'
 import type { QueryBuilder } from './query/index.ts'
 import { applyFilters, type Filter } from './filters.ts'
-
-// Changes a query of a model controller, such as to only find the records of
-// the user, or to load their relations:
-export type Find = (query: QueryBuilder<any>, context: RequestContext) => void
+import type { Find } from './shapes.ts'
 
 export type RecordOptions = Find | { find?: Find }
 export type ListOptions = Find | { find?: Find; maxRows?: number }
+
+// Tell the options of an action from its `find` alone:
+export function getListOptions(options: ListOptions) {
+  return isFind(options) ? { find: options } : options
+}
+
+function isFind(options: ListOptions): options is Find {
+  return isFunction(options) || !('find' in options || 'maxRows' in options)
+}
 
 // Declare an action that lists the records of its controller, with its own
 // `find` on top of the controller's, and its own `maxRows`:

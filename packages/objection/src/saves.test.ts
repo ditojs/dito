@@ -51,12 +51,6 @@ class Plan extends TimestampedModel {
       to: 'Step.planId'
     }
   }
-
-  static override scopes = {
-    withSteps: (query: any) => query.withGraphFetched('steps'),
-    withStep: (query: any) => query.withGraphFetched('step'),
-    nameOnly: (query: any) => query.select('id', 'name')
-  }
 }
 
 class Note extends Model {
@@ -77,11 +71,6 @@ const actions = {
   'patch :id': true
 } as const
 
-const withScope =
-  (scope: string): Find =>
-  query =>
-    query.withScope(scope)
-
 describe('saves of model controllers', () => {
   let app: ReturnType<typeof createTestApp>
   let request: ReturnType<typeof createRequest>
@@ -101,12 +90,13 @@ describe('saves of model controllers', () => {
         actions,
         ...definition
       })
-    const graph = { find: withScope('withSteps'), graph: true }
+    const withSteps: Find = { with: { steps: {} } }
+    const graph = { find: withSteps, graph: true }
     request = createRequest(app, [
       define('plans', graph),
       define('delta-plans', { ...graph, delta: true }),
       define('step-plans', {
-        find: withScope('withStep'),
+        find: { with: { step: {} } },
         graph: true,
         delta: true
       }),
@@ -115,11 +105,15 @@ describe('saves of model controllers', () => {
         delta: true,
         actions: { ...actions, 'patch :id': { delta: false } }
       }),
-      define('plain-plans', { find: withScope('withSteps'), delta: true }),
-      define('named-plans', { find: withScope('nameOnly') }),
+      define('plain-plans', { find: withSteps, delta: true }),
+      define('named-plans', { find: { columns: { id: true, name: true } } }),
       define('cheap-plans', {
-        find: query => query.where('name', 'Cheap').withScope('withSteps'),
+        find: { ...withSteps, where: { name: 'Cheap' } },
         graph: true
+      }),
+      define('ordered-plans', {
+        find: { ...withSteps, orderBy: { name: 'asc' } },
+        actions: { 'delete :id': true }
       }),
       define('notes', { model: Note }),
       define('touched-notes', {
@@ -197,6 +191,13 @@ describe('saves of model controllers', () => {
     it('answers missing records with 404', async () => {
       const { status } = await request('PATCH', 'plans/0', { name: 'x' })
       expect(status).toBe(404)
+    })
+
+    it('deletes records whose `find` loads relations', async () => {
+      const { id } = await insertPlan()
+      const { data } = await request('DELETE', `ordered-plans/${id}`)
+      expect(data).toEqual({ count: 1 })
+      expect(await Plan.query().findById(id)).toBeUndefined()
     })
 
     it('saves the records that `find` finds by conditions', async () => {

@@ -1,0 +1,227 @@
+import { Model, type ModelProperties } from './index.ts'
+import { applyShape, mergeShapes, type Shape } from './shapes.ts'
+import {
+  createTestApp,
+  createTestDatabase,
+  destroyTestApp
+} from './test/createTestApp.ts'
+
+class Author extends Model {
+  static override properties: ModelProperties = {
+    name: { type: 'string', required: true },
+    email: { type: 'string', hidden: true }
+  }
+
+  static override relations: any = {
+    books: { relation: 'hasMany', from: 'Author.id', to: 'Book.authorId' }
+  }
+}
+
+class Book extends Model {
+  static override properties: ModelProperties = {
+    title: { type: 'string', required: true },
+    year: { type: 'integer', nullable: true },
+    authorId: { type: 'integer', foreign: true, nullable: true }
+  }
+
+  static override relations: any = {
+    author: { relation: 'belongsTo', from: 'Book.authorId', to: 'Author.id' },
+    tags: {
+      relation: 'manyToMany',
+      from: 'Book.id',
+      to: 'Tag.id',
+      through: { from: 'BookTag.bookId', to: 'BookTag.tagId' }
+    }
+  }
+}
+
+class Tag extends Model {
+  static override properties: ModelProperties = {
+    name: { type: 'string', required: true },
+    color: { type: 'string' }
+  }
+}
+
+class BookTag extends Model {
+  static override properties: ModelProperties = {
+    bookId: { type: 'integer', foreign: true },
+    tagId: { type: 'integer', foreign: true }
+  }
+}
+
+describe('shapes', () => {
+  let app: ReturnType<typeof createTestApp>
+
+  beforeAll(async () => {
+    app = createTestApp({ models: { Author, Book, Tag, BookTag } })
+    await createTestDatabase(app)
+    await Author.query().insertGraph({
+      name: 'Ada',
+      email: 'ada@example.com',
+      books: [
+        { title: 'Engines', year: 1843, tags: [{ name: 'old', color: 'red' }] },
+        { title: 'Notes', year: 1842, tags: [{ name: 'new', color: 'blue' }] }
+      ]
+    })
+    await Book.query().insert({ title: 'Anonymous' })
+  })
+
+  afterAll(() => destroyTestApp(app))
+
+  const find = async (model: typeof Model, shape: Shape) =>
+    JSON.parse(JSON.stringify(await applyShape(model.query(), shape)))
+
+  const findTitles = async (where: Shape['where']) => {
+    const books = await find(Book, { where, orderBy: { title: 'asc' } })
+    return books.map((book: any) => book.title)
+  }
+
+  it('loads all columns without `columns`, except the hidden ones', async () => {
+    expect(await find(Author, {})).toEqual([{ id: 1, name: 'Ada' }])
+  })
+
+  it('only loads the named columns and relations', async () => {
+    expect(
+      await find(Book, {
+        columns: { title: true },
+        with: {
+          author: { columns: { name: true } },
+          tags: { columns: { name: true } }
+        },
+        where: { year: 1843 }
+      })
+    ).toEqual([
+      { title: 'Engines', author: { name: 'Ada' }, tags: [{ name: 'old' }] }
+    ])
+  })
+
+  it('applies the shapes of relations, also nested ones', async () => {
+    expect(
+      await find(Author, {
+        columns: { name: true },
+        with: {
+          books: {
+            columns: { title: true },
+            where: { year: { lt: 1843 } },
+            with: { tags: { columns: { color: true } } }
+          }
+        }
+      })
+    ).toEqual([
+      { name: 'Ada', books: [{ title: 'Notes', tags: [{ color: 'blue' }] }] }
+    ])
+  })
+
+  it('orders records and those of relations', async () => {
+    const [author] = await find(Author, {
+      with: { books: { columns: { title: true }, orderBy: { year: 'asc' } } }
+    })
+    expect(author.books).toEqual([{ title: 'Notes' }, { title: 'Engines' }])
+    expect(await findTitles({})).toEqual(['Anonymous', 'Engines', 'Notes'])
+  })
+
+  it.each<[Shape['where'], string[]]>([
+    [{ year: 1843 }, ['Engines']],
+    [{ year: { eq: 1843 } }, ['Engines']],
+    [{ year: { ne: 1843 } }, ['Notes']],
+    [{ year: { gt: 1842 } }, ['Engines']],
+    [{ year: { gte: 1842, lte: 1842 } }, ['Notes']],
+    [{ year: { lt: 1843 } }, ['Notes']],
+    [{ year: { in: [1842, 1843] } }, ['Engines', 'Notes']],
+    [{ year: { notIn: [1842] } }, ['Engines']],
+    [{ title: { like: 'No%' } }, ['Notes']],
+    [{ title: { notLike: 'No%' } }, ['Anonymous', 'Engines']],
+    [{ title: { ilike: 'no%' } }, ['Notes']],
+    [{ title: { notIlike: 'no%' } }, ['Anonymous', 'Engines']],
+    [{ year: { isNull: true } }, ['Anonymous']],
+    [{ year: { isNotNull: true } }, ['Engines', 'Notes']],
+    [{ year: 1843, title: 'Notes' }, []],
+    [{ OR: [{ year: 1843 }, { title: 'Notes' }] }, ['Engines', 'Notes']],
+    [{ AND: [{ year: { gt: 1800 } }, { title: 'Notes' }] }, ['Notes']],
+    [{ NOT: { year: 1843 } }, ['Notes']],
+    [
+      { title: { ne: 'Notes' }, OR: [{ year: 1842 }, { year: 1843 }] },
+      ['Engines']
+    ]
+  ])('finds the records of %j', async (where, titles) => {
+    expect(await findTitles(where)).toEqual(titles)
+  })
+
+  it('hands over the query for the rest, after the data', async () => {
+    expect(
+      await find(Book, {
+        columns: { title: true },
+        where: { year: { isNull: true } },
+        query: query => query.select(Book.raw('upper(title) as loud'))
+      })
+    ).toEqual([{ title: 'Anonymous', loud: 'ANONYMOUS' }])
+  })
+
+  it.each<[any, string]>([
+    [{ limit: 1 }, `Unsupported key in the shape of a query: 'limit'.`],
+    [
+      { columns: { title: false } },
+      "Unsupported value of the column 'title': only `true`."
+    ],
+    [{ with: { author: true } }, `Invalid shape of the relation 'author'.`],
+    [
+      { where: { year: undefined } },
+      `Invalid value to compare 'year' with: undefined. ` +
+      'Use `isNull` for records without a value.'
+    ],
+    [
+      { where: { year: { gt: null } } },
+      `Invalid value to compare 'year' with: null. ` +
+      'Use `isNull` for records without a value.'
+    ],
+    [
+      { where: { year: [1842] } },
+      "Invalid value to compare 'year' with: use `in`."
+    ],
+    [
+      { where: { year: { between: [1, 2] } } },
+      `Unsupported condition on 'year': 'between'.`
+    ],
+    [
+      { where: { year: { isNull: false } } },
+      `Unsupported condition on 'year': 'isNull'.`
+    ]
+  ])('rejects the shape %j', (shape, message) => {
+    expect(() => applyShape(Book.query(), shape)).toThrow(message)
+  })
+
+  describe('mergeShapes()', () => {
+    it('finds what both find, with the relations of both', async () => {
+      const shape = mergeShapes(
+        {
+          columns: { id: true, title: true },
+          with: { author: { columns: { name: true } } },
+          where: { year: { isNotNull: true } },
+          orderBy: { year: 'asc' }
+        },
+        {
+          columns: { title: true },
+          with: {
+            author: { where: { name: 'Ada' } },
+            tags: { columns: { name: true } }
+          },
+          where: { year: { gt: 1842 } }
+        }
+      )
+      expect(shape.orderBy).toEqual({ year: 'asc' })
+      expect(await find(Book, shape)).toEqual([
+        { title: 'Engines', author: { name: 'Ada' }, tags: [{ name: 'old' }] }
+      ])
+    })
+
+    it('changes the query by both', async () => {
+      const shape = mergeShapes(
+        { query: query => query.where('year', '>', 1800) },
+        { query: query => query.where('title', 'Notes') }
+      )
+      expect(await find(Book, { ...shape, columns: { title: true } })).toEqual([
+        { title: 'Notes' }
+      ])
+    })
+  })
+})

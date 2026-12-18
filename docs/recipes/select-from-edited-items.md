@@ -30,11 +30,6 @@ export class Book extends Model {
       nullable: true
     }
   }
-
-  static scopes = {
-    withChapters: query => query.withGraph('chapters'),
-    withFeaturedChapter: query => query.withGraph('featuredChapter')
-  }
 }
 
 export const books = defineModelController({
@@ -42,7 +37,7 @@ export const books = defineModelController({
   path: 'books',
   authorize: ['editor', 'admin'],
   graph: true,
-  find: query => query.withScope('withChapters', 'withFeaturedChapter'),
+  find: { with: { chapters: {}, featuredChapter: {} } },
   actions: {
     'get': true,
     'post': true,

@@ -4,7 +4,8 @@ import type { QueryBuilder } from './query/index.ts'
 import { createModelController } from './createModelController.ts'
 import { createRelationController } from './createRelationController.ts'
 import type { Filter } from './filters.ts'
-import type { Find, ListOptions, RecordOptions } from './lists.ts'
+import type { ListOptions, RecordOptions } from './lists.ts'
+import type { Find } from './shapes.ts'
 
 declare module '@ditojs/server' {
   interface ActionSettings {

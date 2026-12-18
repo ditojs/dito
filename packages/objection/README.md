@@ -44,8 +44,8 @@ hono.route(
 - `get`, `post`, `get :id`, `patch :id` and `delete :id` have default handlers.
 - `get` takes the query parameters `filter`, `order` and `range`.
 - `find`, `filters`, `maxRows`, `graph` and `delta` are settings of the
-  controller. `find` changes the queries of all actions, and `patch :id` can
-  have its own `delta`, in place of the controller's.
+  controller. `find` says as data what all actions find and load, and
+  `patch :id` can have its own `delta`, in place of the controller's.
 - `fetchRecords()` loads the list that the request asks for, and
   `defineListAction()` declares further lists, each with its own `find` and
   `maxRows`.

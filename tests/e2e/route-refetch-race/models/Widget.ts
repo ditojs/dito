@@ -1,8 +1,4 @@
-import type {
-  ModelProperties,
-  ModelRelations,
-  QueryBuilder
-} from '@ditojs/objection'
+import type { ModelProperties, ModelRelations } from '@ditojs/objection'
 import { Model } from '@ditojs/objection'
 import { Item } from './Item.js'
 
@@ -28,12 +24,5 @@ export class Widget extends Model {
       // references.
       owner: true
     }
-  }
-
-  static override scopes = {
-    // Eager-load items so the admin form re-hydrates the nested list on
-    // edit reload. Applied as `^withItems` on the Widgets controller in
-    // fixtures.ts so every query goes through this scope.
-    withItems: (query: QueryBuilder<Widget>) => query.withGraphFetched('items')
   }
 }

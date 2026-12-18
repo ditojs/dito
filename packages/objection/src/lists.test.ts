@@ -41,7 +41,7 @@ class Book extends Model {
   }
 }
 
-const modern: Find = query => query.withScope('modern')
+const modern: Find = { where: { year: { gt: 1950 } } }
 
 const filters = {
   // A schema alone filters by the property of its name:
@@ -251,8 +251,10 @@ describe('lists of model controllers', () => {
           path: 'novels',
           authorize: true,
           filters: { search: defineTextFilter(['title', 'isbn']) },
-          find(novels) {
-            query = novels.resolve([])
+          find: {
+            query(novels) {
+              query = novels.resolve([])
+            }
           },
           actions: { get: true }
         })
@@ -294,7 +296,7 @@ describe('lists of model controllers', () => {
   it('applies `find` of the controller to all reads', async () => {
     for (const find of [
       modern,
-      (query => query.where('year', '>', 1950)) satisfies Find
+      (() => ({ where: { year: { gt: 1950 } } })) satisfies Find
     ]) {
       expect(await getTitles('order=year', { find })).toEqual([
         'Dune',
@@ -313,7 +315,7 @@ describe('lists of model controllers', () => {
           model: Book,
           path: 'books',
           authorize: true,
-          find: (query, { user }) => query.where('year', user!.id),
+          find: ({ user }) => ({ where: { year: user!.id } }),
           actions: { get: true }
         })
       ],
@@ -362,11 +364,9 @@ describe('lists of model controllers', () => {
       const definition = {
         find: modern,
         actions: {
-          'get early': defineListAction(query =>
-            query.where('year', '<', 1980)
-          ),
+          'get early': defineListAction({ where: { year: { lt: 1980 } } }),
           'get late': defineListAction({
-            find: query => query.where('year', '>', 1980)
+            find: { where: { year: { gt: 1980 } } }
           }),
           'get all': defineListAction()
         }
@@ -410,14 +410,14 @@ describe('lists of model controllers', () => {
         actions: {
           'get titles': async ({ fetchRecords }) => {
             const books: Book[] = await fetchRecords({
-              find: query => query.orderBy('year', 'desc'),
+              find: { orderBy: { year: 'desc' } },
               maxRows: 2
             })
             return books.map(({ title }) => ({ title: title.toUpperCase() }))
           },
           'get :id/title': async ({ fetchRecord }) => [
-            await fetchRecord(query => query.select('title')),
-            await fetchRecord({ find: query => query.where('year', 0) }).catch(
+            await fetchRecord({ columns: { title: true } }),
+            await fetchRecord({ find: { where: { year: 0 } } }).catch(
               ({ status }) => ({ title: status })
             )
           ]

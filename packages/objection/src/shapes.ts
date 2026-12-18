@@ -1,0 +1,198 @@
+import type { RequestContext } from '@ditojs/server'
+import { isArray, isFunction, isPlainObject } from '@ditojs/utils'
+import type { Model } from './models/index.ts'
+import type { QueryBuilder } from './query/index.ts'
+
+type Operand = string | number | boolean | Date
+
+interface Operators {
+  eq?: Operand
+  ne?: Operand
+  gt?: Operand
+  gte?: Operand
+  lt?: Operand
+  lte?: Operand
+  like?: string
+  notLike?: string
+  ilike?: string
+  notIlike?: string
+  in?: Operand[]
+  notIn?: Operand[]
+  isNull?: true
+  isNotNull?: true
+}
+
+// The conditions of a shape, by the names of properties. Those of one object
+// all have to hold:
+export interface Where {
+  AND?: Where[]
+  OR?: Where[]
+  NOT?: Where
+  [property: string]: Operand | Operators | Where | Where[] | undefined
+}
+
+// What a query finds and loads, as plain data in the form of the relational
+// queries of Drizzle:
+export interface Shape {
+  // The properties to load, or all without it:
+  columns?: Record<string, true>
+  // The relations to load, each with its own shape:
+  with?: Record<string, Shape>
+  where?: Where
+  orderBy?: Record<string, 'asc' | 'desc'>
+  // Changes the query of Objection, for what the data can't say:
+  query?: (query: QueryBuilder<any>) => void
+}
+
+// Says what the queries of a model controller find and load, such as only
+// the records of the user, with their relations:
+export type Find = Shape | ((context: RequestContext) => Shape)
+
+const operators: Record<string, string> = {
+  eq: '=',
+  ne: '<>',
+  gt: '>',
+  gte: '>=',
+  lt: '<',
+  lte: '<=',
+  like: 'like',
+  notLike: 'not like',
+  ilike: 'ilike',
+  notIlike: 'not ilike'
+}
+
+export function resolveFind(find: Find | undefined, context: RequestContext) {
+  return isFunction(find) ? find(context) : find
+}
+
+// The shape of both: all conditions hold, the relations of both load, and
+// `columns` and `orderBy` are those of the second, where it has them.
+export function mergeShapes(first: Shape = {}, second: Shape = {}): Shape {
+  const shape = { ...first, ...second }
+  if (first.where && second.where) {
+    shape.where = { AND: [first.where, second.where] }
+  }
+  if (first.with && second.with) {
+    shape.with = { ...first.with }
+    for (const [name, relation] of Object.entries(second.with)) {
+      shape.with[name] = mergeShapes(first.with[name], relation)
+    }
+  }
+  if (first.query && second.query) {
+    shape.query = query => {
+      first.query!(query)
+      second.query!(query)
+    }
+  }
+  return shape
+}
+
+export function applyShape<Q extends QueryBuilder<any>>(
+  query: Q,
+  shape: Shape
+): Q {
+  const {
+    columns,
+    with: relations = {},
+    where,
+    orderBy = {},
+    query: changeQuery,
+    ...others
+  } = shape
+  const [key] = Object.keys(others)
+  if (key) {
+    throw new Error(`Unsupported key in the shape of a query: '${key}'.`)
+  }
+  // Name the table, as joins of `query` can have columns of the same names:
+  const table = query.tableRefFor(query.modelClass())
+  const getColumn = (property: string) => `${table}.${property}`
+  if (columns) {
+    for (const [property, value] of Object.entries(columns)) {
+      if (value !== true) {
+        throw new Error(
+          `Unsupported value of the column '${property}': only \`true\`.`
+        )
+      }
+    }
+    query.select(Object.keys(columns).map(getColumn))
+  }
+  if (where) {
+    applyWhere(query, where, getColumn)
+  }
+  for (const [property, direction] of Object.entries(orderBy)) {
+    query.orderBy(getColumn(property), direction)
+  }
+  for (const [name, relation] of Object.entries(relations)) {
+    // Each relation says what it loads, so that none loads all by accident:
+    if (!isPlainObject(relation)) {
+      throw new Error(`Invalid shape of the relation '${name}'.`)
+    }
+    query
+      .withGraph(name)
+      .modifyGraph<Model>(name, related => {
+        applyShape(related, relation)
+      })
+  }
+  changeQuery?.(query)
+  return query
+}
+
+function applyWhere(
+  query: QueryBuilder<any>,
+  where: Where,
+  getColumn: (property: string) => string
+) {
+  const group = (part: Where) => (query: QueryBuilder<any>) =>
+    applyWhere(query, part, getColumn)
+  // The values are checked here, whatever their types say:
+  for (const [key, value] of Object.entries<any>(where)) {
+    if (key === 'AND') {
+      for (const part of value) {
+        query.where(group(part))
+      }
+    } else if (key === 'OR') {
+      query.where(query => {
+        for (const part of value) {
+          query.orWhere(group(part))
+        }
+      })
+    } else if (key === 'NOT') {
+      query.whereNot(group(value))
+    } else if (isPlainObject(value)) {
+      for (const [operator, operand] of Object.entries<any>(value)) {
+        const column = getColumn(key)
+        checkOperand(key, operand)
+        if (operator === 'in') {
+          query.whereIn(column, operand)
+        } else if (operator === 'notIn') {
+          query.whereNotIn(column, operand)
+        } else if (operator === 'isNull' && operand === true) {
+          query.whereNull(column)
+        } else if (operator === 'isNotNull' && operand === true) {
+          query.whereNotNull(column)
+        } else if (operator in operators && !isArray(operand)) {
+          query.where(column, operators[operator], operand)
+        } else {
+          throw new Error(
+            `Unsupported condition on '${key}': '${operator}'.`
+          )
+        }
+      }
+    } else if (isArray(value)) {
+      throw new Error(`Invalid value to compare '${key}' with: use \`in\`.`)
+    } else {
+      checkOperand(key, value)
+      query.where(getColumn(key), value)
+    }
+  }
+}
+
+// Conditions without a value would find all records, and `null` none:
+function checkOperand(property: string, operand: unknown) {
+  if (operand == null) {
+    throw new Error(
+      `Invalid value to compare '${property}' with: ${operand}. ` +
+      'Use `isNull` for records without a value.'
+    )
+  }
+}
