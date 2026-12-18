@@ -606,6 +606,24 @@ describe('relations of model controllers', () => {
     ])
   })
 
+  it('gives `authorize` of the relation the id of the parent', async () => {
+    const parentIds: unknown[] = []
+    const request = createOrdersRequest({
+      lines: {
+        actions: {
+          get: {
+            authorize({ parentId }) {
+              parentIds.push(parentId)
+              return true
+            }
+          }
+        }
+      }
+    })
+    expect((await request('GET', `orders/${first.id}/lines`)).status).toBe(200)
+    expect(parentIds).toEqual([first.id])
+  })
+
   it('uses the graph scopes of the parent, or its own scope', async () => {
     const getKeys = async (
       scope: string,
