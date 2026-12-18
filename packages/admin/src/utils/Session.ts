@@ -349,11 +349,12 @@ export class Session {
   }
 
   #setUser(user: AdminUser | null) {
-    if (!user || user.id !== this.#user.value?.id) {
+    const previousUser = this.#user.value
+    if (!user || user.id !== previousUser?.id) {
       this.loadCache = {}
     }
     this.#user.value = user && Object.setPrototypeOf(user, AdminUser.prototype)
-    if (!user) {
+    if (!user && previousUser) {
       this.#viewRegistry.clear()
     }
   }
