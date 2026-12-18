@@ -837,6 +837,45 @@ describe('Model#$validate()', () => {
     })
     expect(json).toEqual({ options: {} })
   })
+
+  describe('with computed properties', () => {
+    class Guest extends Model {
+      declare firstName: string | null
+
+      static properties = {
+        firstName: { type: 'string', nullable: true },
+        fullName: { type: 'string', computed: true }
+      }
+
+      static relations: ModelRelations = {
+        friends: {
+          relation: 'hasMany',
+          from: 'Guest.id',
+          to: 'Guest.guestId'
+        }
+      }
+
+      get fullName() {
+        return this.firstName || null
+      }
+    }
+
+    createAdapter({ Guest })
+
+    it(`validates what models hold, not what their getters compute`, () => {
+      const guest = Guest.fromJson({ firstName: null })
+      expect(() => guest.$validate()).not.toThrow()
+    })
+
+    it('also in the related models of graphs', async () => {
+      const guest = Guest.fromJson({ friends: [{ firstName: null }] })
+      await expect(guest.$validateGraph()).resolves.toBe(guest)
+    })
+
+    it('still validates their values in the json', () => {
+      expect(() => Guest.fromJson({ fullName: 1 })).toThrow(HttpError)
+    })
+  })
 })
 
 describe('Model validation of relations and nullable references', () => {

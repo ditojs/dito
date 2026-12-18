@@ -64,21 +64,26 @@ export function convertModel(modelClass: ModelClass, options: ConvertOptions) {
     ? Object.values(modelClass.getRelations())
     : []
   const schema = convert(jsonSchema, context)
-  return addValidateChecks(
-    relations.length > 0
-      ? schema.and(
-          z.strictObject(
-            Object.fromEntries(
-              relations.map(relation => [
-                relation.name,
-                convertRelation(relation, options).optional()
-              ])
+  // Validate what the models hold, not what their getters compute: Zod reads
+  // every property of the schema, also those of the prototype.
+  return z.preprocess(
+    value => (isObject(value) ? { ...value } : value),
+    addValidateChecks(
+      relations.length > 0
+        ? schema.and(
+            z.strictObject(
+              Object.fromEntries(
+                relations.map(relation => [
+                  relation.name,
+                  convertRelation(relation, options).optional()
+                ])
+              )
             )
           )
-        )
-      : schema,
-    [{ validate }],
-    context
+        : schema,
+      [{ validate }],
+      context
+    )
   )
 }
 
