@@ -102,7 +102,7 @@ describe('totp()', () => {
       backupCodes: 10
     })
     const [{ data: stored, userId, key }] = store.credentials
-    expect([userId, key]).toEqual(['1', 'totp-Admin-1'])
+    expect([userId, key]).toEqual(['1', 'totp:Admin-1'])
     // The secret and the backup codes aren't stored as they are:
     expect(stored.secret).not.toContain(secret)
     expect(stored.backupCodes).not.toContain(response.data.backupCodes[0])
@@ -110,6 +110,13 @@ describe('totp()', () => {
     expect(
       (await client.post('/admins/totp-confirm', { code: generate() })).status
     ).toBe(400)
+  })
+
+  it('sets up a secret beside passkeys with any credential id', async () => {
+    // Authenticators choose the ids of their passkeys, of base64url characters:
+    const bob = await createUser(2, 'bob', 'secret')
+    await credentials.insert(bob, 'passkey', { key: 'totp-Admin-1', data: {} })
+    expect(await setUpTotp()).toHaveLength(10)
   })
 
   it('keeps the secret that is confirmed first', async () => {
