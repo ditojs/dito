@@ -46,9 +46,17 @@ describe('defineAdminViteConfig()', () => {
     }
   }
 
-  it('builds the views into a chunk of their own', async () => {
-    const files = await fs.readdir(path.join(dist, 'views'))
-    expect(files).toEqual([expect.stringMatching(/^views-.*\.js$/)])
+  // The chunk of the views and its styles, which `createAdmin()` protects:
+  const viewsFiles = [
+    expect.stringMatching(/^views-.*\.css$/),
+    expect.stringMatching(/^views-.*\.js$/)
+  ]
+
+  it('builds the views and their styles into files of their own', async () => {
+    expect(await fs.readdir(path.join(dist, 'views'))).toEqual(viewsFiles)
+    expect(await fs.readdir(path.join(dist, 'assets'))).not.toContainEqual(
+      expect.stringMatching(/^views-/)
+    )
   })
 
   it('builds the views of a linked root into their chunk', async () => {
@@ -56,9 +64,7 @@ describe('defineAdminViteConfig()', () => {
     const link = path.join(folder, 'admin')
     await fs.symlink(root, link)
     try {
-      expect(await buildAdmin(link)).toEqual([
-        expect.stringMatching(/^views-.*\.js$/)
-      ])
+      expect(await buildAdmin(link)).toEqual(viewsFiles)
     } finally {
       await fs.rm(folder, { recursive: true })
     }

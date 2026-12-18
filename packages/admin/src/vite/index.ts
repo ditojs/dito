@@ -102,6 +102,11 @@ export async function defineAdminViteConfig({
                 // doesn't need it. This needs the strict execution order.
                 chunkFileNames: ({ name }: { name: string }) =>
                   `${name === 'views' ? 'views' : 'assets'}/[name]-[hash].js`,
+                // Their styles are named after the chunk, and go beside it:
+                assetFileNames: ({ names }: { names: string[] }) =>
+                  `${
+                    names.includes('views.css') ? 'views' : 'assets'
+                  }/[name]-[hash][extname]`,
                 strictExecutionOrder: true,
                 codeSplitting: {
                   groups: [
