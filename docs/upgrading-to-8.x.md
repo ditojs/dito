@@ -191,7 +191,7 @@ export const books = defineModelController({
   model: Book,
   path: 'books',
   graph: true,
-  find: query => query.withScope('published'),
+  find: { where: { published: true } },
   authorize: 'editor',
   actions: {
     'get': true,
@@ -219,7 +219,7 @@ export const books = defineModelController({
 | `allow: ['get', 'post']`                              | `'get': true, 'post': true`                                                                 |
 | `allow: ['*']`, an inherited action set to `false`    | Removed: list each action                                                                   |
 | The path `.`, the `path` option of actions            | The key of the action                                                                       |
-| `scope`                                               | `find: query => query.withScope('published')`, for all actions of the controller            |
+| `scope`                                               | `find: { where: { published: true } }`, for all actions of the controller                   |
 | `scope` of an action                                  | `defineListAction(find)`, `fetchRecords(find)` and `fetchRecord(find)`, on top of `find`    |
 | `allowScope`, `allowParam`                            | Removed: requests take `filter`, `order` and `range`                                        |
 | `allowFilter`                                         | `filters`, see [Filters](guide/server/controllers.md#filters)                               |
@@ -361,7 +361,7 @@ member = {
   `published: { label: 'Published', filter: { published: true } }`. Buttons
   without `filter` send nothing and list all records. A scope that options
   sent, such as `query: { scope: 'options' }`, becomes a list of its own:
-  `'get options': defineListAction(query => query.withScope('options'))`,
+  `'get options': defineListAction({ columns: { id: true, name: true } })`,
   see [List actions](guide/server/controllers.md#list-actions).
 - `QueryBuilder` has no `allowScope()` and `clearAllowScope()`, and
   `withScope()` and `applyScope()` take no trailing boolean.
@@ -387,12 +387,16 @@ member = {
   `range`. Lists that have more rows paginate, or set `maxRows` on their
   controller or list action: a higher number, or `Infinity`.
 - The `scope` and `modify` settings of controllers and actions are replaced
-  by `find` of the controller, a function that changes the queries of all
-  its actions: the default handlers, `createQuery()`, `fetchRecords()` and
-  `fetchRecord()`, but not the queries that handlers create from the model.
-  Actions can't replace it, only narrow it down with a `find` of their own.
+  by `find` of the controller, which says as data what all its actions find
+  and load, see [Finding records](guide/server/controllers.md#finding-records):
+  the default handlers, `createQuery()`, `fetchRecords()` and `fetchRecord()`,
+  but not the queries that handlers create from the model. Actions can't
+  replace its conditions, only narrow them down with a `find` of their own.
+  The scopes that a controller applied become its shape: their selects
+  `columns`, their relations `with`, their conditions `where`, and the rest a
+  `query` function.
 - Record actions of a controller with `find` respond with 404 for the
-  records that it leaves out, also by the scopes that it adds, and also
+  records that it leaves out, and also
   `'delete :id'`, which deleted records regardless of the `scope` setting.
 - `next()` takes no `modify` function.
 - Relations of controllers don't use the graph scopes of their parent: they

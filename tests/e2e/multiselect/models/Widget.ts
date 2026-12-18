@@ -1,8 +1,4 @@
-import type {
-  ModelProperties,
-  ModelRelations,
-  QueryBuilder
-} from '@ditojs/objection'
+import type { ModelProperties, ModelRelations } from '@ditojs/objection'
 import { Model } from '@ditojs/objection'
 import { Tag } from './Tag.js'
 
@@ -35,12 +31,5 @@ export class Widget extends Model {
       from: 'Widget.id',
       to: 'Tag.id'
     }
-  }
-
-  static override scopes = {
-    // Eager-load tags so the admin form re-hydrates the multiselect after
-    // reload. Applied as `^withTags` on the Widgets controller below so
-    // every query goes through this scope.
-    withTags: (query: QueryBuilder<Widget>) => query.withGraphFetched('tags')
   }
 }

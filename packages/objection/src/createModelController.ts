@@ -22,7 +22,8 @@ import {
   mapValues,
   pickBy
 } from '@ditojs/utils'
-import { listRecords, type Find, type RecordOptions } from './lists.ts'
+import { getListOptions, listRecords, type RecordOptions } from './lists.ts'
+import { applyShape, mergeShapes, resolveFind, type Find } from './shapes.ts'
 import { createDefaultActions } from './createDefaultActions.ts'
 import type { ModelControllerDefinition } from './defineModelController.ts'
 import { checkDelta, getRelationGraph } from './delta.ts'
@@ -64,9 +65,13 @@ export function createModelController(
       relation?.createQuery(context) ??
       model.query(context.database)
     )
-    definition.find?.(query, context)
-    find?.(query, context)
-    return query
+    return applyShape(
+      query,
+      mergeShapes(
+        resolveFind(definition.find, context),
+        resolveFind(find, context)
+      )
+    )
   }
 
   const fetchRecord = async (
@@ -75,7 +80,7 @@ export function createModelController(
     id: any,
     options: RecordOptions = {}
   ) =>
-    createQuery(context, isFunction(options) ? options : options.find)
+    createQuery(context, getListOptions(options).find)
       .findById(id)
       .throwIfNotFound()
 
@@ -92,7 +97,7 @@ export function createModelController(
     c.set('createQuery', () => createQuery(createRequestContext(c)))
     c.set('fetchRecords', async (options = {}) => {
       const context = createRequestContext(c)
-      const list = isFunction(options) ? { find: options } : options
+      const list = getListOptions(options)
       return listRecords(
         createQuery(context, list.find),
         context,

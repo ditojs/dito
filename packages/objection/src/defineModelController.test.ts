@@ -28,9 +28,7 @@ class Author extends Model {
   }
 
   static override scopes = {
-    ada: (query: any) => query.where('name', 'like', 'Ada%'),
-    grace: (query: any) => query.where('name', 'Grace'),
-    few: (query: any) => query.limit(10)
+    grace: (query: any) => query.where('name', 'Grace')
   }
 }
 
@@ -303,7 +301,7 @@ describe('defineModelController()', () => {
 
     it('queries through `find` of the controller', async () => {
       const request = createAuthorsRequest({
-        find: query => query.withScope('ada'),
+        find: { where: { name: { like: 'Ada%' } } },
         actions: { 'get names': listNames }
       })
       // The parameters of the request are left to `fetchRecords()`:
@@ -355,8 +353,9 @@ describe('defineModelController()', () => {
   describe('with `find`', () => {
     // Only find the authors whose name starts with the one of the request:
     const definition: Partial<ModelControllerDefinition> = {
-      find: (query, { req }) =>
-        query.where('name', 'like', `${req.header('Name')}%`),
+      find: ({ req }) => ({
+        where: { name: { like: `${req.header('Name')}%` } }
+      }),
       actions: {
         ...allActions,
         'get :id/record': ({ fetchRecord }) => fetchRecord()
@@ -390,10 +389,13 @@ describe('defineModelController()', () => {
       }
     )
 
-    it('deletes the records that its scopes find, without them', async () => {
+    it('deletes the records that `find` finds', async () => {
       const request = createAuthorsRequest({
-        // Deletes with a limit throw:
-        find: query => query.withScope('grace', 'few'),
+        find: {
+          columns: { name: true },
+          where: { name: 'Grace' },
+          orderBy: { name: 'asc' }
+        },
         actions: allActions
       })
       expect((await request('DELETE', 'authors/1')).status).toBe(404)
@@ -458,7 +460,7 @@ describe('defineModelController()', () => {
     expect((await request('POST', 'authors/2/rename')).status).toBe(403)
     expect((await request('POST', 'authors/x/rename')).status).toBe(400)
     // The record is found through `find` of the controller:
-    const graces = createUserRequest(query => query.withScope('grace'))
+    const graces = createUserRequest({ where: { name: 'Grace' } })
     expect((await graces('PATCH', 'authors/1', {})).status).toBe(404)
     expect((await graces('POST', 'authors/1/rename')).status).toBe(404)
   })

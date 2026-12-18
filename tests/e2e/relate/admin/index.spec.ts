@@ -74,8 +74,8 @@ test.describe('relate', () => {
     const form = new DitoForm(page)
     const tracks = new DitoNestedList(page, 'Tracks')
     await openPlaylist(page, url, playlist)
-    // The server returns `nextTrack` as a reference, `{ id }`, see the
-    // `withTracks` scope. Its title is only known once it is replaced with
+    // The server returns `nextTrack` as a reference, `{ id }`, see `find` of
+    // the controller. Its title is only known once it is replaced with
     // its option.
     const intro = tracks.rows.nth(0)
     await expect(

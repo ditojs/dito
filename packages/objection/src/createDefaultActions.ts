@@ -10,6 +10,7 @@ import { isArray, isEmpty, isPlainObject, pickBy } from '@ditojs/utils'
 import type { ModelControllerDefinition } from './defineModelController.ts'
 import type { RelationOptions } from './createRelationController.ts'
 import { deltaProp } from './graph/records.ts'
+import { applyShape, resolveFind } from './shapes.ts'
 import { getNextVersion } from './version.ts'
 
 export function createDefaultActions(
@@ -19,11 +20,10 @@ export function createDefaultActions(
 ): Actions {
   // Objection can't save graphs through relations or conditions. The record is
   // known to be one that the action finds, so keep the rest of `find`, such as
-  // its scopes:
+  // its relations:
   const createGraphQuery = (context: RequestContext) => {
-    const query = model.query(context.database)
-    find?.(query, context)
-    return query.clearWhere()
+    const shape = resolveFind(find, context) ?? {}
+    return applyShape(model.query(context.database), shape).clearWhere()
   }
 
   // Saves have to leave their records where the action finds them, or fail
@@ -83,8 +83,7 @@ export function createDefaultActions(
       }
     },
 
-    // The scopes that `find` adds are for reading records, so delete without
-    // them:
+    // Scopes are for reading records, so delete without them:
     async 'delete :id'(context) {
       const query = createQuery(context)
         .clearWithScope()

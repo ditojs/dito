@@ -590,7 +590,7 @@ GET /api/books?filter=price:10,20&filter=title:"contains","garden"
 
 These settings apply to the queries of the default handlers:
 
-- `find` changes the queries of all actions, see
+- `find` says what all actions find and load, see
   [Finding records](#finding-records).
 - `filters` declares the filters that requests may use with the `filter`
   parameter, see [Filters](#filters).
@@ -609,7 +609,7 @@ export const books = defineModelController({
   model: Book,
   path: 'books',
   authorize: true,
-  find: query => query.withScope('published'),
+  find: { where: { published: true } },
   filters: { title: defineTextFilter() },
   actions: { 'get': true, 'get :id': true }
 })
@@ -617,22 +617,45 @@ export const books = defineModelController({
 
 ### Finding records
 
-`find` is a function that changes the query of every action, by the request:
-which records the controller finds, and what it loads of them, such as their
-[scopes](queries.md#scopes) and relations. With it, customers only find their
-own orders, in the list, by id, and in `fetchRecord()` of their own actions.
-Record actions respond with 404 for the others:
+`find` says which records every action of the controller finds, and what it
+loads of them. It is a shape, plain data with these keys, all optional:
+
+- `columns` names the properties to load: `{ id: true, title: true }`.
+  Without it, all are loaded. [Hidden](models.md) properties are never sent,
+  whatever it names.
+- `with` names the relations to load, each with a shape of its own, which can
+  have all of these keys again. `{}` loads all properties of a relation.
+- `where` holds the conditions by property, which all have to hold:
+  `{ customerId: 1 }`. An object compares with `eq`, `ne`, `gt`, `gte`, `lt`,
+  `lte`, `in`, `notIn`, `like`, `notLike`, `ilike`, `notIlike`,
+  `isNull: true` or `isNotNull: true`, such as `{ year: { gte: 2000 } }`.
+  `AND` and `OR` take lists of conditions, and `NOT` one.
+- `orderBy` sorts by properties: `{ title: 'asc' }`.
+- `query` is a function that changes the query of Objection, for what the
+  data can't say, such as joins and computed columns. It runs after the rest.
+
+Shapes are strict: other keys throw, and so do conditions that compare with
+`null` or `undefined`, which would find no records, or all of them.
+
+`find` can also be a function of the [context](#handler-context) that
+returns the shape. With it, customers only find their own orders, in the
+list, by id, and in `fetchRecord()` of their own actions. Record actions
+respond with 404 for the others:
 
 ```js
 export const orders = defineModelController({
   model: Order,
   path: 'orders',
   authorize: 'customer',
-  find: (query, { user }) =>
-    query.where('customerId', user.id).withScope('withLines'),
+  find: ({ user }) => ({
+    where: { customerId: user.id },
+    with: { lines: { orderBy: { position: 'asc' } } }
+  }),
   actions: { 'get': true, 'get :id': true, 'patch :id': true }
 })
 ```
+
+Shapes are data, so apps share them as constants and combine them by spread.
 
 Saves have to leave their records where `find` finds them: `post` and
 `patch :id` respond with 404 and roll back when the saved record falls outside
@@ -642,7 +665,7 @@ of it, such as an order that a customer moves to another customer. Saves in
 
 `find` doesn't set what `post` inserts: set such values in its handler, see
 [Custom actions](#custom-actions). `delete :id` only deletes records that
-`find` finds, and runs without the scopes that it adds.
+`find` finds.
 
 `find` says which records exist for a user, not who may run an action: that
 stays with `authorize`, see [Authorization](#authorization).
@@ -651,9 +674,10 @@ stays with `authorize`, see [Authorization](#authorization).
 
 A controller often has more than one list: the one of its `get`, and others
 for the options of a select, or for a part of its records.
-`defineListAction()` declares such a list. It takes a `find` of its own, which
-runs after the one of the controller, so it can only narrow down what the
-controller finds:
+`defineListAction()` declares such a list. It takes a `find` of its own, on
+top of the one of the controller: the conditions of both hold, so it can only
+narrow down which records the controller finds. The relations of both are
+loaded, and its `columns` and `orderBy` replace those of the controller:
 
 ```js
 import { defineListAction, defineModelController } from '@ditojs/objection'
@@ -662,18 +686,18 @@ export const books = defineModelController({
   model: Book,
   path: 'books',
   authorize: true,
-  find: query => query.withScope('published'),
+  find: { where: { published: true } },
   actions: {
     'get': true,
 
     // GET /api/books/recent
-    'get recent': defineListAction(query =>
-      query.where('publishedAt', '>', getLastMonth())
-    ),
+    'get recent': defineListAction(() => ({
+      where: { publishedAt: { gt: getLastMonth() } }
+    })),
 
     // GET /api/books/options, all of them for a select:
     'get options': defineListAction({
-      find: query => query.select('id', 'title'),
+      find: { columns: { id: true, title: true } },
       maxRows: Infinity
     })
   }
@@ -922,7 +946,7 @@ context has two more keys:
 - `fetchRecord()` loads the record through the `find` of the controller, or
   responds with 404. Each call reads it again, so that an action can respond
   with what it changed. It takes a `find` of its own, to load more or less of
-  the record: `fetchRecord(query => query.withScope('withChapters'))`.
+  the record: `fetchRecord({ with: { chapters: {} } })`.
 
 ```js
 // POST /api/books/:id/publish

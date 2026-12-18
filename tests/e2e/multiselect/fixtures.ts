@@ -14,11 +14,10 @@ export const test = defineScenario({
     defineScenarioController({
       model: Widget,
       path: 'widgets',
-      // `^withTags` forces the model's `withTags` scope on every query so GETs
-      // re-hydrate the relation. `graph: true` switches PATCH/POST to the
-      // graph variants so `tags: [...]` in the body writes through to the
-      // WidgetTag join table.
-      find: query => query.withScope('^withTags'),
+      // Load the tags with every query, so GETs re-hydrate the relation.
+      // `graph: true` switches PATCH/POST to the graph variants so
+      // `tags: [...]` in the body writes through to the WidgetTag join table.
+      find: { with: { tags: {} } },
       graph: true
     })
   ],

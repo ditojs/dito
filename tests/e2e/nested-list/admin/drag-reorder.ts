@@ -42,7 +42,7 @@ test.describe('drag reorder', () => {
     await form.save()
 
     // Reload via the list and confirm the order persisted through the
-    // controller's `^withItems` scope, which uses the `ordered` modifier.
+    // controller's `find`, whose items the relation orders by its scope.
     await list.navigate('/widgets')
     await list.list.edit('Widget')
     await expect(items.rows.nth(0).getByLabel('Label')).toHaveValue('B')

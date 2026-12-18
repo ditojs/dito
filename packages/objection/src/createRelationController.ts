@@ -21,6 +21,7 @@ import type {
   RelationDefinition
 } from './defineModelController.ts'
 import { getRecordId, resolveRecordId } from './getRecordId.ts'
+import { applyShape, resolveFind } from './shapes.ts'
 
 // What sets the controller of a relation apart from others of its model.
 export interface RelationOptions {
@@ -82,14 +83,15 @@ export function createRelationController(
 
   // Relations are part of their parent, which its controller has to find:
   const setupParent: Middleware = async (c, next) => {
-    const query = model.query(c.var.database)
-    find?.(
-      query,
-      createRequestContext(c, {
-        params: { ...c.req.param(), id: c.req.param('parentId')! }
-      })
+    const context = createRequestContext(c, {
+      params: { ...c.req.param(), id: c.req.param('parentId')! }
+    })
+    await applyShape(
+      model.query(c.var.database),
+      resolveFind(find, context) ?? {}
     )
-    await query.findById(c.var.parentId).throwIfNotFound()
+      .findById(c.var.parentId)
+      .throwIfNotFound()
     await next()
   }
 

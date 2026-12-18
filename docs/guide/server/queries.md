@@ -271,8 +271,6 @@ They can be applied in several places:
 - On queries, with `withScope()` or `applyScope()`.
 - In the `scope` setting of [relations](relations.md#loading-relations),
   applied whenever the relation is loaded.
-- In the `find` of [controllers](controllers.md#finding-records), applied to
-  all their queries.
 - In relation expressions, where scopes work as modifiers:
   `withGraph('author.books(published)')`.
 
@@ -335,11 +333,11 @@ const authors = await Author.query()
 Here `published` applies to the books, and to the authors too if `Author`
 had a `published` scope. This is useful when a whole graph should follow one
 rule, e.g. a model controller of a public API that only shows published
-content in all its data: `find: query => query.withScope('^published')`. The
-default scope is always a graph scope.
+content in all its data. The default scope is always a graph scope.
 
-Requests can't ask for scopes: controllers apply them in `find`, and offer
-their clients [filters](controllers.md#filters).
+Requests can't ask for scopes: controllers say what they find with
+[`find`](controllers.md#finding-records), and offer their clients
+[filters](controllers.md#filters).
 
 ## Modifiers
 

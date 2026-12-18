@@ -33,11 +33,6 @@ export class Book extends Model {
       scope: 'ordered' // A scope of `Chapter`, see "Ordering by drag"
     }
   }
-
-  static scopes = {
-    withAuthor: query => query.withGraph('author'),
-    withChapters: query => query.withGraph('chapters')
-  }
 }
 
 export const books = defineModelController({
@@ -45,7 +40,7 @@ export const books = defineModelController({
   path: 'books',
   authorize: ['editor', 'admin'],
   graph: true,
-  find: query => query.withScope('withAuthor', 'withChapters'),
+  find: { with: { author: {}, chapters: {} } },
   actions: {
     'get': true,
     'post': true,
@@ -93,7 +88,7 @@ export const bookForm = {
 
 ## Why
 
-The scopes of the controller's `find` apply to all of its queries, so loading
+The controller's `find` applies to all of its queries, so loading
 a book and the response of saving it include the author and the chapters.
 With `graph: true`, `POST` and `PATCH` save through the graph methods:
 related models with an id, here the author, are only related, while the
