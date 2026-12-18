@@ -80,6 +80,26 @@ describe('validate keyword', () => {
           throw Object.assign(new Error(), { toString: () => 'too spicy' })
         }
       },
+      ingredients: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string' },
+            amount: { type: 'number' }
+          }
+        },
+        // Returned lists hold the errors, with paths within the value:
+        validate: ({ data }: { data: PlainObject[] }) =>
+          data.flatMap(({ name, amount }, index) => [
+            ...(name ? [] : ['need names']),
+            ...(
+              amount > 0
+                ? []
+                : [{ path: [index, 'amount'], message: 'must be positive' }]
+            )
+          ])
+      },
       code: {
         type: 'string',
         async validate({ data }: { data: string }) {
@@ -139,6 +159,34 @@ describe('validate keyword', () => {
     expect(errors).toEqual({
       servings: [{ keyword: 'custom', message: 'is invalid' }]
     })
+  })
+
+  it('reports returned errors at their paths within the value', () => {
+    const errors = getValidationErrors(() =>
+      Recipe.fromJson({
+        ingredients: [
+          { name: 'salt', amount: 1 },
+          { name: 'pepper', amount: 0 },
+          { amount: -1 }
+        ]
+      })
+    )
+    expect(errors).toEqual({
+      'ingredients': [{ keyword: 'custom', message: 'need names' }],
+      'ingredients/1/amount': [
+        { keyword: 'custom', message: 'must be positive' }
+      ],
+      'ingredients/2/amount': [
+        { keyword: 'custom', message: 'must be positive' }
+      ]
+    })
+  })
+
+  it('passes when validate functions return empty lists', () => {
+    const recipe = Recipe.fromJson({
+      ingredients: [{ name: 'salt', amount: 1 }]
+    })
+    expect(recipe.ingredients).toHaveLength(1)
   })
 
   it('reports errors of root-level validate functions', () => {

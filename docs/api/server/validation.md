@@ -83,8 +83,10 @@ the value passed. It receives one object:
 | `options` | The kind of validation: `patch`, `async` and `graph`, which is `true` for graphs with relations. |
 
 Returning `false` fails with the message `is invalid`. Throwing fails with the
-error's message. Returning nothing or `true` passes. Async functions only run
-in asynchronous validation, see
+error's message. A returned list fails with its errors, each a message or
+`{ message, path }`, where `path` is the list of keys from the value to what
+the error is about. Returning nothing, `true` or an empty list passes. Async
+functions only run in asynchronous validation, see
 [Asynchronous validation](../../guide/server/validation.md#asynchronous-validation).
 
 ## Formats

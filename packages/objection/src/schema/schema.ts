@@ -3,6 +3,7 @@ import {
   isObject,
   isArray,
   isFunction,
+  isString,
   isAsync,
   isPromise,
   asArray,
@@ -13,6 +14,7 @@ import { asset, color } from './types/index.ts'
 import type { ObjectionAdapter } from '../ObjectionAdapter.ts'
 import type { ModelClass, Relation } from '../models/Model.ts'
 import type { SchemaObject, LiteralUnion, OrArrayOf } from '../types.ts'
+import type { ValidateResult } from './Schema.types.ts'
 
 export type SchemaType = LiteralUnion<
   | 'string'
@@ -644,9 +646,16 @@ function getValidateCheck(
   const options = { patch, async, graph }
   return (data: unknown, payload: z.RefinementCtx) => {
     const { app } = adapter
-    const handleResult = (result: unknown) => {
-      if (result === false) {
-        payload.addIssue('is invalid')
+    // Report the returned errors at the value, or at their `path` within it:
+    const handleResult = (result: ValidateResult) => {
+      const errors = isArray(result)
+        ? result
+        : result === false
+          ? ['is invalid']
+          : []
+      for (const error of errors) {
+        const { message, path } = isString(error) ? { message: error } : error
+        payload.addIssue({ code: 'custom', message, path })
       }
     }
     // `validate()` functions throw anything, errors without a message are
