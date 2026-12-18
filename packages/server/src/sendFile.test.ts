@@ -7,26 +7,31 @@ describe('sendFile()', () => {
     path: 'files',
     authorize: true,
     actions: {
-      'get csv': ({ c }) => sendFile(c, 'a,b', { filename: 'export.csv' }),
-      'get pdf': ({ c }) => {
-        c.header('Cache-Control', 'no-store')
-        return sendFile(c, new Uint8Array([1, 2]), {
+      'get csv': context =>
+        sendFile(context, 'a,b', { filename: 'export.csv' }),
+      'get pdf': context => {
+        context.header('Cache-Control', 'no-store')
+        return sendFile(context, new Uint8Array([1, 2]), {
           filename: 'Ünï "1".pdf',
           type: 'application/x-pdf',
           inline: true
         })
       },
-      'get quotes': ({ c }) =>
-        sendFile(c, 'data', { filename: `Font's (Bold)*.otf` }),
-      'get unknown': ({ c }) =>
-        sendFile(c, 'data', { filename: 'data.unknown' }),
-      'get plain': ({ c }) => sendFile(c, 'data'),
-      'get image': ({ c }) =>
-        sendFile(c, 'data', { type: 'image/png', inline: true }),
-      'get stream': ({ c }) =>
-        sendFile(c, Readable.from([Buffer.from('a,'), Buffer.from('b')]), {
-          filename: 'export.csv'
-        })
+      'get quotes': context =>
+        sendFile(context, 'data', { filename: `Font's (Bold)*.otf` }),
+      'get unknown': context =>
+        sendFile(context, 'data', { filename: 'data.unknown' }),
+      'get plain': context => sendFile(context, 'data'),
+      'get image': context =>
+        sendFile(context, 'data', { type: 'image/png', inline: true }),
+      'get stream': context =>
+        sendFile(
+          context,
+          Readable.from([Buffer.from('a,'), Buffer.from('b')]),
+          {
+            filename: 'export.csv'
+          }
+        )
     }
   })
   const app = new Hono().route('/api', createApi({ controllers: [files] }))

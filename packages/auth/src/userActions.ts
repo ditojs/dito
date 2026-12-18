@@ -6,8 +6,10 @@ import {
   defineMixin,
   HttpError,
   type Actions,
-  type ActionSettings
+  type ActionSettings,
+  type RequestContext
 } from '@ditojs/server'
+import { extendContext } from '@ditojs/server/internal'
 import { createAuthError, authenticationTimeout } from './authentication.ts'
 import type { Credential, Credentials } from './credentials.ts'
 import { createPasskeys, type PasskeysOptions } from './passkeys.ts'
@@ -38,7 +40,7 @@ export interface DefineUserActionsOptions<U extends AuthUser> {
   passwordReset?: PasswordResetOptions<U>
   // In milliseconds or as a duration such as `'24h'`, ten minutes by default.
   reconfirmAfter?: number | string
-  afterLogin?: (context: { c: Context; user: U }) => unknown
+  afterLogin?: (context: RequestContext & { user: U }) => unknown
 }
 
 interface UserActionsOptions<U extends AuthUser>
@@ -48,7 +50,7 @@ interface UserActionsOptions<U extends AuthUser>
   secrets: string[]
 }
 
-const anyBody = z.record(z.string(), z.unknown())
+const anyData = z.record(z.string(), z.unknown())
 // The ids of credentials.
 const credentialId = z.coerce
   .number()
@@ -89,12 +91,12 @@ export function defineUserActions<U extends AuthUser>({
   const hasTotp = async (user: U) =>
     !!(await credentials.findFirst(user, 'totp'))
 
-  const completeLogin = async (c: Context, user: U) => {
+  const completeLogin = async (context: RequestContext, user: U) => {
     await login(source, user)
-    const session = getSession(c)
+    const session = getSession(context)
     try {
       session.confirmAccess(user, reconfirmAfter)
-      await afterLogin?.({ c, user })
+      await afterLogin?.(extendContext(context, { user }))
       return { user }
     } catch (error) {
       // A failed login leaves no user in the session.
@@ -119,8 +121,9 @@ export function defineUserActions<U extends AuthUser>({
 
   const actions: { [key in keyof Actions]: Exclude<Actions[key], true> } = {
     'post login': defineAction({
-      body: anyBody,
-      handler: async ({ body: { username, password }, c }) => {
+      data: anyData,
+      handler: async context => {
+        const { username, password } = context.data
         if (!username || !password) {
           throw createAuthError('Missing credentials', 400)
         }
@@ -129,7 +132,7 @@ export function defineUserActions<U extends AuthUser>({
         if (await hasTotp(user)) {
           if (!totp) throw createAuthError('Password or username is incorrect')
           // The login completes with a code, through `POST login-code`.
-          const session = getSession(c)
+          const session = getSession(context)
           session.value.pendingLogin = {
             user: getUserIdentifier(source, user),
             passwordFingerprint: getPasswordFingerprint(user.hash),
@@ -138,17 +141,17 @@ export function defineUserActions<U extends AuthUser>({
           session.regenerate()
           return { codeRequired: true }
         }
-        return completeLogin(c, user)
+        return completeLogin(context, user)
       }
     }),
 
-    'post logout': ({ c }) => {
-      getSession(c).logout()
+    'post logout': context => {
+      getSession(context).logout()
     },
 
     // The logged-in user. Without a login, the answer is empty.
-    'get self': async ({ c }) => (
-      (await getSession(c).getUser<U>()) ?? undefined
+    'get self': async context => (
+      (await getSession(context).getUser<U>()) ?? undefined
     ),
 
     // What the admin offers, also before the login:
@@ -162,12 +165,13 @@ export function defineUserActions<U extends AuthUser>({
     // Confirms the access of the logged-in user with the password, and the
     // code of users with TOTP, or with a passkey.
     'post confirm-access': defineAction({
-      body: anyBody,
-      handler: async ({ body: { password, code, passkey }, c }) => {
-        const user = await checkAuthentication(c)
+      data: anyData,
+      handler: async context => {
+        const { password, code, passkey } = context.data
+        const user = await checkAuthentication(context)
         if (passkeys && passkey) {
           // The passkeys of other users verify too, but don't confirm.
-          const passkeyUser = await verifyPasskey(c, passkey)
+          const passkeyUser = await verifyPasskey(context, passkey)
           if (
             getUserIdentifier(source, passkeyUser) !==
             getUserIdentifier(source, user)
@@ -181,15 +185,15 @@ export function defineUserActions<U extends AuthUser>({
           if (!code) return { codeRequired: true }
           await totp.verifyCode(user, code)
         }
-        getSession(c).confirmAccess(user, reconfirmAfter)
+        getSession(context).confirmAccess(user, reconfirmAfter)
       }
     }),
 
     'post password': defineAction({
-      body: z.object({ password: createRequiredString('password') }),
-      handler: async ({ body, c }) => {
-        const user = await checkConfirmedAccess(c)
-        await setPassword(source, user, body.password)
+      data: z.object({ password: createRequiredString('password') }),
+      handler: async context => {
+        const user = await checkConfirmedAccess(context)
+        await setPassword(source, user, context.data.password)
       }
     }),
 
@@ -197,64 +201,68 @@ export function defineUserActions<U extends AuthUser>({
       // Responds the same way whether the user exists or not, so that the
       // response doesn't reveal which usernames exist.
       'post password-reset': defineAction({
-        body: z.object({ username: createRequiredString('username') }),
-        handler: async ({ body: { username }, c }) => {
-          const user = await source.findByUsername(username)
-          if (user) passwordReset.sendLink(c, user)
+        data: z.object({ username: createRequiredString('username') }),
+        handler: async context => {
+          const user = await source.findByUsername(context.data.username)
+          if (user) passwordReset.sendLink(context, user)
         }
       }),
 
       // The new hash ends the link and the user's other sessions.
       'post password-reset-confirm': defineAction({
-        body: z.object({
+        data: z.object({
           token: createRequiredString('token'),
           password: createRequiredString('password')
         }),
-        handler: async ({ body }) => {
-          const user = await passwordReset.findUser(body.token)
+        handler: async ({ data }) => {
+          const user = await passwordReset.findUser(data.token)
           if (!user) throw createAuthError('Invalid or expired token', 400)
-          await setPassword(source, user, body.password)
+          await setPassword(source, user, data.password)
         }
       })
     }),
 
     ...(passkeys && {
-      'post passkey-login-options': ({ c }) =>
-        passkeys.createAuthenticationOptions(c),
+      'post passkey-login-options': context =>
+        passkeys.createAuthenticationOptions(context),
 
       'post passkey-login': defineAction({
-        body: anyBody,
-        handler: async ({ body, c }) =>
-          completeLogin(c, await verifyPasskey(c, body))
+        data: anyData,
+        handler: async context =>
+          completeLogin(context, await verifyPasskey(context, context.data))
       }),
 
-      'get passkeys': async ({ c }) => {
-        const user = await checkAuthentication(c)
+      'get passkeys': async context => {
+        const user = await checkAuthentication(context)
         const list = await credentials.list(user, 'passkey')
         return list.map(toPasskey)
       },
 
-      'post passkey-options': async ({ c }) => {
-        const user = await checkConfirmedAccess(c)
+      'post passkey-options': async context => {
+        const user = await checkConfirmedAccess(context)
         return passkeys.createRegistrationOptions(
-          c,
+          context,
           source.getUsername(user),
           await credentials.list(user, 'passkey')
         )
       },
 
       'post passkeys': defineAction({
-        body: anyBody,
-        handler: async ({ body, c }) => {
-          const user = await checkConfirmedAccess(c)
-          const credential = await passkeys.verifyRegistration(c, user, body)
+        data: anyData,
+        handler: async context => {
+          const user = await checkConfirmedAccess(context)
+          const credential = await passkeys.verifyRegistration(
+            context,
+            user,
+            context.data
+          )
           return toPasskey(credential)
         }
       }),
 
-      'delete passkeys/:id': async ({ params, c }) => {
-        const user = await checkConfirmedAccess(c)
-        const { data: id } = credentialId.safeParse(params.id)
+      'delete passkeys/:id': async context => {
+        const user = await checkConfirmedAccess(context)
+        const { data: id } = credentialId.safeParse(context.params.id)
         if (!id) throw new HttpError(404)
         const count = await credentials.delete(user, 'passkey', id)
         if (count === 0) throw new HttpError(404)
@@ -265,9 +273,9 @@ export function defineUserActions<U extends AuthUser>({
       // The second step of the password logins of users with TOTP, with a TOTP
       // code or a backup code.
       'post login-code': defineAction({
-        body: anyBody,
-        handler: async ({ body: { code }, c }) => {
-          const session = getSession(c)
+        data: anyData,
+        handler: async context => {
+          const session = getSession(context)
           const { pendingLogin } = session.value
           const parsed = parseUserIdentifier(pendingLogin?.user)
           if (!(
@@ -284,14 +292,14 @@ export function defineUserActions<U extends AuthUser>({
           ) {
             throw createAuthError('Code is incorrect')
           }
-          await totp.verifyCode(user, code)
+          await totp.verifyCode(user, context.data.code)
           delete session.value.pendingLogin
-          return completeLogin(c, user)
+          return completeLogin(context, user)
         }
       }),
 
-      'get totp': async ({ c }) => {
-        const user = await checkAuthentication(c)
+      'get totp': async context => {
+        const user = await checkAuthentication(context)
         const credential = await credentials.findFirst(user, 'totp')
         return {
           enabled: !!credential,
@@ -299,26 +307,30 @@ export function defineUserActions<U extends AuthUser>({
         }
       },
 
-      'post totp': async ({ c }) => {
-        const user = await checkConfirmedAccess(c)
+      'post totp': async context => {
+        const user = await checkConfirmedAccess(context)
         if (await hasTotp(user)) {
           throw createAuthError('TOTP is already set up', 409)
         }
-        return totp.createSecret(c, user)
+        return totp.createSecret(context, user)
       },
 
       'post totp-confirm': defineAction({
-        body: anyBody,
-        handler: async ({ body: { code }, c }) => {
-          const user = await checkConfirmedAccess(c)
-          const backupCodes = await totp.confirmSecret(c, user, code)
+        data: anyData,
+        handler: async context => {
+          const user = await checkConfirmedAccess(context)
+          const backupCodes = await totp.confirmSecret(
+            context,
+            user,
+            context.data.code
+          )
           // The backup codes are stored hashed, so users see them only here.
           return { backupCodes }
         }
       }),
 
-      'delete totp': async ({ c }) => {
-        const user = await checkConfirmedAccess(c)
+      'delete totp': async context => {
+        const user = await checkConfirmedAccess(context)
         await credentials.delete(user, 'totp')
       }
     })

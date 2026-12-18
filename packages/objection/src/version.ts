@@ -10,31 +10,32 @@ export const versionHeader = 'Dito-Record-Version'
 
 type Version = number | Date | null
 
-// The versions that saves checked, by the context of their request:
-const checkedVersions = new WeakMap<Context, Version>()
+// The versions that saves checked, by their request, as each callback has its
+// own context:
+const checkedVersions = new WeakMap<Request, Version>()
 
 // Lock the record until the transaction ends, so that of two saves with the
 // same version only one passes:
 export async function checkVersion(
   model: typeof Model,
-  { em, id, c }: HandlerContext
+  { database, id, req }: HandlerContext
 ) {
-  const version = await readVersion(model, em, id, { lock: true })
-  if (c.req.header(versionHeader) !== formatVersion(version)) {
+  const version = await readVersion(model, database, id, { lock: true })
+  if (req.header(versionHeader) !== formatVersion(version)) {
     throw new HttpError(
       412,
       'The record changed since it was loaded. Copy your unsaved changes, ' +
       'then reload it.'
     )
   }
-  checkedVersions.set(c, version)
+  checkedVersions.set(req.raw, version)
 }
 
 // Checked saves write the next version also when they only change relations.
 // For others, the model writes it when the record changes:
 export function getNextVersion(c: Context, model: typeof Model) {
   const name = model.versionProperty
-  const version = checkedVersions.get(c)
+  const version = checkedVersions.get(c.req.raw)
   return name && version !== undefined
     ? {
         [name]:
@@ -50,7 +51,7 @@ export function getNextVersion(c: Context, model: typeof Model) {
 // expression of an update instead of its value:
 export async function getRecordVersion(
   model: typeof Model,
-  em: HandlerContext['em'],
+  database: HandlerContext['database'],
   record: Record<string, any>
 ) {
   const name = model.versionProperty!
@@ -58,7 +59,7 @@ export async function getRecordVersion(
   if (value === null || isNumber(value) || isDate(value)) {
     return formatVersion(value)
   } else {
-    const version = await readVersion(model, em, record.$id())
+    const version = await readVersion(model, database, record.$id())
     if (name in record) {
       record[name] = version
     }
@@ -68,18 +69,18 @@ export async function getRecordVersion(
 
 export async function readVersion(
   model: typeof Model,
-  em: HandlerContext['em'],
+  database: HandlerContext['database'],
   id: any,
   { lock = false } = {}
 ): Promise<Version> {
   const name = model.versionProperty!
   const query = model
-    .query(em)
+    .query(database)
     .ignoreScope('default')
     .findById(id)
     .select(name)
     .throwIfNotFound()
-  if (lock && em.isTransaction) {
+  if (lock && database.isTransaction) {
     query.forUpdate()
   }
   const record: Record<string, any> = await query

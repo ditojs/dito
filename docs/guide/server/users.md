@@ -172,7 +172,7 @@ through these actions. If it throws, the login fails:
 
 ```js
 users.defineActions({
-  afterLogin({ c, user }) {
+  afterLogin({ user }) {
     console.info(`${user.username} logged in`)
   }
 })
@@ -228,11 +228,12 @@ const orders = defineController({
   actions: {
     'get mine': {
       authorize: ({ user }) => !!user,
-      handler: ({ user, em }) => Order.query(em).where('customerId', user.id)
+      handler: ({ user, database }) =>
+        Order.query(database).where('customerId', user.id)
     },
     'post :id/refund': {
       authorize: ['admin', 'sales'],
-      handler: ({ params, em }) => refundOrder(params.id, em)
+      handler: ({ params, database }) => refundOrder(params.id, database)
     }
   }
 })
@@ -299,9 +300,9 @@ const cart = defineController({
   path: 'cart',
   authorize: true,
   actions: {
-    'post items': ({ body }) => {
+    'post items': ({ data }) => {
       const session = useSession()
-      session.value.cartItems = [...(session.value.cartItems ?? []), body.id]
+      session.value.cartItems = [...(session.value.cartItems ?? []), data.id]
       return session.value.cartItems
     }
   }
@@ -558,10 +559,10 @@ const account = defineModelController({
     'get :id': { authorize: isSelf },
     'patch :id': {
       authorize: isSelf,
-      handler: async ({ body, fetchRecord, next }) => {
+      handler: async ({ data, fetchRecord, next }) => {
         // Compare with the user that is patched:
         const { email } = await fetchRecord()
-        if (body.email !== undefined && body.email !== email) {
+        if (data.email !== undefined && data.email !== email) {
           await useSession().checkConfirmedAccess()
         }
         return next()

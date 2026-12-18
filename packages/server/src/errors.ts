@@ -6,6 +6,7 @@ import type {
 } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { isBoolean, isNumber, isString } from '@ditojs/utils'
+import { createRequestContext } from './context.ts'
 import type { Adapter, ReportError } from './types.ts'
 
 // Errors respond with JSON: `{ type, message, status, code, errors }`. Those
@@ -143,11 +144,12 @@ export function createErrorHandler({
   toHttpError?: Adapter['toHttpError']
 } = {}): ErrorHandler {
   return async (error, c) => {
-    const convertedError = toHttpError?.({ error, c }) ?? error
+    const context = createRequestContext(c, { error })
+    const convertedError = toHttpError?.(context) ?? error
     const httpError = convertStatusError(convertedError)
     const body = (httpError ?? new HttpError(500)).toJSON()
     if (body.status >= 500 || !isClientError(convertedError)) {
-      await onError({ error, c })
+      await onError(context)
     }
     const response = Response.json(body, { status: body.status })
     // Keep the headers set before the error, such as cookies and those of
@@ -172,10 +174,14 @@ export const wrapThrownValues: MiddlewareHandler = async (c, next) => {
   try {
     await next()
   } catch (error) {
-    throw error instanceof Error
-      ? error
-      : new Error('Invalid error thrown, see its cause.', { cause: error })
+    throw toError(error)
   }
+}
+
+export function toError(error: unknown) {
+  return error instanceof Error
+    ? error
+    : new Error('Invalid error thrown, see its cause.', { cause: error })
 }
 
 // Answer unknown paths in `createHono()`. It responds instead of throwing, so
@@ -227,8 +233,7 @@ function isClientError(error: unknown) {
 }
 
 // Log with the logger of the request, so that the error has the request's id:
-export function logError({ error, c }: Parameters<ReportError>[0]) {
-  const { logger } = c.var
+export function logError({ error, logger }: Parameters<ReportError>[0]) {
   if (logger) {
     logger.error({ err: error })
   } else {

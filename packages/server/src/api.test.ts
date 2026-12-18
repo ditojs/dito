@@ -1,5 +1,5 @@
-import { Hono } from 'hono'
-import { setCookie } from 'hono/cookie'
+import { Context, Hono } from 'hono'
+import { getCookie, setCookie } from 'hono/cookie'
 import { cors } from 'hono/cors'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
@@ -19,6 +19,7 @@ import {
   type DitoContext,
   type HandlerContext,
   type Middleware,
+  type ReportError,
   type RequestContext,
   type Transact,
   type User
@@ -80,13 +81,13 @@ function setup(
 }
 
 // A transaction that records its steps instead of opening one. It sets
-// `c.var.em` to 'trx' during `fn`.
+// `c.var.database` to 'trx' during `fn`.
 function createTransaction() {
   const log: string[] = []
   const transact: Transact = async (c, fn) => {
     log.push('begin')
-    const { em } = c.var
-    c.set('em', 'trx')
+    const { database } = c.var
+    c.set('database', 'trx')
     try {
       const result = await fn()
       log.push('commit')
@@ -95,7 +96,7 @@ function createTransaction() {
       log.push('rollback')
       throw error
     } finally {
-      c.set('em', em)
+      c.set('database', database)
     }
   }
   return { transact, log }
@@ -258,8 +259,8 @@ describe('routing', () => {
   })
 
   it('answers HEAD as GET without a body', async () => {
-    const handler = vi.fn(({ c }: HandlerContext) => {
-      c.header('X-Total', '2')
+    const handler = vi.fn(({ header }: HandlerContext) => {
+      header('X-Total', '2')
       return ['a', 'b']
     })
     const api = setup([
@@ -535,12 +536,12 @@ describe('composition', () => {
 
   it('gives each layer its own `next` and input', async () => {
     const base = defineMixin({
-      actions: { post: ({ body }) => ({ beneath: body }) }
+      actions: { post: ({ data }) => ({ beneath: data }) }
     })
     const mixin = defineMixin({
       actions: {
         post: async input => {
-          input.body = { from: 'mixin' }
+          input.data = { from: 'mixin' }
           return input.next()
         }
       }
@@ -553,7 +554,7 @@ describe('composition', () => {
         actions: {
           post: async input => ({
             ...((await input.next()) as object),
-            own: input.body
+            own: input.data
           })
         }
       }
@@ -725,7 +726,9 @@ describe('composition', () => {
         {
           path: 'fonts',
           authorize: true,
-          actions: { get: ({ em, user, session }) => [em, user?.id, session] }
+          actions: {
+            get: ({ database, user, session }) => [database, user?.id, session]
+          }
         }
       ],
       {
@@ -734,27 +737,194 @@ describe('composition', () => {
           await next()
         },
         connect: c => `db ${c.var.session}`,
-        getUser: async ({ c }) => ({ id: String(c.var.session), roles: [] })
+        getUser: async c => ({ id: String(c.var.session), roles: [] })
       }
     )
-    expect(await json(api, 'GET', '/api/fonts')).toEqual(['db em', 'em', 'em'])
+    expect(await json(api, 'GET', '/api/fonts')).toEqual([
+      'db em', 'em', 'em'
+    ])
   })
 
-  it('shares `c.var.body` between middleware and the handler', async () => {
+  it('shares `c.var.data` between middleware and the handler', async () => {
     const api = setup([
       {
         path: 'fonts',
         authorize: true,
         middleware: async (c, next) => {
-          c.var.body.checked = true
+          c.var.data.checked = true
           await next()
         },
-        actions: { post: ({ body }) => body }
+        actions: { post: ({ data }) => data }
       }
     ])
     expect(await json(api, 'POST', '/api/fonts', { name: 'A' })).toEqual({
       name: 'A',
       checked: true
+    })
+  })
+})
+
+describe('context', () => {
+  // Call `run` with the context of a handler, and answer with what it returns:
+  const call = async (
+    run: (context: HandlerContext, c: DitoContext) => unknown,
+    headers?: Record<string, string>
+  ) => {
+    let c: DitoContext
+    const api = setup(
+      [
+        {
+          path: 'fonts',
+          authorize: true,
+          middleware: async (context, next) => {
+            c = context
+            await next()
+          },
+          actions: { 'post :id': context => run(context, c) }
+        }
+      ],
+      {
+        middleware: async (c, next) => {
+          c.set('session', 's')
+          await next()
+        }
+      }
+    )
+    return request(
+      api,
+      'POST',
+      '/api/fonts/4?size=12',
+      { name: 'A' },
+      {
+        headers: { 'Content-Type': 'application/json', ...headers }
+      }
+    )
+  }
+
+  it(`is Hono's context, with the variables and fields as members`, async () => {
+    const { data } = await call(context => {
+      const { user, action, session, data, params, query, req, env } = context
+      return {
+        isContext: context instanceof Context,
+        user,
+        action,
+        session,
+        data,
+        params,
+        query,
+        path: req.path,
+        env: env ?? null
+      }
+    })
+    expect(data).toEqual({
+      isContext: true,
+      user: admin,
+      action: 'post :id',
+      session: 's',
+      data: { name: 'A' },
+      params: { id: '4' },
+      query: { size: '12' },
+      path: '/api/fonts/4',
+      env: null
+    })
+  })
+
+  it(`runs Hono's members when they are destructured`, async () => {
+    const response = await call(({ header, status, json }) => {
+      header('X-Font', 'A')
+      status(201)
+      return json({ name: 'A' })
+    })
+    expect(response.status).toBe(201)
+    expect(response.headers.get('X-Font')).toBe('A')
+    expect(response.data).toEqual({ name: 'A' })
+  })
+
+  it(`goes to the functions that take Hono's context`, async () => {
+    const response = await call(
+      context => {
+        setCookie(context, 'seen', 'yes')
+        return { cookie: getCookie(context, 'theme') }
+      },
+      { Cookie: 'theme=dark' }
+    )
+    expect(response.data).toEqual({ cookie: 'dark' })
+    expect(response.headers.get('Set-Cookie')).toBe('seen=yes; Path=/')
+  })
+
+  it('reads the variables as they are', async () => {
+    const { data } = await call((context, c) => {
+      c.set('session', 'later')
+      return context.session
+    })
+    expect(data).toBe('later')
+  })
+
+  it('keeps what a handler sets, without changing the variables', async () => {
+    const { data } = await call((context, c) => {
+      context.data = { name: 'B' }
+      context.session = 'own'
+      return [context.data, c.var.data, context.session, c.var.session]
+    })
+    expect(data).toEqual([{ name: 'B' }, { name: 'A' }, 'own', 's'])
+  })
+
+  it(`sets Hono's members on Hono's context`, async () => {
+    const results: boolean[] = []
+    await call((context, c) => {
+      const response = new Response('set')
+      context.res = response
+      results.push(c.res === response, context.res === response)
+    })
+    expect(results).toEqual([true, true])
+  })
+
+  it(`reads Hono's members before variables of their name`, async () => {
+    const { data } = await call((context, c) => {
+      c.set('status' as never, 'variable' as never)
+      return typeof context.status
+    })
+    expect(data).toBe('function')
+  })
+
+  it('tells which members it has', async () => {
+    const { data } = await call(context => [
+      'query' in context,
+      'session' in context,
+      'json' in context,
+      'missing' in context,
+      String(context)
+    ])
+    expect(data).toEqual([true, true, true, false, '[object Object]'])
+  })
+
+  it('lists and spreads its fields and variables', async () => {
+    const { data } = await call(context => {
+      const { next, onError, logger, ...copy } = { ...context }
+      return {
+        keys: Object.keys(context),
+        copy,
+        hasOwn: [
+          Object.hasOwn(context, 'query'),
+          Object.hasOwn(context, 'session'),
+          Object.hasOwn(context, 'missing')
+        ]
+      }
+    })
+    expect(data).toEqual({
+      keys: [
+        'params', 'query', 'next', 'action', 'session', 'onError', 'user',
+        'data'
+      ],
+      copy: {
+        params: { id: '4' },
+        query: { size: '12' },
+        action: 'post :id',
+        session: 's',
+        user: admin,
+        data: { name: 'A' }
+      },
+      hasOwn: [true, true, false]
     })
   })
 })
@@ -874,7 +1044,7 @@ describe('authorize', () => {
 
   it('calls a function with the context', async () => {
     const api = setup(
-      [controller({ authorize: ({ c }) => c.req.header('X-Key') === 'yes' })],
+      [controller({ authorize: ({ req }) => req.header('X-Key') === 'yes' })],
       { user: null }
     )
     expect((await request(api, 'GET', '/api/fonts')).status).toBe(401)
@@ -999,7 +1169,7 @@ describe('authorize', () => {
 })
 
 describe('validation', () => {
-  it('validates the query and the body', async () => {
+  it('validates the query and the data', async () => {
     const api = setup([
       {
         path: 'fonts',
@@ -1007,19 +1177,19 @@ describe('validation', () => {
         actions: {
           'patch :id': defineAction({
             query: z.object({ draft: z.enum(['yes', 'no']) }),
-            body: z.object({
+            data: z.object({
               sets: z.array(z.object({ name: z.string() }))
             }),
-            handler: ({ query, body, c }) => {
+            handler: ({ query, data, req }) => {
               expectTypeOf(query).toEqualTypeOf<{ draft: 'yes' | 'no' }>()
-              expectTypeOf(body.sets).toEqualTypeOf<{ name: string }[]>()
-              expectTypeOf(c.req.valid('query')).toEqualTypeOf<{
+              expectTypeOf(data.sets).toEqualTypeOf<{ name: string }[]>()
+              expectTypeOf(req.valid('query')).toEqualTypeOf<{
                 draft: 'yes' | 'no'
               }>()
-              expect(c.req.valid('json')).toBe(body)
+              expect(req.valid('json')).toBe(data)
               return {
                 draft: query.draft,
-                names: body.sets.map(set => set.name)
+                names: data.sets.map(set => set.name)
               }
             }
           })
@@ -1155,22 +1325,22 @@ describe('validation', () => {
         path: 'fonts',
         authorize: true,
         actions: {
-          'post': ({ body }) => ({ body }),
-          'get': ({ body }) => ({ body: body ?? null }),
-          'patch :id': ({ body }) => ({ body })
+          'post': ({ data }) => ({ data }),
+          'get': ({ data }) => ({ data: data ?? null }),
+          'patch :id': ({ data }) => ({ data })
         }
       }
     ])
     expect(await json(api, 'POST', '/api/fonts', { name: 'A' })).toEqual({
-      body: { name: 'A' }
+      data: { name: 'A' }
     })
     const merge = await request(api, 'PATCH', '/api/fonts/1', undefined, {
       body: '{"name":"B"}',
       headers: { 'Content-Type': 'application/merge-patch+json' }
     })
-    expect(merge.data).toEqual({ body: { name: 'B' } })
-    expect(await json(api, 'POST', '/api/fonts')).toEqual({ body: {} })
-    expect(await json(api, 'GET', '/api/fonts')).toEqual({ body: null })
+    expect(merge.data).toEqual({ data: { name: 'B' } })
+    expect(await json(api, 'POST', '/api/fonts')).toEqual({ data: {} })
+    expect(await json(api, 'GET', '/api/fonts')).toEqual({ data: null })
   })
 
   it('reads no JSON from a body without a type', async () => {
@@ -1178,13 +1348,13 @@ describe('validation', () => {
       {
         path: 'fonts',
         authorize: true,
-        actions: { post: ({ body }) => ({ body }) }
+        actions: { post: ({ data }) => ({ data }) }
       }
     ])
     const { data } = await request(api, 'POST', '/api/fonts', undefined, {
       body: new Blob(['{"name":"A"}'])
     })
-    expect(data).toEqual({ body: {} })
+    expect(data).toEqual({ data: {} })
   })
 
   it('keeps `query` and `params` from the variables of the app', async () => {
@@ -1235,13 +1405,13 @@ describe('validation', () => {
         path: 'fonts',
         authorize: true,
         actions: {
-          'post upload': async ({ body, c }) => {
-            const form = await c.req.formData()
-            return { body: body ?? null, name: form.get('name') }
+          'post upload': async ({ data, req }) => {
+            const form = await req.formData()
+            return { data: data ?? null, name: form.get('name') }
           },
-          'post raw': async ({ body, c }) => {
-            const bytes = new Uint8Array(await c.req.arrayBuffer())
-            return { body: body ?? null, bytes: [...bytes] }
+          'post raw': async ({ data, req }) => {
+            const bytes = new Uint8Array(await req.arrayBuffer())
+            return { data: data ?? null, bytes: [...bytes] }
           }
         }
       }
@@ -1251,12 +1421,12 @@ describe('validation', () => {
     const upload = await request(api, 'POST', '/api/fonts/upload', undefined, {
       body: form
     })
-    expect(upload.data).toEqual({ body: null, name: 'Regular' })
+    expect(upload.data).toEqual({ data: null, name: 'Regular' })
     const raw = await request(api, 'POST', '/api/fonts/raw', undefined, {
       body: new Uint8Array([1, 2, 3]),
       headers: { 'Content-Type': 'application/octet-stream' }
     })
-    expect(raw.data).toEqual({ body: null, bytes: [1, 2, 3] })
+    expect(raw.data).toEqual({ data: null, bytes: [1, 2, 3] })
   })
 
   it('sets the validated body with a schema', async () => {
@@ -1266,15 +1436,15 @@ describe('validation', () => {
         authorize: true,
         actions: {
           post: defineAction({
-            body: z.object({ name: z.string().trim() }),
-            handler: ({ body }) => ({ body })
+            data: z.object({ name: z.string().trim() }),
+            handler: ({ data }) => ({ data })
           })
         }
       }
     ])
     expect(
       await json(api, 'POST', '/api/fonts', { name: ' A ', other: 1 })
-    ).toEqual({ body: { name: 'A' } })
+    ).toEqual({ data: { name: 'A' } })
   })
 
   it('reads empty and invalid JSON the same with a schema', async () => {
@@ -1284,8 +1454,8 @@ describe('validation', () => {
         authorize: true,
         actions: {
           post: defineAction({
-            body: z.object({ name: z.string().optional() }),
-            handler: ({ body, c }) => ({ body, valid: c.req.valid('json') })
+            data: z.object({ name: z.string().optional() }),
+            handler: ({ data, req }) => ({ data, valid: req.valid('json') })
           })
         }
       }
@@ -1295,7 +1465,7 @@ describe('validation', () => {
         body,
         headers: { 'Content-Type': 'application/json' }
       })
-    expect((await post('')).data).toEqual({ body: {}, valid: {} })
+    expect((await post('')).data).toEqual({ data: {}, valid: {} })
     expect((await post('{"name":')).data).toEqual({
       message: 'The body is invalid JSON.',
       status: 400
@@ -1307,14 +1477,14 @@ describe('validation', () => {
       {
         path: 'fonts',
         authorize: true,
-        actions: { post: ({ body }) => ({ body }) }
+        actions: { post: ({ data }) => ({ data }) }
       }
     ])
     const { data } = await request(api, 'POST', '/api/fonts', undefined, {
       body: '{"name":"A"}',
       headers: { 'Content-Type': 'Application/JSON' }
     })
-    expect(data).toEqual({ body: { name: 'A' } })
+    expect(data).toEqual({ data: { name: 'A' } })
   })
 
   it('validates no body without a schema', async () => {
@@ -1465,13 +1635,16 @@ describe('transactions', () => {
           path: 'fonts',
           authorize: true,
           middleware: async (c, next) => {
-            log.push(`middleware ${c.var.em ?? 'none'}`)
+            log.push(`middleware ${c.var.database ?? 'none'}`)
             await next()
           },
           actions: {
-            'get': ({ em }) => em ?? null,
-            'post': ({ em }) => em,
-            'get fresh': { transacted: true, handler: ({ em }) => em },
+            'get': ({ database }) => database ?? null,
+            'post': ({ database }) => database,
+            'get fresh': {
+              transacted: true,
+              handler: ({ database }) => database
+            },
             'post log': { transacted: false, handler: () => null }
           }
         }
@@ -1513,7 +1686,7 @@ describe('transactions', () => {
           path: 'fonts',
           authorize: true,
           transacted: true,
-          actions: { get: ({ em }) => em }
+          actions: { get: ({ database }) => database }
         },
         {
           path: 'files',
@@ -1521,7 +1694,10 @@ describe('transactions', () => {
           mixins: [mixin],
           actions: {
             'post': () => null,
-            'post import': { transacted: true, handler: ({ em }) => em }
+            'post import': {
+              transacted: true,
+              handler: ({ database }) => database
+            }
           }
         }
       ],
@@ -1608,16 +1784,16 @@ describe('transactions', () => {
     expect(response.data.message).toBe('Commit failed')
   })
 
-  it('sets `em` from `connect`, which the transaction swaps', async () => {
+  it('sets `database` from `connect`, which the transaction swaps', async () => {
     const log: string[] = []
     const transact: Transact = async (c, fn) => {
-      const { em } = c.var
-      c.set('em', `trx of ${em}`)
+      const { database } = c.var
+      c.set('database', `trx of ${database}`)
       try {
         return await fn()
       } finally {
-        c.set('em', em)
-        log.push(`after ${c.var.em}`)
+        c.set('database', database)
+        log.push(`after ${c.var.database}`)
       }
     }
     const connect = vi.fn((c: DitoContext) => `db ${c.req.method}`)
@@ -1626,7 +1802,10 @@ describe('transactions', () => {
         {
           path: 'fonts',
           authorize: true,
-          actions: { get: ({ em }) => em, post: ({ em }) => em }
+          actions: {
+            get: ({ database }) => database,
+            post: ({ database }) => database
+          }
         }
       ],
       { transact, connect }
@@ -1637,10 +1816,16 @@ describe('transactions', () => {
     expect(connect).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps `em` in a transaction that does not set it', async () => {
+  it('keeps `database` in a transaction that does not set it', async () => {
     const transact: Transact = (_c, fn) => fn()
     const api = setup(
-      [{ path: 'fonts', authorize: true, actions: { post: ({ em }) => em } }],
+      [
+        {
+          path: 'fonts',
+          authorize: true,
+          actions: { post: ({ database }) => database }
+        }
+      ],
       { transact, connect: () => 'db' }
     )
     expect(await json(api, 'POST', '/api/fonts')).toBe('db')
@@ -1799,7 +1984,7 @@ describe('results', () => {
         path: 'fonts',
         authorize: true,
         actions: {
-          'get text': ({ c }) => c.text('plain'),
+          'get text': ({ text }) => text('plain'),
           'post': () => undefined
         }
       }
@@ -1817,20 +2002,20 @@ describe('results', () => {
           path: 'fonts',
           authorize: true,
           actions: {
-            'get file': ({ c }) => {
-              c.header('Cache-Control', 'no-store')
-              c.header('Content-Type', 'text/csv')
+            'get file': ({ header }) => {
+              header('Cache-Control', 'no-store')
+              header('Content-Type', 'text/csv')
               return new Response('a,b', {
                 headers: { 'Content-Type': 'text/plain' }
               })
             },
-            'get redirect': ({ c }) => {
-              c.header('X-Reason', 'moved')
+            'get redirect': ({ header }) => {
+              header('X-Reason', 'moved')
               return Response.redirect('https://example.com/', 302)
             },
-            'get login': ({ c }) => {
-              setCookie(c, 'login', 'l')
-              return c.redirect('https://example.com/')
+            'get login': context => {
+              setCookie(context, 'login', 'l')
+              return context.redirect('https://example.com/')
             }
           }
         }
@@ -1867,8 +2052,8 @@ describe('results', () => {
         authorize: true,
         actions: {
           'post': () => ({ id: 1 }),
-          'post ok': ({ c }) => {
-            c.status(200)
+          'post ok': ({ status }) => {
+            status(200)
             return { id: 2 }
           }
         }
@@ -1878,20 +2063,20 @@ describe('results', () => {
     expect((await request(api, 'POST', '/api/fonts/ok')).status).toBe(200)
   })
 
-  it('uses the status and headers of `c` for data', async () => {
+  it('uses the status and headers of the context for data', async () => {
     const api = setup([
       {
         path: 'fonts',
         authorize: true,
         actions: {
-          'post': ({ c }) => {
-            c.status(202)
-            c.header('Location', '/api/fonts/1')
+          'post': ({ status, header }) => {
+            status(202)
+            header('Location', '/api/fonts/1')
             return { id: 1 }
           },
-          'post empty': ({ c }) => {
-            c.status(205)
-            c.header('X-Done', 'yes')
+          'post empty': ({ status, header }) => {
+            status(205)
+            header('X-Done', 'yes')
           },
           'get': () => ({})
         }
@@ -2102,10 +2287,10 @@ describe('errors', () => {
       status: 500
     })
     expect(onError).toHaveBeenCalledTimes(1)
-    const { error: logged, c } = onError.mock.calls[0]![0]
+    const { error: logged, req, params } = onError.mock.calls[0]![0]
     expect(logged).toBe(error)
-    expect(c.req.url).toBe('https://example.com/api/fonts/4/publish')
-    expect(c.req.param('id')).toBe('4')
+    expect(req.url).toBe('https://example.com/api/fonts/4/publish')
+    expect(params.id).toBe('4')
     expect((await request(api, 'GET', '/api/fonts/missing')).status).toBe(404)
     // `toHttpError()` of the adapter maps the error to a 422 first.
     expect((await request(api, 'GET', '/api/fonts/wide')).status).toBe(422)
@@ -2146,9 +2331,9 @@ describe('errors', () => {
 
   it('passes the context to `toHttpError()` of the adapter', async () => {
     const toHttpError = vi.fn(
-      ({ c }: { error: unknown; c: DitoContext }) =>
+      ({ req, params }: Parameters<ReportError>[0]) =>
         new HttpError(503, {
-          message: `${c.req.method} of ${c.req.param('id')}`
+          message: `${req.method} of ${params.id}`
         })
     )
     const onError = vi.fn()
@@ -2185,13 +2370,14 @@ describe('errors', () => {
             await next()
           },
           actions: {
-            get: ({ c }) => {
-              setCookie(c, 'flash', 'f')
-              c.header('X-Request', 'r')
-              c.header('Content-Security-Policy', 'default-src https:')
-              c.header('Content-Disposition', 'attachment')
-              c.header('ETag', '"1"')
-              c.header('Location', '/api/fonts/1')
+            get: context => {
+              const { header } = context
+              setCookie(context, 'flash', 'f')
+              header('X-Request', 'r')
+              header('Content-Security-Policy', 'default-src https:')
+              header('Content-Disposition', 'attachment')
+              header('ETag', '"1"')
+              header('Location', '/api/fonts/1')
               throw new HttpError(409)
             }
           }
@@ -2339,8 +2525,8 @@ describe('controllers of a module', () => {
 
 describe('types', () => {
   it('passes the input and context of any action to helpers', () => {
-    const getName = ({ user, params, c }: HandlerContext) => (
-      user?.id ?? params.name ?? c.req.path
+    const getName = ({ user, params, req }: HandlerContext) => (
+      user?.id ?? params.name ?? req.path
     )
     defineController({
       path: 'fonts',
@@ -2349,7 +2535,7 @@ describe('types', () => {
         'get by/:name': getName,
         'get page': defineAction({
           query: z.object({ page: z.coerce.number().optional() }),
-          body: z.object({ name: z.string() }),
+          data: z.object({ name: z.string() }),
           handler: getName
         }),
         'get :id': getName

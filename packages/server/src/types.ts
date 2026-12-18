@@ -5,8 +5,8 @@ import type { HttpError } from './errors.ts'
 // A controller is a plain object with one map of `actions`, keyed
 // `'verb path'`, such as `get`, `get :id` or `post :id/publish`. A path that
 // starts with `:id` is a record action. Paths use Hono's syntax. A handler gets
-// one object, its context, with Hono's context as `c` and the handler beneath
-// as `next`. Middleware reads Dito's variables from `c.var`.
+// one object, its context: Hono's context, with Dito's variables and the
+// handler beneath as `next`. Middleware reads the variables from `c.var`.
 
 export type Verb = 'get' | 'post' | 'put' | 'patch' | 'delete'
 
@@ -26,7 +26,7 @@ interface DatabaseVariables {
   // The database handle of the request, from `connect()` of the API's
   // adapter, such as the knex instance. During a transaction, the
   // transaction's handle.
-  em: any
+  database: any
 }
 
 type Log = {
@@ -58,43 +58,49 @@ export interface DitoVariables extends DatabaseVariables {
   logger: Logger | undefined
   // The key of the action that runs, such as `get` or `post :id/publish`.
   action: string
-  // The result of the `body` schema, else the JSON body of a write: `{}` when
+  // The result of the `data` schema, else the JSON body of a write: `{}` when
   // it is empty, and undefined for other types, such as form data, which
-  // handlers read from `c.req`. Invalid JSON responds with 400. Dito sets it
+  // handlers read from `req`. Invalid JSON responds with 400. Dito sets it
   // after the validation, so the middleware of actions and layers can read and
-  // replace it. Reads have no body.
-  body: any
+  // replace it. Reads have no data.
+  data: any
 }
 
 export interface DitoEnv {
   Variables: DitoVariables
 }
 
-// Hono's context of a Dito request. `c.req.valid('query')` and
-// `c.req.valid('json')` have the types of the action's schemas.
-export type DitoContext<Query = any, Body = any> = Context<
+// Hono's context of a Dito request, as middleware gets it. In an action,
+// `c.req.valid('query')` and `c.req.valid('json')` have the types of its
+// schemas.
+export type DitoContext<Query = any, Data = any> = Context<
   DitoEnv,
   any,
-  { out: { query: Query; json: Body } }
+  { out: { query: Query; json: Data } }
 >
 
-// What callbacks get for each request: its variables, also those of the app,
-// and Hono's context. Callbacks with more arguments extend it.
-export interface RequestContext<Query = any, Body = any>
-  extends ContextVariableMap, DitoVariables {
-  // Hono's context.
-  c: DitoContext<Query, Body>
-  // The parameters of the path, such as `id`.
-  params: Record<string, string>
-}
+// What callbacks get for each request: Hono's context, with the variables of
+// the request as its members, also those of the app. Hono's members come
+// before variables of the same name. Callbacks with more arguments extend it.
+// An intersection, as functions for Hono's context take no interface of it.
+export type RequestContext<Query = any, Data = any> = DitoContext<
+  Query,
+  Data
+> &
+  Omit<ContextVariableMap & DitoVariables, 'data'> & {
+    data: Data
+    // The parameters of the path, such as `id`.
+    params: Record<string, string>
+  }
 
 // The context of a handler, built for each request and each layer.
-export interface HandlerContext<Query = Record<string, any>, Body = any>
-  extends RequestContext<Query, Body> {
+export type HandlerContext<
+  Query = Record<string, any>,
+  Data = any
+> = RequestContext<Query, Data> & {
   // The result of the `query` schema, else the first value of each
   // parameter.
   query: Query
-  body: Body
   // Runs the handler of the same key in the layer beneath, and returns its
   // result. That handler sees the changes that this one makes to its context.
   next: () => Promise<unknown>
@@ -119,8 +125,8 @@ export type Authorize =
   | (string | AuthorizeFunction)[]
 
 // A handler returns data, which Dito sends as JSON, or a `Response`.
-export type Handler<Query = Record<string, any>, Body = any> = (
-  context: HandlerContext<Query, Body>
+export type Handler<Query = Record<string, any>, Data = any> = (
+  context: HandlerContext<Query, Data>
 ) => unknown
 
 type Output<S, Default> = S extends z.ZodType ? z.output<S> : Default
@@ -137,15 +143,16 @@ export interface ActionSettings {
   transacted?: boolean
 }
 
-// An action with schemas, from `defineAction()`, which types `query` and `body`
+// An action with schemas, from `defineAction()`, which types `query` and `data`
 // of the handler's context from them.
 export interface ActionDefinition<
   Q extends z.ZodType | undefined = undefined,
-  B extends z.ZodType | undefined = undefined
+  D extends z.ZodType | undefined = undefined
 > extends ActionSettings {
   query?: Q
-  body?: B
-  handler: Handler<Output<Q, Record<string, string>>, Output<B, any>>
+  // The schema of the JSON body.
+  data?: D
+  handler: Handler<Output<Q, Record<string, string>>, Output<D, any>>
 }
 
 // `true` routes the handler of the same key in the layer beneath. A function
@@ -156,7 +163,7 @@ type ActionValue =
   | Handler<Record<string, string>>
   | (ActionSettings & {
       query?: z.ZodType
-      body?: z.ZodType
+      data?: z.ZodType
       handler?: Handler<any, any>
     })
 
@@ -177,8 +184,8 @@ export interface ControllerDefinition extends MixinDefinition {
   controllers?: ControllerDefinition[]
 }
 
-// Runs `fn` in a transaction, with the transaction's handle as `c.var.em`,
-// and rolls back when `fn` throws.
+// Runs `fn` in a transaction, with the transaction's handle as
+// `c.var.database`, and rolls back when `fn` throws.
 export type Transact = <T>(
   c: DitoContext,
   fn: () => Promise<T>
@@ -187,18 +194,15 @@ export type Transact = <T>(
 // The database of an app, such as `createObjectionAdapter(app)`. An API uses
 // the parts that it finds.
 export interface Adapter {
-  // The database handle of a request, as `c.var.em`.
+  // The database handle of a request, as `c.var.database`.
   connect?: (
     c: DitoContext
-  ) => DitoVariables['em'] | Promise<DitoVariables['em']>
+  ) => DitoVariables['database'] | Promise<DitoVariables['database']>
   // Runs the actions that need a transaction. Without it, none runs in one,
   // and `createApi()` throws for actions with `transacted: true`.
   transact?: Transact
   // The `HttpError` of a database error, or undefined for other errors.
-  toHttpError?: (context: {
-    error: unknown
-    c: DitoContext
-  }) => HttpError | undefined
+  toHttpError?: (context: ErrorContext) => HttpError | undefined
 }
 
 // Runs next to the server, such as a mailer or a scheduler. `stop()` ends once
@@ -208,12 +212,16 @@ export interface Service {
   stop?: () => void | Promise<void>
 }
 
+// The context of an error. Errors outside of an API have no variables of it.
+type ErrorContext = DitoContext &
+  Partial<ContextVariableMap & DitoVariables> & {
+    error: Error
+    params: Record<string, string>
+  }
+
 // Called with each error with a status of 500 or above, and with those of other
 // libraries, for the app's logs.
-export type ReportError = (context: {
-  error: unknown
-  c: Context
-}) => void | Promise<void>
+export type ReportError = (context: ErrorContext) => void | Promise<void>
 
 export interface CreateApiOptions {
   // A list, or an object such as a module namespace, of which only the plain
@@ -224,7 +232,7 @@ export interface CreateApiOptions {
     // Hono middleware that runs first on every action, to load a session.
     middleware?: Middleware | Middleware[]
     // The signed-in user of the request, or null.
-    getUser: (context: { c: DitoContext }) => User | null | Promise<User | null>
+    getUser: (c: DitoContext) => User | null | Promise<User | null>
   }
   adapter?: Adapter
   // By default, logs with `console.error()`.

@@ -132,9 +132,9 @@ export const orders = defineModelController({
   path: 'orders',
   authorize: 'sales',
   actions: {
-    async 'post'({ em, next }) {
+    async 'post'({ database, next }) {
       const order = await next()
-      const customer = await order.$relatedQuery('customer', em)
+      const customer = await order.$relatedQuery('customer', database)
       await app.services.mail.sendOrderConfirmation(order, customer)
       return order
     }

@@ -319,7 +319,7 @@ export function createSessions<U extends AuthUser>(
     },
 
     // The session's user, for `createApi()` and `createAdmin()`.
-    getUser: ({ c }: { c: Context }) => getSession(c).getUser<U>()
+    getUser: (c: Context) => getSession(c).getUser<U>()
   }
 }
 

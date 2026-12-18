@@ -87,7 +87,7 @@ export function createAdmin(options: CreateAdminOptions): AdminServer {
     })
     const handlers = [contextStorage(), ...asArray(users?.middleware)]
     app.use('/views/*', ...handlers, async (c, next) => {
-      const user = (await users?.getUser({ c })) ?? null
+      const user = (await users?.getUser(c)) ?? null
       c.set('user', user)
       if (await isAuthorized(createRequestContext(c), authorize)) return next()
       return user ? c.text('Forbidden', 403) : c.text('Unauthorized', 401)

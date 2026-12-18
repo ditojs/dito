@@ -27,7 +27,7 @@ export async function listRecords(
   maxRows = 1000
 ) {
   const values: string[] = []
-  const parameters = getQueryParameters(context.c)
+  const parameters = getQueryParameters(context)
   for (const key of ['filter', 'filter[]']) {
     values.push(...asArray(parameters[key] ?? []))
     delete parameters[key]

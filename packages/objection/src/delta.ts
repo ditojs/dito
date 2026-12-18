@@ -6,15 +6,18 @@ import { versionHeader } from './version.ts'
 
 type RelationGraph = { [name: string]: RelationGraph }
 
-export function checkDelta({ body, c }: HandlerContext, takesDelta: boolean) {
-  const delta = body?.[deltaProp]
+export function checkDelta(
+  { data, req }: HandlerContext,
+  takesDelta: boolean
+) {
+  const delta = data?.[deltaProp]
   if (delta !== undefined) {
     if (!takesDelta || delta !== true) {
       throw new HttpError(
         400,
         `Unsupported graph control property '${deltaProp}'.`
       )
-    } else if (!c.req.header(versionHeader)) {
+    } else if (!req.header(versionHeader)) {
       // Deltas only apply to the record they were taken from:
       throw new HttpError(
         428,

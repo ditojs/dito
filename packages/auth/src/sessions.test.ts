@@ -517,8 +517,8 @@ describe('sessions', () => {
               path: 'fail',
               authorize: true,
               actions: {
-                post: ({ c }) => {
-                  getSession(c).value.failures = 1
+                post: context => {
+                  getSession(context).value.failures = 1
                   throw new HttpError(400)
                 }
               }
@@ -568,8 +568,8 @@ describe('sessions', () => {
                 },
                 memberSessions.middleware
               ],
-              handler: ({ c }) => {
-                getSession(c).login(bob)
+              handler: context => {
+                getSession(context).login(bob)
               }
             }
           }

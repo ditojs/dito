@@ -6,7 +6,12 @@ import {
   type HandlerContext,
   type Middleware
 } from '@ditojs/server'
-import { resolveController, type ResolvedAction } from '@ditojs/server/internal'
+import {
+  createRequestContext,
+  extendContext,
+  resolveController,
+  type ResolvedAction
+} from '@ditojs/server/internal'
 import type { Model } from './models/index.ts'
 import type { QueryBuilder } from './query/index.ts'
 import { pick } from '@ditojs/utils'
@@ -21,11 +26,11 @@ import { getRecordId, resolveRecordId } from './getRecordId.ts'
 export interface RelationOptions {
   middleware: Middleware
   createQuery: (
-    context: Pick<HandlerContext, 'em' | 'c'>
+    context: Pick<HandlerContext, 'database' | 'parentId'>
   ) => QueryBuilder<Model>
   // Links an existing record. Relations that own their records create and
   // delete them instead of linking and unlinking them.
-  relate?: (query: QueryBuilder<Model>, body: any) => Promise<Model>
+  relate?: (query: QueryBuilder<Model>, data: any) => Promise<Model>
 }
 
 export function createRelationController(
@@ -77,12 +82,13 @@ export function createRelationController(
 
   // Relations are part of their parent, which its controller has to find:
   const setupParent: Middleware = async (c, next) => {
-    const query = model.query(c.var.em)
-    find?.(query, {
-      ...c.var,
-      params: { ...c.req.param(), id: c.req.param('parentId')! },
-      c
-    })
+    const query = model.query(c.var.database)
+    find?.(
+      query,
+      createRequestContext(c, {
+        params: { ...c.req.param(), id: c.req.param('parentId')! }
+      })
+    )
     await query.findById(c.var.parentId).throwIfNotFound()
     await next()
   }
@@ -100,15 +106,15 @@ export function createRelationController(
       middleware: setupParent,
       // The scopes of the related model expect its table without the alias of
       // `relatedQuery()`:
-      createQuery: ({ em, c }) =>
+      createQuery: ({ database, parentId }) =>
         model
-          .relatedQuery(name, em)
-          .for(c.var.parentId)
+          .relatedQuery(name, database)
+          .for(parentId)
           .alias(relatedModel.tableName),
       relate: owner
         ? undefined
-        : async (query, body) => {
-            const id = getRecordId(relatedModel, body.id)
+        : async (query, data) => {
+            const id = getRecordId(relatedModel, data.id)
             // Join tables can have extra columns, such as an order:
             const extras = relation.joinTableExtras.map(
               ({ aliasProp }: { aliasProp: string }) => aliasProp
@@ -117,7 +123,7 @@ export function createRelationController(
             const fetchQuery = query.clone()
             await query.relate({
               ...relatedModel.getReference(id),
-              ...pick(body, extras)
+              ...pick(data, extras)
             })
             return fetchQuery.findById(id).throwIfNotFound()
           }
@@ -135,21 +141,20 @@ export function createRelationController(
   }: ResolvedAction): Authorize | undefined =>
     verb === 'get' || (authorize ?? parentPatch) !== undefined
       ? async context => {
-          const { params, c } = context
+          const { params, set } = context
           const parentId = await resolveRecordId(
             parentDefinition,
             context,
             params.parentId!
           )
-          c.set('parentId', parentId)
-          const parentContext = {
-            ...context,
+          set('parentId', parentId)
+          const parentContext = extendContext(context, {
             params: { ...params, id: params.parentId }
-          }
+          })
           return (
             (await isAuthorized(parentContext, parentGet)) && (
               authorize !== undefined
-                ? isAuthorized({ ...context, parentId }, authorize)
+                ? isAuthorized(context, authorize)
                 : verb === 'get' || isAuthorized(parentContext, parentPatch!)
             )
           )

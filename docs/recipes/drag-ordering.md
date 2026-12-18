@@ -108,8 +108,8 @@ export const genres = defineModelController({
     'get': true,
     'post': true,
     'post order': defineAction({
-      body: z.array(z.object({ id: z.int(), position: z.int() })),
-      handler: ({ em, body }) => Genre.query(em).patchGraph(body)
+      data: z.array(z.object({ id: z.int(), position: z.int() })),
+      handler: ({ database, data }) => Genre.query(database).patchGraph(data)
     }),
     'get :id': true,
     'patch :id': true,

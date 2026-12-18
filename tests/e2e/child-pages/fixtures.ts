@@ -19,8 +19,8 @@ export const test = defineScenario({
       actions: {
         // Stores the order of the pages that the order button sends.
         'post order': defineAction({
-          body: z.array(z.looseObject({})),
-          handler: ({ em, body }) => Page.query(em).patchGraph(body)
+          data: z.array(z.looseObject({})),
+          handler: ({ database, data }) => Page.query(database).patchGraph(data)
         })
       },
       // The child pages are loaded through their own resource, the relation of

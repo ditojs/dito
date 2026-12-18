@@ -10,6 +10,7 @@ import {
   isString
 } from '@ditojs/utils'
 import { resolveController, type ResolvedAction } from './compose.ts'
+import { createRequestContext } from './context.ts'
 import { convertQuery } from './query.ts'
 import {
   HttpError,
@@ -18,6 +19,7 @@ import {
   createErrorHandler,
   wrapThrownValues,
   logError,
+  toError,
   queryValidation
 } from './errors.ts'
 import type {
@@ -26,15 +28,14 @@ import type {
   Authorize,
   DitoContext,
   DitoEnv,
-  HandlerContext,
   Middleware,
   RequestContext,
   Transact
 } from './types.ts'
 
-// A request runs the middleware of `users`, sets `c.var.em` and `c.var.user`,
-// then runs the middleware of its action, and last the handler. Paths that no
-// action matches go on to the app.
+// A request runs the middleware of `users`, sets `c.var.database` and
+// `c.var.user`, then runs the middleware of its action, and last the handler.
+// Paths that no action matches go on to the app.
 export function createApi({
   controllers,
   users,
@@ -52,8 +53,8 @@ export function createApi({
       const callbacks: Callback[] = []
       callbacksByContext.set(c, callbacks)
       c.set('onError', onError)
-      if (adapter.connect) c.set('em', await adapter.connect(c))
-      c.set('user', (await users?.getUser({ c })) ?? null)
+      if (adapter.connect) c.set('database', await adapter.connect(c))
+      c.set('user', (await users?.getUser(c)) ?? null)
       await next()
       // Work that outlives the request runs its later callbacks at once:
       callbacksByContext.delete(c)
@@ -64,7 +65,7 @@ export function createApi({
           try {
             await callback()
           } catch (error) {
-            await onError({ error, c })
+            await onError(createRequestContext(c, { error: toError(error) }))
           }
         }
       }
@@ -138,13 +139,13 @@ export function createApi({
   return app
 }
 
-// Authorize, validate the query and the body, open the transaction, and run
+// Authorize, validate the query and the data, open the transaction, and run
 // the action's `middleware`, in this order.
 function getMiddleware(
   action: ResolvedAction & { authorize: Authorize },
   transact: Transact | undefined
 ): Middleware[] {
-  const { authorize, query, body, verb } = action
+  const { authorize, query, data, verb } = action
   const middleware: Middleware[] = []
   if (authorize !== true) {
     middleware.push(async (c, next) => {
@@ -155,12 +156,12 @@ function getMiddleware(
     })
   }
   if (query) middleware.push(validate('query', query))
-  if (body) middleware.push(validate('json', body))
+  if (data) middleware.push(validate('json', data))
   // A write reads its body here, so invalid JSON fails before the transaction
   // starts.
   if (verb !== 'get') {
     middleware.push(async (c: DitoContext, next) => {
-      c.set('body', body ? c.req.valid('json') : await readBody(c))
+      c.set('data', data ? c.req.valid('json') : await readBody(c))
       await next()
     })
   }
@@ -238,16 +239,10 @@ function validate(target: 'query' | 'json', schema: z.ZodType): Middleware {
   }
 }
 
-export function createRequestContext(c: DitoContext): RequestContext {
-  // The variables of Dito and of the app, such as a session's.
-  return { ...c.var, params: c.req.param(), c }
-}
-
 async function respond(c: DitoContext, action: ResolvedAction) {
-  const context: Omit<HandlerContext, 'next'> = {
-    ...createRequestContext(c),
+  const context = createRequestContext(c, {
     query: action.query ? c.req.valid('query') : c.req.query()
-  }
+  })
   const result = await action.run(context)
   if (result instanceof Response) {
     return addHeaders(c, result)

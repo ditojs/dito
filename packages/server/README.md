@@ -10,8 +10,8 @@ Released in 2018 under the MIT license, with support by https://lineto.com/
 
 - `createApi()` turns a list of controllers into a Hono app. The app routes it
   in the app of `createHono()`.
-- Handlers get one object, their context,
-  `{ query, body, params, user, em, action, c, next }`. `c` is Hono's context.
+- Handlers get one object, their context: Hono's context, with
+  `{ query, data, params, user, database, action, next }` as its members.
   `next()` runs the handler beneath, and returns its result.
 - Middleware is Hono middleware.
 - `@ditojs/objection` connects Objection.js, with
@@ -33,8 +33,8 @@ const greetings = defineController({
   actions: {
     'get': () => ({ hello: 'world' }),
     'post': defineAction({
-      body: z.object({ name: z.string() }),
-      handler: ({ body: { name } }) => ({ hello: name })
+      data: z.object({ name: z.string() }),
+      handler: ({ data: { name } }) => ({ hello: name })
     })
   }
 })

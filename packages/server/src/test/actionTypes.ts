@@ -5,17 +5,17 @@ defineController({
   path: 'x',
   actions: {
     'post a': defineAction({
-      body: z.object({ t: z.string() }),
-      handler: ({ body, query, c }) => {
-        const t: string = body.t
+      data: z.object({ t: z.string() }),
+      handler: ({ data, query, req }) => {
+        const t: string = data.t
         const q: Record<string, string> = query
-        const valid: string = c.req.valid('json').t
+        const valid: string = req.valid('json').t
         return t + q.x + valid
       }
     }),
     'get b': defineAction({
       query: z.object({ n: z.number() }),
-      handler: ({ query: { n }, c }) => n.toFixed() + c.req.valid('query').n
+      handler: ({ query: { n }, req }) => n.toFixed() + req.valid('query').n
     })
   }
 })
@@ -28,7 +28,7 @@ declare module 'hono' {
 }
 defineController({
   path: 'y',
-  authorize: ({ appValue, user, c }) => !!appValue && !!user && !!c.req.url,
+  authorize: ({ appValue, user, req }) => !!appValue && !!user && !!req.url,
   actions: {
     'get a': ({ appValue, user }) => appValue + user?.id
   }

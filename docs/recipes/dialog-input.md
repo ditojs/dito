@@ -23,14 +23,19 @@ export const books = defineModelController({
     'get': true,
     'post': true,
     'post import': defineAction({
-      body: z.object({
+      data: z.object({
         isbn: z.string().regex(/^97[89]\d{10}$/),
         stock: z.int().min(0).default(1)
       }),
-      async handler({ em, body: { isbn, stock } }) {
+      async handler({ database, data: { isbn, stock } }) {
         // `lookUpBook()` stands for your catalog's API:
         const { title, summary } = await lookUpBook(isbn)
-        return Book.query(em).insertAndFetch({ isbn, title, summary, stock })
+        return Book.query(database).insertAndFetch({
+          isbn,
+          title,
+          summary,
+          stock
+        })
       }
     }),
     // Opening the new book needs the record actions:
@@ -90,10 +95,10 @@ export const books = {
 `showDialog()` resolves to the dialog's data when its `submit` button is
 clicked, and to `undefined` when it's cancelled. `request()` resolves
 `resource` relative to the list's resource, here `POST books/import`, whose
-`body` schema validates the body before the handler receives it: invalid input
+`data` schema validates the body before the handler receives it: invalid input
 responds with status 400 and its errors, which rejects the request and shows
 as an error notification. The dialog itself doesn't validate on submit, so the
-server's `body` schema is where the input is checked.
+server's `data` schema is where the input is checked.
 
 On `isRunning`, see
 [Buttons that wait for a dialog](../guide/admin/buttons.md#buttons-that-wait-for-a-dialog).

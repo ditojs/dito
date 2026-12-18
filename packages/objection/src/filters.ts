@@ -5,7 +5,11 @@ import {
   type RequestContext,
   type ValidationIssue
 } from '@ditojs/server'
-import { convertQueryValue, queryValidation } from '@ditojs/server/internal'
+import {
+  convertQueryValue,
+  extendContext,
+  queryValidation
+} from '@ditojs/server/internal'
 import type { Model } from './models/index.ts'
 import type { QueryBuilder } from './query/index.ts'
 import { asArray, isString } from '@ditojs/utils'
@@ -123,7 +127,9 @@ export async function applyFilters(
         issues.push({ ...issue, path: [name, ...issue.path] })
       }
     } else {
-      const condition = await where({ ...context, value: data, name })
+      const condition = await where(
+        extendContext(context, { value: data, name })
+      )
       if (condition) {
         // Objection's `where()` takes both, and groups those of functions:
         const where: any = condition

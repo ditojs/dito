@@ -197,7 +197,7 @@ describe('defineModelController()', () => {
           return { greeting: `Hello ${author.name}` }
         },
         'post': async context => {
-          context.body = { name: context.body.name.trim() }
+          context.data = { name: context.data.name.trim() }
           return context.next()
         }
       }
@@ -281,9 +281,9 @@ describe('defineModelController()', () => {
     it('loads the record again after changes', async () => {
       const request = createAuthorsRequest({
         actions: {
-          'post :id/rename': async ({ em, id, fetchRecord }) => {
+          'post :id/rename': async ({ database, id, fetchRecord }) => {
             const { name } = await fetchRecord()
-            await Author.query(em)
+            await Author.query(database)
               .findById(id)
               .patch({ name: `${name} L.` })
             return fetchRecord()
@@ -355,8 +355,8 @@ describe('defineModelController()', () => {
   describe('with `find`', () => {
     // Only find the authors whose name starts with the one of the request:
     const definition: Partial<ModelControllerDefinition> = {
-      find: (query, { c }) =>
-        query.where('name', 'like', `${c.req.header('Name')}%`),
+      find: (query, { req }) =>
+        query.where('name', 'like', `${req.header('Name')}%`),
       actions: {
         ...allActions,
         'get :id/record': ({ fetchRecord }) => fetchRecord()

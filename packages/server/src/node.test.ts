@@ -326,9 +326,9 @@ describe('createForwardedMiddleware()', () => {
           actions: {
             post: {
               authorize: true,
-              handler: ({ c }) => ({
-                url: c.req.url,
-                address: getClientAddress(c)
+              handler: context => ({
+                url: context.req.url,
+                address: getClientAddress(context)
               })
             }
           }

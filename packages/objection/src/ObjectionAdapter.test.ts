@@ -62,10 +62,10 @@ describe('createObjectionAdapter()', () => {
   const getCount = () => Author.query().resultSize()
 
   it('commits the writes of a transacted action', async () => {
-    const { status } = await post(async ({ em }) => {
-      expect(em.isTransaction).toBe(true)
-      expect(app.requestLocals.transaction).toBe(em)
-      await Author.query(em).insert({ name: 'Ada' })
+    const { status } = await post(async ({ database }) => {
+      expect(database.isTransaction).toBe(true)
+      expect(app.requestLocals.transaction).toBe(database)
+      await Author.query(database).insert({ name: 'Ada' })
     })
     expect(status).toBe(204)
     expect(await getCount()).toBe(1)
@@ -73,8 +73,8 @@ describe('createObjectionAdapter()', () => {
 
   it('rolls the writes back when a handler throws', async () => {
     const error = new Error('Failed')
-    const { status, data } = await post(async ({ em }) => {
-      await Author.query(em).insert({ name: 'Ada' })
+    const { status, data } = await post(async ({ database }) => {
+      await Author.query(database).insert({ name: 'Ada' })
       throw error
     })
     expect(status).toBe(500)
@@ -84,17 +84,17 @@ describe('createObjectionAdapter()', () => {
   })
 
   it('passes the knex of the app to other actions', async () => {
-    await post(({ em }) => {
-      expect(em).toBe(app.adapter.knex)
+    await post(({ database }) => {
+      expect(database).toBe(app.adapter.knex)
       expect(app.requestLocals.transaction).toBeUndefined()
     }, false)
     expect(errors).toEqual([])
   })
 
   it('answers violations of constraints with 409', async () => {
-    const { status, data } = await post(async ({ em }) => {
-      await Author.query(em).insert({ name: 'Ada' })
-      await Author.query(em).insert({ name: 'Ada' })
+    const { status, data } = await post(async ({ database }) => {
+      await Author.query(database).insert({ name: 'Ada' })
+      await Author.query(database).insert({ name: 'Ada' })
     })
     expect(status).toBe(409)
     expect(data.type).toBe('UniqueViolationError')
@@ -103,9 +103,9 @@ describe('createObjectionAdapter()', () => {
   })
 
   it('answers constraints that fail in the commit with 409', async () => {
-    const { status, data } = await post(async ({ em }) => {
-      await Author.query(em).insert({ name: 'Ada' })
-      await em.raw('insert into book (author_id) values (-1)')
+    const { status, data } = await post(async ({ database }) => {
+      await Author.query(database).insert({ name: 'Ada' })
+      await database.raw('insert into book (author_id) values (-1)')
     })
     expect(status).toBe(409)
     expect(data.type).toBe('ForeignKeyViolationError')
@@ -113,8 +113,8 @@ describe('createObjectionAdapter()', () => {
   })
 
   it('keeps the messages of internal database errors from clients', async () => {
-    const { status, data } = await post(({ em }) =>
-      em.raw('select * from missing')
+    const { status, data } = await post(({ database }) =>
+      database.raw('select * from missing')
     )
     expect(status).toBe(500)
     expect(data).toEqual({ message: 'Internal Server Error', status: 500 })
