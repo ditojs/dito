@@ -78,14 +78,15 @@ describe('defineUploads()', () => {
                 '**': {
                   storage: 'files',
                   authorize: true,
-                  limits: { fileSize: 10 }
+                  maxSize: 10
                 },
                 'private': { storage: 'files' },
                 'sized': { storage: 'files', authorize: true, maxSize: 10 },
+                'many/*': { storage: 'files', authorize: true },
                 'pages/*': {
                   storage: 'files',
                   authorize: true,
-                  limits: { files: 1 }
+                  maxFiles: 1
                 }
               })
             ]
@@ -192,14 +193,24 @@ describe('defineUploads()', () => {
     expect(status).toBe(413)
   })
 
-  it('answers uploads over the other limits with 400', async () => {
+  it('limits the number of files to `maxFiles`', async () => {
     const { status, data } = await upload('imports/upload/pages/0', {
       'pages/0': 'first',
       'pages/1': 'second'
     })
-    expect(status).toBe(400)
+    expect(status).toBe(413)
     expect(data.message).toBe('Too many files')
     expect(await fs.readdir(directory)).toEqual([])
+  })
+
+  it('takes 100 files by default', async () => {
+    const getFiles = (count: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [`many/${index}`, 'file'])
+      )
+    const route = 'imports/upload/many/0'
+    expect((await upload(route, getFiles(100))).data).toHaveLength(100)
+    expect((await upload(route, getFiles(101))).status).toBe(413)
   })
 
   it('takes files only, no other fields', async () => {

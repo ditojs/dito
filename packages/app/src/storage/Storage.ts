@@ -177,7 +177,7 @@ export class Storage<
     return storageClasses[type] || null
   }
 
-  getUploadStorage(config: multer.Options): multer.StorageEngine | null {
+  getUploadStorage(config: PlainObject): multer.StorageEngine | null {
     // Returns a storage that inherits from this.storage but overrides
     // _handleFile to pass on `config` to the call of `handleUpload()`
     return this.storage

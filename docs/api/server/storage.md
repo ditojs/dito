@@ -351,8 +351,8 @@ const engine = storage.getUploadStorage(config)
 ```
 
 Returns the [multer](https://github.com/expressjs/multer) storage engine that
-receives multipart uploads into the storage, with the multer options in
-`config` (plus `readDimensions` and `readColorProfile`). `defineUploads()` of `@ditojs/objection` uses
+receives multipart uploads into the storage, with `readDimensions` and
+`readColorProfile` in `config`. `defineUploads()` of `@ditojs/objection` uses
 it for the upload actions of controllers. Returns `multer.StorageEngine | null`:
 `null` before `setup()`.
 

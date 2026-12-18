@@ -279,8 +279,9 @@ ICC profile that JPEG and PNG images embed, for uploads and for the files that
 writes import, copy, create or replace, see
 [File objects](../../guide/server/storages.md#file-objects). `maxSize`, in
 bytes or as a string like `'10MB'`, limits the files that writes import from
-the storage's `allowedImports` URLs or copy from other storages, but not
-uploads: larger files fail the write with an [`AssetError`](errors.md). A place
+the storage's `allowedImports` URLs or copy from other storages: larger files
+fail the write with an [`AssetError`](errors.md). It also limits the uploads
+of [`defineUploads()`](controllers.md#defineuploads). A place
 in the data that several data paths reach belongs to the first of them, with
 its storage and options, and counts once. With an asset model registered (see
 [`AssetMixin`](#assetmixin)), files are imported, reference-counted and
