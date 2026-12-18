@@ -94,11 +94,16 @@ export function createHonoMiddleware({
       const length = c.req.header('Content-Length')
       // `bodyLimit()` reads `c.req.raw.body`, after which `@hono/node-server`
       // resets keep-alive connections of unread bodies, failing their next
-      // request. So only bodies of an unknown size go through it.
+      // request. So only bodies of an unknown size go through it. It replaces
+      // the request by a copy, which has the internal URL again.
+      const { url } = c.req.raw
       return c.req.header('Content-Type')?.startsWith('multipart/')
         ? next()
         : length === undefined
-          ? limit(c, next)
+          ? limit(c, () => {
+              setRequestUrl(c.req.raw, url)
+              return next()
+            })
           : Number(length) > maxSize
             ? onError(c)
             : next()
@@ -186,9 +191,7 @@ export function createForwardedMiddleware(
       const url = getPublicUrl(request, hops)
       // A copy would start to read the body, after which Node resets keep-alive
       // connections of bodies that the app leaves unread.
-      if (url !== request.url) {
-        Object.defineProperty(request, 'url', { value: url })
-      }
+      setRequestUrl(request, url)
       const address = getForwardedValue(request, 'X-Forwarded-For', hops)
       if (address) c.set('clientAddress', address)
     }
@@ -218,4 +221,10 @@ function getPublicUrl(request: Request, hops: number) {
     url.host = host
   }
   return url.href
+}
+
+function setRequestUrl(request: Request, url: string) {
+  if (url !== request.url) {
+    Object.defineProperty(request, 'url', { value: url })
+  }
 }

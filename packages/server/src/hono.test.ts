@@ -124,6 +124,21 @@ describe('createHonoMiddleware()', () => {
 })
 
 describe('createHono()', () => {
+  it('keeps the public URL of bodies without a `Content-Length`', async () => {
+    const hono = createHono({ proxy: true })
+    hono.post('/url', async c => c.text(`${c.req.url} ${await c.req.text()}`))
+    const response = await hono.request('http://internal:3000/url', {
+      method: 'POST',
+      headers: {
+        'X-Forwarded-Proto': 'https',
+        'X-Forwarded-Host': 'shop.test'
+      },
+      body: new Blob(['{}']).stream(),
+      duplex: 'half'
+    } as RequestInit)
+    expect(await response.text()).toBe('https://shop.test/url {}')
+  })
+
   describe('with `logger`', () => {
     // Collects what the loggers of the requests log, with their bindings:
     function createLogger(logs: object[], bindings = {}): Logger {
