@@ -23,7 +23,7 @@ export function createDefaultActions(
   // known to be one that the action finds, so keep the rest of `find`, such as
   // its relations:
   const createGraphQuery = (context: RequestContext) => {
-    const shape = resolveFind(find, context) ?? {}
+    const shape = resolveFind(model, find, context) ?? {}
     return applyShape(model.query(context.database), shape).clearWhere()
   }
 

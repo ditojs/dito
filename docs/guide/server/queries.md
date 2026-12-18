@@ -72,7 +72,40 @@ await Book.query()
 ```
 
 [Model controllers](controllers.md#finding-records) say what they find with
-shapes too, and apps share them as constants.
+shapes too.
+
+### Named shapes
+
+A model names the shapes that the app uses in several places in its
+`static shapes`. Wherever a shape of the model is expected, its name works
+too: in `find()`, in `find` of controllers, actions and `createUsers()`, and
+for a relation in `with`, where it names a shape of the related model:
+
+```js
+class Author extends Model {
+  static shapes = {
+    choose: { columns: { id: true, name: true } }
+  }
+}
+
+class Book extends Model {
+  static shapes = {
+    listed: {
+      columns: { id: true, title: true },
+      with: { author: 'choose' },
+      orderBy: { title: 'asc' }
+    },
+    // A function is called each time the shape is used:
+    published: () => ({ where: { publishedAt: { lte: new Date() } } })
+  }
+}
+
+const books = await Book.query().find('listed')
+```
+
+Names are resolved when the query is built, so that the shapes of models can
+name each other. Unknown names throw. To build a shape from another, spread
+it: `{ ...Book.shapes.listed, where: { isArchived: false } }`.
 
 ## Writing
 

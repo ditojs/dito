@@ -13,6 +13,7 @@ import type {
 import type { DateFormat, NumberFormat, TimeFormat } from '@ditojs/utils'
 import type { Application } from '@ditojs/app'
 import type { ObjectionAdapter } from '../ObjectionAdapter.ts'
+import type { ModelShapes } from '../shapes.ts'
 import type { NotFoundError, ResponseError } from '@ditojs/app'
 import type { EventEmitter } from '@ditojs/app'
 import type { KnexHelper } from '../lib/KnexHelper.ts'
@@ -358,6 +359,14 @@ export declare class Model extends ObjectionModel {
 
   /** @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/relations.md|Relations} */
   static relations: ModelRelations
+
+  /**
+   * The shapes of the model by name, for `find('name')` and wherever else a
+   * shape of the model is expected.
+   *
+   * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/queries.md#named-shapes|Named shapes}
+   */
+  static shapes?: ModelShapes
 
   /**
    * Additional JSON Schema properties that are deep-merged

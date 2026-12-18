@@ -11,7 +11,8 @@ declarative definitions: [`properties`](#static-properties),
 [`schema`](#static-schema), [`hooks`](#static-hooks),
 [`assets`](#static-assets) and [`options`](#static-options). Definitions are
 inherited: each one is merged from the base class to the subclass, see
-[`definition`](#static-definition).
+[`definition`](#static-definition). [`shapes`](#static-shapes) are not
+merged.
 
 Queries use Dito.js' [`QueryBuilder`](query-builder.md). Everything not listed
 here is inherited from Objection.js. [Models](../../guide/server/models.md)
@@ -217,6 +218,21 @@ static options = { [name]: any }
 
 Options that mixins read, merged like the other definitions. Only
 [`UserMixin`](#usermixin) uses them, e.g. `usernameProperty`.
+
+### `static` shapes
+
+```js
+static shapes = {
+  [name]: Shape | (() => Shape)
+}
+```
+
+The [shapes](controllers.md#shapes) of the model by name. Wherever a shape of
+the model is expected, its name finds it here, see
+[Named shapes](../../guide/server/queries.md#named-shapes). Functions are
+called each time their shape is used. Subclasses inherit `shapes` as any
+static field, and replace all of them with their own: spread
+`super.shapes` to keep them. Their type is `ModelShapes`.
 
 ### `static` definition
 

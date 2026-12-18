@@ -69,7 +69,7 @@ export declare class QueryBuilder<
    * Applies a shape, which says what the query finds and loads. Each call adds
    * to the query.
    */
-  find(shape: Shape): this
+  find(shape: Shape | string): this
 
   /**
    * Also supports arrays of models, each patched by its id in one

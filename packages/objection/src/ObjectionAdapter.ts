@@ -328,8 +328,10 @@ export class ObjectionAdapter<$Models extends Models = Models>
   createSessionStore: UsersAdapter['createSessionStore'] = () =>
     createSessionStore(this)
 
-  createUserSource: UsersAdapter<Shape>['createUserSource'] = (model, find) =>
-    createUserSource(this, model, find)
+  createUserSource: UsersAdapter<Shape | string>['createUserSource'] = (
+    model,
+    find
+  ) => createUserSource(this, model, find)
 
   createCredentials: UsersAdapter['createCredentials'] = model =>
     createCredentials(this, model)

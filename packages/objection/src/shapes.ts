@@ -1,5 +1,5 @@
 import type { RequestContext } from '@ditojs/server'
-import { isArray, isFunction, isPlainObject } from '@ditojs/utils'
+import { isArray, isFunction, isPlainObject, isString } from '@ditojs/utils'
 import type { Model } from './models/index.ts'
 import type { QueryBuilder } from './query/index.ts'
 
@@ -36,8 +36,9 @@ export interface Where {
 export interface Shape {
   // The properties to load, or all without it:
   columns?: Record<string, true>
-  // The relations to load, each with its own shape, or `true` for all of it:
-  with?: Record<string, Shape | true>
+  // The relations to load, each with its own shape, the name of one of the
+  // shapes of its model, or `true` for all of it:
+  with?: Record<string, Shape | string | true>
   where?: Where
   orderBy?: Record<string, 'asc' | 'desc'>
   // Changes the query of Objection, for what the data can't say:
@@ -46,7 +47,14 @@ export interface Shape {
 
 // Says what the queries of a model controller find and load, such as only
 // the records of the user, with their relations:
-export type Find = Shape | ((context: RequestContext) => Shape)
+export type Find =
+  | Shape
+  | string
+  | ((context: RequestContext) => Shape | string)
+
+// The shapes that a model names in its `static shapes`, as functions where
+// they depend on when they are used:
+export type ModelShapes = Record<string, Shape | (() => Shape)>
 
 const operators: Record<string, string> = {
   eq: '=',
@@ -61,8 +69,28 @@ const operators: Record<string, string> = {
   notIlike: 'not ilike'
 }
 
-export function resolveFind(find: Find | undefined, context: RequestContext) {
-  return isFunction(find) ? find(context) : find
+// The shape that `shape` names among the shapes of `model`, or `shape` itself:
+export function resolveShape(model: typeof Model, shape: Shape | string) {
+  if (isString(shape)) {
+    const { shapes = {} } = model
+    if (!Object.hasOwn(shapes, shape)) {
+      throw new Error(`Unknown shape of the model '${model.name}': '${shape}'.`)
+    }
+    const named = shapes[shape]
+    return isFunction(named) ? named() : named
+  } else {
+    return shape
+  }
+}
+
+export function resolveFind(
+  model: typeof Model,
+  find: Find | undefined,
+  context: RequestContext
+) {
+  return find === undefined
+    ? undefined
+    : resolveShape(model, isFunction(find) ? find(context) : find)
 }
 
 // The shape of an action with a `find` of its own: the action's shape as it
@@ -83,7 +111,7 @@ export function mergeShapes(first: Shape = {}, second?: Shape): Shape {
 
 export function applyShape<Q extends QueryBuilder<any>>(
   query: Q,
-  shape: Shape
+  shape: Shape | string
 ): Q {
   const {
     columns,
@@ -92,7 +120,7 @@ export function applyShape<Q extends QueryBuilder<any>>(
     orderBy = {},
     query: changeQuery,
     ...others
-  } = shape
+  } = resolveShape(query.modelClass(), shape)
   const [key] = Object.keys(others)
   if (key) {
     throw new Error(`Unsupported key in the shape of a query: '${key}'.`)
@@ -118,7 +146,7 @@ export function applyShape<Q extends QueryBuilder<any>>(
   }
   for (const [name, relation] of Object.entries(relations)) {
     const shape = relation === true ? {} : relation
-    if (!isPlainObject(shape)) {
+    if (!isPlainObject(shape) && !isString(shape)) {
       throw new Error(`Invalid shape of the relation '${name}'.`)
     }
     query

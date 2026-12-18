@@ -88,7 +88,7 @@ export function createRelationController(
     })
     await applyShape(
       model.query(c.var.database),
-      getCheckShape(model, resolveFind(find, context))
+      getCheckShape(model, resolveFind(model, find, context))
     )
       .findById(c.var.parentId)
       .throwIfNotFound()

@@ -599,16 +599,16 @@ Creates the controller of a model. Returns `ControllerDefinition`. The
 definition, `ModelControllerDefinition`, takes the keys of
 [`defineController()`](#definecontroller) and these:
 
-| Key         | Type                                 | Default          | Description                                                                                                                                                                                                                        |
-| ----------- | ------------------------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`     | `typeof Model`                       |                  | The [model](model.md). Required.                                                                                                                                                                                                   |
-| `find`      | `Shape \| (context) => Shape`        |                  | [What all actions find and load](#shapes), as data or by the request. Record actions respond with 404 for the records that its `where` leaves out, and saves that leave their record outside of it respond with 404 and roll back. |
-| `filters`   | `Record<string, Filter>`             |                  | The [filters](../../guide/server/controllers.md#filters) that the `filter` query parameter may use: schemas, or the results of `defineFilter()`, `defineTextFilter()` and `defineDateRangeFilter()`.                               |
-| `maxRows`   | `number`                             | `1000`           | The most rows that a list answers. Longer lists respond with 400 and need a `range` within it. `Infinity` lifts the limit.                                                                                                         |
-| `graph`     | `boolean`                            | `false`          | `post` and `patch :id` also save the related records in the body, with the [graph methods](query-builder.md#graph-methods).                                                                                                        |
-| `delta`     | `boolean`                            |                  | Whether `patch :id` takes [deltas](#deltas), if the model has a version. An action setting: `'patch :id': { delta: false }` turns it off for a handler that reads the whole record.                                                |
-| `resolveId` | `(context) => unknown`               | `({ id }) => id` | Resolves the id of a record action before it is validated, for aliases such as `self`. It gets the `RequestContext` with `id` as sent, and may be asynchronous.                                                                    |
-| `relations` | `Record<string, RelationDefinition>` |                  | Routes the related records of each record, see [Relations](#relations).                                                                                                                                                            |
+| Key         | Type                                              | Default          | Description                                                                                                                                                                                                                        |
+| ----------- | ------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`     | `typeof Model`                                    |                  | The [model](model.md). Required.                                                                                                                                                                                                   |
+| `find`      | `Shape \| string \| (context) => Shape \| string` |                  | [What all actions find and load](#shapes), as data or by the request. Record actions respond with 404 for the records that its `where` leaves out, and saves that leave their record outside of it respond with 404 and roll back. |
+| `filters`   | `Record<string, Filter>`                          |                  | The [filters](../../guide/server/controllers.md#filters) that the `filter` query parameter may use: schemas, or the results of `defineFilter()`, `defineTextFilter()` and `defineDateRangeFilter()`.                               |
+| `maxRows`   | `number`                                          | `1000`           | The most rows that a list answers. Longer lists respond with 400 and need a `range` within it. `Infinity` lifts the limit.                                                                                                         |
+| `graph`     | `boolean`                                         | `false`          | `post` and `patch :id` also save the related records in the body, with the [graph methods](query-builder.md#graph-methods).                                                                                                        |
+| `delta`     | `boolean`                                         |                  | Whether `patch :id` takes [deltas](#deltas), if the model has a version. An action setting: `'patch :id': { delta: false }` turns it off for a handler that reads the whole record.                                                |
+| `resolveId` | `(context) => unknown`                            | `({ id }) => id` | Resolves the id of a record action before it is validated, for aliases such as `self`. It gets the `RequestContext` with `id` as sent, and may be asynchronous.                                                                    |
+| `relations` | `Record<string, RelationDefinition>`              |                  | Routes the related records of each record, see [Relations](#relations).                                                                                                                                                            |
 
 ### Default actions
 
@@ -650,17 +650,18 @@ which `fetchRecords()` applies.
 
 ### Shapes
 
-`find` of a controller, of its relations and of its actions is a shape, or a
-function of the [handler context](#handler-context) that returns one. Their
+`find` of a controller, of its relations and of its actions is a shape, the
+name of one of the [`shapes`](model.md#static-shapes) of the model, or a
+function of the [handler context](#handler-context) that returns either. Their
 types are `Shape` and `Find`:
 
-| Key       | Type                              | Description                                                                                |
-| --------- | --------------------------------- | ------------------------------------------------------------------------------------------ |
-| `columns` | `Record<string, true>`            | The properties to load. All without it.                                                    |
-| `with`    | `Record<string, Shape \| true>`   | The relations to load, each with its own shape. `true` loads all properties, as `{}` does. |
-| `where`   | `object`                          | The conditions by property, see below.                                                     |
-| `orderBy` | `Record<string, 'asc' \| 'desc'>` | The properties to sort by, in their order.                                                 |
-| `query`   | `(query: QueryBuilder) => void`   | Changes the query of Objection after the rest is applied, for what the data can't say.     |
+| Key       | Type                                      | Description                                                                                                                     |
+| --------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `columns` | `Record<string, true>`                    | The properties to load. All without it.                                                                                         |
+| `with`    | `Record<string, Shape \| string \| true>` | The relations to load, each with its own shape, or the name of a shape of its model. `true` loads all properties, as `{}` does. |
+| `where`   | `object`                                  | The conditions by property, see below.                                                                                          |
+| `orderBy` | `Record<string, 'asc' \| 'desc'>`         | The properties to sort by, in their order.                                                                                      |
+| `query`   | `(query: QueryBuilder) => void`           | Changes the query of Objection after the rest is applied, for what the data can't say.                                          |
 
 Other keys throw. In `where`, a value compares for equality, and an object
 by its operators, which all have to hold:
