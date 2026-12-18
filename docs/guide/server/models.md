@@ -60,7 +60,7 @@ describes each of them.
 
 The model's table is named after the class (`Book`), without a `Model` suffix
 (`BookModel` is stored in `Book` too). With `knex.normalizeDbNames` in the
-[configuration](configuration.md#keys), the table is `book` and the property
+[options of the adapter](../../api/server/adapter.md#options), the table is `book` and the property
 `publishedAt` the column `published_at`.
 
 Models are registered through the `models` option of

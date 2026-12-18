@@ -37,7 +37,7 @@ export const books = defineModelController({
   path: 'books',
   authorize: ['editor', 'admin'],
   graph: true,
-  find: { with: { chapters: {}, featuredChapter: {} } },
+  find: { with: { chapters: true, featuredChapter: true } },
   actions: {
     'get': true,
     'post': true,

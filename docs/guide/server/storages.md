@@ -149,19 +149,19 @@ replaced or removed.
 ## Uploads
 
 `defineUploads()` of `@ditojs/objection` defines the upload actions of a
-controller, as one of its `mixins`. It takes the application and the uploads
+controller, as one of its `mixins`. It takes the adapter and the uploads
 by data path, e.g. the `assets` of a model:
 
 ```js
 import { defineModelController, defineUploads } from '@ditojs/objection'
-import app from '../app.js'
+import adapter from '../adapter.js'
 import { Book } from '../models/index.js'
 
 export const books = defineModelController({
   model: Book,
   path: 'books',
   authorize: 'editor',
-  mixins: [defineUploads(app, Book.definition.assets)],
+  mixins: [defineUploads(adapter, Book.definition.assets)],
   actions: {
     'get': true,
     'post': true,
@@ -217,19 +217,20 @@ or removed, and files can't be added from code or imported.
 ### Cleanup
 
 Files that no model references anymore are removed, along with their records,
-once they haven't changed for `config.assets.deleteUnusedAfter`. Files that
-were uploaded but never saved in a model are removed after
-`config.assets.deleteUnsavedAfter`. Both default to 24 hours, and `false` keeps
-the files.
+once they haven't changed for `assets.deleteUnusedAfter` of the
+[adapter](../../api/server/adapter.md#options). Files that were uploaded but
+never saved in a model are removed after `assets.deleteUnsavedAfter`. Both
+default to 24 hours, and `false` keeps the files. Durations are milliseconds or
+strings like `'2h'` or `'1 day'`.
 
-These are minimum ages: the application checks for such files with
-[`app.deleteExpiredRecords()`](../../api/server/application.md#deleteexpiredrecords),
-every `config.app.deleteExpiredRecordsEvery` (one hour by default), and removes
+These are minimum ages: the adapter checks for such files with
+[`adapter.deleteExpiredRecords()`](../../api/server/adapter.md#deleteexpiredrecords),
+every `deleteExpiredRecordsEvery` (one hour by default), and removes
 them at the first run after them. Before removing a file, it checks that no
 data references it anymore, as writes that skip the model hooks, e.g. of
 scripts and seeds, don't count the references they add. To remove unused
 files right away, e.g. from an admin action, call
-`app.releaseUnusedAssets({ olderThan: 0 })`. `pnpm db:recount_assets` sets the
+`adapter.releaseUnusedAssets({ olderThan: 0 })`. `pnpm db:recount_assets` sets the
 counts to the references in the data again.
 
 Files that a storage holds without an asset record and without a reference,
@@ -238,7 +239,7 @@ e.g. of uploads from before the asset model, are orphaned.
 them with `--remove`. It counts every file in the storage's folder or bucket,
 also the ones of other apps that share it, so check the list before removing.
 See
-[`app.findOrphanedFiles()`](../../api/server/application.md#findorphanedfiles).
+[`adapter.findOrphanedFiles()`](../../api/server/adapter.md#findorphanedfiles).
 
 ## Adding files in code
 

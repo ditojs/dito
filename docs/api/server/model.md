@@ -196,7 +196,7 @@ of [`defineUploads()`](controllers.md#defineuploads). A place
 in the data that several data paths reach belongs to the first of them, with
 its storage and options, and counts once. With an asset model registered (see
 [`AssetMixin`](#assetmixin)), files are imported, reference-counted and
-released automatically, see [Application assets](application.md#assets).
+released automatically, see [Adapter assets](adapter.md#assets).
 
 ```js
 static properties = {
@@ -252,7 +252,8 @@ the inherited one.
 | Name                       | Type                  | Description                                                                                       |
 | -------------------------- | --------------------- | ------------------------------------------------------------------------------------------------- |
 | `app`                      | `Application`         | The application the model is added to.                                                            |
-| `isInitialized`            | `boolean`             | Whether the application has initialized the model.                                                |
+| `adapter`                  | `ObjectionAdapter`    | The [adapter](adapter.md) the model is added to.                                                  |
+| `isInitialized`            | `boolean`             | Whether the adapter has initialized the model.                                                    |
 | `QueryBuilder`             | `Class<QueryBuilder>` | Dito.js' [`QueryBuilder`](query-builder.md), used by all queries of the model.                    |
 | `tableName`                | `string`              | The class name without a `Model` suffix (`BookModel` → `Book`).                                   |
 | `idColumn`                 | `string \| string[]`  | The `primary` properties, else `'id'`.                                                            |
@@ -287,7 +288,7 @@ const query = Book.query(trx?)
 
 Creates a [`QueryBuilder`](query-builder.md). Errors are converted to
 [`ResponseError`](errors.md)s, database errors through
-[`app.createDatabaseError()`](application.md#createdatabaseerror). Returns
+[`adapter.createDatabaseError()`](adapter.md#createdatabaseerror). Returns
 [`QueryBuilder`](query-builder.md).
 
 ### `static` relatedQuery()
@@ -346,7 +347,7 @@ export class Visit extends Model {
 
 Deletes the model's expired records. Does nothing on `Model`; `SessionMixin`
 deletes expired sessions and `AssetMixin` releases unused assets.
-[`app.deleteExpiredRecords()`](application.md#deleteexpiredrecords) calls it on
+[`adapter.deleteExpiredRecords()`](adapter.md#deleteexpiredrecords) calls it on
 every model, every hour by default. Returns `Promise<void>`. _Hook._
 
 ### `static` fromJson()
@@ -493,11 +494,11 @@ The dialect of the model's Knex client. Returns `string | null` / `boolean`.
 ### `static` configure()
 
 ```js
-static configure(app)
+static configure(adapter)
 ```
 
-Called by [`app.addModels()`](application.md#addmodels): binds the model to
-the app and its Knex instance, registers the hooks and asset handling, and the
+Called by [`adapter.addModels()`](adapter.md#addmodels): binds the model to
+the adapter, its app and its Knex instance, registers the hooks and asset handling, and the
 relation accessors.
 
 ### `static` setup()
@@ -506,7 +507,7 @@ relation accessors.
 static setup()
 ```
 
-Called once by [`app.setupModels()`](application.md#setupmodels), before
+Called once by [`adapter.setupModels()`](adapter.md#setupmodels), before
 `initialize()`. Internal: dito's mixins override it, e.g.
 [`UserMixin`](#usermixin) defines its password property here, and call
 `super.setup()`. Apps override [`initialize()`](#static-initialize)
@@ -518,7 +519,7 @@ instead, which needs no `super`.
 static async initialize()
 ```
 
-Called once by [`app.setupModels()`](application.md#setupmodels), after
+Called once by [`adapter.setupModels()`](adapter.md#setupmodels), after
 `setup()`, and awaited. For asynchronous setup; no need to call
 `super.initialize()`. _Hook._
 
@@ -572,7 +573,7 @@ static columnNameToPropertyName(columnName)
 
 Return their argument: name conversion happens in Knex, see
 `knex.normalizeDbNames` in the
-[configuration](application.md#applicationconfig).
+[options of the adapter](adapter.md#options).
 
 ## Instance properties
 
@@ -859,7 +860,7 @@ Set as `static options` on the model:
 | Property             | Description                                                                                                                                                                                                                                              |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `[usernameProperty]` | `string`, required.                                                                                                                                                                                                                                      |
-| `[passwordProperty]` | `string`, computed: not stored, with a `minLength` of 8. Once the application is set up, setting it stores its bcrypt hash in `hash`; reading it returns `undefined`.                                                                                    |
+| `[passwordProperty]` | `string`, computed: not stored, with a `minLength` of 8. Once the adapter has set up the model, setting it stores its bcrypt hash in `hash`; reading it returns `undefined`.                                                                             |
 | `hash`               | `string`, hidden: never sent to clients. Models that define it again need `hidden: true`, or their setup throws. Input that isn't [`trusted`](#parsejson) can't set it and throws a `ValidationError` with status 400: set `[passwordProperty]` instead. |
 | `lastLogin`          | `timestamp`, nullable. Set on each login.                                                                                                                                                                                                                |
 
@@ -904,20 +905,16 @@ export class Session extends SessionModel {}
 
 A model to store the sessions of users in the database. Adds `id` (`string`,
 primary), `value` (`object`) and `expiresAt` (`timestamp`, nullable, indexed).
-Use it with `app.session.modelClass`, the model's name or class:
+Use it with `session.modelClass` of the adapter, the model's name or class:
 
 ```js
-const app = new Application({
-  config: {
-    app: {
-      session: { modelClass: 'Session' }
-    }
-  },
-  models: { User, Session }
+const adapter = createObjectionAdapter(app, {
+  models: { User, Session },
+  session: { modelClass: 'Session' }
 })
 ```
 
-[`app.deleteExpiredRecords()`](application.md#deleteexpiredrecords) deletes
+[`adapter.deleteExpiredRecords()`](adapter.md#deleteexpiredrecords) deletes
 sessions past their `expiresAt`.
 
 ### CredentialMixin
@@ -931,8 +928,8 @@ export class Credential extends CredentialModel {}
 A model to store the credentials of users beyond their password: their
 [passkeys and TOTP](../../guide/server/users.md). One table holds the
 credentials of all user models. Use it with
-`app.authentication.credentials.modelClass`, the model's name or class, see
-[`config.app`](application.md#configapp).
+`authentication.credentials.modelClass` of the adapter, the model's name or
+class, see [`authentication`](adapter.md#authentication).
 
 | Property     | Description                                                                                                                                                                                                 |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -959,7 +956,7 @@ export class Asset extends AssetModel {}
 The model that keeps a record of each file stored for the
 [`static assets`](#static-assets) of models, so that files are kept as
 long as they're referenced and released when they aren't. Register it under
-the name `Asset` (or `AssetModel`): the application looks it up by that name,
+the name `Asset` (or `AssetModel`): the adapter looks it up by that name,
 and leaves asset records out when there's no such model.
 
 It includes `TimestampedMixin` and adds:
@@ -971,6 +968,6 @@ It includes `TimestampedMixin` and adds:
 | `storage` | `string`, required: the name of the storage.                                     |
 | `count`   | `integer`, unsigned, default `0`: the number of references to the file.          |
 
-See [`app.releaseUnusedAssets()`](application.md#releaseunusedassets) for how
+See [`adapter.releaseUnusedAssets()`](adapter.md#releaseunusedassets) for how
 unused files are removed, through
-[`app.deleteExpiredRecords()`](application.md#deleteexpiredrecords).
+[`adapter.deleteExpiredRecords()`](adapter.md#deleteexpiredrecords).

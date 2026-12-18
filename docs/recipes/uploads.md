@@ -33,9 +33,9 @@ the controller accept uploads for them:
 ```js
 import { Model, AssetMixin } from '@ditojs/objection'
 import { defineModelController, defineUploads } from '@ditojs/objection'
-import app from '../app.js'
+import adapter from '../adapter.js'
 
-// Add it to the application's `models` under the name `Asset`:
+// Add it to the `models` of the adapter under the name `Asset`:
 export class Asset extends AssetMixin(Model) {}
 
 export class Book extends Model {
@@ -55,7 +55,7 @@ export const books = defineModelController({
   model: Book,
   path: 'books',
   authorize: ['editor', 'admin'],
-  mixins: [defineUploads(app, Book.definition.assets)],
+  mixins: [defineUploads(adapter, Book.definition.assets)],
   actions: {
     'get': true,
     'post': true,
@@ -101,7 +101,7 @@ model's `assets`. The storage keeps the file and responds with a file object
 (`key`, `name`, `type`, `size`, `url`, …) that the field holds as its value.
 Saving the book stores the file objects, and the `Asset` model counts their
 references, so files that were uploaded but never saved, or that are no
-longer used, are removed after `config.assets` thresholds. Saving waits for
+longer used, are removed after the `assets` thresholds of the adapter. Saving waits for
 uploads that are still running.
 
 `thumbnails` shows images by their `url`; `thumbnailUrl` can point to a

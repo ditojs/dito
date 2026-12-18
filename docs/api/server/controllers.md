@@ -576,12 +576,13 @@ Runs the [models](model.md) of an [`Application`](application.md) on
 ## createObjectionAdapter()
 
 ```js
-const adapter = createObjectionAdapter(app)
+const adapter = createObjectionAdapter(app, options?)
 ```
 
 Creates the [`adapter`](#adapter) of [`createApi()`](#createapi) for the models
-of `app`. The same adapter stores the users, sessions and credentials of
-`createUsers()`, see [Auth](./auth.md).
+of `app`, with its knex, formats and asset records, see [Adapter](adapter.md)
+for its options and methods. The same adapter stores the users, sessions and
+credentials of `createUsers()`, see [Auth](./auth.md).
 
 | Part          | Description                                                                                                                                                                                                                                                |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -791,13 +792,14 @@ the model isn't set up yet: define controllers with `relations` after
 ## defineUploads()
 
 ```js
-const mixin = defineUploads(app, uploads)
+const mixin = defineUploads(adapter, uploads)
 ```
 
 Creates a [mixin](#definemixin) with the actions that store the files of
-upload fields in the [storages](storage.md) of `app`. `uploads` are keyed by
+upload fields in the [storages](storage.md) of the application of `adapter`.
+`uploads` are keyed by
 data path, as the [`assets`](model.md#static-assets) of models, so
-`defineUploads(app, Book.definition.assets)` routes the uploads of a model.
+`defineUploads(adapter, Book.definition.assets)` routes the uploads of a model.
 Returns `MixinDefinition`.
 
 Each data path adds the action `post upload/<path>`, with the tokens of the

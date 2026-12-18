@@ -29,7 +29,7 @@ examples; this page lists the members.
 
 ```js
 const users = createUsers(User, {
-  adapter: createObjectionAdapter(app),
+  adapter,
   secrets: [process.env.SESSION_SECRET],
   session: { expiresAfter: '24h' }
 })
@@ -44,9 +44,9 @@ Sets up one kind of users: a model with its sessions and credentials. Returns
 | `options` | [`CreateUsersOptions`](#createusersoptions) | Required.                                                                                                                                                        |
 
 Throws if `secrets` is empty, if `session.expiresAfter` isn't a valid duration,
-and with `createObjectionAdapter()` if the application's configuration lacks
-the model of `app.session` or of `app.authentication.credentials`, see
-[`config.app`](./application.md#configapp).
+and with `createObjectionAdapter()` if its options lack the model of
+`session` or of `authentication.credentials`, see
+[`authentication`](./adapter.md#authentication).
 
 ### CreateUsersOptions
 
@@ -255,11 +255,12 @@ hash.
 
 The part of an ORM's adapter that stores users, sessions and credentials.
 `createObjectionAdapter(app)` of `@ditojs/objection` implements it with the
-models of the application: the user model with
+models of the adapter: the user model with
 [`UserMixin`](./model.md#usermixin), the sessions in the model of
-`app.session.modelClass` with [`SessionMixin`](./model.md#sessionmixin), and
-the credentials in the model of `app.authentication.credentials.modelClass`
-with [`CredentialMixin`](./model.md#credentialmixin).
+`session.modelClass` with [`SessionMixin`](./model.md#sessionmixin), and
+the credentials in the model of `authentication.credentials.modelClass`
+with [`CredentialMixin`](./model.md#credentialmixin), see the
+[options](./adapter.md#options).
 
 ```ts
 interface UsersAdapter<Find = any> {
