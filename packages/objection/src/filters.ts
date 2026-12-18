@@ -156,14 +156,20 @@ const getPropertyCondition: FilterWhere = ({ value, name }) => ({
 // The condition that any of the properties matches the pattern, in any case:
 function matchText(properties: string[], pattern: string) {
   return (query: QueryBuilder<Model>) => {
+    const modelClass = query.modelClass()
     for (const property of properties) {
       if (query.isPostgreSQL()) {
         query.orWhere(property, 'ILIKE', pattern)
       } else {
+        // Raw conditions don't qualify the properties of the model with its
+        // table, as `orWhere()` does:
+        const column = Object.hasOwn(modelClass.definition.properties, property)
+          ? `${query.tableRefFor(modelClass)}.${property}`
+          : property
         // Only PostgreSQL escapes with backslashes by default:
         query.orWhereRaw(
           `LOWER(??) LIKE ? ESCAPE ?`,
-          [property, pattern.toLowerCase(), '\\']
+          [column, pattern.toLowerCase(), '\\']
         )
       }
     }

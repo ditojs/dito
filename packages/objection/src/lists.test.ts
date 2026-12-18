@@ -285,7 +285,8 @@ describe('lists of model controllers', () => {
       const { sql, bindings } = query!.toKnexQuery().toSQL().toNative()
       expect(sql).toBe(
         'select `Novel`.* from `Novel` where ' +
-        '(LOWER(`title`) LIKE ? ESCAPE ? or LOWER(`isbn`) LIKE ? ESCAPE ?) ' +
+        '(LOWER(`Novel`.`title`) LIKE ? ESCAPE ? ' +
+        'or LOWER(`Novel`.`isbn`) LIKE ? ESCAPE ?) ' +
         'limit ?'
       )
       expect(bindings).toEqual(['100\\%%', '\\', '100\\%%', '\\', 1001])
