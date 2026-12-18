@@ -17,13 +17,8 @@ export type Page<$Model extends Model = Model> = {
   results: $Model[]
 }
 
-/**
- * Scope names, where falsy values are skipped. A boolean as the last argument
- * controls whether the scopes are checked against the allowed scopes.
- */
-type QueryScopeArguments =
-  | (string | null | undefined)[]
-  | [...(string | null | undefined)[], boolean]
+/** Scope names, where falsy values are skipped. */
+type QueryScopeArguments = (string | null | undefined)[]
 
 export declare class QueryBuilder<
   M extends Model,
@@ -74,8 +69,6 @@ export declare class QueryBuilder<
   clearWithScope(): this
   ignoreScope(...scopes: string[]): this
   applyScope(...scopes: QueryScopeArguments): this
-  allowScope(...scopes: (string | null | undefined)[]): this
-  clearAllowScope(): this
   /** Omits properties from the query result. */
   omit(...properties: string[]): this
   /**

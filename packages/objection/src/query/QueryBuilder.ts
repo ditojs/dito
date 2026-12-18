@@ -2,7 +2,6 @@ import * as objection from 'objection'
 import {
   isArray,
   isString,
-  isBoolean,
   isObject,
   isPlainObject,
   asArray,
@@ -52,8 +51,8 @@ const SYMBOL_ALL = Symbol('all')
 // The scopes, and whether they apply to the graph:
 type Scopes = Record<string, boolean>
 type Lookup = Record<string, boolean>
-// Scope names, optionally followed by `checkAllowedScopes`:
-type ScopeArguments = (string | boolean)[]
+// Scope names, where falsy values are skipped:
+type ScopeArguments = (string | null | undefined)[]
 type GraphMethod =
   | 'insertGraph'
   | 'insertGraphAndFetch'
@@ -149,7 +148,6 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
 
   #ignoreGraph = false
   #scopes: Scopes = { default: true } // Eager-apply the default scope
-  #allowScopes: Lookup | null = null
   #ignoreScopes: Lookup & { [SYMBOL_ALL]?: boolean } = {}
   #appliedScopes: Scopes = {}
   #omits: string[] = []
@@ -163,7 +161,6 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
     // Unlike `#copyScopesFromParent()` for child queries, a clone keeps all
     // scopes, graph and non-graph:
     copy.#scopes = { ...this.#scopes }
-    copy.#allowScopes = this.#allowScopes ? { ...this.#allowScopes } : null
     copy.#ignoreScopes = { ...this.#ignoreScopes }
     copy.#transacted = this.#transacted
     return copy
@@ -230,28 +227,13 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
     return this
   }
 
-  #withScope(...args: ScopeArguments) {
-    const { checkAllowedScopes, scopes } = getScopes(args)
+  withScope(...scopes: ScopeArguments) {
     for (const expr of scopes) {
       if (expr) {
         const { scope, graph } = getScope(expr)
-        if (
-          checkAllowedScopes &&
-          this.#allowScopes &&
-          !Object.hasOwn(this.#allowScopes, scope)
-        ) {
-          throw new QueryBuilderError(
-            `Query scope '${scope}' is not allowed.`
-          )
-        }
         this.#scopes[scope] ||= graph
       }
     }
-    return scopes
-  }
-
-  withScope(...args: ScopeArguments) {
-    this.#withScope(...args)
     return this
   }
 
@@ -277,34 +259,16 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
     return this
   }
 
-  applyScope(...args: ScopeArguments) {
-    // When directly applying a scope, still use `#withScope() to merge it into
+  applyScope(...scopes: ScopeArguments) {
+    // When directly applying a scope, still use `withScope()` to merge it into
     // `this.#scopes`, so it can still be passed on to forked child queries.
-    // This also handles the checks against `#allowScopes`.
-    for (const expr of this.#withScope(...args)) {
+    this.withScope(...scopes)
+    for (const expr of scopes) {
       if (expr) {
         const { scope, graph } = getScope(expr)
         this.#applyScope(scope, graph)
       }
     }
-    return this
-  }
-
-  allowScope(...scopes: (string | null | undefined)[]) {
-    this.#allowScopes ||= {
-      default: true // The default scope is always allowed.
-    }
-    for (const expr of scopes) {
-      if (expr) {
-        const { scope } = getScope(expr)
-        this.#allowScopes[scope] = true
-      }
-    }
-    return this
-  }
-
-  clearAllowScope() {
-    this.#allowScopes = null
     return this
   }
 
@@ -319,9 +283,8 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
 
   #copyScopesFromParent(query: QueryBuilder) {
     const isSameModelClass = this.modelClass() === query.modelClass()
-    // Only copy `#allowScopes` and `_ignoreScopes` if it's for the same model.
+    // Only copy `_ignoreScopes` if it's for the same model.
     if (isSameModelClass) {
-      this.#allowScopes = query.#allowScopes ? { ...query.#allowScopes } : null
       this.#ignoreScopes = { ...query.#ignoreScopes }
     }
     // When copying scopes for child-queries, we also need to take the
@@ -353,11 +316,6 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
       // If this isn't a normal find query, ignore all graph operations,
       // to not mess with special selects such as `count`, etc:
       this.#ignoreGraph = !isNormalFind
-      // All scopes in `_scopes` were already checked against `#allowScopes`.
-      // They themselves are allowed to apply / request other scopes that
-      // aren't listed, so clear `#allowScopes` and restore again after:
-      const allowScopes = this.#allowScopes
-      this.#allowScopes = null
       const collectedScopes: Scopes = {}
       // Scopes can themselves request more scopes by calling `withScope()`
       // In order to prevent that from causing problems while looping over
@@ -384,7 +342,6 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
         scopes = Object.entries(this.#scopes)
       }
       this.#scopes = collectedScopes
-      this.#allowScopes = allowScopes
       this.#ignoreGraph = false
     }
   }
@@ -416,12 +373,7 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
           const name = `^${scope}`
           const modifiers = {
             [name]: (query: QueryBuilder) => {
-              query.withScope(
-                name,
-                // Pass `false` for `checkAllowedScopes` as when `#applyScope()`
-                // was called, no further checks are required.
-                false
-              )
+              query.withScope(name)
               if (query.isJoinChildQuery()) {
                 // Join child queries are never executed, and need to apply
                 // their scopes manually. Note that it's OK to call this
@@ -927,17 +879,6 @@ function omitRelations(modelClass: ModelClass, data: OrArrayOf<PlainObject>) {
       ? model.$clone({ shallow: true })
       : pickBy(model, (value, key) => !(key in relations))
   return isArray(data) ? data.map(omit) : omit(data)
-}
-
-function getScopes(scopes: ScopeArguments) {
-  let checkAllowedScopes = true
-  const last = scopes.at(-1)
-  if (isBoolean(last)) {
-    checkAllowedScopes = last
-    scopes = scopes.slice(0, -1)
-  }
-  // Without the trailing boolean, only the names of the scopes remain:
-  return { checkAllowedScopes, scopes: scopes as string[] }
 }
 
 function filterScopes(

@@ -138,8 +138,8 @@ static scopes = {
 
 Named query modifications (see [Scopes](../../guide/server/queries.md#scopes)),
 applied with [`withScope()`](query-builder.md#withscope) or
-[`applyScope()`](query-builder.md#applyscope), through the `scope` query
-parameter, or as defaults of controllers. The `default` scope applies to all
+[`applyScope()`](query-builder.md#applyscope), such as in the `find` of
+controllers. The `default` scope applies to all
 normal find queries. A scope can call `applyParentScope(query)` to apply the
 scope of the same name of the base class. Instead of a function, a scope can be
 an object of query parameters, applied through

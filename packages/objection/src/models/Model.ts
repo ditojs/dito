@@ -1063,12 +1063,7 @@ const Implementation = class Model extends ObjectionModel {
   static modifierNotFound(query: QueryBuilder, modifier: string) {
     if (isString(modifier)) {
       if (query.modelClass().hasScope(modifier)) {
-        return query.applyScope(
-          modifier,
-          // Pass `false` for `checkAllowedScopes`, to always allow scopes
-          // that are defined on relations to be applied.
-          false
-        )
+        return query.applyScope(modifier)
       }
       // Now check possible scope prefixes and handle them:
       switch (modifier[0]) {
@@ -1076,12 +1071,7 @@ const Implementation = class Model extends ObjectionModel {
           // Always apply eager-scopes, even if the model itself doesn't know
           // it. The scope may still be known in eager-loaded relations.
           // Note: `applyScope()` will handle the '^' sign.
-          return query.applyScope(
-            modifier,
-            // Pass `false` for `checkAllowedScopes`, to always allow scopes
-            // that are defined on relations to be applied.
-            false
-          )
+          return query.applyScope(modifier)
         case '!': // Ignore scope:
           return query.ignoreScope(modifier.slice(1))
         case '@': // Select column:

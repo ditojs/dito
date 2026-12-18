@@ -219,9 +219,9 @@ export type SchemaContext<$Item = any> = {
   /** Current URL query parameters. */
   readonly routeQuery: Record<string, string | (string | null)[]>
   /**
-   * The query of the nearest list, e.g. its scope, page,
-   * order and filters, or `null` outside of lists, inside
-   * forms and in `itemLabel()`.
+   * The query of the nearest list as the server reads it, e.g.
+   * its page, order and filters, with those of its scope, or
+   * `null` outside of lists, inside forms and in `itemLabel()`.
    */
   readonly sourceQuery: Record<string, any> | null
   /**

@@ -7,6 +7,7 @@ import {
 } from './test/createTestApp.ts'
 import {
   defineModelController,
+  type Find,
   type ModelControllerDefinition,
   type RelationDefinition
 } from './index.ts'
@@ -284,7 +285,7 @@ describe('relations of model controllers', () => {
 
   it('saves graphs of records of the parent', async () => {
     const request = createOrdersRequest(
-      { lines: { actions, scope: 'parts' } },
+      { lines: { actions, find: query => query.withScope('parts') } },
       { graph: true }
     )
     const url = `orders/${first.id}/lines`
@@ -328,7 +329,7 @@ describe('relations of model controllers', () => {
       expect(await getOrderId()).toBeNull()
     })
 
-    it('moves records of other parents, unless `modify` leaves them out', async () => {
+    it('moves records of other parents, unless `find` leaves them out', async () => {
       const note = await Note.query().insertAndFetch({
         text: 'Theirs',
         orderId: second.id
@@ -336,7 +337,7 @@ describe('relations of model controllers', () => {
       const url = `orders/${first.id}/order-notes`
       const restricted = createOrdersRequest({
         orderNotes: {
-          modify: query => query.where('text', 'Mine'),
+          find: query => query.where('text', 'Mine'),
           actions: { post: true }
         }
       })
@@ -471,10 +472,10 @@ describe('relations of model controllers', () => {
     })
   })
 
-  it('only finds parents in the scope of the parent', async () => {
+  it('only finds parents that `find` of the parent finds', async () => {
     const request = createOrdersRequest(
       { lines: { actions } },
-      { scope: 'open' }
+      { find: query => query.withScope('open') }
     )
     const url = `orders/${first.id}/lines`
     expect((await request('GET', url)).status).toBe(200)
@@ -533,10 +534,10 @@ describe('relations of model controllers', () => {
     expect((await request('GET', 'orders/own/lines')).status).toBe(401)
   })
 
-  it('applies `modify` to the versions of records', async () => {
+  it('applies `find` to the versions of records', async () => {
     const request = createOrdersRequest({
       lines: {
-        modify: query => query.where('title', 'Other'),
+        find: query => query.where('title', 'Other'),
         actions: { 'get :id': true }
       }
     })
@@ -545,48 +546,10 @@ describe('relations of model controllers', () => {
     expect((await request('GET', `${url}/record-version`)).status).toBe(404)
   })
 
-  it('only finds parents that `modify` of the parent finds', async () => {
+  it('only changes the records of parents that `find` finds', async () => {
     const request = createOrdersRequest(
       { lines: { actions } },
-      { modify: query => query.where('name', 'Open 1') }
-    )
-    expect((await request('GET', `orders/${first.id}/lines`)).status).toBe(200)
-    expect((await request('GET', `orders/${second.id}/lines`)).status).toBe(404)
-  })
-
-  it("only changes parents that `modify` of the parent's `patch :id` finds", async () => {
-    const request = createOrdersRequest(
-      { lines: { actions } },
-      {
-        actions: {
-          'get :id': true,
-          'patch :id': { modify: query => query.where('name', 'Closed') }
-        }
-      }
-    )
-    const url = `orders/${first.id}/lines`
-    expect((await request('GET', url)).status).toBe(200)
-    for (const [method, path, body] of [
-      ['POST', url, { title: 'New' }],
-      ['PATCH', `${url}/${line.id}`, { title: 'Changed' }],
-      ['DELETE', `${url}/${line.id}`]
-    ] as const) {
-      expect((await request(method, path, body)).status).toBe(404)
-    }
-    expect(await Line.query().where('orderId', first.id)).toMatchObject([
-      { title: 'One' }
-    ])
-  })
-
-  it("only changes parents that `modify` of the parent's `get :id` finds", async () => {
-    const request = createOrdersRequest(
-      { lines: { actions } },
-      {
-        actions: {
-          'get :id': { modify: query => query.where('name', 'Closed') },
-          'patch :id': true
-        }
-      }
+      { find: query => query.where('name', 'Closed') }
     )
     const url = `orders/${first.id}/lines`
     for (const [method, path, body] of [
@@ -620,31 +583,31 @@ describe('relations of model controllers', () => {
     expect(parentIds).toEqual([first.id])
   })
 
-  it('uses the graph scopes of the parent, or its own scope', async () => {
-    const getKeys = async (
-      scope: string,
-      relation: Partial<RelationDefinition> = {}
-    ) => {
+  it('finds its records through its own `find`', async () => {
+    const titles: Find = query => query.withScope('^titles')
+    const getKeys = async (relation: Partial<RelationDefinition> = {}) => {
       const request = createOrdersRequest(
         { lines: { actions, ...relation } },
-        { scope }
+        { find: titles }
       )
       const { data } = await request('GET', `orders/${first.id}/lines`)
       return Object.keys(data[0]).sort()
     }
-    const all = ['createdAt', 'id', 'orderId', 'title', 'updatedAt']
-    expect(await getKeys('^titles')).toEqual(['id', 'title'])
-    expect(await getKeys('titles')).toEqual(all)
-    expect(await getKeys('titles', { scope: 'titles' })).toEqual([
+    // Not through the one of the parent:
+    expect(await getKeys()).toEqual([
+      'createdAt',
       'id',
-      'title'
+      'orderId',
+      'title',
+      'updatedAt'
     ])
+    expect(await getKeys({ find: titles })).toEqual(['id', 'title'])
   })
 
   it('gives custom actions queries of the records of the parent', async () => {
     const request = createOrdersRequest({
       lines: {
-        scope: 'titles',
+        find: query => query.withScope('titles'),
         actions: { 'get all': ({ createQuery }) => createQuery() }
       }
     })

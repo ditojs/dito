@@ -18,7 +18,7 @@ export const test = defineScenario({
       // re-hydrate the relation. `graph: true` switches PATCH/POST to the
       // graph variants so `tags: [...]` in the body writes through to the
       // WidgetTag join table.
-      scope: ['^withTags'],
+      find: query => query.withScope('^withTags'),
       graph: true
     })
   ],

@@ -7,6 +7,13 @@ import guidePage from './components/guide-page.js'
 
 const statusOptions = ['Planned', 'Active', 'Done']
 
+// The filters of the scopes that list the projects of one status:
+const statusFilters = {
+  planned: { status: 'Planned' },
+  active: { status: 'Active' },
+  done: { status: 'Done' }
+}
+
 // A showcase of the admin's components, for screenshots of their styling: all
 // field types, lists, sections, tabs, panels, trees, buttons and dialogs.
 export const projects = createWidgetView<Project>(
@@ -23,9 +30,9 @@ export const projects = createWidgetView<Project>(
     },
     scopes: {
       $default: { label: 'All' },
-      planned: { label: 'Planned' },
-      active: { label: 'Active' },
-      done: { label: 'Done' }
+      planned: { label: 'Planned', filter: statusFilters.planned },
+      active: { label: 'Active', filter: statusFilters.active },
+      done: { label: 'Done', filter: statusFilters.done }
     },
     filters: {
       search: {
@@ -473,7 +480,7 @@ function createScopeView(
     {},
     {
       columns: { name: { label: 'Name' } },
-      scopes: { [scope]: { defaultScope: true } },
+      scopes: { [scope]: { defaultScope: true, filter: statusFilters[scope] } },
       ...listOptions
     }
   )
@@ -490,9 +497,13 @@ export const reports = {
         paginate: 20,
         scopes: {
           $default: { label: 'All Projects' },
-          planned: { label: 'Planned Projects', defaultScope: true },
-          active: { label: 'Active Projects' },
-          done: { label: 'Done Projects' }
+          planned: {
+            label: 'Planned Projects',
+            defaultScope: true,
+            filter: statusFilters.planned
+          },
+          active: { label: 'Active Projects', filter: statusFilters.active },
+          done: { label: 'Done Projects', filter: statusFilters.done }
         },
         columns: {
           name: { label: 'Name' },

@@ -21,6 +21,7 @@ import {
   mapValues,
   pickBy
 } from '@ditojs/utils'
+import { listRecords, type Find, type RecordOptions } from './lists.ts'
 import { createDefaultActions } from './createDefaultActions.ts'
 import type { ModelControllerDefinition } from './defineModelController.ts'
 import { checkDelta, getRelationGraph } from './delta.ts'
@@ -46,15 +47,8 @@ export function createModelController(
   definition: ModelControllerDefinition,
   relation?: RelationOptions
 ) {
-  const {
-    model,
-    allowScope = false,
-    allowParam,
-    graph = false,
-    relations,
-    ...layer
-  } = definition
-  const { path, authorize, transacted, scope, delta, modify } = layer
+  const { model, graph = false, relations, ...layer } = definition
+  const { path, authorize, transacted, delta, filters, maxRows } = layer
   const keys = getLayers(layer).flatMap(({ actions = {} }) =>
     Object.keys(actions)
   )
@@ -62,34 +56,27 @@ export function createModelController(
     throw new Error(`Invalid action: '${recordVersionKey}' is reserved.`)
   }
 
-  // The records that the actions may find:
-  const createBaseQuery = (context: RequestContext, key = context.action) => {
+  // The records that the controller finds, which actions narrow by their own
+  // `find`:
+  const createQuery = (context: RequestContext, find?: Find) => {
     const query = relation?.createQuery(context) ?? model.query(context.em)
-    getSetting(key, 'modify')?.(query, context)
+    definition.find?.(query, context)
+    find?.(query, context)
     return query
   }
 
-  const getScopes = (key: string) => asArray(getSetting(key, 'scope'))
-
-  // The `createQuery()` of the actions:
-  const createQuery = (context: RequestContext, key = context.action) =>
-    createBaseQuery(context, key).withScope(...getScopes(key))
-
-  // The default handlers apply the parameters of requests to their queries,
-  // which may only use the allowed scopes:
-  const createRequestQuery = (
+  const fetchRecord = async (
     context: RequestContext,
-    query = createBaseQuery(context)
-  ) => {
-    const scopes = getScopes(context.action)
-    if (allowScope !== true) {
-      query.allowScope(...asArray(allowScope || []), ...scopes)
-    }
-    return query.withScope(...scopes)
-  }
+    // Ids have the type of the model's id, as `id` of the actions:
+    id: any,
+    options: RecordOptions = {}
+  ) =>
+    createQuery(context, isFunction(options) ? options : options.find)
+      .findById(id)
+      .throwIfNotFound()
 
   const defaultActions = pickBy(
-    createDefaultActions(definition, createRequestQuery, relation?.relate),
+    createDefaultActions(definition, createQuery, relation?.relate),
     (action, key) => keys.includes(key)
   )
 
@@ -99,16 +86,26 @@ export function createModelController(
   const setupVariables: Middleware = async (c, next) => {
     // Read the context on each call, for the transaction of the action:
     c.set('createQuery', () => createQuery(createRequestContext(c)))
+    c.set('fetchRecords', async (options = {}) => {
+      const context = createRequestContext(c)
+      const list = isFunction(options) ? { find: options } : options
+      return listRecords(
+        createQuery(context, list.find),
+        context,
+        filters,
+        list.maxRows ?? maxRows
+      )
+    })
     if (isRecordAction(c.var.action)) {
       const context = createRequestContext(c)
       const id = await resolveRecordId(definition, context, context.params.id)
       // Also custom actions and saves of graphs only find these records:
-      if (relation || getSetting(c.var.action, 'modify')) {
-        await createBaseQuery(context).findById(id).throwIfNotFound()
+      if (relation || definition.find) {
+        await fetchRecord(context, id)
       }
       c.set('id', id)
-      c.set('fetchRecord', async () =>
-        c.var.createQuery().findById(id).throwIfNotFound()
+      c.set('fetchRecord', options =>
+        fetchRecord(createRequestContext(c), id, options)
       )
     }
     await next()
@@ -148,9 +145,7 @@ export function createModelController(
     // The settings of `layer` only count for its own actions:
     authorize,
     transacted,
-    scope,
     delta,
-    modify,
     mixins: [
       {
         middleware: [...asArray(relation?.middleware), setupVariables],
@@ -162,13 +157,8 @@ export function createModelController(
   })
 
   const actions = resolveController(controller)
-  // The version of a record is part of its `get :id`:
   const getSetting = <K extends keyof ActionSettings>(key: string, name: K) =>
-    actions
-      .find(
-        action => action.key === (key === recordVersionKey ? 'get :id' : key)
-      )
-      ?.getSetting(name)
+    actions.find(action => action.key === key)?.getSetting(name)
 
   // The functions that authorize record actions run before `setupVariables`,
   // and also for the relations of the record, so they get the record of their
@@ -176,20 +166,19 @@ export function createModelController(
   const authorizations = Object.fromEntries(
     actions.flatMap(({ key, authorize }) =>
       isRecordAction(key) && asArray(authorize).some(isFunction)
-        ? [[key, createAuthorize(key, authorize!)]]
+        ? [[key, createAuthorize(authorize!)]]
         : []
     )
   )
 
-  function createAuthorize(key: string, authorize: Authorize): Authorize {
+  function createAuthorize(authorize: Authorize): Authorize {
     return async context => {
       const id = await resolveRecordId(definition, context, context.params.id)
       return isAuthorized(
         {
           ...context,
           id,
-          fetchRecord: async () =>
-            createQuery(context, key).findById(id).throwIfNotFound()
+          fetchRecord: options => fetchRecord(context, id, options)
         },
         authorize
       )

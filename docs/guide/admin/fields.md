@@ -94,11 +94,7 @@ author: {
   relate: true,
   options: {
     data: ({ request }) =>
-      request({
-        url: 'authors',
-        query: { scope: 'options' },
-        cache: 'global'
-      }),
+      request({ url: 'authors/options', cache: 'global' }),
     label: 'name'
   }
 },
@@ -110,15 +106,14 @@ genres: {
   relate: true,
   options: {
     data: ({ request }) =>
-      request({ url: 'genres', query: { scope: 'options' }, cache: 'global' }),
+      request({ url: 'genres/options', cache: 'global' }),
     label: 'name'
   }
 }
 ```
 
-The controller has to allow the scope with `allowScope`, see
-[Controllers](../server/controllers.md) and
-[Queries](../server/queries.md). `url` is resolved against the API's URL,
+The controller declares such a list with `defineListAction()`, see
+[List actions](../server/controllers.md#list-actions). `url` is resolved against the API's URL,
 unlike `resource`, which resolves relative to the nearest form or list, see
 [Buttons](./buttons.md#click-handlers). `cache: 'global'` keeps the response
 for the session, `cache: 'local'` while the form is shown.

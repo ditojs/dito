@@ -224,44 +224,8 @@ describe('QueryBuilder', () => {
 
     it('applies scopes requested by other scopes', async () => {
       await insertRecipes()
-      const recipes = await Recipe.query()
-        .allowScope('finalHearty')
-        .withScope('finalHearty')
+      const recipes = await Recipe.query().withScope('finalHearty')
       expect(getNames(recipes)).toEqual(['Apple pie'])
-    })
-
-    it('rejects scopes that are not allowed', () => {
-      expect(() =>
-        Recipe.query().allowScope('final').withScope('hearty')
-      ).toThrow(`Query scope 'hearty' is not allowed.`)
-    })
-
-    it('always allows the default scope and graph scope variants', () => {
-      expect(() =>
-        Recipe.query()
-          .allowScope('^final', null)
-          .withScope('default', '^final', null)
-      ).not.toThrow()
-    })
-
-    it('skips the allowed scopes check when passing `false`', async () => {
-      await insertRecipes()
-      const recipes = await Recipe.query()
-        .allowScope('final')
-        .withScope('hearty', false)
-      expect(getNames(recipes)).toEqual(['Apple pie', 'Cherry tart'])
-    })
-
-    it('clears the allowed scopes with clearAllowScope()', () => {
-      expect(() =>
-        Recipe.query().allowScope('final').clearAllowScope().withScope('hearty')
-      ).not.toThrow()
-    })
-
-    it('checks allowed scopes in applyScope()', () => {
-      expect(() =>
-        Recipe.query().allowScope('final').applyScope('hearty')
-      ).toThrow(`Query scope 'hearty' is not allowed.`)
     })
 
     it('applies scopes immediately with applyScope()', async () => {
@@ -413,12 +377,6 @@ describe('QueryBuilder', () => {
       )
     })
 
-    it('rejects scope parameters that are not allowed', () => {
-      expect(() =>
-        Recipe.query().allowScope('final').find({ scope: 'hearty' })
-      ).toThrow(`Query scope 'hearty' is not allowed.`)
-    })
-
     it('applies order parameters', async () => {
       await insertRecipes()
       const descending = await Recipe.query().find({ order: 'servings desc' })
@@ -509,6 +467,15 @@ describe('QueryBuilder', () => {
         offset: 1
       })
       expect(recipes.map(recipe => recipe.name)).toEqual(['Banana bread'])
+    })
+
+    it('rejects limits and offsets that are not whole numbers from 0', () => {
+      expect(() => Recipe.query().find({ limit: -1 })).toThrow(
+        `Invalid limit: '-1'.`
+      )
+      expect(() => Recipe.query().find({ offset: 1.5 })).toThrow(
+        `Invalid offset: '1.5'.`
+      )
     })
 
     it('rejects parameters that are not allowed', () => {

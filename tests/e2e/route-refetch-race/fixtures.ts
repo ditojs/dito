@@ -19,7 +19,7 @@ export const test = defineScenario({
       // switches PATCH/POST to the graph variants so `items: [...]` in the
       // body inserts/updates Item rows (combined with `owner: true` on the
       // relation).
-      scope: ['^withItems'],
+      find: query => query.withScope('^withItems'),
       graph: true,
       // Expose the items relation as a nested REST resource on Widgets so
       // GET/PATCH /api/widgets/:id/items/:id work — the route nesting is what

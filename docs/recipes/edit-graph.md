@@ -45,7 +45,7 @@ export const books = defineModelController({
   path: 'books',
   authorize: ['editor', 'admin'],
   graph: true,
-  scope: ['withAuthor', 'withChapters'],
+  find: query => query.withScope('withAuthor', 'withChapters'),
   actions: {
     'get': true,
     'post': true,
@@ -93,9 +93,9 @@ export const bookForm = {
 
 ## Why
 
-The controller's scopes apply to all of its queries, so loading a book and
-the response of saving it include the author and the chapters. With
-`graph: true`, `POST` and `PATCH` save through the graph methods:
+The scopes of the controller's `find` apply to all of its queries, so loading
+a book and the response of saving it include the author and the chapters.
+With `graph: true`, `POST` and `PATCH` save through the graph methods:
 related models with an id, here the author, are only related, while the
 models of `owner: true` relations, here the chapters, are inserted, updated or
 deleted to match the data. The inlined list has no `resource`, so its chapters

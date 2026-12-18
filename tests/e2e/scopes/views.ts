@@ -18,8 +18,8 @@ export const widgets = createWidgetView<Widget>(
     },
     scopes: {
       $default: { label: 'All' },
-      published: { label: 'Published' },
-      unpublished: { label: 'Unpublished' }
+      published: { label: 'Published', filter: { published: true } },
+      unpublished: { label: 'Unpublished', filter: { published: false } }
     },
     filters: {
       search: {

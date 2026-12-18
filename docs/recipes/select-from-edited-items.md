@@ -42,7 +42,7 @@ export const books = defineModelController({
   path: 'books',
   authorize: ['editor', 'admin'],
   graph: true,
-  scope: ['withChapters', 'withFeaturedChapter'],
+  find: query => query.withScope('withChapters', 'withFeaturedChapter'),
   actions: {
     'get': true,
     'post': true,

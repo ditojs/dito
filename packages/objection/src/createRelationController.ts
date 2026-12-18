@@ -9,7 +9,7 @@ import {
 import { resolveController, type ResolvedAction } from '@ditojs/server/internal'
 import type { Model } from './models/index.ts'
 import type { QueryBuilder } from './query/index.ts'
-import { asArray, pick } from '@ditojs/utils'
+import { pick } from '@ditojs/utils'
 import { createModelController } from './createModelController.ts'
 import type {
   ModelControllerDefinition,
@@ -34,14 +34,7 @@ export function createRelationController(
   name: string,
   definition: RelationDefinition
 ): ControllerDefinition {
-  const {
-    model,
-    path,
-    scope,
-    graph,
-    delta,
-    transacted
-  } = parentDefinition
+  const { model, path, find, graph, delta, transacted } = parentDefinition
   if (!model.isInitialized) {
     throw new Error(
       `Unable to define the relations of '${path}' before the setup of the app.`
@@ -70,11 +63,11 @@ export function createRelationController(
       ...parentController.actions
     }
   })
-  const getParentAction = (key: string) =>
-    parentActions.find(action => action.key === key)!
+  const getParentAuthorize = (key: string) =>
+    parentActions.find(action => action.key === key)!.authorize
 
-  const parentGet = getParentAction('get :id').authorize
-  const parentPatch = getParentAction('patch :id').authorize
+  const parentGet = getParentAuthorize('get :id')
+  const parentPatch = getParentAuthorize('patch :id')
   if (parentGet === undefined) {
     throw new Error(
       `Unable to authorize the relation '${name}' in '${path}' without ` +
@@ -82,25 +75,15 @@ export function createRelationController(
     )
   }
 
-  // Relations are part of their parent, which its `get :id` has to find, and
-  // for changes also its `patch :id`:
+  // Relations are part of their parent, which its controller has to find:
   const setupParent: Middleware = async (c, next) => {
-    const keys = c.var.action.startsWith('get')
-      ? ['get :id']
-      : ['get :id', 'patch :id']
-    for (const key of keys) {
-      const { getSetting } = getParentAction(key)
-      const query = model.query(c.var.em)
-      getSetting('modify')?.(query, {
-        ...c.var,
-        params: { ...c.req.param(), id: c.req.param('parentId')! },
-        c
-      })
-      await query
-        .withScope(...asArray(getSetting('scope')))
-        .findById(c.var.parentId)
-        .throwIfNotFound()
-    }
+    const query = model.query(c.var.em)
+    find?.(query, {
+      ...c.var,
+      params: { ...c.req.param(), id: c.req.param('parentId')! },
+      c
+    })
+    await query.findById(c.var.parentId).throwIfNotFound()
     await next()
   }
 
@@ -109,8 +92,6 @@ export function createRelationController(
       graph,
       delta,
       transacted,
-      // Only graph scopes are meant for relations:
-      scope: asArray(scope).filter(scope => scope.startsWith('^')),
       ...definition,
       model: relatedModel,
       path: `:parentId/${model.app.normalizePath(name)}`

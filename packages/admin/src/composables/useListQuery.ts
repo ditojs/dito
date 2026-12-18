@@ -42,15 +42,14 @@ export function useListQuery(
   const getScope = (name?: string) =>
     name ? scopes.value?.[name] : defaultScope.value
 
-  // The query that the server reads. Scopes with `filter` send their filters
-  // instead of `scope`, in place of the panel's filters of the same names, as
-  // the server applies all filters. `filter` can be a callback that returns
-  // the filters:
+  // The query that the server reads. It knows no scopes: they send their
+  // `filter`, in place of the panel's filters of the same names, as the server
+  // applies all filters. `filter` can be a callback that returns the filters:
   function getServerQuery() {
-    const { query } = listQuery
-    const scope = getScope(query.scope)
+    const { scope: name, ...query } = listQuery.query
+    const scope = getScope(name)
     if (scope && 'filter' in scope) {
-      const { scope: _, filter, ...rest } = query
+      const { filter, ...rest } = query
       const scopeFilter = getSchemaValue('filter', {
         type: Object,
         schema: scope

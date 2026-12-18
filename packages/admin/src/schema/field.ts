@@ -305,13 +305,12 @@ export interface SourceSettings<$Item> {
    */
   columns?: Columns<$Item> | (keyof $Item)[]
   /**
-   * Buttons that switch the scope of the list. A scope sends its name as
-   * the `scope` query parameter, for the model scope of that name. A scope
-   * with `filter` sends the argument of each filter by its name instead,
-   * as `filter=name:args`. `filter` can also be a callback that returns
-   * the filters, e.g. `({ user }) => ({ author: user.id })`. `order` sets
-   * the order of the list, as in `'title desc'`. The first scope, or the
-   * one with `defaultScope: true`, is selected by default.
+   * Buttons that switch the scope of the list. A scope with `filter` sends
+   * the argument of each filter by its name, as `filter=name:args`, and
+   * one without lists all records. `filter` can also be a callback that
+   * returns the filters, e.g. `({ user }) => ({ author: user.id })`. `order`
+   * sets the order of the list, as in `'title desc'`. The first scope, or
+   * the one with `defaultScope: true`, is selected by default.
    */
   scopes?:
     | string[]

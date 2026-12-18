@@ -56,10 +56,8 @@ const book = await Book.findById(id).throwIfNotFound()
 
 ### Query parameters
 
-`find()` applies query parameters as they arrive in a request's query string,
-and is what [model controllers](controllers.md#model-controllers) use for
-their `GET` requests: `scope` (see [Scopes](#scopes)), `order`, `range`,
-`limit` and `offset`:
+`find()` applies parameters by their names: `scope` (see [Scopes](#scopes)),
+`order`, `range`, `limit` and `offset`:
 
 ```js
 const page = await Book.query().find({
@@ -71,7 +69,9 @@ const page = await Book.query().find({
 ```
 
 The second argument restricts the parameters that may be used, e.g.
-`find(params, ['order', 'range'])`. See
+`find(params, ['order', 'range'])`, which is how
+[model controllers](controllers.md#query-parameters) apply those of requests.
+See
 [`find()`](../../api/server/query-builder.md#find) for the format of each
 parameter; more can be registered through
 [`QueryParameters`](../../api/server/query-builder.md#queryparameters).
@@ -269,12 +269,10 @@ const books = await Book.query().withScope('inStock')
 They can be applied in several places:
 
 - On queries, with `withScope()` or `applyScope()`.
-- Through the `scope` [query parameter](#query-parameters), e.g.
-  `GET /api/books?scope=published`.
 - In the `scope` setting of [relations](relations.md#loading-relations),
   applied whenever the relation is loaded.
-- In the `scope` setting of [controllers](controllers.md#model-controllers),
-  applied to all their queries.
+- In the `find` of [controllers](controllers.md#finding-records), applied to
+  all their queries.
 - In relation expressions, where scopes work as modifiers:
   `withGraph('author.books(published)')`.
 
@@ -337,22 +335,11 @@ const authors = await Author.query()
 Here `published` applies to the books, and to the authors too if `Author`
 had a `published` scope. This is useful when a whole graph should follow one
 rule, e.g. a model controller of a public API that only shows published
-content in all its data: `scope: '^published'`. The default scope is always a
-graph scope.
+content in all its data: `find: query => query.withScope('^published')`. The
+default scope is always a graph scope.
 
-### Allowing scopes
-
-Scopes that come from requests can be restricted. `allowScope()` lists the
-scopes that `withScope()` and the `scope` query parameter may use; others
-throw a [`QueryBuilderError`](errors.md). The `default` scope is always
-allowed:
-
-```js
-Book.query().allowScope('published', 'inStock').find(query)
-```
-
-Model controllers do this with their `allowScope` setting, see
-[Controllers](controllers.md#model-controllers).
+Requests can't ask for scopes: controllers apply them in `find`, and offer
+their clients [filters](controllers.md#filters).
 
 ## Modifiers
 

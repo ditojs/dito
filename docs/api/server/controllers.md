@@ -171,8 +171,7 @@ any text, such as `:path{.+}`, come last. This also holds across controllers.
 
 `authorize`, `transacted` and `middleware` are the type `ActionSettings`,
 which controllers and mixins take too. Other packages add settings to it:
-[`@ditojs/objection`](#definemodelcontroller) adds `scope`, `modify` and
-`delta`.
+[`@ditojs/objection`](#definemodelcontroller) adds `delta`.
 
 A setting is taken from the last definition of the action that has it, else
 from the last layer that has it, see [defineMixin()](#definemixin).
@@ -590,19 +589,16 @@ Creates the controller of a model. Returns `ControllerDefinition`. The
 definition, `ModelControllerDefinition`, takes the keys of
 [`defineController()`](#definecontroller) and these:
 
-| Key          | Type                                 | Default          | Description                                                                                                                                                                                                                                                                                 |
-| ------------ | ------------------------------------ | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`      | `typeof Model`                       |                  | The [model](model.md). Required.                                                                                                                                                                                                                                                            |
-| `scope`      | `string \| string[]`                 |                  | The [scopes](query-builder.md#scopes) of the queries of the default handlers, of `createQuery()` and of `fetchRecord()`. An action setting: mixins and actions can set it too, in place of the controller's.                                                                                |
-| `modify`     | `(query, context) => void`           |                  | Changes the queries of the default handlers, of `createQuery()` and of `fetchRecord()` by the request. Record actions respond with 404 for the records that it leaves out, and saves that leave their record outside of it respond with 404 and roll back. An action setting, like `scope`. |
-| `allowScope` | `boolean \| string \| string[]`      | `false`          | The scopes that the `scope` query parameter may use. `true` allows all, `false` none. The scopes of the `scope` setting are always allowed.                                                                                                                                                 |
-| `filters`    | `Record<string, Filter>`             |                  | The [filters](../../guide/server/controllers.md#filters) that the `filter` query parameter may use: schemas, or the results of `defineFilter()`, `defineTextFilter()` and `defineDateRangeFilter()`.                                                                                        |
-| `allowParam` | `string \| string[]`                 | all              | The [query parameters](#query-parameters) that requests may use: `scope`, `filter`, `order`, `range`, `limit` and `offset`.                                                                                                                                                                 |
-| `maxRows`    | `number`                             | `1000`           | The most rows that `get` lists. Longer lists respond with 400 and need a `range` or `limit` within it, both if a request sends both. `Infinity` lifts the limit.                                                                                                                            |
-| `graph`      | `boolean`                            | `false`          | `post` and `patch :id` also save the related records in the body, with the [graph methods](query-builder.md#graph-methods).                                                                                                                                                                 |
-| `delta`      | `boolean`                            |                  | Whether `patch :id` takes [deltas](#deltas), if the model has a version. An action setting: `'patch :id': { delta: false }` turns it off for a handler that reads the whole record.                                                                                                         |
-| `resolveId`  | `(context) => unknown`               | `({ id }) => id` | Resolves the id of a record action before it is validated, for aliases such as `self`. It gets the `RequestContext` with `id` as sent, and may be asynchronous.                                                                                                                             |
-| `relations`  | `Record<string, RelationDefinition>` |                  | Routes the related records of each record, see [Relations](#relations).                                                                                                                                                                                                                     |
+| Key         | Type                                 | Default          | Description                                                                                                                                                                                                                                                           |
+| ----------- | ------------------------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`     | `typeof Model`                       |                  | The [model](model.md). Required.                                                                                                                                                                                                                                      |
+| `find`      | `(query, context) => void`           |                  | Changes the queries of all actions by the request: which records the controller finds, and what it loads of them. Record actions respond with 404 for the records that it leaves out, and saves that leave their record outside of it respond with 404 and roll back. |
+| `filters`   | `Record<string, Filter>`             |                  | The [filters](../../guide/server/controllers.md#filters) that the `filter` query parameter may use: schemas, or the results of `defineFilter()`, `defineTextFilter()` and `defineDateRangeFilter()`.                                                                  |
+| `maxRows`   | `number`                             | `1000`           | The most rows that a list answers. Longer lists respond with 400 and need a `range` within it. `Infinity` lifts the limit.                                                                                                                                            |
+| `graph`     | `boolean`                            | `false`          | `post` and `patch :id` also save the related records in the body, with the [graph methods](query-builder.md#graph-methods).                                                                                                                                           |
+| `delta`     | `boolean`                            |                  | Whether `patch :id` takes [deltas](#deltas), if the model has a version. An action setting: `'patch :id': { delta: false }` turns it off for a handler that reads the whole record.                                                                                   |
+| `resolveId` | `(context) => unknown`               | `({ id }) => id` | Resolves the id of a record action before it is validated, for aliases such as `self`. It gets the `RequestContext` with `id` as sent, and may be asynchronous.                                                                                                       |
+| `relations` | `Record<string, RelationDefinition>` |                  | Routes the related records of each record, see [Relations](#relations).                                                                                                                                                                                               |
 
 ### Default actions
 
@@ -613,11 +609,11 @@ it and runs it with `next()`.
 
 | Key          | Default handler                                                                             | Response                                           |
 | ------------ | ------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `get`        | Finds the records with the [query parameters](#query-parameters).                           | The records, or `{ total, results }` with `range`. |
+| `get`        | Lists the records with [`fetchRecords()`](#lists).                                          | The records, or `{ total, results }` with `range`. |
 | `post`       | Inserts the record of the body, with `insertAndFetch()` or `insertGraphAndFetch()`.         | 201, the record, and its URL in `Location`.        |
-| `get :id`    | Finds the record with the query parameters.                                                 | The record.                                        |
+| `get :id`    | Finds the record with [`fetchRecord()`](#record-actions).                                   | The record.                                        |
 | `patch :id`  | Patches the record with the body, with `patchAndFetchById()` or `patchGraphAndFetchById()`. | The record.                                        |
-| `delete :id` | Deletes the record. It ignores the `scope` setting, but applies the query parameters.       | `{ count }`.                                       |
+| `delete :id` | Deletes the record that `find` finds, without the scopes that it adds.                      | `{ count }`.                                       |
 
 Records that aren't found respond with 404. Bodies of `post` and `patch :id`
 that aren't objects respond with 400 and the type `BodyValidation`.
@@ -628,14 +624,6 @@ With `get :id`, controllers also route `get :id/record-version`, see
 Changes of the passwords and usernames of existing users need confirmed
 access, also in the graphs of other models, see [Auth](./auth.md).
 
-### Query parameters
-
-`get`, `get :id` and `delete :id` pass the query parameters of the request to
-[`find()`](query-builder.md#find), with all values of repeated parameters,
-restricted by `allowParam`. Parameters that aren't allowed or registered
-respond with 400. The parameters of an action's own `query` schema are left
-out, for its handler.
-
 ### Queries of actions
 
 The model controller adds `createQuery()` to the
@@ -645,21 +633,52 @@ The model controller adds `createQuery()` to the
 createQuery: () => QueryBuilder
 ```
 
-Each call returns a new query of the model with the `scope` and `modify` of the
-action, in its transaction, and in [relations](#relations) for the records of
-the parent. It leaves out the query parameters of the request, which the
-default handlers apply.
+Each call returns a new query of the model with the `find` of the controller,
+in the transaction of the action, and in [relations](#relations) for the
+records of the parent. It leaves out the query parameters of the request,
+which `fetchRecords()` applies.
+
+### Lists
+
+The model controller also adds `fetchRecords()`:
+
+```ts
+type Find = (query: QueryBuilder, context: RequestContext) => void
+
+fetchRecords: (options?: Find | { find?: Find; maxRows?: number }) => Promise
+```
+
+It loads the list that the request asks for, through the `find` of the
+controller and then the given one. `maxRows` replaces the one of the
+controller. It reads three query parameters, with all values of repeated
+ones, and responds with 400 for others:
+
+| Parameter | Value                                | Effect                                                                         |
+| --------- | ------------------------------------ | ------------------------------------------------------------------------------ |
+| `filter`  | `name:arguments`                     | Applies the [filters](../../guide/server/controllers.md#filters) of `filters`. |
+| `order`   | `property [asc\|desc] [first\|last]` | Sorts by a property that clients see, with `null` values first or last.        |
+| `range`   | `from,to`                            | The rows from `from` to `to`, counted from 0, as `{ total, results }`.         |
+
+The parameters of an action's own `query` schema are left out, for its
+handler.
+
+```js
+const handler = defineListAction(options)
+```
+
+`defineListAction()` declares an action that responds with
+`fetchRecords(options)`. Returns `Handler`.
 
 ### Record actions
 
 Actions whose path starts with `:id` address a record. The model controller
 adds these to their [handler context](#handler-context) and to `c.var`:
 
-| Key           | Type                        | Description                                                                                                                                                 |
-| ------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`          | the type of the model's id  | The id of the path, after `resolveId`, converted to the type of the model's id. Invalid ids respond with 400 and the type `ModelValidation`.                |
-| `fetchRecord` | `() => Promise<Model>`      | Loads the record through the scopes of the action, or responds with 404. Each call reads it again. Functions of `authorize` get `id` and `fetchRecord` too. |
-| `parentId`    | the type of the parent's id | In the actions of [relations](#relations): the id of the parent.                                                                                            |
+| Key           | Type                           | Description                                                                                                                                                                                                                   |
+| ------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | the type of the model's id     | The id of the path, after `resolveId`, converted to the type of the model's id. Invalid ids respond with 400 and the type `ModelValidation`.                                                                                  |
+| `fetchRecord` | `(options?) => Promise<Model>` | Loads the record through the `find` of the controller, or responds with 404. Each call reads it again. It takes a `find` of its own, as a function or as `{ find }`. Functions of `authorize` get `id` and `fetchRecord` too. |
+| `parentId`    | the type of the parent's id    | In the actions of [relations](#relations): the id of the parent.                                                                                                                                                              |
 
 ### Record versions
 
@@ -708,11 +727,9 @@ takes the keys of `defineModelController()` except `model`, `path` and
 [default actions](#default-actions).
 
 - Without their own, relations use the `graph`, `delta` and `transacted` of
-  their controller, and of its `scope` the
-  [graph scopes](../../guide/server/queries.md#graph-scopes), those that
-  start with `^`.
-- All actions only find the related records of the parent. The parent has to
-  exist in the scope of its `get :id`, else they respond with 404.
+  their controller, but not its `find`.
+- All actions only find the related records of the parent. The `find` of its
+  controller has to find the parent, else they respond with 404.
 - Relations with `owner: true` insert and delete their records. In the
   others, `post` links the existing record with the `id` of the body, along
   with the extra columns of the join table, and `delete :id` unlinks it.
