@@ -22,9 +22,9 @@ const authors = defineModelController({
   actions: {
     'get': true,
     'get :id': true,
-    'patch :id': async ({ em, next }) => {
+    'patch :id': async ({ database, next }) => {
       const author = await next()
-      await Change.query(em).insert({ authorId: author.id })
+      await Change.query(database).insert({ authorId: author.id })
       return author
     }
   }
@@ -58,8 +58,8 @@ hono.route(
 - If the model has a version, `patch :id` refuses stale saves with 412, and
   `get :id` also routes `get :id/record-version`.
 - `relations` routes the related records of each record, see below.
-- `em` is the knex of the adapter, or the transaction of a write. Pass it to each
-  query, and save changes of records explicitly.
+- `database` is the knex of the adapter, or the transaction of a write. Pass
+  it to each query, and save changes of records explicitly.
 - Changes of the passwords and usernames of existing users need confirmed
   access, also in graphs.
 
@@ -87,8 +87,8 @@ const orders = defineModelController({
 - `parentId` is the id of the parent, while `id` and `fetchRecord()` are those of
   the related record. The functions of the parent's `authorize` get its id as
   `params.id`.
-- Relations use the `graph`, `delta`, `transacted` and graph scopes of their
-  controller, but not its mixins.
+- Relations use the `graph`, `delta` and `transacted` of their controller,
+  but not its `find` and mixins.
 - Define controllers with `relations` after the setup of the app.
 
 The adapter also stores the users of `createUsers()` of `@ditojs/auth`, with the

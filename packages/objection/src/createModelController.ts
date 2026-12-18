@@ -11,6 +11,7 @@ import {
 } from '@ditojs/server'
 import {
   createRequestContext,
+  extendContext,
   getLayers,
   resolveController
 } from '@ditojs/server/internal'
@@ -59,7 +60,10 @@ export function createModelController(
   // The records that the controller finds, which actions narrow by their own
   // `find`:
   const createQuery = (context: RequestContext, find?: Find) => {
-    const query = relation?.createQuery(context) ?? model.query(context.em)
+    const query = (
+      relation?.createQuery(context) ??
+      model.query(context.database)
+    )
     definition.find?.(query, context)
     find?.(query, context)
     return query
@@ -115,23 +119,23 @@ export function createModelController(
   const createHandler =
     (key: string): Handler =>
     async context => {
-      const { em, id, body, c, next } = context
+      const { database, id, data, req, header, next } = context
       const hasVersion = !!model.versionProperty
       const takesDelta = hasVersion && !!getSetting('patch :id', 'delta')
       const isPatch = key === 'patch :id'
       checkDelta(context, takesDelta && isPatch)
-      if (hasVersion && isPatch && c.req.header(versionHeader)) {
+      if (hasVersion && isPatch && req.header(versionHeader)) {
         await checkVersion(model, context)
       }
-      if (isObject(body)) {
+      if (isObject(data)) {
         await checkUserChanges(model, isPatch ? id : null, context)
       }
       const result = await next()
       if (hasVersion && key !== 'get' && result instanceof model) {
-        c.header(versionHeader, await getRecordVersion(model, em, result))
+        header(versionHeader, await getRecordVersion(model, database, result))
         if (takesDelta) {
           // Without `graph`, forms send changed relations as whole values:
-          c.header(
+          header(
             recordGraphHeader,
             JSON.stringify(graph ? getRelationGraph(result) : {})
           )
@@ -175,11 +179,11 @@ export function createModelController(
     return async context => {
       const id = await resolveRecordId(definition, context, context.params.id)
       return isAuthorized(
-        {
-          ...context,
+        extendContext(context, {
           id,
-          fetchRecord: options => fetchRecord(context, id, options)
-        },
+          fetchRecord: (options?: RecordOptions) =>
+            fetchRecord(context, id, options)
+        }),
         authorize
       )
     }
@@ -204,11 +208,11 @@ export function createModelController(
             authorize: (
               authorizations['get :id'] ?? getSetting('get :id', 'authorize')
             ),
-            async handler({ em, id, c }) {
+            async handler({ database, id, header }) {
               if (!model.versionProperty) throw new HttpError(404)
-              c.header(
+              header(
                 versionHeader,
-                formatVersion(await readVersion(model, em, id))
+                formatVersion(await readVersion(model, database, id))
               )
             }
           }

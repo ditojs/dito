@@ -21,7 +21,7 @@ export function createDefaultActions(
   // known to be one that the action finds, so keep the rest of `find`, such as
   // its scopes:
   const createGraphQuery = (context: RequestContext) => {
-    const query = model.query(context.em)
+    const query = model.query(context.database)
     find?.(query, context)
     return query.clearWhere()
   }
@@ -37,46 +37,48 @@ export function createDefaultActions(
     'get': ({ fetchRecords }) => fetchRecords(),
 
     async 'post'(context) {
-      const { body, c } = context
-      checkBody(body)
+      const { data, req, status, header } = context
+      checkData(data)
       const query = createQuery(context)
-      const data = getWritableData(model, body)
+      const writableData = getWritableData(model, data)
       const record: Model = await (
         relate
-          ? relate(query, body)
+          ? relate(query, data)
           : graph
-            ? query.insertGraphAndFetch(data)
-            : query.insertAndFetch(data)
+            ? query.insertGraphAndFetch(writableData)
+            : query.insertAndFetch(writableData)
       )
       await checkSaved(context, record)
-      const path = new URL(c.req.url).pathname.replace(/\/$/, '')
-      c.status(201)
-      c.header('Location', `${path}/${record.$id()}`)
+      const path = new URL(req.url).pathname.replace(/\/$/, '')
+      status(201)
+      header('Location', `${path}/${record.$id()}`)
       return record
     },
 
     'get :id': ({ fetchRecord }) => fetchRecord(),
 
     async 'patch :id'(context) {
-      const { id, body, c } = context
-      checkBody(body)
-      const { [deltaProp]: delta, ...rest } = body
-      // The path says which record it is, not the body:
+      const { id, data } = context
+      checkData(data)
+      const { [deltaProp]: delta, ...rest } = data
+      // The path says which record it is, not the data:
       const idProperties = Object.keys(model.getReference(id))
-      const data = pickBy(
+      const writableData = pickBy(
         getWritableData(model, rest),
         (value, key) => !idProperties.includes(key)
       )
-      if (delta && isEmpty(data)) {
+      if (delta && isEmpty(writableData)) {
         // Empty deltas change nothing, so keep the version:
         return createQuery(context).findById(id).throwIfNotFound()
       } else {
-        Object.assign(data, getNextVersion(c, model))
+        Object.assign(writableData, getNextVersion(context, model))
         const save = graph
-          ? createGraphQuery(context).patchGraphAndFetchById(id, data, {
-              delta
-            })
-          : createQuery(context).patchAndFetchById(id, data)
+          ? createGraphQuery(context).patchGraphAndFetchById(
+              id,
+              writableData,
+              { delta }
+            )
+          : createQuery(context).patchAndFetchById(id, writableData)
         return checkSaved(context, await save.throwIfNotFound())
       }
     },
@@ -124,8 +126,8 @@ function getWritableData(
 
 // Other JSON values, such as `null`, fail inside of Objection instead of in the
 // validation of the model:
-function checkBody(body: unknown) {
-  if (!isPlainObject(body)) {
+function checkData(data: unknown) {
+  if (!isPlainObject(data)) {
     throw createValidationError(
       [{ message: 'must be object', code: 'type' }],
       bodyValidation

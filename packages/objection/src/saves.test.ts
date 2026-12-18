@@ -125,9 +125,9 @@ describe('saves of model controllers', () => {
       define('touched-notes', {
         model: Note,
         actions: {
-          'patch :id': async ({ em, next }) => {
+          'patch :id': async ({ database, next }) => {
             const note = (await next()) as Note
-            await note.$query(em).patch({ text: `${note.text}!` })
+            await note.$query(database).patch({ text: `${note.text}!` })
             return note
           }
         }
@@ -370,8 +370,8 @@ describe('saves of model controllers', () => {
           authorize: true,
           actions: {
             // Keep the first save open after its check:
-            'patch :id': async ({ body, next }) => {
-              if (body.text === 'A') {
+            'patch :id': async ({ data, next }) => {
+              if (data.text === 'A') {
                 started.resolve()
                 await finish.promise
               }

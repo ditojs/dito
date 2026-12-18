@@ -310,9 +310,9 @@ export const usersController = defineModelController({
     'get :id': { authorize: isSelf },
     'patch :id': {
       authorize: isSelf,
-      handler({ user, body, next }) {
+      handler({ user, data, next }) {
         if (!user.roles?.includes('admin')) {
-          delete body.roles
+          delete data.roles
         }
         return next()
       }

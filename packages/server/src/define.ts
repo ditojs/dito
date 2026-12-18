@@ -15,14 +15,14 @@ export function defineMixin(definition: MixinDefinition) {
   return definition
 }
 
-// Infer the types of `query` and `body` of the handler's context, and of
-// `c.req.valid()`, from the schemas. `NoInfer` keeps the type that the result
+// Infer the types of `query` and `data` of the handler's context, and of
+// `req.valid()`, from the schemas. `NoInfer` keeps the type that the result
 // is assigned to from changing the schemas.
 export function defineAction<
   Q extends z.ZodType | undefined = undefined,
-  B extends z.ZodType | undefined = undefined
+  D extends z.ZodType | undefined = undefined
 >(
-  definition: ActionDefinition<Q, B>
-): ActionDefinition<NoInfer<Q>, NoInfer<B>> {
+  definition: ActionDefinition<Q, D>
+): ActionDefinition<NoInfer<Q>, NoInfer<D>> {
   return definition
 }

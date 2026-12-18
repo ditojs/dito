@@ -1,4 +1,5 @@
 import { HttpError, type RequestContext } from '@ditojs/server'
+import { extendContext } from '@ditojs/server/internal'
 import type { Id, Model } from './models/index.ts'
 import type { ModelControllerDefinition } from './defineModelController.ts'
 
@@ -18,7 +19,7 @@ export async function resolveRecordId(
   context: RequestContext,
   id: string
 ) {
-  const resolvedId = await resolveId({ ...context, id })
+  const resolvedId = await resolveId(extendContext(context, { id }))
   if (resolvedId == null) {
     throw new HttpError(context.user ? 404 : 401)
   }

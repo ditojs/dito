@@ -61,8 +61,10 @@ function createUploadHandler(
     fields: 0
   }
 
-  return async ({ c }) => {
-    if (!c.req.header('Content-Type')?.startsWith('multipart/form-data')) {
+  return async context => {
+    if (
+      !context.req.header('Content-Type')?.startsWith('multipart/form-data')
+    ) {
       throw new HttpError(415)
     }
     // Storages set up their engines along with the application:
@@ -73,7 +75,7 @@ function createUploadHandler(
         callback(null, fieldName.test(file.fieldname))
     }).any()
     // Node's request and response, from `@hono/node-server`:
-    const { incoming, outgoing } = (c as Context).env
+    const { incoming, outgoing } = (context as Context).env
     await new Promise<void>((resolve, reject) =>
       receive(incoming, outgoing, error => (error ? reject(error) : resolve()))
     ).catch(error => {

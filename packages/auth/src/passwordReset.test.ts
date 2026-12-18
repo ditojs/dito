@@ -1,4 +1,6 @@
 import type { Mock } from 'vitest'
+import { Context } from 'hono'
+import { createRequestContext } from '@ditojs/server/internal'
 import { createPasswordReset } from './passwordReset.ts'
 import {
   createSource,
@@ -14,12 +16,13 @@ import { createClient } from '../../server/src/test/client.ts'
 let store: TestStore
 let ada: TestUser
 let customers: ReturnType<typeof createSource>
-let send: Mock<
-  (context: { c: unknown; user: unknown; url: string }) => unknown
->
-let onError: Mock<(context: { error: unknown; c: unknown }) => void>
+let send: Mock<(context: { user: unknown; url: string }) => unknown>
+let onError: Mock<(context: { error: unknown }) => void>
 let client: ReturnType<typeof createClient>
 let other: ReturnType<typeof createClient>
+
+const createContext = () =>
+  createRequestContext(new Context(new Request('https://example.com/')))
 
 const getToken = () => {
   const url: string = send.mock.calls.at(-1)![0].url
@@ -224,7 +227,7 @@ describe('passwordReset()', () => {
     vi.setSystemTime(Date.UTC(2026, 0, 1))
     // HMAC-SHA256 over `["Customer-1",time,hash,lastLogin,username]`:
     const user = { ...ada, hash: 'hash', lastLogin: new Date() }
-    feature.sendLink({} as any, user)
+    feature.sendLink(createContext(), user)
     expect(send.mock.calls[0]![0].url).toBe(
       'MQ.mjuohs00.K7uAn90VappUNf7Z2Ago4lWBx3WDX6AYby1XYSmjCr8'
     )
@@ -239,11 +242,11 @@ describe('passwordReset()', () => {
       expiresAfter: '2m',
       resendAfter: '30s'
     })
-    feature.sendLink({} as any, ada)
-    feature.sendLink({} as any, ada)
+    feature.sendLink(createContext(), ada)
+    feature.sendLink(createContext(), ada)
     expect(send).toHaveBeenCalledTimes(1)
     vi.advanceTimersByTime(30 * 1000)
-    feature.sendLink({} as any, ada)
+    feature.sendLink(createContext(), ada)
     expect(send).toHaveBeenCalledTimes(2)
     const token = send.mock.calls[1]![0].url
     vi.advanceTimersByTime(119 * 1000)
@@ -277,7 +280,7 @@ describe('passwordReset()', () => {
       confirmUrl: '{token}',
       send
     })
-    older.sendLink({} as any, ada)
+    older.sendLink(createContext(), ada)
     const token = send.mock.calls[0]![0].url
     expect(await rotated.findUser(token)).toBe(ada)
     expect(

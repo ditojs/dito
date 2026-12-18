@@ -172,8 +172,8 @@ export interface ObjectionAdapterOptions<$Models extends Models = Models> {
 }
 
 // The `adapter` of `createApi()` and `createUsers()` for the models of `app`,
-// with their knex, validator and asset records. `em` is its knex, or the
-// transaction in transacted actions, for `Model.query(em)`.
+// with their knex, validator and asset records. `database` is its knex, or the
+// transaction in transacted actions, for `Model.query(database)`.
 export function createObjectionAdapter<$Models extends Models = Models>(
   app: Application,
   options?: ObjectionAdapterOptions<$Models>
@@ -279,10 +279,10 @@ export class ObjectionAdapter<$Models extends Models = Models>
 
   transact: Adapter['transact'] = async (c, fn) => {
     const { app } = this
-    const { em, session } = c.var
+    const { database, session } = c.var
     try {
       return await this.knex.transaction(transaction => {
-        c.set('em', transaction)
+        c.set('database', transaction)
         // Models and services read `app.requestLocals.transaction`:
         return app.requestStorage.run(
           {
@@ -303,7 +303,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
         )
       })
     } finally {
-      c.set('em', em)
+      c.set('database', database)
     }
   }
 

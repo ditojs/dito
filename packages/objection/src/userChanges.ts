@@ -14,27 +14,27 @@ interface UserChange {
 export async function checkUserChanges(
   model: typeof Model,
   id: unknown,
-  { em, user, body, c }: HandlerContext
+  { database, user, data, session }: HandlerContext
 ) {
   // Admins change the users of other models, such as customers, as any other
   // record. Without a login, all users need confirmed access:
   const loginModel = user?.constructor
-  const changes = getUserChanges(model, id, body).filter(
+  const changes = getUserChanges(model, id, data).filter(
     ({ model }) => !loginModel || model === loginModel
   )
   for (const { model, id, data } of changes) {
     const { usernameProperty, passwordProperty } = model.definition.options
     const username = data[usernameProperty]
     const hasUsername = async () => {
-      const stored = await model.query(em).findById(id as any)
+      const stored = await model.query(database).findById(id as any)
       return (stored as any)?.[usernameProperty] === username
     }
     if (
       data[passwordProperty] !== undefined ||
       username !== undefined && !(await hasUsername())
     ) {
-      if (!c.var.session) throw new HttpError(401)
-      await c.var.session.checkConfirmedAccess()
+      if (!session) throw new HttpError(401)
+      await session.checkConfirmedAccess()
     }
   }
 }

@@ -83,11 +83,11 @@ It throws for:
 For each request of an action, these run in order:
 
 1. The middleware of `users`.
-2. `connect()` of the adapter, which sets `c.var.em`, and `getUser()`, which
-   sets `c.var.user`.
+2. `connect()` of the adapter, which sets `c.var.database`, and `getUser()`,
+   which sets `c.var.user`.
 3. The check of [`authorize`](#authorize), unless it is `true`.
-4. The validation of `query`, then of `body`.
-5. For writes, the reading of the body into `c.var.body`.
+4. The validation of `query`, then of `data`.
+5. For writes, the reading of the body into `c.var.data`.
 6. The start of the transaction.
 7. The middleware of the layers, then that of the action.
 8. The handlers.
@@ -101,20 +101,17 @@ matches go on to the routes of the app that follow.
 interface Adapter {
   connect?: (c: DitoContext) => unknown | Promise<unknown>
   transact?: <T>(c: DitoContext, fn: () => Promise<T>) => Promise<T>
-  toHttpError?: (context: {
-    error: unknown
-    c: DitoContext
-  }) => HttpError | undefined
+  toHttpError?: (context: ErrorContext) => HttpError | undefined
 }
 ```
 
 An API uses the parts that it finds.
 
-| Key           | Description                                                                                                                                                                                |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `connect`     | Returns the database handle of a request, set as `c.var.em`.                                                                                                                               |
-| `transact`    | Runs `fn` in a transaction, with the transaction's handle as `c.var.em`, and rolls back when `fn` throws. Its type is exported as `Transact`. Without it, no action runs in a transaction. |
-| `toHttpError` | Returns the [`HttpError`](#httperror) of a database error, or `undefined` for other errors.                                                                                                |
+| Key           | Description                                                                                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `connect`     | Returns the database handle of a request, set as `c.var.database`.                                                                                                                               |
+| `transact`    | Runs `fn` in a transaction, with the transaction's handle as `c.var.database`, and rolls back when `fn` throws. Its type is exported as `Transact`. Without it, no action runs in a transaction. |
+| `toHttpError` | Returns the [`HttpError`](#httperror) of a database error, or `undefined` for other errors. It gets the context of [`ReportError`](#reporterror).                                                |
 
 ## defineController()
 
@@ -164,7 +161,7 @@ any text, such as `:path{.+}`, come last. This also holds across controllers.
 | ------------ | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `handler`    | [`Handler`](#handler)        | The action.                                                                                                                                                                                                                       |
 | `query`      | `z.ZodType`                  | The schema of the query, see [Parameters](#parameters).                                                                                                                                                                           |
-| `body`       | `z.ZodType`                  | The schema of the JSON body, see [Parameters](#parameters).                                                                                                                                                                       |
+| `data`       | `z.ZodType`                  | The schema of the JSON body, see [Parameters](#parameters).                                                                                                                                                                       |
 | `authorize`  | [`Authorize`](#authorize)    | Who may call the action. Every action needs it, on itself or on a layer.                                                                                                                                                          |
 | `transacted` | `boolean`                    | Whether the action runs in a transaction of the [adapter](#adapter). Default: `true` for `post`, `put`, `patch` and `delete`, `false` for `get`. The transaction commits when the request succeeds and rolls back when it throws. |
 | `middleware` | `Middleware \| Middleware[]` | Hono middleware of this action only, such as caching. It runs after the authorization, the validation and the start of the transaction.                                                                                           |
@@ -196,7 +193,7 @@ unions, transforms and other schemas stay strings, and so do those of keys
 that the schema doesn't describe. Repeated values of other keys stay an array,
 for the schema to reject.
 
-With a `body` schema, the JSON body is validated, and `body` is its result. An
+With a `data` schema, the JSON body is validated, and `data` is its result. An
 empty body and a body without `Content-Type` are validated as `{}`.
 
 Invalid requests respond with the error of
@@ -207,48 +204,61 @@ Invalid requests respond with the error of
 ### defineAction()
 
 ```js
-const action = defineAction({ query?, body?, handler, ...settings })
+const action = defineAction({ query?, data?, handler, ...settings })
 ```
 
 Returns the [action object](#action-options) as it is, an `ActionDefinition`.
-In TypeScript, it infers the types of `query` and `body` of the handler
-context, and of `c.req.valid('query')` and `c.req.valid('json')`, from the
+In TypeScript, it infers the types of `query` and `data` of the handler
+context, and of `req.valid('query')` and `req.valid('json')`, from the
 schemas.
 
 ### Handler
 
 ```ts
-type Handler<Query = Record<string, any>, Body = any> = (
-  context: HandlerContext<Query, Body>
+type Handler<Query = Record<string, any>, Data = any> = (
+  context: HandlerContext<Query, Data>
 ) => unknown
 ```
 
-| Result       | Response                                                                   |
-| ------------ | -------------------------------------------------------------------------- |
-| `undefined`  | 204 without a body, or the status of `c.status()`.                         |
-| a `Response` | The response, with the headers of `c.header()` that it doesn't set itself. |
-| other values | JSON, with the status and headers of `c`. Default: 200.                    |
+| Result       | Response                                                                 |
+| ------------ | ------------------------------------------------------------------------ |
+| `undefined`  | 204 without a body, or the status of `status()`.                         |
+| a `Response` | The response, with the headers of `header()` that it doesn't set itself. |
+| other values | JSON, with the status and headers of the context. Default: 200.          |
 
 ### Handler context
 
-`HandlerContext` is built for each request and each layer.
+`HandlerContext` is built for each request and each layer. It is
+[Hono's context](https://hono.dev/docs/api/context), so handlers read `req`,
+`header()`, `status()`, `json()`, `redirect()` and its other members from it,
+and pass it to the functions that take Hono's context, such as
+[`sendFile()`](#sendfile) and Hono's helpers for cookies. It adds these
+members:
 
-| Key       | Type                                | Description                                                                                                                                                                                                                                                       |
-| --------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `query`   | `object`                            | The result of the `query` schema, else the first value of each query parameter, as strings.                                                                                                                                                                       |
-| `body`    | `any`                               | The result of the `body` schema, else the JSON body of a write: `{}` when it is empty or has no `Content-Type`, and `undefined` for other types, such as form data, which handlers read from `c.req`. Invalid JSON responds with 400. `get` actions have no body. |
-| `params`  | `Record<string, string>`            | The parameters of the path, such as `id`.                                                                                                                                                                                                                         |
-| `user`    | [`User`](#user) ` \| null`          | The signed-in user.                                                                                                                                                                                                                                               |
-| `em`      | `any`                               | The database handle of the request, from `connect()` of the [adapter](#adapter). During a transaction, the transaction's handle.                                                                                                                                  |
-| `action`  | `string`                            | The key of the action that runs, such as `post :id/publish`.                                                                                                                                                                                                      |
-| `logger`  | [`Logger`](#logger) ` \| undefined` | The logger of the request, `undefined` without the `logger` of [`createHono()`](#createhono).                                                                                                                                                                     |
-| `onError` | [`ReportError`](#reporterror)       | The `onError` of the API, for errors that no response reports, such as those of work that outlives the request.                                                                                                                                                   |
-| `c`       | `DitoContext`                       | [Hono's context](https://hono.dev/docs/api/context).                                                                                                                                                                                                              |
-| `next`    | `() => Promise<unknown>`            | Runs the handler of the same key in the layer beneath, and returns its result. That handler sees the changes that this one makes to its context. Without a handler beneath, it resolves to `undefined`.                                                           |
+| Key        | Type                                | Description                                                                                                                                                                                                                                                     |
+| ---------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`    | `object`                            | The result of the `query` schema, else the first value of each query parameter, as strings.                                                                                                                                                                     |
+| `data`     | `any`                               | The result of the `data` schema, else the JSON body of a write: `{}` when it is empty or has no `Content-Type`, and `undefined` for other types, such as form data, which handlers read from `req`. Invalid JSON responds with 400. `get` actions have no data. |
+| `params`   | `Record<string, string>`            | The parameters of the path, such as `id`.                                                                                                                                                                                                                       |
+| `user`     | [`User`](#user) ` \| null`          | The signed-in user.                                                                                                                                                                                                                                             |
+| `database` | `any`                               | The database handle of the request, from `connect()` of the [adapter](#adapter). During a transaction, the transaction's handle.                                                                                                                                |
+| `action`   | `string`                            | The key of the action that runs, such as `post :id/publish`.                                                                                                                                                                                                    |
+| `logger`   | [`Logger`](#logger) ` \| undefined` | The logger of the request, `undefined` without the `logger` of [`createHono()`](#createhono).                                                                                                                                                                   |
+| `onError`  | [`ReportError`](#reporterror)       | The `onError` of the API, for errors that no response reports, such as those of work that outlives the request.                                                                                                                                                 |
+| `next`     | `() => Promise<unknown>`            | Runs the handler of the same key in the layer beneath, and returns its result. That handler sees the changes that this one makes to its context. Without a handler beneath, it resolves to `undefined`.                                                         |
 
-The context also holds the other variables of `c.var`, such as those that the
-middleware of the app sets. Without `query`, `body` and `next`, it is the
-`RequestContext` that the functions of [`authorize`](#authorize) get.
+The context also has the other variables of `c.var` as members, such as those
+that the middleware of the app sets, and reads them as they are at that
+moment. Hono's members come before variables of the same name. Without `query`
+and `next`, it is the `RequestContext` that the functions of
+[`authorize`](#authorize) get.
+
+What a handler sets on its context, such as `context.data`, stays with that
+context and those of the layers beneath, and doesn't change the variables.
+Each layer and each callback gets a context of its own, so state of a request
+is kept by `req.raw`, or as a variable with `set()`, not by the context.
+Spreading a context copies its fields and variables into a plain object,
+without Hono's members.
 
 ## Authorize
 
@@ -325,7 +335,7 @@ runs at once. Returns `Promise<void>`.
 ## sendFile()
 
 ```js
-return sendFile(c, body, { filename?, type?, inline? })
+return sendFile(context, body, { filename?, type?, inline? })
 ```
 
 Creates the response of a file. `body` is a string, a buffer, a `Blob`, a
@@ -429,13 +439,13 @@ The signed-in user of a request, such as the model of
 ### ReportError
 
 ```ts
-type ReportError = (context: {
-  error: unknown
-  c: Context
-}) => void | Promise<void>
+type ReportError = (context: ErrorContext) => void | Promise<void>
 ```
 
-The type of `onError`. It isn't exported by name.
+The type of `onError`. Its context is Hono's context with `error`, `params`
+and the variables of the request, such as `logger` and `user`. Errors outside
+of an API have none of its variables. Values that are thrown without being an
+`Error` are wrapped in one, as its `cause`.
 
 ### Logger
 
@@ -469,9 +479,9 @@ Hono middleware, `(c, next) => …`. It reads Dito.js' variables from `c.var`.
 
 ### DitoVariables
 
-The variables of each request on Hono's context, `c.var`: `user`, `em`,
-`action`, `body` and `onError`, as in the [handler context](#handler-context).
-`body` is set after the validation, so the middleware of actions and layers
+The variables of each request on Hono's context, `c.var`: `user`, `database`,
+`action`, `data` and `onError`, as in the [handler context](#handler-context).
+`data` is set after the validation, so the middleware of actions and layers
 can read and replace it. Packages add their own variables by augmenting this
 interface, as [`@ditojs/objection`](#record-actions) does. `DitoEnv` is the
 environment of Hono with these variables, `{ Variables: DitoVariables }`.
@@ -479,21 +489,21 @@ environment of Hono with these variables, `{ Variables: DitoVariables }`.
 ### DitoContext
 
 ```ts
-type DitoContext<Query = any, Body = any> = Context<
+type DitoContext<Query = any, Data = any> = Context<
   DitoEnv,
   any,
-  { out: { query: Query; json: Body } }
+  { out: { query: Query; json: Data } }
 >
 ```
 
-Hono's context of a request. `c.req.valid('query')` and `c.req.valid('json')`
-have the types of the action's schemas.
+Hono's context of a request, as middleware gets it. `c.req.valid('query')` and
+`c.req.valid('json')` have the types of the action's schemas.
 
 ### RequestContext
 
-What callbacks such as the functions of `authorize` get for each request: the
-variables of `c.var`, `params` and `c`. [`HandlerContext`](#handler-context)
-extends it.
+What callbacks such as the functions of `authorize` get for each request:
+Hono's context, with the variables of `c.var` and `params` as its members.
+[`HandlerContext`](#handler-context) extends it.
 
 ### Service
 
@@ -541,7 +551,7 @@ fail to stop.
 ## getClientAddress()
 
 ```js
-const address = getClientAddress(c)
+const address = getClientAddress(context)
 ```
 
 Returns the address of the client: the one of `X-Forwarded-For` with the
@@ -575,8 +585,8 @@ of `app`. The same adapter stores the users, sessions and credentials of
 
 | Part          | Description                                                                                                                                                                                                                                                |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `connect`     | Sets `em` to `app.knex`, for `Model.query(em)`.                                                                                                                                                                                                            |
-| `transact`    | Runs transacted actions in a transaction of `app.knex`, and sets `em` to it. Code that runs deeper also finds it as `app.requestLocals.transaction`.                                                                                                       |
+| `connect`     | Sets `database` to `app.knex`, for `Model.query(database)`.                                                                                                                                                                                                |
+| `transact`    | Runs transacted actions in a transaction of `app.knex`, and sets `database` to it. Code that runs deeper also finds it as `app.requestLocals.transaction`.                                                                                                 |
 | `toHttpError` | Converts the [`ResponseError`](errors.md#responseerror) classes of `@ditojs/app` and the errors of the database to responses with their status and data, such as 409 for violated constraints. Errors that aren't exposed keep their message from clients. |
 
 ## defineModelController()

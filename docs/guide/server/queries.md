@@ -214,7 +214,7 @@ queries in a transaction. Instance methods take it as last argument, e.g.
 `book.$patch(data, trx)`.
 
 The writing actions of controllers run in a transaction, and their handlers
-receive it as `em`, to pass to each query: `Book.query(em)`, see
+receive it as `database`, to pass to each query: `Book.query(database)`, see
 [Controllers](controllers.md#transactions). Code that runs deeper in a
 request reaches it as `app.requestLocals.transaction`.
 

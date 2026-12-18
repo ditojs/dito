@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { Hono, type Context, type Next } from 'hono'
 import { createAdaptorServer } from '@hono/node-server'
-import type { User } from '@ditojs/server'
+import type { RequestContext, User } from '@ditojs/server'
 import { createAdmin, type AdminServer } from './index.ts'
 import { defineAdminViteConfig } from '../vite/index.ts'
 
@@ -162,7 +162,7 @@ describe('createAdmin() in production', () => {
 
   it('authorizes the views with a function', async () => {
     const admin = setupAdmin({
-      authorize: ({ c }: { c: Context }) => c.req.header('x-user') === 'admin'
+      authorize: ({ req }: RequestContext) => req.header('x-user') === 'admin'
     })
     expect((await admin.request('/admin/views/views-Cd34_y-W.js')).status).toBe(
       401
@@ -224,7 +224,7 @@ describe('createAdmin() in production', () => {
           c.set('role' as never, c.req.header('x-role') as never)
           await next()
         },
-        getUser: ({ c }: { c: Context }) => {
+        getUser: (c: Context) => {
           const role = c.get('role' as never) as string | undefined
           return role ? { id: 1, roles: [role] } : null
         }

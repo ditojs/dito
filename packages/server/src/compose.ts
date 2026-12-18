@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import { asArray, isFunction } from '@ditojs/utils'
+import { extendContext } from './context.ts'
 import type {
   ActionSettings,
   Actions,
@@ -28,7 +29,7 @@ export interface ResolvedAction {
   // '' for a key without a path.
   path: string
   query: z.ZodType | undefined
-  body: z.ZodType | undefined
+  data: z.ZodType | undefined
   // Undefined when no layer sets it, which `createApi()` rejects.
   authorize: Authorize | undefined
   transacted: boolean | undefined
@@ -115,7 +116,7 @@ function resolveActions(controllerPath: string, layers: MixinDefinition[]) {
       verb,
       path,
       query: findLast(definitions.map(definition => definition.query)),
-      body: findLast(definitions.map(definition => definition.body)),
+      data: findLast(definitions.map(definition => definition.data)),
       authorize: getSetting('authorize'),
       transacted: getSetting('transacted'),
       getSetting,
@@ -134,11 +135,10 @@ export function chainHandlers(handlers: Handler[]) {
   return handlers.reduce<ActionRun>(
     (beneath, handler) => async context => {
       // Each handler has its own `next`. The layer beneath starts from this
-      // context, so that a handler can change `context.body` for it.
-      const layerContext: HandlerContext = {
-        ...context,
+      // context, so that a handler can change `context.data` for it.
+      const layerContext: HandlerContext = extendContext(context, {
         next: () => beneath(layerContext)
-      }
+      })
       return handler(layerContext)
     },
     async () => undefined

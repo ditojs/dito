@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import type { Context } from 'hono'
 import { parseDuration } from '@ditojs/utils'
+import type { ReportError, RequestContext } from '@ditojs/server'
+import { extendContext, toError } from '@ditojs/server/internal'
 import {
   getUserIdentifier,
   type AuthUser,
@@ -19,8 +20,8 @@ export interface PasswordResetOptions<U extends AuthUser = any> {
   confirmUrl: string
   // Sends the email. The response doesn't wait for it, so its failures don't
   // change the response, and go to `onError`, by default that of the API.
-  send(context: { c: Context; user: U; url: string }): unknown
-  onError?(context: { error: unknown; c: Context }): void
+  send(context: RequestContext & { user: U; url: string }): unknown
+  onError?: ReportError
 }
 
 interface CreatePasswordResetOptions<U extends AuthUser>
@@ -57,7 +58,7 @@ export function createPasswordReset<U extends AuthUser>({
   }
 
   return {
-    sendLink(c: Context, user: U) {
+    sendLink(context: RequestContext, user: U) {
       const now = Date.now()
       const identifier = getUserIdentifier(source, user)
       // Forget the users whose `resendAfter` ended, so the map stays small:
@@ -68,8 +69,11 @@ export function createPasswordReset<U extends AuthUser>({
         sentAtByUser.set(identifier, now)
         const token = createToken(user, now)
         const url = confirmUrl.replace('{token}', token)
-        Promise.try(() => send({ c, user, url })).catch(error =>
-          (onError ?? c.var.onError)({ error, c })
+        Promise.try(() => send(extendContext(context, { user, url }))).catch(
+          error =>
+            (onError ?? context.onError)(
+              extendContext(context, { error: toError(error) })
+            )
         )
       }
     },
