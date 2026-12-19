@@ -1,6 +1,6 @@
 {
   "name": "@ditojs/objection",
-  "version": "7.3.0",
+  "version": "8.0.0",
   "type": "module",
   "description": "Dito.js Objection – Objection.js models, their validation, controllers and CLI for Dito.js",
   "repository": "https://github.com/ditojs/dito/tree/main/packages/objection",
@@ -41,12 +41,12 @@
     "type-fest": "^6.0.3"
   },
   "peerDependencies": {
+    "@ditojs/app": "workspace:^",
     "@ditojs/auth": "workspace:^",
     "@ditojs/server": "workspace:^",
-    "@ditojs/app": "workspace:^",
+    "hono": "^4.13.14",
     "knex": "^3.3.0",
     "objection": "^4.4.5",
-    "hono": "^4.13.14",
     "zod": "^4.6.7"
   },
   "devDependencies": {

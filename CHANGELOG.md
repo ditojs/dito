@@ -3,6 +3,220 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 8.0.0 (2026-12-19)
+
+### Behaviour changes
+
+- **server, app, objection, auth:** The server is split into four packages:
+  `@ditojs/app` (renamed from 7.x `@ditojs/server`: `Application`, storages,
+  services and base errors), `@ditojs/server` (controllers, actions and the
+  Hono HTTP server), `@ditojs/objection` (Objection.js models, mixins, queries,
+  validation, model controllers, uploads and the `dito` CLI) and `@ditojs/auth`
+  (users, sessions, passwords, passkeys and TOTP). See
+  [Packages](docs/upgrading-to-8.x.md#packages).
+- **server, app, admin:** `normalizePaths` moved from `config.app` to
+  `createApi()` and `app.normalizePath()` is removed. Path normalization now
+  defaults to `true` in both `createApi()` and `@ditojs/admin`'s `api`
+  configuration (pass `normalizePaths: false` to opt out), hyphenating static
+  route segments while preserving path parameters.
+- **app:** `allowedImports` matches import URLs in their canonical form, so
+  encoded `..` and `\` can't step outside a pattern; hosts are lowercased, and a
+  pattern for a bare origin needs its trailing slash.
+- **app:** Disk storages with `nestedFolders` reject keys that are shorter than
+  2 characters or contain `/` or `\`.
+- **app:** S3 uploads without a type from the client are examined for their
+  type up to 8 MB; longer files without a detected type are stored as
+  `application/octet-stream`.
+- **app:** The Koa server and its controller classes (`Controller`,
+  `ModelController`, `CollectionController`, `RelationController`,
+  `UsersController`, `AdminController`, `ControllerError`, `PasskeyService` and
+  `TotpService`) are removed, along with `config.server`, `config.admin`,
+  `config.log.requests` and `config.log.routes`; of `config.app`, only `keys`
+  remains. Serve requests with `createHono()` and `createApi()`, see
+  [Starting the server](docs/upgrading-to-8.x.md#starting-the-server).
+- **app:** `app.logger` no longer becomes the request's logger automatically;
+  pass `logger` to `createHono()` and run each request with
+  `app.requestStorage`, see
+  [Starting the server](docs/upgrading-to-8.x.md#starting-the-server).
+- **app:** `Application` and `useApp()` take no model type parameter (pass it
+  to `createObjectionAdapter<Models>()`), and a `ResponseError` with status 500
+  or above sends the generic status message unless it sets `expose: true`.
+- **app, objection:** Database, model, validation, asset, session, credential
+  and `log` settings (`sql`, `schema`, `relations`, `errors.sql` and
+  `errors.json`) move from `Application` to `createObjectionAdapter(app, options)`.
+  Models expose `Model.adapter`, and `defineUploads()` and the `dito` CLI take
+  the adapter instead of the application, see
+  [Packages](docs/upgrading-to-8.x.md#packages).
+- **app, objection:** `readDimensions` and `readColorProfile` also read
+  attributes of imported, copied, created and replaced files
+  (`storage.addFile()` accepts the asset config), see
+  [Uploads](docs/upgrading-to-8.x.md#uploads).
+- **app:** `readFile()`, `listKeys()` and `listFiles()` throw `AssetError` on
+  storages that don't implement them instead of resolving to `undefined`.
+- **app, objection:** Published TypeScript declarations are generated from the
+  sources; see [Types](docs/upgrading-to-8.x.md#types) for narrowed
+  signatures on `Application`, `Storage`, `AssetFileObject` and `Model` (and
+  `FromModel` mapping `'asset'` to `AssetFileObject`).
+- **objection:** Model schemas use Dito.js' own keywords instead of JSON
+  Schema: `variants`, `union`, `tuple`, `keys` and `values`, functions for
+  schemas that contain themselves, and `type: 'buffer'` replace `$ref`,
+  `definitions`, `allOf`, `anyOf`, `oneOf`, `discriminator` objects, `const`,
+  `prefixItems`, `additionalProperties`, `patternProperties`, `required` lists
+  and `instanceof`, which throw on setup. See
+  [Keywords](docs/upgrading-to-8.x.md#keywords).
+- **objection:** Unknown keys fail with `must not contain the key "x"`, and
+  `enum`s of one value with `must be "x"`.
+- **objection:** `Schema`, `SchemaType` and `ValidateResult` are exports of
+  `@ditojs/schema`, and `description` no longer becomes a comment in
+  migrations.
+- **objection:** `static validate()` of models checks the whole model's data,
+  in place of the `validate()` function of `static schema`, which throws on
+  setup. See [Validation](docs/upgrading-to-8.x.md#validation).
+- **objection:** `UserMixin` removes `authenticate()`, `$isLoggedIn()`,
+  `$hasRole()`, `$hasOwner()`, `sessionQuery()` and `sessionScope` (use
+  `roles`, `user.$is(owner)` and `find` of `createUsers()`), raises the default
+  password `minLength` to 8, and throws on setup if `hash` is redefined without
+  `hidden: true`. See [Users](docs/upgrading-to-8.x.md#users).
+- **objection:** `TimestampedMixin` ignores `createdAt` on updates and
+  patches, and the undocumented `Model.getNextVersion()` is removed.
+- **objection:** Model scopes and modifiers (`static scopes`, `withScope()`,
+  `applyScope()`, `ignoreScope()`, `default` scope, `QueryParameters`,
+  `allowScope`, `allowParam`, and `scope` / `modify` on controllers and
+  relations) are removed in favour of shapes and `find`, see
+  [Queries](docs/upgrading-to-8.x.md#queries).
+- **objection:** Model filters (`static filters`, `applyFilter()`,
+  `allowFilter()`, `QueryFilters`) are removed; controllers declare allowed
+  filters in `filters` with `defineFilter()`, `defineTextFilter()` (matching
+  `%` and `_` literally) and `defineDateRangeFilter()`, and undeclared filters
+  answer 400.
+- **objection:** Lists accept only `filter`, `order` and `range` (whole numbers
+  from 0; `limit` and `offset` are removed), answer at most 1000 rows by
+  default (`maxRows` changes the limit), and `get :id` and `delete :id` read no
+  query parameters.
+- **objection:** Record actions (including `delete :id`) respond with 404 when
+  `where` of `find` leaves out the record, and default `post` and `patch :id`
+  handlers strip hidden properties (and `id` on `patch :id`) from the body.
+- **objection:** `defineUploads()` enforces each asset's `maxSize` and
+  `maxFiles` (default 100, responding with 413), accepts files only (other form
+  fields answer 400), and removes multer options and
+  `Storage#getUploadHandler()`.
+- **objection:** Models validate with Zod schemas instead of Ajv, throwing
+  `HttpError` (400) with Zod issue codes; `validate()` receives
+  `{ data, app, adapter, options }` and may be async, app formats use Zod
+  schemas in `createObjectionAdapter({ formats })`, unknown keywords, formats
+  and types throw on setup, and `Validator`, `compileJsonSchema()`,
+  `compileDitoSchema()`, `keywords` and `formats` are removed. See [Validation](docs/upgrading-to-8.x.md#validation).
+- **objection:** `patch: true` only makes top-level properties optional; nested
+  JSON objects are replaced as whole values and must include their required
+  properties.
+- **auth:** Locked TOTP and backup codes answer 429 with a `Retry-After` header
+  instead of 400.
+- **auth:** `createUsers()` takes all options of the users: `session.model`
+  replaces `session.modelClass` of the adapter, `credentials: true` with a
+  model that uses `CredentialMixin` replaces
+  `authentication.credentials.modelClass`, and the options of
+  `users.defineActions()` move to `createUsers()`, see
+  [Users](docs/upgrading-to-8.x.md#users).
+- **admin:** `api.users` is only the path of the users controller, `'users'`
+  by default, under which the admin requests the actions of
+  `users.defineActions()` by their names; the resources of `login`, `logout`,
+  `capabilities` and `self` are gone. See
+  [Admin](docs/upgrading-to-8.x.md#admin).
+- **admin:** The admin loads the user from `api.users.self` and authentication
+  features from `api.users.capabilities` instead of `api.users.session` and
+  `dito.authentication`; `session.logout()` resolves to `true` on any
+  successful request. See [Admin](docs/upgrading-to-8.x.md#admin).
+- **admin:** Times of day in `properties` of forms have `format: 'time'`
+  instead of `format: 'iso-time'`, without a zone.
+- **admin:** List scopes no longer send a `scope` query parameter; scopes with
+  `filter` send their filters.
+- **router:** `@ditojs/router` is no longer released, as `@ditojs/server`
+  routes requests with Hono.
+- **schema:** `discriminator: 'kind'` replaces `by: 'kind'` as the tag of
+  `variants`.
+- **schema:** The format `date-time` is `datetime`, and `format: 'password'`
+  is `type: 'password'`, also in the admin's `properties`. `iso-time`, `empty`
+  and `decimals: '*'` are gone, see
+  [Validation](docs/upgrading-to-8.x.md#validation).
+- **schema:** The formats and keywords of the admin that `@ditojs/schema` held
+  are part of `@ditojs/admin` and no longer exported for apps.
+
+### New
+
+- **server, objection:** Mixins take `resolveId`, and model controllers pass
+  their `model` to the functions of `authorize` and `resolveId` and to their
+  actions.
+- **server:** `@ditojs/server` provides `createHono()`, `createApi()`,
+  `defineController()`, `defineAction()`, `sendFile()` and `HttpError` on Hono,
+  with role and function lists in `authorize`, see
+  [Controllers](docs/guide/server/controllers.md).
+- **server:** Export `ErrorContext`, `HttpErrorBody` and `HttpErrorOptions`.
+- **app:** `Application` emits `after:setup` after `app.setup()` and exports
+  `RequestLocals` for request-scoped locals in `app.requestStorage`.
+- **objection:** `defineModelController()` accepts `uploads: true` (all assets
+  of the model) or an object using the same keys as the model's `assets` (data
+  paths, wildcards included, with `true` or overrides of `maxSize`, `maxFiles`
+  and `authorize`). `defineUploads()` remains for controllers without a model.
+- **objection:** `@ditojs/objection` provides `createObjectionAdapter()`,
+  `defineModelController()` and `defineUploads()`, see
+  [Adapter](docs/api/server/adapter.md).
+- **objection:** Plain-data shapes (`properties`, `with` including `true`,
+  `where`, `orderBy`, `query`) work in `query.find()`, `Model.find()`,
+  `static shapes` (named shapes, including functions),
+  `defineModelController()`, `defineListAction()`, `createQuery()`,
+  `fetchRecord()` and `fetchRecords()`, see
+  [Shapes](docs/guide/server/queries.md#shapes).
+- **objection:** Export `ModelDefinition`, `Relation`, `UserModelClass`,
+  `Shape`, `ModelShapes`, `Where`, `ListOptions`, `RecordOptions` and
+  `ValidateResult`.
+- **objection:** `validate()` can return a list of errors (`string` or
+  `{ message, path }`) to report issues at nested paths.
+- **auth, objection:** `users.defineActions()` resolves `self` to the
+  logged-in user in model controllers of the users' model, and
+  `users.isSelf` authorizes users for their own record there, so these
+  controllers need no `resolveId` and `authorize` function of their own. See
+  [Users](docs/guide/server/users.md).
+- **auth:** `@ditojs/auth` provides `createUsers()` with sessions, passwords,
+  passkeys, TOTP and `Session#refreshFingerprint()`, see
+  [Users](docs/guide/server/users.md).
+- **auth:** Export `SessionValue`, `PasskeysOptions`, `TotpOptions` and
+  `PasswordResetOptions`.
+- **admin:** `createAdmin()` returns its normalized `base` as `admin.base`, to
+  mount it with `hono.route(admin.base, admin)`. In development, it sets
+  `base` on the Vite config itself, so only `vite build` reads the `base` of
+  `defineAdminViteConfig()`.
+- **admin:** `createAdmin()` from `@ditojs/admin/server` serves the admin as a
+  Hono app (`dist` or `vite`), and `defineAdminViteConfig()` from
+  `@ditojs/admin/vite` defines its Vite config without loading the app.
+- **schema:** `@ditojs/schema` holds the keywords of model schemas, their types
+  and `convertSchema()`, which converts them to Zod schemas, also outside of
+  models, see [`convertSchema()`](docs/api/server/validation.md#convertschema).
+  `getImpliedType()` returns the type that the keywords of a schema imply.
+- **schema:** `pattern` and the pattern of `keys` take `RegExp` objects with
+  their flags, also in the admin's `pattern`.
+- **utils:** `hasMixin(target, mixin)` tells whether a class uses a mixin of `mixin()`.
+- **utils:** `parseDuration()` parses durations such as `'24h'`, `'1h30m'` or
+  `'2 days'` into milliseconds.
+
+### Fixes
+
+- **app:** Uploads that the client aborts no longer hang, file names keep only
+  safe extensions in their keys, and `AssetFile` reads typed arrays other than
+  `Uint8Array` correctly.
+- **objection:** Text filters qualify their columns with the table of the model
+  on databases other than PostgreSQL too.
+- **objection:** Graph writes validate the passwords of users, which they
+  stored unvalidated.
+- **objection:** `order=#id` and `order=#ref` answer 400 instead of 500, and
+  omitted properties stay omitted on cloned queries and with `range()`.
+- **objection:** `dito db:create_migration` uses the `tableName` of related
+  models and escapes string defaults.
+- **objection:** Model validation reads only own stored properties instead of
+  computed property getters.
+- **utils:** `setValueAtDataPath()`, `getValueAtDataPath()` and
+  `mergeDeeply()` ignore `__proto__`, which could change the prototype of all
+  objects.
+
 ## 7.3.0 (2026-12-17)
 
 ### Behaviour changes
