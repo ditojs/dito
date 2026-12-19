@@ -15,7 +15,8 @@ describe('QueryBuilder: chainable configuration methods', () => {
 describe('QueryBuilder: write queries in other databases', () => {
   class Ingredient extends Model {
     static properties = {
-      name: { type: 'string' }
+      name: { type: 'string' },
+      secret: { type: 'string' }
     }
   }
 
@@ -26,6 +27,35 @@ describe('QueryBuilder: write queries in other databases', () => {
       models: { Ingredient }
     }
   )
+
+  it('preserves omits across clone() and omits range() results', async () => {
+    const query = Ingredient.query().omit('secret')
+    const single = await query
+      .clone()
+      .first()
+      .resolve(
+        Ingredient.fromJson(
+          { name: 'a', secret: 'x' },
+          { skipValidation: true }
+        )
+      )
+    expect(single!.toJSON()).toEqual({ name: 'a' })
+
+    const page = (await query.clone().resolve({
+      results: [
+        Ingredient.fromJson(
+          { name: 'b', secret: 'y' },
+          { skipValidation: true }
+        )
+      ],
+      total: 1
+    })) as unknown as { results: Ingredient[]; total: number }
+    expect(page.total).toBe(1)
+    expect(page.results[0].toJSON()).toEqual({ name: 'b' })
+
+    expect(await query.clone().first().resolve(undefined)).toBeUndefined()
+    expect(await query.clone().delete().resolve(3)).toBe(3)
+  })
 
   it('truncates without PostgreSQL specific options', () => {
     // Outside of PostgreSQL, `truncate()` returns the query builder itself:

@@ -13,6 +13,7 @@ type Seed =
   OrArrayOf<PlainObject> | ((models: ObjectionAdapter['models']) => unknown)
 
 export async function seed(adapter: ObjectionAdapter) {
+  await adapter.app.setup()
   const seedDir = path.join(adapter.app.basePath, 'seeds')
   const files = await fs.readdir(seedDir)
   const seeds: {

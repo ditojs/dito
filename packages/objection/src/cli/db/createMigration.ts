@@ -169,8 +169,9 @@ async function collectModelTables(
             isArray(_default) || isObject(_default)
               ? JSON.stringify(_default)
               : _default
-          if (isString(value)) {
-            value = `'${value}'`
+          if (typeof value === 'string') {
+            const escaped = value.replace(/\\/g, '\\\\').replace(/'/g, `\\'`)
+            value = `'${escaped}'`
           }
         }
         statement.push(`defaultTo(${value})`)
@@ -189,7 +190,7 @@ async function collectModelTables(
             statement.push(
               '\n',
               `references('${adapter.normalizeIdentifier(toProperty)}')`,
-              `inTable('${adapter.normalizeIdentifier(toClass)}')`,
+              `inTable('${getTableName(adapter, toClass)}')`,
               // Only relations that aren't owners of their data should cascade
               // on delete.
               // TODO: Find the reverse relation of this in the other class and
@@ -223,10 +224,10 @@ async function collectThroughTables(
 ) {
   const { relations } = modelClass.definition
   for (const relation of Object.values<PlainObject>(relations)) {
-    const { from, to, inverse } = relation
+    const { from, to, inverse, through } = relation
     // Setting up the models validated their relations:
     const relationClass = getRelationClass(relation.relation)!
-    if (isThroughRelationClass(relationClass) && !inverse) {
+    if (isThroughRelationClass(relationClass) && !inverse && !through) {
       // TODO: Support composite keys for foreign references:
       // Use `asArray(from)`, `asArray(to)`
       const [fromClass, fromProperty] = from?.split('.') || []
@@ -245,15 +246,21 @@ async function collectThroughTables(
       statements.push(deindent`
         table.integer('${fromId}').unsigned().index()
           .references('${adapter.normalizeIdentifier(fromProperty)}')\\
-          .inTable('${adapter.normalizeIdentifier(fromClass)}')\\
+          .inTable('${getTableName(adapter, fromClass)}')\\
           .onDelete('CASCADE')`)
       statements.push(deindent`
         table.integer('${toId}').unsigned().index()
           .references('${adapter.normalizeIdentifier(toProperty)}')\\
-          .inTable('${adapter.normalizeIdentifier(toClass)}')\\
+          .inTable('${getTableName(adapter, toClass)}')\\
           .onDelete('CASCADE')`)
     }
   }
+}
+
+function getTableName(adapter: ObjectionAdapter, modelName: string) {
+  return adapter.normalizeIdentifier(
+    adapter.getModel(modelName)?.tableName ?? modelName
+  )
 }
 
 // Ensure that we have 2 places for each of the date segments.

@@ -611,6 +611,32 @@ describe('users of Objection models', () => {
     expect(await source.findById('0')).toBe(null)
     expect(await source.findById('none')).toBe(null)
   })
+
+  it('validates passwords on graph writes', async () => {
+    await expect(
+      Member.query().insertGraph({ username: 'short', password: '123' })
+    ).rejects.toMatchObject({
+      status: 400,
+      errors: { password: expect.any(Array) }
+    })
+    await expect(
+      Member.query().patchGraph({ id: ada.id, password: '123' })
+    ).rejects.toMatchObject({
+      status: 400,
+      errors: { password: expect.any(Array) }
+    })
+    const created = await Member.query().insertGraphAndFetch({
+      username: 'graphuser',
+      password: 'valid password'
+    })
+    expect(await created.$verifyPassword('valid password')).toBe(true)
+    await Member.query().patchGraph({
+      id: created.id,
+      password: 'updated password'
+    })
+    const updated = await Member.query().findById(created.id)
+    expect(await updated!.$verifyPassword('updated password')).toBe(true)
+  })
 })
 
 describe('createUsers() without models to store in', () => {

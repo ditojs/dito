@@ -392,6 +392,28 @@ describe('convertSchema()', () => {
         { path: ['title'], code: 'custom', message: 'is required' }
       ])
     })
+
+    it('keeps required properties on nested JSON objects during patches', () => {
+      const nestedSchema = {
+        type: 'object',
+        properties: {
+          title: { type: 'string', required: true },
+          meta: {
+            type: 'object',
+            properties: {
+              author: { type: 'string', required: true }
+            }
+          }
+        }
+      }
+      expect(validate(nestedSchema, {}, { patch: true })).toEqual([])
+      expect(
+        validate(nestedSchema, { meta: { author: 'Ada' } }, { patch: true })
+      ).toEqual([])
+      expect(validate(nestedSchema, { meta: {} }, { patch: true })).toEqual([
+        { path: ['meta', 'author'], code: 'custom', message: 'is required' }
+      ])
+    })
   })
 
   describe('defaults', () => {

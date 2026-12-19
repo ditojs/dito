@@ -163,4 +163,65 @@ describe('recountAssets() with storages that cannot list their keys', () => {
       `Unable to list the keys of storage 'unlisted'.`
     )
   })
+
+  it('sets up storages and models before recounting on an uninitialized adapter', async () => {
+    class SetupStorage extends Storage {
+      ready = false
+
+      override async setup() {
+        this.ready = true
+      }
+
+      override async _listKeys() {
+        if (!this.ready) throw new Error('Storage not initialized')
+        return []
+      }
+    }
+
+    class Photo extends Model {
+      static properties = {
+        file: { type: 'object', nullable: true }
+      }
+
+      static assets = {
+        file: { storage: 'setup' }
+      }
+    }
+
+    class FreshAsset extends AssetMixin(Model) {}
+
+    const freshAdapter = createObjectionAdapter(
+      new Application({ config: { log: { silent: true } } }),
+      {
+        knex: {
+          client: 'better-sqlite3',
+          connection: { filename: ':memory:' },
+          useNullAsDefault: true
+        },
+        models: { Photo, Asset: FreshAsset }
+      }
+    )
+    const storage = new SetupStorage(freshAdapter.app, 'setup', {})
+    freshAdapter.app.addStorage(storage)
+    await freshAdapter.knex.schema
+      .createTable('Photo', table => {
+        table.increments('id')
+        table.json('file')
+      })
+      .createTable('Asset', table => {
+        table.increments('id')
+        table.string('key')
+        table.json('file')
+        table.string('storage')
+        table.integer('count')
+        table.string('model')
+        table.string('dataPath')
+        table.timestamp('createdAt')
+        table.timestamp('updatedAt')
+      })
+    expect(storage.ready).toBe(false)
+    expect(await recountAssets(freshAdapter)).toBe(true)
+    expect(storage.ready).toBe(true)
+    await freshAdapter.knex.destroy()
+  })
 })

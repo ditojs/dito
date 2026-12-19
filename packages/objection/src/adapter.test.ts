@@ -8,6 +8,7 @@ import {
   type ObjectionAdapterOptions
 } from './ObjectionAdapter.ts'
 import { Model, type ModelRelations } from './models/index.ts'
+import { getRecordId } from './getRecordId.ts'
 import * as bundledModels from './test/bundledModels.ts'
 import { createTestKnex, isSQLiteTest } from '../../../tests/utils/test-knex.ts'
 import type { PlainObject, SchemaObject } from './types.ts'
@@ -697,6 +698,41 @@ describe('ObjectionAdapter', () => {
       await withPostgresAdapter(undefined, types => {
         expect(types.getTypeParser(NUMERIC)('1.5')).toBe('1.5')
       })
+    })
+  })
+
+  describe('getRecordId()', () => {
+    it('throws ModelValidation when id properties are missing', () => {
+      createAdapter({ models: { Ingredient } })
+      expect(() => getRecordId(Ingredient, {} as any)).toThrow(
+        'The provided data for the Ingredient model is not valid'
+      )
+    })
+  })
+
+  describe('transact()', () => {
+    it('preserves c.var.logger in app.logger inside transact()', async () => {
+      const adapter = createAdapter({
+        knex: createTestKnex(),
+        models: { Ingredient }
+      })
+      const requestLogger = adapter.app.logger.child({ requestId: 'req-1' })
+      const vars: Record<string, any> = {
+        database: adapter.knex,
+        logger: requestLogger
+      }
+      const c = {
+        var: vars,
+        set: (key: string, value: unknown) => {
+          vars[key] = value
+        }
+      } as any
+      let seenLogger: unknown
+      await adapter.transact!(c, async () => {
+        seenLogger = adapter.app.logger
+      })
+      expect(seenLogger).toBe(requestLogger)
+      await adapter.knex.destroy()
     })
   })
 })

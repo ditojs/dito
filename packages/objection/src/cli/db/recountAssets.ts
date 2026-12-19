@@ -5,6 +5,7 @@ export async function recountAssets(
   adapter: ObjectionAdapter,
   ...args: string[]
 ) {
+  await adapter.app.setup()
   const dryRun = args.includes('--dry-run')
   const { changed, missing, lost } = await adapter.recountAssets({ dryRun })
   for (const { asset, count } of changed) {

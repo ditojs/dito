@@ -1,4 +1,5 @@
 import { describe, expectTypeOf, it } from 'vitest'
+import type { AssetFileObject } from '@ditojs/app'
 import type { FromModel, SerializedModel } from '@ditojs/objection'
 import { Model } from '@ditojs/objection'
 import type * as models from './from-model-models'
@@ -131,10 +132,10 @@ describe('FromModel — properties', () => {
     const _sample: Pick<Sample, 'required'> = {}
   })
 
-  it('maps model names through the registry, other types to unknown', () => {
+  it('maps model names through the registry, asset to AssetFileObject, and other types to unknown', () => {
     expectTypeOf<Sample['book']>().toEqualTypeOf<Book | undefined>()
+    expectTypeOf<Sample['asset']>().toEqualTypeOf<AssetFileObject | undefined>()
     expectTypeOf<Sample['unknownModel']>().toEqualTypeOf<unknown>()
-    expectTypeOf<Sample['asset']>().toEqualTypeOf<unknown>()
   })
 
   it('maps model names to unknown without a registry', () => {
@@ -149,9 +150,9 @@ describe('FromModel — properties', () => {
 
   it('narrows unknown types in the interface', () => {
     interface Narrowed extends FromModel<typeof Sample, typeof models> {
-      asset?: { key: string }
+      unknownModel?: { key: string }
     }
-    expectTypeOf<Narrowed['asset']>().toEqualTypeOf<
+    expectTypeOf<Narrowed['unknownModel']>().toEqualTypeOf<
       { key: string } | undefined
     >()
   })

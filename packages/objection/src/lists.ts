@@ -148,7 +148,13 @@ function applyOrder(query: QueryBuilder<Model, any>, value: any) {
       // tell the values of hidden ones, e.g. `hash`:
       const modelClass = query.modelClass()
       const property = modelClass.getProperty(propertyName)
-      if (!property || property.hidden || property.computed) {
+      if (
+        !property ||
+        property.hidden ||
+        property.computed ||
+        propertyName === modelClass.uidProp ||
+        propertyName === modelClass.uidRefProp
+      ) {
         throw new QueryBuilderError(
           `Invalid order property: '${propertyName}'.`
         )
