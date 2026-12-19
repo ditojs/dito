@@ -95,6 +95,57 @@ describe('createHonoMiddleware()', () => {
     )
   })
 
+  it('keeps CORS headers on 304 responses', async () => {
+    const app = hono({
+      cors: { origin: 'https://a.test', credentials: true },
+      etag: true
+    })
+    const first = await app.request('/', {
+      headers: { Origin: 'https://a.test' }
+    })
+    expect(first.status).toBe(200)
+    const second = await app.request('/', {
+      headers: {
+        'Origin': 'https://a.test',
+        'If-None-Match': first.headers.get('ETag')!
+      }
+    })
+    expect(second.status).toBe(304)
+    expect(second.headers.get('Access-Control-Allow-Origin')).toBe(
+      'https://a.test'
+    )
+    expect(second.headers.get('Access-Control-Allow-Credentials')).toBe('true')
+    expect(second.headers.get('Access-Control-Expose-Headers')).toBe(
+      'Dito-Record-Version,Dito-Record-Graph'
+    )
+  })
+
+  it('merges an app’s `retainedHeaders` into 304 responses', async () => {
+    const app = hono({
+      cors: { origin: 'https://a.test' },
+      etag: { retainedHeaders: ['X-Custom'] }
+    })
+    app.get('/custom', c => {
+      c.header('X-Custom', 'kept')
+      return c.text('text')
+    })
+    const first = await app.request('/custom', {
+      headers: { Origin: 'https://a.test' }
+    })
+    expect(first.status).toBe(200)
+    const second = await app.request('/custom', {
+      headers: {
+        'Origin': 'https://a.test',
+        'If-None-Match': first.headers.get('ETag')!
+      }
+    })
+    expect(second.status).toBe(304)
+    expect(second.headers.get('Access-Control-Allow-Origin')).toBe(
+      'https://a.test'
+    )
+    expect(second.headers.get('X-Custom')).toBe('kept')
+  })
+
   it('throws for `cors` credentials without allowed origins', () => {
     expect(() => createHonoMiddleware({ cors: { credentials: true } })).toThrow(
       `Unable to allow credentials for any origin`
