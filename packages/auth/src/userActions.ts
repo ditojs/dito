@@ -85,6 +85,16 @@ export function defineUserActions<U extends AuthUser>({
   const hasTotp = async (user: U) =>
     !!(await credentials.findFirst(user, 'totp'))
 
+  // The app has users with TOTP, but not its option:
+  const reportMissingTotp = (context: RequestContext) =>
+    context.onError(
+      extendContext(context, {
+        error: new Error(
+          'Unable to authenticate users with TOTP without the `totp` option.'
+        )
+      })
+    )
+
   const completeLogin = async (context: RequestContext, user: U) => {
     await login(source, user)
     const session = getSession(context)
@@ -124,7 +134,10 @@ export function defineUserActions<U extends AuthUser>({
         const user = await verifyLogin(source, username, password)
         if (!user) throw createAuthError('Password or username is incorrect')
         if (await hasTotp(user)) {
-          if (!totp) throw createAuthError('Password or username is incorrect')
+          if (!totp) {
+            await reportMissingTotp(context)
+            throw createAuthError('Password or username is incorrect')
+          }
           // The login completes with a code, through `POST login-code`.
           const session = getSession(context)
           session.value.pendingLogin = {
@@ -175,7 +188,10 @@ export function defineUserActions<U extends AuthUser>({
         } else if (!(await source.verifyPassword(user, password))) {
           throw createAuthError('Password is incorrect')
         } else if (await hasTotp(user)) {
-          if (!totp) throw createAuthError('Password is incorrect')
+          if (!totp) {
+            await reportMissingTotp(context)
+            throw createAuthError('Password is incorrect')
+          }
           if (!code) return { codeRequired: true }
           await totp.verifyCode(user, code)
         }
