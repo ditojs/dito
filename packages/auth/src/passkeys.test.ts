@@ -259,6 +259,18 @@ describe('passkeys()', () => {
     ).toBe(204)
   })
 
+  it('clears pending registration challenges when another user logs in', async () => {
+    await client.post('/admins/login', { username: 'ada', password: 'secret' })
+    await client.post('/admins/passkey-options')
+    await client.post('/admins/login', { username: 'bob', password: 'secret' })
+    expect(
+      await client.post('/admins/passkeys', answer('key-ada'))
+    ).toMatchObject({
+      status: 400,
+      data: { message: 'Missing or expired passkey challenge' }
+    })
+  })
+
   it('needs a login and confirmed access', async () => {
     expect((await client.get('/admins/passkeys')).status).toBe(401)
     expect((await client.post('/admins/passkey-options')).status).toBe(401)

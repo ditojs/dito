@@ -98,6 +98,10 @@ export function defineUserActions<U extends AuthUser>({
   const completeLogin = async (context: RequestContext, user: U) => {
     await login(source, user)
     const session = getSession(context)
+    delete session.value.pendingLogin
+    delete session.value.pendingTotp
+    delete session.value.registrationChallenge
+    delete session.value.authenticationChallenge
     try {
       session.confirmAccess(user, reconfirmAfter)
       await afterLogin?.(extendContext(context, { user }))
@@ -309,7 +313,6 @@ export function defineUserActions<U extends AuthUser>({
             throw createAuthError('Code is incorrect')
           }
           await totp.verifyCode(user, context.data.code)
-          delete session.value.pendingLogin
           return completeLogin(context, user)
         }
       }),

@@ -30,6 +30,7 @@ describe('verifyLogin()', () => {
   it('resolves to null for wrong passwords', async () => {
     expect(await verifyLogin(admins, 'ada', 'wrong')).toBe(null)
     expect(await verifyLogin(admins, 'ada', 1234)).toBe(null)
+    expect(await verifyLogin(admins, 'ada', Object.create(null))).toBe(null)
   })
 
   it('compares unknown users like known ones', async () => {

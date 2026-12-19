@@ -47,10 +47,10 @@ export function createTotp({
   if (!issuer) throw new Error('Unable to use TOTP without a `name`.')
   if (!key) throw new Error('Unable to use TOTP without a secret.')
   // Accept the previous and the next code too, for clocks that drift.
-  function getCodeStep(secret: string, code: unknown) {
+  function getCodeStep(secret: string, code: string) {
     const totp = new TOTP({ issuer, secret })
     const timestamp = Date.now()
-    const delta = totp.validate({ token: `${code}`, timestamp, window: 1 })
+    const delta = totp.validate({ token: code, timestamp, window: 1 })
     return delta !== null ? totp.counter({ timestamp }) + delta : null
   }
 
@@ -80,7 +80,8 @@ export function createTotp({
         throw createConflictError()
       }
       const { secret } = pendingTotp
-      const step = getCodeStep(secret, code)
+      const token = normalizeCode(code)
+      const step = token !== null ? getCodeStep(secret, token) : null
       // Wrong codes don't count, as the user already knows the secret.
       if (step === null) throw createAuthError('Code is incorrect')
       const backupCodes = Array.from({ length: backupCodeCount }, () => {
@@ -123,8 +124,9 @@ export function createTotp({
             return { isValid: false, isLocked: true }
           }
           const secret = decrypt(key, data.secret, identifier)
-          const step = getCodeStep(secret, code)
-          const hash = hashBackupCode(key, code)
+          const token = normalizeCode(code)
+          const step = token !== null ? getCodeStep(secret, token) : null
+          const hash = token !== null ? hashBackupCode(key, token) : null
           // Each code is accepted once, and backup codes are removed.
           const isTotpCode = step !== null && step > data.step
           const isBackupCode = !isTotpCode && data.backupCodes.includes(hash)
@@ -188,10 +190,16 @@ function decrypt(key: string, value: string, identifier: string) {
   ]).toString('utf8')
 }
 
+function normalizeCode(code: unknown) {
+  return typeof code === 'string' || typeof code === 'number'
+    ? `${code}`
+    : null
+}
+
 // Backup codes are random, so a fast hash suffices. Keyed with the secret, a
 // leaked database alone doesn't allow guessing them.
-function hashBackupCode(key: string, code: unknown) {
+function hashBackupCode(key: string, code: string) {
   return createHmac('sha256', deriveKey(key, 'backup-code'))
-    .update(`${code}`.toLowerCase().replace(/[^0-9a-f]/g, ''))
+    .update(code.toLowerCase().replace(/[^0-9a-f]/g, ''))
     .digest('hex')
 }
