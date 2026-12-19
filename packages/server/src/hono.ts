@@ -169,12 +169,12 @@ function createLoggerMiddleware(logger: Logger): MiddlewareHandler<DitoEnv> {
     // Send the id along, so that reports of problems can name it:
     c.header('X-Request-Id', requestId)
     await next()
-    // Only log the requests of APIs, not those of files:
+    // Only log the requests of APIs and the failed ones, not those of files:
     const { action, user } = c.var
-    if (action !== undefined) {
+    const { status } = c.res
+    if (action !== undefined || status >= 400) {
       // Leave out the query, as tokens travel in it:
       const { method, path } = c.req
-      const { status } = c.res
       const durationMs = Math.round(performance.now() - start)
       requestLogger.info(
         {

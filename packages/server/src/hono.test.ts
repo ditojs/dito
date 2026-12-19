@@ -286,7 +286,6 @@ describe('createHono()', () => {
       const hono = createLoggedHono(logs)
       await hono.request('http://localhost/api/orders')
       await hono.request('http://localhost/api/orders/broken')
-      await hono.request('http://localhost/missing')
       expect(logs).toEqual([
         {
           requestId: expect.any(String),
@@ -306,6 +305,22 @@ describe('createHono()', () => {
         expect.objectContaining({ path: '/api/orders/broken', status: 500 })
       ])
       expect(logs[2].requestId).not.toBe(logs[0].requestId)
+    })
+
+    it('logs failed requests outside of APIs, not successful ones', async () => {
+      const logs: any[] = []
+      const hono = createLoggedHono(logs)
+      hono.get('/file.txt', c => c.text('file'))
+      await hono.request('http://localhost/file.txt')
+      expect(logs).toEqual([])
+      await hono.request('http://localhost/missing')
+      expect(logs).toEqual([
+        expect.objectContaining({
+          method: 'GET',
+          path: '/missing',
+          status: 404
+        })
+      ])
     })
 
     it('logs errors with the id that the response carries', async () => {

@@ -123,11 +123,11 @@ to set `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-For` itself, as
 clients could otherwise send their own. Add routes and middleware of your own
 as on any Hono app.
 
-With `logger`, the app logs each request of its APIs with the method, path,
-status and duration, and handlers get a `logger` that adds the id of the
-request to what they log. Errors are logged with it too, and each response
-carries the id in the `X-Request-Id` header, so that reports of problems can
-name it. Pass the logger of the application:
+With `logger`, the app logs each request of its APIs and each failed one, such
+as unknown paths, with the method, path, status and duration, and handlers get
+a `logger` that adds the id of the request to what they log. Errors are logged
+with it too, and each response carries the id in the `X-Request-Id` header, so
+that reports of problems can name it. Pass the logger of the application:
 
 ```js
 const hono = createHono({ logger: app.logger })
