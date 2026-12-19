@@ -178,6 +178,52 @@ describe('createHono()', () => {
     }
   })
 
+  it('sends the message and data of exposed errors', async () => {
+    const reported: unknown[] = []
+    const hono = createHono({
+      onError: ({ error }) => {
+        reported.push(error)
+      }
+    })
+    // Errors of `@ditojs/app` carry these properties:
+    const fail = (status: number, expose?: boolean) => () => {
+      throw Object.assign(new Error('boom'), {
+        status,
+        expose,
+        data: { code: 'X' }
+      })
+    }
+    hono.get('/invalid', fail(400, true))
+    hono.get('/hidden', fail(503, false))
+    hono.get('/unavailable', fail(503, true))
+    // Errors of other libraries don't say whether their data is for clients:
+    hono.get('/other', fail(400))
+    const answer = async (path: string) => {
+      const response = await hono.request(`http://localhost/${path}`)
+      return { status: response.status, body: await response.json() }
+    }
+    expect(await answer('invalid')).toEqual({
+      status: 400,
+      body: { message: 'boom', status: 400, code: 'X' }
+    })
+    expect(reported).toEqual([])
+    expect(await answer('hidden')).toEqual({
+      status: 503,
+      body: { message: 'Service Unavailable', status: 503 }
+    })
+    expect(reported).toHaveLength(1)
+    expect(await answer('unavailable')).toEqual({
+      status: 503,
+      body: { message: 'boom', status: 503, code: 'X' }
+    })
+    expect(reported).toHaveLength(2)
+    expect(await answer('other')).toEqual({
+      status: 400,
+      body: { message: 'boom', status: 400 }
+    })
+    expect(reported).toHaveLength(3)
+  })
+
   describe('with `logger`', () => {
     // Collects what the loggers of the requests log, with their bindings:
     function createLogger(logs: object[], bindings = {}): Logger {

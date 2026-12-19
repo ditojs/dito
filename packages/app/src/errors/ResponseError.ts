@@ -4,10 +4,10 @@ import type { PlainObject } from '../types.ts'
 export class ResponseError extends Error {
   declare status: number
   /**
-   * Whether the message and data are meant for the client. With `false`, the
-   * client receives a generic message.
+   * Whether the message and data are meant for the client, by default only
+   * below status 500. Otherwise the client receives a generic message.
    */
-  declare expose?: boolean
+  declare expose: boolean
   /** Additional error data, e.g. its `code`, sent along with the message. */
   declare data?: Record<string, unknown>
 
@@ -45,9 +45,7 @@ export class ResponseError extends Error {
     super(message, cause ? { cause } : {})
     this.status = status
     // Whether the message is meant for the client, as in `http-errors`:
-    if (expose != null) {
-      this.expose = expose
-    }
+    this.expose = expose ?? status < 500
     if (Object.keys(data).length > 0) {
       this.data = data
     }
