@@ -25,6 +25,7 @@ const typeToKnex: Record<string, string> = {
   array: 'json',
   asset: 'json',
   color: 'string',
+  password: 'string',
   buffer: 'binary'
 }
 

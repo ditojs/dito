@@ -79,11 +79,11 @@ Nested forms of schema views can use `properties` too, see
 ## Properties
 
 The properties take the keywords of the server's models with the same
-meaning: `type` (`string`, `number`, `integer`, `boolean`, `date`,
-`datetime`, `timestamp`, `asset`, `object`, `array`), `nullable`,
+meaning: `type` (`string`, `password`, `number`, `integer`, `boolean`,
+`date`, `datetime`, `timestamp`, `asset`, `object`, `array`), `nullable`,
 `required`, `default`, `minimum`, `maximum`, `range`, `decimals`,
 `minLength`, `maxLength`, `pattern`, `minItems`, `maxItems`, `enum` and
-`format` (`email`, `hostname`, `password`, `uri` and `iso-time`). Objects
+`format` (`email`, `hostname`, `uri` and `time`). Objects
 hold `properties`, and arrays hold `items`. The admin validates them as the
 server does, so the same properties can describe the model and the form,
 except that required arrays need one item, see
@@ -119,7 +119,7 @@ dates, and for all `nullable` values. Values that aren't `nullable` get their
 number is cleared to type another one. Numbers and dates without a `default`
 thus save `null`, and the server's validation decides.
 
-Times of day are strings with `format: 'iso-time'`, e.g. `'14:30:00'`, which
+Times of day are strings with `format: 'time'`, e.g. `'14:30:00'`, which
 `DitoTimeField` edits.
 
 ## Widgets

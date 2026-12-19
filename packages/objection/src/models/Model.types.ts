@@ -1288,7 +1288,7 @@ type ValueTypeForSchema<$Schema, $Models, $IsRoot> = $Schema extends {
           : unknown
 
 type ValueTypeForSchemaType<$Name, $Schema, $Models, $IsRoot> = $Name extends
-  'string' | 'text' | 'color'
+  'string' | 'text' | 'color' | 'password'
   ? string
   : $Name extends 'number' | 'integer'
     ? number
@@ -1341,8 +1341,10 @@ type ObjectTypeForSchema<$Schema, $Models> = $Schema extends {
       ? { [_ in K]?: ValuesType<$Schema, $Models> }
       : Record<string, ValuesType<$Schema, $Models>>
 
-type VariantTag<$Schema> = $Schema extends { by: infer B extends string }
-  ? B
+type VariantTag<$Schema> = $Schema extends {
+  discriminator: infer D extends string
+}
+  ? D
   : 'type'
 
 type HasValues<$Schema> = $Schema extends { values: unknown } ? true : false

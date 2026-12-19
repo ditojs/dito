@@ -37,7 +37,7 @@ class Book extends Model {
     spine: { ...block, nullable: true },
     // Variants by another tag:
     cover: {
-      by: 'kind',
+      discriminator: 'kind',
       variants: {
         image: { properties: { url: { type: 'string' } } },
         color: { properties: { color: { type: 'string' } } }

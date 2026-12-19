@@ -74,6 +74,13 @@ describe('convertSchema()', () => {
       }
     })
 
+    it('accepts strings for the password type', () => {
+      expect(validate({ type: 'password' }, 'open sesame')).toEqual([])
+      expect(validate({ type: 'password' }, 1)).toEqual([
+        { path: [], code: 'invalid_type', message: 'must be a string' }
+      ])
+    })
+
     it('accepts buffers for the buffer type', () => {
       expect(validate({ type: 'buffer' }, Buffer.from('%PDF'))).toEqual([])
       expect(validate({ type: 'buffer' }, '%PDF')).toEqual([
@@ -229,9 +236,29 @@ describe('convertSchema()', () => {
         { path: [], code: 'custom', message: 'must be a whole number' }
       ])
       expect(validate({ type: 'number', decimals: 2 }, 1e-7)).toHaveLength(1)
-      expect(validate({ type: 'number', decimals: '*' }, 1.255)).toEqual([])
       expect(() => convertSchema({ type: 'number', decimals: -1 })).toThrow(
         'Invalid decimals: -1.'
+      )
+      expect(() => convertSchema({ type: 'number', decimals: '*' })).toThrow(
+        'Invalid decimals: "*".'
+      )
+    })
+
+    it('validates `pattern` as a string or a regular expression', () => {
+      expect(validate({ pattern: '^\\p{Lu}+$' }, 'ÄB')).toEqual([])
+      expect(validate({ pattern: /^[a-z]+$/i }, 'Dune')).toEqual([])
+      expect(validate({ pattern: /^[a-z]+$/i }, 'Dune 2')).toEqual([
+        {
+          path: [],
+          code: 'invalid_format',
+          message: 'must match pattern "/^[a-z]+$/i"'
+        }
+      ])
+      expect(() => convertSchema({ pattern: /a/g })).toThrow(
+        `Invalid pattern: '/a/g'.`
+      )
+      expect(() => convertSchema({ keys: /a/y, values: true })).toThrow(
+        `Invalid pattern: '/a/y'.`
       )
     })
 
@@ -263,7 +290,14 @@ describe('convertSchema()', () => {
       ])
       expect(validate({ format: 'uri' }, 'https://example.com')).toEqual([])
       expect(validate({ format: 'date' }, '2026-10-20')).toEqual([])
-      expect(validate({ format: 'date-time' }, '2026-10-20')).toHaveLength(1)
+      expect(validate({ format: 'datetime' }, '2026-10-20')).toHaveLength(1)
+      expect(
+        validate({ format: 'datetime' }, '2026-10-20T14:30:00+02:00')
+      ).toEqual([])
+      expect(validate({ format: 'time' }, '14:30:00')).toEqual([])
+      expect(validate({ format: 'time' }, '14:30:00Z')).toEqual([
+        { path: [], code: 'invalid_format', message: 'must be a valid time' }
+      ])
       expect(validate({ format: 'hostname' }, 'example.com')).toEqual([])
     })
 
@@ -291,10 +325,6 @@ describe('convertSchema()', () => {
       expect(validate({ type: 'color' }, 'orange')).toEqual([
         { path: [], code: 'invalid_format', message: 'must be a hex color' }
       ])
-      expect(validate({ format: 'empty' }, '')).toEqual([])
-      expect(validate({ format: 'empty' }, 'milk')).toEqual([
-        { path: [], code: 'too_big', message: 'must be empty' }
-      ])
     })
 
     it('validates the formats it receives together with other checks', () => {
@@ -312,11 +342,14 @@ describe('convertSchema()', () => {
       ])
     })
 
-    it('rejects unknown formats', () => {
-      expect(() => convertSchema({ format: 'isbn' })).toThrow(
-        `Unknown format 'isbn'.`
-      )
-    })
+    it.for(['isbn', 'date-time', 'iso-time', 'empty', 'password'])(
+      'rejects the unknown format %s',
+      format => {
+        expect(() => convertSchema({ format })).toThrow(
+          `Unknown format '${format}'.`
+        )
+      }
+    )
   })
 
   describe('required', () => {
@@ -467,6 +500,8 @@ describe('convertSchema()', () => {
     it('validates maps with `keys` and `values`', () => {
       const axes = { keys: '^\\w{4}$', values: { type: 'number' } }
       expect(validate(axes, { wght: 400, wdth: 100 })).toEqual([])
+      expect(validate({ ...axes, keys: /^[A-Z]{4}$/i }, { WGHT: 400 }))
+        .toEqual([])
       expect(validate(axes, { weight: 400 })).toEqual([
         {
           path: ['weight'],
@@ -643,9 +678,9 @@ describe('convertSchema()', () => {
       ])
     })
 
-    it('reads the tag from `by`', () => {
+    it('reads the tag from `discriminator`', () => {
       const edition = {
-        by: 'format',
+        discriminator: 'format',
         variants: {
           print: { properties: { pages: { type: 'integer' } } },
           audio: { properties: { minutes: { type: 'integer' } } }
@@ -653,6 +688,16 @@ describe('convertSchema()', () => {
       }
       expect(validate(edition, { format: 'audio', minutes: 60 })).toEqual([])
       expect(validate(edition, { format: 'audio', pages: 60 })).toHaveLength(1)
+      expect(() =>
+        convertSchema({ ...edition, discriminator: { propertyName: 'format' } })
+      ).toThrow(
+        `Invalid discriminator: '{"propertyName":"format"}', name the tag ` +
+        'property with a string.'
+      )
+      expect(() => convertSchema({ ...edition, discriminator: '' })).toThrow(
+        `Invalid discriminator: '""', name the tag ` +
+        'property with a string.'
+      )
     })
 
     it('keeps the tag required in patches', () => {
@@ -886,7 +931,7 @@ describe('convertSchema()', () => {
       [{ format: 'uri' }, 'here', 'invalid_format', 'must be a valid URL'],
       [{ format: 'uuid' }, '1', 'invalid_format', 'must be a valid UUID'],
       [
-        { format: 'date-time' },
+        { format: 'datetime' },
         '2026',
         'invalid_format',
         'must be a valid date and time'
@@ -954,7 +999,7 @@ describe('convertSchema()', () => {
     'allOf',
     'anyOf',
     'oneOf',
-    'discriminator',
+    'by',
     'const',
     'prefixItems',
     'additionalProperties',

@@ -704,6 +704,8 @@ export default defineAdminViteConfig({
 - Only the response of a list's own `resource` can hold the list as
   `{ results, total }`, also as part of the whole data of its view. Lists in
   the data of forms and further lists of views have to be arrays.
+- Times of day in `properties` of forms have `format: 'time'` instead of
+  `format: 'iso-time'`, which no longer accepts a zone, as on the server.
 
 ## Uploads
 
@@ -767,8 +769,11 @@ Invalid data throws the error of `createValidationError()` of
 - `$beforeValidate(jsonSchema, json, options)` can still change `json`, but a
   schema that it returns is ignored.
 - The built-in formats are those of [Formats](api/server/validation.md#formats),
-  where 7.x had all of `ajv-formats`. `time` takes no zone, and `iso-time`
-  takes an optional one.
+  where 7.x had all of `ajv-formats`. `time` takes no zone, and `date-time` is
+  `datetime`. `iso-time` and `empty` are gone: use `time` and `maxLength: 0`.
+  `format: 'password'` is `type: 'password'`, also in `properties` of forms in
+  the admin.
+- `decimals: '*'` is gone: leave `decimals` out.
 - `validate()` isn't called for `null` of `nullable` properties, and at the
   root of a model it gets a plain copy of the data, not the model instance.
 - `$validate()` and `fromJson()` take no Ajv options.
@@ -857,23 +862,23 @@ which describe objects, maps, variants and unions more directly. `type`,
 `nullable`, `required: true`, `default`, `enum`, `validate`, the checks of
 strings, numbers and arrays, `items` and `properties` stay. The others change:
 
-| 7.x                                                         | 8.x                                                                                                                                    |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `definitions`, `$ref: '#Address'`                           | A constant, `address`, spread where it's extended: `{ ...address, nullable: true }`                                                    |
-| `$ref` to the schema that contains it                       | A function: `items: () => section`                                                                                                     |
-| `allOf: [base, { properties }]`                             | `properties: { ...base.properties, ... }`                                                                                              |
-| `anyOf`, `oneOf`                                            | `union: [...]`                                                                                                                         |
-| `discriminator` and `oneOf` with `const` tags               | `variants: { print: { properties }, audio: { properties } }`, with `by` for other tags than `type`, and shared `properties` next to it |
-| `const: 'a'`                                                | `enum: ['a']`                                                                                                                          |
-| `prefixItems`, `items: false`                               | `tuple: [...]`, exactly these items; `items` next to it for further ones                                                               |
-| `additionalProperties: true`, `unevaluatedProperties: true` | `values: true`                                                                                                                         |
-| `additionalProperties: schema`                              | `values: schema`                                                                                                                       |
-| `patternProperties: { '^[a-z]+$': schema }`                 | `keys: '^[a-z]+$', values: schema`, without `properties`                                                                               |
-| `propertyNames: { enum: [...] }`                            | `keys: [...]`                                                                                                                          |
-| `required: ['title']`                                       | `required: true` on `title`                                                                                                            |
-| `instanceof: 'Buffer'`                                      | `type: 'buffer'`                                                                                                                       |
-| `multipleOf: 0.01`                                          | `decimals: 2`, or `validate`                                                                                                           |
-| `title`, `description`, `$comment`, `examples`, `$id`       | Comments in the code. `description` no longer becomes a comment in migrations.                                                         |
+| 7.x                                                         | 8.x                                                                                                                                                         |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `definitions`, `$ref: '#Address'`                           | A constant, `address`, spread where it's extended: `{ ...address, nullable: true }`                                                                         |
+| `$ref` to the schema that contains it                       | A function: `items: () => section`                                                                                                                          |
+| `allOf: [base, { properties }]`                             | `properties: { ...base.properties, ... }`                                                                                                                   |
+| `anyOf`, `oneOf`                                            | `union: [...]`                                                                                                                                              |
+| `discriminator` and `oneOf` with `const` tags               | `variants: { print: { properties }, audio: { properties } }`, with `discriminator: 'format'` for other tags than `type`, and shared `properties` next to it |
+| `const: 'a'`                                                | `enum: ['a']`                                                                                                                                               |
+| `prefixItems`, `items: false`                               | `tuple: [...]`, exactly these items; `items` next to it for further ones                                                                                    |
+| `additionalProperties: true`, `unevaluatedProperties: true` | `values: true`                                                                                                                                              |
+| `additionalProperties: schema`                              | `values: schema`                                                                                                                                            |
+| `patternProperties: { '^[a-z]+$': schema }`                 | `keys: '^[a-z]+$', values: schema`, without `properties`                                                                                                    |
+| `propertyNames: { enum: [...] }`                            | `keys: [...]`                                                                                                                                               |
+| `required: ['title']`                                       | `required: true` on `title`                                                                                                                                 |
+| `instanceof: 'Buffer'`                                      | `type: 'buffer'`                                                                                                                                            |
+| `multipleOf: 0.01`                                          | `decimals: 2`, or `validate`                                                                                                                                |
+| `title`, `description`, `$comment`, `examples`, `$id`       | Comments in the code. `description` no longer becomes a comment in migrations.                                                                              |
 
 The messages of the keywords of JSON Schema change to plain words: union
 failures report `must be one of the allowed values` instead of

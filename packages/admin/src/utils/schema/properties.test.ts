@@ -70,7 +70,7 @@ describe('getFormProperties()', () => {
       })
     })
 
-    it('adds the formats of the server', async () => {
+    it('adds the formats and the password type of the server', async () => {
       expect(
         await getProperties({
           email: { type: 'email' },
@@ -82,7 +82,7 @@ describe('getFormProperties()', () => {
         email: { type: 'string', format: 'email', nullable: true },
         website: { type: 'string', format: 'uri', nullable: true },
         host: { type: 'string', format: 'hostname', nullable: true },
-        password: { type: 'string', format: 'password', nullable: true }
+        password: { type: 'password', nullable: true }
       })
     })
 
@@ -155,11 +155,15 @@ describe('getFormProperties()', () => {
       })
     })
 
-    it('adds `decimals`', async () => {
+    it('adds `decimals` when they are numbers', async () => {
       expect(
-        await getProperties({ price: { type: 'number', decimals: 2 } })
+        await getProperties({
+          price: { type: 'number', decimals: 2 },
+          weight: { type: 'number', decimals: '*' }
+        })
       ).toEqual({
-        price: { type: 'number', decimals: 2, nullable: true }
+        price: { type: 'number', decimals: 2, nullable: true },
+        weight: { type: 'number', nullable: true }
       })
     })
   })
@@ -822,7 +826,7 @@ describe('written properties', () => {
 
     it('leave out passwords, which stay unchanged', () => {
       expect(
-        initialize({ secret: { type: 'string', format: 'password' } })
+        initialize({ secret: { type: 'password' } })
       ).toEqual({})
     })
 
@@ -834,7 +838,7 @@ describe('written properties', () => {
         rank: { type: 'integer' },
         awards: { type: 'array', items: { type: 'string' } },
         address: { type: 'object', properties: {} },
-        secret: { type: 'string', format: 'password' }
+        secret: { type: 'password' }
       }
       const values: Record<string, Data> = {}
       walkData(
@@ -910,6 +914,14 @@ describe('written properties', () => {
   })
 
   describe('validation', () => {
+    it('accepts unchanged required passwords', () => {
+      const properties = { secret: { type: 'password', required: true } }
+      expect(validate(properties, {})).toEqual(null)
+      expect(validate(properties, { secret: '' })).toEqual({
+        secret: [{ message: 'is required' }]
+      })
+    })
+
     it('checks the keywords of the server, also of callbacks', () => {
       expect(
         validate(
@@ -1311,7 +1323,7 @@ describe('written properties', () => {
       type: 'list',
       form: createForm({
         day: { type: 'date' },
-        time: { type: 'string', format: 'iso-time' },
+        time: { type: 'string', format: 'time' },
         title: { type: 'string' }
       })
     }

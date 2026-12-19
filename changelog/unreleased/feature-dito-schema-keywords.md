@@ -3,7 +3,7 @@
 - **objection:** Model schemas use Dito.js' own keywords instead of JSON
   Schema: `variants`, `union`, `tuple`, `keys` and `values`, functions for
   schemas that contain themselves, and `type: 'buffer'` replace `$ref`,
-  `definitions`, `allOf`, `anyOf`, `oneOf`, `discriminator`, `const`,
+  `definitions`, `allOf`, `anyOf`, `oneOf`, `discriminator` objects, `const`,
   `prefixItems`, `additionalProperties`, `patternProperties`, `required` lists
   and `instanceof`, which throw on setup. See
   [Keywords](../../docs/upgrading-to-8.x.md#keywords).

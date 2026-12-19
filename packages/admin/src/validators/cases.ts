@@ -185,6 +185,13 @@ export const keywords: Record<
       valid: ['ÄB'],
       invalid: ['äb'],
       message: 'must match pattern "^\\p{Lu}+$"'
+    },
+    {
+      // Regular expressions keep their flags:
+      setting: /^[a-z]+$/i,
+      valid: ['Dune'],
+      invalid: ['Dune 2'],
+      message: 'must match pattern "/^[a-z]+$/i"'
     }
   ],
   minItems: [

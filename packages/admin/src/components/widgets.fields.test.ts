@@ -55,7 +55,7 @@ const properties = {
   author: { type: 'object', relate: true },
   day: { type: 'date' },
   opensAt: { type: 'datetime' },
-  opensDaily: { type: 'string', format: 'iso-time' },
+  opensDaily: { type: 'string', format: 'time' },
   meetsAt: { type: 'datetime' },
   tint: { type: 'string' },
   shade: { type: 'object' },

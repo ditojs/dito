@@ -48,9 +48,9 @@ and types.
 ## Variants
 
 Data that comes in several shapes is described with `variants`, by the values
-of a tag property, `type` unless `by` names another one. A book's `edition` is
-either a print edition with `pages` or an audio edition with `minutes`, and
-both share the properties next to `variants`:
+of a tag property, `type` unless `discriminator` names another one. A book's
+`edition` is either a print edition with `pages` or an audio edition with
+`minutes`, and both share the properties next to `variants`:
 
 ```js
 const narration = {
@@ -62,7 +62,7 @@ export class Book extends Model {
     edition: {
       type: 'object',
       nullable: true,
-      by: 'format',
+      discriminator: 'format',
       properties: {
         publisher: { type: 'string' }
       },

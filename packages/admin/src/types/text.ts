@@ -23,11 +23,14 @@ defineType({
       {
         email: 'email',
         url: 'uri',
-        hostname: 'hostname',
-        password: 'password'
+        hostname: 'hostname'
       } as Record<string, string>
     )[type]
-    return format ? { type: 'string', format } : { type: 'string' }
+    return type === 'password'
+      ? { type: 'password' }
+      : format
+        ? { type: 'string', format }
+        : { type: 'string' }
   },
 
   getValidations({ schema }) {

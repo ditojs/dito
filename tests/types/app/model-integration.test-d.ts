@@ -327,7 +327,7 @@ describe('Model properties — shared', () => {
         type: 'array',
         items: {
           type: 'object',
-          by: 'kind',
+          discriminator: 'kind',
           properties: { id: { type: 'string' } },
           variants: {
             text: () => ({ properties: { text: { type: 'string' } } }),
@@ -336,6 +336,11 @@ describe('Model properties — shared', () => {
         }
       },
       axes: { type: 'object', keys: '^\\w{4}$', values: { type: 'number' } },
+      codes: {
+        type: 'object',
+        keys: /^[a-z]{2}$/i,
+        values: { type: 'string', pattern: /^\d+$/ }
+      },
       height: { union: [{ type: 'number' }, { enum: ['auto'] }] },
       sections: { type: 'array', items: () => section },
       scan: { type: 'buffer' }
@@ -347,7 +352,9 @@ describe('Model properties — shared', () => {
       // @ts-expect-error - `$ref` is not a keyword
       address: { $ref: '#Address' },
       // @ts-expect-error - `anyOf` is not a keyword
-      either: { anyOf: [{ type: 'string' }, { type: 'number' }] }
+      either: { anyOf: [{ type: 'string' }, { type: 'number' }] },
+      // @ts-expect-error - `discriminator` names the tag property
+      cover: { variants: {}, discriminator: { propertyName: 'kind' } }
     })
   })
 

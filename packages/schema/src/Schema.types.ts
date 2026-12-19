@@ -17,6 +17,7 @@ export type SchemaType = LiteralUnion<
   | 'datetime'
   | 'timestamp'
   | 'color'
+  | 'password'
   | 'asset'
   | 'buffer'
 >
@@ -89,18 +90,17 @@ interface NumberKeywords {
   minimum?: number
   maximum?: number
   range?: readonly [number, number]
-  decimals?: number | '*'
+  decimals?: number
 }
 
 interface StringKeywords {
   minLength?: number
   maxLength?: number
-  pattern?: string
+  pattern?: string | RegExp
   format?: LiteralUnion<
     | 'date'
     | 'time'
-    | 'iso-time'
-    | 'date-time'
+    | 'datetime'
     | 'email'
     | 'uri'
     | 'url'
@@ -109,8 +109,6 @@ interface StringKeywords {
     | 'ipv4'
     | 'ipv6'
     | 'color'
-    | 'empty'
-    | 'password'
   >
 }
 
@@ -120,8 +118,8 @@ interface ArrayKeywords {
 }
 
 /**
- * The variants of objects, by the values of their tag `by`, each with its own
- * keywords next to the `properties` and `values` that they share.
+ * The variants of objects, by the values of their tag `discriminator`, each
+ * with its own keywords next to the `properties` and `values` that they share.
  */
 interface VariantSchema<$Context> {
   type?: 'object'
@@ -134,20 +132,27 @@ interface ObjectKeywords<$Context> {
   /** Validates the keys outside `properties`, `true` allows any value. */
   values?: true | SchemaValue<any, $Context>
   /** The keys of maps, as a pattern or a list. */
-  keys?: string | readonly string[]
+  keys?: string | RegExp | readonly string[]
   variants?: Record<
     string,
     VariantSchema<$Context> | (() => VariantSchema<$Context>)
   >
   /** The tag of `variants`, `'type'` by default. */
-  by?: string
+  discriminator?: string
 }
 
 // The type names that describe values of the type:
 type TypeName<$Value> = $Value extends number
   ? 'number' | 'integer'
   : $Value extends string
-    ? 'string' | 'text' | 'color' | 'date' | 'datetime' | 'timestamp'
+    ?
+        | 'string'
+        | 'text'
+        | 'color'
+        | 'password'
+        | 'date'
+        | 'datetime'
+        | 'timestamp'
     : $Value extends Date
       ? 'date' | 'datetime' | 'timestamp'
       : $Value extends boolean

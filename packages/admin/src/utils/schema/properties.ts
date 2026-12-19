@@ -92,6 +92,8 @@ const validatedKeys = [
 ]
 
 const dateTypes = new Set(['date', 'datetime', 'timestamp'])
+// Passwords are strings that are left out until they change:
+const stringTypes = new Set(['string', 'password'])
 
 // The keywords that fields may hold as callbacks, which the properties of their
 // nodes keep, to be resolved per entry:
@@ -168,6 +170,9 @@ export class PropertyNode {
       validations.integer = true
     } else if (dateTypes.has(property.type)) {
       validations.date = true
+    } else if (property.type === 'password') {
+      // `required` accepts unchanged passwords:
+      validations.password = true
     }
     // The types of fields validate their formats, and fields keep values that
     // have no option, so only written properties validate `format` and `enum`:
@@ -221,7 +226,7 @@ export class PropertyNode {
     return (
       this.#isMissing(entry) &&
       (shouldSetDefaultsOfComputedValues || !this.property.computeValue) &&
-      this.#get('format', entry) !== 'password' &&
+      this.property.type !== 'password' &&
       !this.#ignoresMissingValue(entry)
     )
   }
@@ -284,7 +289,7 @@ export class PropertyNode {
     const { property } = this
     if (dateTypes.has(property.type)) {
       value = convertToDate(value)
-    } else if (this.#get('format', entry) === 'iso-time') {
+    } else if (this.#get('format', entry) === 'time') {
       // `DitoTimeField` edits times as `Date` objects too:
       value = convertTimeToDate(value)
     }
@@ -328,7 +333,7 @@ export class PropertyNode {
   getDisplayValue(entry: PropertyEntry): any {
     const { type } = this.property
     const value = entry.data[entry.name]
-    const isTime = this.#get('format', entry) === 'iso-time'
+    const isTime = this.#get('format', entry) === 'time'
     return this.#type?.getDisplayValue
       ? this.#type.getDisplayValue(this.#createContext(entry, typeKey))
       : isDate(value) && (dateTypes.has(type) || isTime)
@@ -367,12 +372,12 @@ export class PropertyNode {
       // Send plain dates, so they can't shift to another day through time
       // zones:
       return type === 'date' ? formatPlainDate(value) : value.toISOString()
-    } else if (isDate(value) && this.#get('format', entry) === 'iso-time') {
+    } else if (isDate(value) && this.#get('format', entry) === 'time') {
       return formatTime(value)
     } else if (type === 'asset') {
       // Send the stored file as upload fields do, else `null`:
       return getStoredFiles(value)[0] || null
-    } else if (type === 'string' && isString(value)) {
+    } else if (stringTypes.has(type) && isString(value)) {
       value = this.#get('trim', entry) ? value.trim() : value
       // Empty strings can be the values of options:
       const hasOptions = !!(
@@ -874,9 +879,13 @@ function getPropertyEmptyValue({ type, properties }: Schema): any {
   return properties
     ? {}
     : type
-      ? (({ string: '', boolean: false, array: [] } as Record<string, unknown>)[
-          type
-        ] ?? null)
+      ? stringTypes.has(type)
+        ? ''
+        : type === 'boolean'
+          ? false
+          : type === 'array'
+            ? []
+            : null
       : undefined
 }
 
