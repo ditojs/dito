@@ -32,6 +32,7 @@ import {
 } from './shapes.ts'
 import { createDefaultActions } from './createDefaultActions.ts'
 import type { ModelControllerDefinition } from './defineModelController.ts'
+import { defineUploads, type UploadDefinition } from './defineUploads.ts'
 import { checkDelta, getRelationGraph } from './delta.ts'
 import { recordGraphHeader } from './graph/records.ts'
 import { resolveRecordId } from './getRecordId.ts'
@@ -55,8 +56,9 @@ export function createModelController(
   definition: ModelControllerDefinition,
   relation?: RelationOptions
 ) {
-  const { model, graph = false, relations, ...layer } = definition
+  const { model, graph = false, relations, uploads, ...layer } = definition
   const { path, authorize, transacted, delta, filters, maxRows } = layer
+  const uploadMixin = createModelUploads(model, uploads)
   const keys = getLayers(layer).flatMap(({ actions = {} }) =>
     Object.entries(actions).flatMap(([key, value]) =>
       value !== undefined ? [key] : []
@@ -185,6 +187,7 @@ export function createModelController(
         middleware: [...asArray(relation?.middleware), setupVariables],
         actions: defaultActions
       },
+      ...(uploadMixin ? [uploadMixin] : []),
       layer
     ],
     actions: Object.fromEntries(
@@ -253,4 +256,42 @@ export function createModelController(
         } satisfies Actions)
       : controllerActions
   }
+}
+
+function createModelUploads(
+  model: ModelControllerDefinition['model'],
+  uploads: ModelControllerDefinition['uploads']
+) {
+  if (uploads) {
+    if (!model.adapter) {
+      throw new Error(
+        `Unable to define the uploads of '${model.name}' before it is ` +
+        'registered with an adapter.'
+      )
+    }
+    const assets = model.definition.assets ?? {}
+    const definitions: Record<string, UploadDefinition> =
+      uploads === true
+        ? assets
+        : Object.fromEntries(
+            Object.entries(uploads)
+              .filter(([, setting]) => setting)
+              .map(([name, setting]) => {
+                const asset = assets[name]
+                if (!asset) {
+                  throw new Error(
+                    `Unknown asset: '${name}' on '${model.name}'.`
+                  )
+                }
+                return [
+                  name,
+                  setting === true ? asset : { ...asset, ...setting }
+                ]
+              })
+          )
+    if (Object.keys(definitions).length > 0) {
+      return defineUploads(model.adapter, definitions)
+    }
+  }
+  return null
 }

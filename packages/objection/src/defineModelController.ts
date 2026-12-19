@@ -3,6 +3,7 @@ import type { Model } from './models/index.ts'
 import type { QueryBuilder } from './query/index.ts'
 import { createModelController } from './createModelController.ts'
 import { createRelationController } from './createRelationController.ts'
+import type { UploadDefinition } from './defineUploads.ts'
 import type { Filter } from './filters.ts'
 import type { ListOptions, RecordOptions } from './lists.ts'
 import type { Find } from './shapes.ts'
@@ -39,6 +40,11 @@ declare module '@ditojs/server' {
   }
 }
 
+type ModelUploadSettings = Pick<
+  UploadDefinition,
+  'maxSize' | 'maxFiles' | 'authorize'
+>
+
 export interface ModelControllerDefinition extends ControllerDefinition {
   model: typeof Model
   // Changes the queries of all actions, such as to only find the records of
@@ -60,11 +66,16 @@ export interface ModelControllerDefinition extends ControllerDefinition {
   // use the `graph`, `delta` and `transacted` of the controller unless they
   // have their own.
   relations?: Record<string, RelationDefinition>
+  // Routes upload actions for the model's `assets`: `true` for all of them, or
+  // an object keyed by the model's `assets` keys (data paths, wildcards
+  // included, as there) with `true` or overrides of `maxSize`, `maxFiles` and
+  // `authorize`.
+  uploads?: boolean | Record<string, boolean | ModelUploadSettings>
 }
 
 export interface RelationDefinition extends Omit<
   ModelControllerDefinition,
-  'model' | 'path' | 'relations'
+  'model' | 'path' | 'relations' | 'uploads'
 > {}
 
 export function defineModelController(
