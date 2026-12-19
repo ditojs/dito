@@ -54,7 +54,12 @@ export function createApi({
       callbacksByContext.set(c, callbacks)
       c.set('onError', onError)
       if (adapter.connect) c.set('database', await adapter.connect(c))
-      c.set('user', (await users?.getUser(c)) ?? null)
+      const user = (await users?.getUser(c)) ?? null
+      c.set('user', user)
+      // Only the id, to not log personal data:
+      if (user && c.var.logger) {
+        c.set('logger', c.var.logger.child({ user: { id: user.id } }))
+      }
       await next()
       // Work that outlives the request runs its later callbacks at once:
       callbacksByContext.delete(c)
