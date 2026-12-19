@@ -1,5 +1,5 @@
 export * from './AssetMixin.ts'
-export * from './CredentialMixin.ts'
+export { CredentialMixin } from './CredentialMixin.ts'
 export * from './SessionMixin.ts'
 export * from './TimestampedMixin.ts'
 export * from './UserMixin.ts'

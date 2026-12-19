@@ -15,7 +15,7 @@ import {
   type ModelClass,
   type ModelRelations
 } from './index.ts'
-import type { UserModelClass } from '../mixins/index.ts'
+import { CredentialMixin, type UserModelClass } from '../mixins/index.ts'
 import type { Schema } from '../schema/index.ts'
 import RelationAccessor from './RelationAccessor.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
@@ -1467,20 +1467,33 @@ describe('bundled models', () => {
     expect(UserModel.tableName).toBe('User')
   })
 
-  it('resolves CredentialModel through adapter.getModel()', async () => {
-    class Member extends UserModel {}
-    const adapter = createObjectionAdapter(
-      new Application({ config: { log: { silent: true } } }),
-      {
-        knex: { client: 'pg' },
-        models: [Member, CredentialModel],
-        authentication: { credentials: { modelClass: 'Credential' } }
-      }
-    )
-    await adapter.setupModels()
-    expect(adapter.getModel('Credential')).toBe(CredentialModel)
-    expect((Member as unknown as UserModelClass).credentialClass).toBe(
-      CredentialModel
-    )
+  describe('credential model of user models', () => {
+    const setupModels = async (models: (typeof Model)[]) => {
+      const adapter = createObjectionAdapter(
+        new Application({ config: { log: { silent: true } } }),
+        { knex: { client: 'pg' }, models }
+      )
+      await adapter.setupModels()
+    }
+
+    it('finds the model with `CredentialMixin`', async () => {
+      class Member extends UserModel {}
+      class Credential extends CredentialMixin(Model) {}
+      await setupModels([Member, Credential])
+      expect((Member as unknown as UserModelClass).credentialClass).toBe(
+        Credential
+      )
+    })
+
+    it('throws with more than one', async () => {
+      class Member extends UserModel {}
+      class Credential extends CredentialModel {}
+      class OtherCredential extends CredentialModel {}
+      await expect(
+        setupModels([Member, Credential, OtherCredential])
+      ).rejects.toThrow(
+        `Unable to find the credential model of 'Member' among 'Credential', 'OtherCredential'.`
+      )
+    })
   })
 })

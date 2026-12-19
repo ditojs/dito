@@ -24,7 +24,7 @@ export const test = defineScenario({
     createUsers(User, {
       adapter,
       secrets: ['account-secret'],
-      session: { expiresAfter: '24h' }
+      session: { model: Session, expiresAfter: '24h' }
     }),
   controllers: ({ users }) => [
     defineModelController({
@@ -38,10 +38,6 @@ export const test = defineScenario({
       }
     })
   ],
-  adapter: {
-    session: { modelClass: 'Session' },
-    authentication: { credentials: { modelClass: 'Credential' } }
-  },
   // The computed `password` property isn't stored in the database:
   setup: app =>
     app.adapter.knex.schema.alterTable('User', table =>

@@ -127,26 +127,6 @@ export interface ObjectionAdapterOptions<$Models extends Models = Models> {
       json?: boolean
     }
   }
-  session?: {
-    /**
-     * The model class to store sessions with, or the name it was
-     * registered with, e.g. `SessionModel`.
-     */
-    modelClass?: string | ModelClass
-  }
-  authentication?: {
-    /**
-     * The model that stores the credentials of all user models, e.g. their
-     * passkeys.
-     */
-    credentials?: {
-      /**
-       * The model class, or the name it was registered with, e.g.
-       * `Credential`. Its model uses `CredentialMixin`.
-       */
-      modelClass: string | ModelClass
-    }
-  }
   assets?: {
     /**
      * The minimum age after which unused assets without changes are deleted,
@@ -197,10 +177,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
   declare knex: Knex.Knex
   declare models: $Models
   // The options of the adapter, those of the assets with their defaults:
-  declare config: Pick<
-    ObjectionAdapterOptions,
-    'knex' | 'session' | 'authentication'
-  > & {
+  declare config: Pick<ObjectionAdapterOptions, 'knex'> & {
     formats: NonNullable<ObjectionAdapterOptions['formats']>
     log: NonNullable<ObjectionAdapterOptions['log']>
     assets: Required<NonNullable<ObjectionAdapterOptions['assets']>>
@@ -213,8 +190,6 @@ export class ObjectionAdapter<$Models extends Models = Models>
       models,
       formats = {},
       log = {},
-      session,
-      authentication,
       assets,
       deleteExpiredRecordsEvery = '1h'
     }: ObjectionAdapterOptions<$Models> = {}
@@ -224,8 +199,6 @@ export class ObjectionAdapter<$Models extends Models = Models>
       knex,
       formats,
       log: app.config.log.silent ? {} : log,
-      session,
-      authentication,
       assets: assignDeeply({}, defaultAssetOptions, assets)
     }
     // Fail loudly on unknown or invalid asset options, as falling back to the
@@ -327,8 +300,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
     }
   }
 
-  createSessionStore: UsersAdapter['createSessionStore'] = () =>
-    createSessionStore(this)
+  createSessionStore: UsersAdapter['createSessionStore'] = createSessionStore
 
   createUserSource: UsersAdapter<Shape | string>['createUserSource'] = (
     model,

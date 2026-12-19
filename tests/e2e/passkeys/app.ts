@@ -16,33 +16,27 @@ export const scenario = {
     createUsers(User, {
       adapter,
       secrets: ['passkeys-secret'],
-      session: { expiresAfter: '24h' }
+      session: { model: Session, expiresAfter: '24h' },
+      credentials: true,
+      name: 'Example',
+      // The passkeys belong to the domain of the requests, `localhost`:
+      passkeys: true,
+      totp: { secret: 'totp-secret' },
+      passwordReset: {
+        // The tests open the token of the links on the admin's own URL:
+        confirmUrl: 'http://localhost/admin/#password-reset={token}',
+        send({ url }) {
+          sentPasswordResets.push(url)
+        }
+      }
     }),
   // The admin loads the user of the session through `get self`:
   controllers: ({ users }) => [
     defineController({
       path: 'users',
-      mixins: [
-        users!.defineActions({
-          name: 'Example',
-          // The passkeys belong to the domain of the requests, `localhost`:
-          passkeys: true,
-          totp: { secret: 'totp-secret' },
-          passwordReset: {
-            // The tests open the token of the links on the admin's own URL:
-            confirmUrl: 'http://localhost/admin/#password-reset={token}',
-            send({ url }) {
-              sentPasswordResets.push(url)
-            }
-          }
-        })
-      ]
+      mixins: [users!.defineActions()]
     })
   ],
-  adapter: {
-    session: { modelClass: 'Session' },
-    authentication: { credentials: { modelClass: 'Credential' } }
-  },
 
   setup: async app => {
     // The computed `password` property isn't stored in the database:

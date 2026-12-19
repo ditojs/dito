@@ -35,7 +35,7 @@ interface CreateTotpOptions extends TotpOptions {
   // The name that authenticator apps show.
   name?: string
   source: UserSource<any>
-  credentials: Credentials
+  credentials: Credentials | null
 }
 
 export function createTotp({
@@ -46,6 +46,7 @@ export function createTotp({
 }: CreateTotpOptions) {
   if (!issuer) throw new Error('Unable to use TOTP without a `name`.')
   if (!key) throw new Error('Unable to use TOTP without a secret.')
+  if (!credentials) throw new Error('Unable to use TOTP without `credentials`.')
   // Accept the previous and the next code too, for clocks that drift.
   function getCodeStep(secret: string, code: string) {
     const totp = new TOTP({ issuer, secret })

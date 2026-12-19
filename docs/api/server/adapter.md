@@ -19,8 +19,6 @@ const adapter = createObjectionAdapter(app, {
   models,
   formats,
   log,
-  session,
-  authentication,
   assets,
   deleteExpiredRecordsEvery
 })
@@ -48,8 +46,6 @@ See [Application](../../guide/server/application.md) for the whole file.
 | `models`                    | `Record<string, Class<Model>> \| Class<Model>[]` |         | Models to add, see [`addModels()`](#addmodels).                                                                                                                                                                                                       |
 | `formats`                   | `Record<string, ZodType>`                        | `{}`    | [Zod](https://zod.dev/) schemas that validate the string properties with the format of the same name, see [Model validation](validation.md#formats).                                                                                                  |
 | `log`                       | `object`                                         | `{}`    | What the adapter logs, see [`log`](#log). Nothing is logged when the logging of the application is turned off.                                                                                                                                        |
-| `session.modelClass`        | `string \| Class<Model>`                         |         | The model that stores the sessions of users, e.g. one using [`SessionMixin`](model.md#sessionmixin), or its name.                                                                                                                                     |
-| `authentication`            | `object`                                         |         | See [`authentication`](#authentication).                                                                                                                                                                                                              |
 | `assets.deleteUnusedAfter`  | `string \| number \| false`                      | `'24h'` | Minimum age of unused assets without changes before they are deleted, at the next run of [`deleteExpiredRecords()`](#deleteexpiredrecords). `false` keeps them. Strings are parsed by [parse-duration](https://www.npmjs.com/package/parse-duration). |
 | `assets.deleteUnsavedAfter` | `string \| number \| false`                      | `'24h'` | Minimum age of uploaded but never saved assets before they are deleted, like `deleteUnusedAfter`. Must not be `0`.                                                                                                                                    |
 | `deleteExpiredRecordsEvery` | `string \| number \| false`                      | `'1h'`  | How often [`deleteExpiredRecords()`](#deleteexpiredrecords) runs while the application is started, first one interval after it, at most 24 days (Node's timers can't wait longer). `false` never runs it. See [Lifecycle](#lifecycle).                |
@@ -72,33 +68,14 @@ createObjectionAdapter(app, {
 | `sql`       | `boolean`                       | `false` | Logs SQL queries with bindings and durations.                                                     |
 | `errors`    | `{ sql?, json? }`               |         | `sql`: keep the SQL query in database errors. `json`: keep the invalid data in validation errors. |
 
-### authentication
-
-```js
-createObjectionAdapter(app, {
-  session: { modelClass: 'Session' },
-  authentication: {
-    credentials: { modelClass: 'Credential' }
-  }
-})
-```
-
-| Key                      | Type                     | Description                                                                                                                                      |
-| ------------------------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `credentials.modelClass` | `string \| Class<Model>` | The model that stores the credentials of all user models, e.g. their passkeys, using [`CredentialMixin`](model.md#credentialmixin), or its name. |
-
-The adapter reads `session` and `authentication` for the users of
-`@ditojs/auth`, and throws when `createUsers()` needs a model that they don't
-name, see [Users](../../guide/server/users.md).
-
 ## Properties
 
-| Name     | Type                           | Description                                                                                                                                                  |
-| -------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `app`    | `Application`                  | The application.                                                                                                                                             |
-| `knex`   | `Knex`                         | The Knex instance. Only set when `knex.client` is.                                                                                                           |
-| `models` | `Record<string, Class<Model>>` | Model classes by class name.                                                                                                                                 |
-| `config` | `object`                       | The options `knex`, `session` and `authentication` as passed, and `formats`, `log` and `assets` with their defaults, which `assets` holds both durations of. |
+| Name     | Type                           | Description                                                                                                                 |
+| -------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `app`    | `Application`                  | The application.                                                                                                            |
+| `knex`   | `Knex`                         | The Knex instance. Only set when `knex.client` is.                                                                          |
+| `models` | `Record<string, Class<Model>>` | Model classes by class name.                                                                                                |
+| `config` | `object`                       | The option `knex` as passed, and `formats`, `log` and `assets` with their defaults, which `assets` holds both durations of. |
 
 ## Lifecycle
 

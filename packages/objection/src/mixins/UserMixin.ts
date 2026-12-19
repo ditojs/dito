@@ -5,6 +5,7 @@ import type * as objection from 'objection'
 import type { Knex } from 'knex'
 import type { Constructor } from 'type-fest'
 import type { Model, ModelClass, ModelOptions } from '../models/Model.ts'
+import { isCredentialModel } from './CredentialMixin.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import type { UserModel } from '../models/UserModel.ts'
 import type { PlainObject } from '../types.ts'
@@ -24,7 +25,7 @@ export const UserMixin = mixin<ModelClass>(
         passwordProperty: 'password'
       }
 
-      // The model class of `authentication.credentials`, set up in
+      // The model with `CredentialMixin` among those of the adapter, set up in
       // `setup()`:
       static credentialClass: ModelClass | null = null
 
@@ -187,20 +188,18 @@ export const UserMixin = mixin<ModelClass>(
 
           configurable: true
         })
-        const { modelClass } = (
-          this.adapter.config.authentication?.credentials ?? {}
+        // The credentials of all user models share the one credential model:
+        const credentialClasses = Object.values(this.adapter.models).filter(
+          isCredentialModel
         )
-        if (modelClass) {
-          this.credentialClass =
-            typeof modelClass === 'string'
-              ? this.adapter.getModel(modelClass)
-              : modelClass
-          if (!this.credentialClass) {
-            throw new Error(
-              `Unable to find credential model class: '${modelClass}'.`
-            )
-          }
+        if (credentialClasses.length > 1) {
+          const names = credentialClasses.map(({ name }) => `'${name}'`)
+          throw new Error(
+            `Unable to find the credential model of '${this.name}' among ` +
+            `${names.join(', ')}.`
+          )
         }
+        this.credentialClass = credentialClasses[0] ?? null
       }
 
       static credentialQuery(trx?: Knex.Transaction) {

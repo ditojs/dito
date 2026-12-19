@@ -14,5 +14,4 @@ export {
   type SessionValue
 } from './sessions.ts'
 export type { TotpOptions } from './totp.ts'
-export type { DefineUserActionsOptions } from './userActions.ts'
 export type { AuthUser, UserSource } from './users.ts'

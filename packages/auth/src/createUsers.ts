@@ -17,20 +17,25 @@ type UserClass<U> = new (...args: any[]) => U
 // `createObjectionAdapter(app)`, with the model classes of the ORM and its
 // way to say which users to find.
 export interface UsersAdapter<Find = any> {
-  createSessionStore(): SessionStore
+  createSessionStore(model: any): SessionStore
   createUserSource(model: any, find?: Find): UserSource<any>
   createCredentials(model: any): Credentials
 }
 
-export interface CreateUsersOptions<Find = any>
-  extends Pick<CreateSessionsOptions, 'secrets'> {
+export interface CreateUsersOptions<U extends AuthUser = any, Find = any>
+  extends Pick<CreateSessionsOptions, 'secrets'>, DefineUserActionsOptions<U> {
   adapter: UsersAdapter<Find>
   // The users that log in and have sessions, and what is loaded of them:
   find?: Find
   session: Pick<
     CreateSessionsOptions,
     'cookieName' | 'expiresAfter' | 'secure'
-  >
+  > & {
+    // The model that stores the sessions.
+    model: any
+  }
+  // Whether the users have credentials, which passkeys and TOTP need.
+  credentials?: boolean
 }
 
 export type Users<U extends AuthUser = any> = ReturnType<typeof createUsers<U>>
@@ -38,13 +43,20 @@ export type Users<U extends AuthUser = any> = ReturnType<typeof createUsers<U>>
 // One kind of users of an app: a model with its sessions and credentials.
 export function createUsers<U extends AuthUser, Find = any>(
   model: UserClass<U>,
-  { adapter, find, secrets, session }: CreateUsersOptions<Find>
+  {
+    adapter,
+    find,
+    secrets,
+    session: { model: sessionModel, ...session },
+    credentials: hasCredentials,
+    ...options
+  }: CreateUsersOptions<U, Find>
 ) {
   const source: UserSource<U> = adapter.createUserSource(model, find)
-  const credentials = adapter.createCredentials(model)
+  const credentials = hasCredentials ? adapter.createCredentials(model) : null
   const sessions = createSessions({
     ...session,
-    store: adapter.createSessionStore(),
+    store: adapter.createSessionStore(sessionModel),
     secrets,
     source
   })
@@ -64,7 +76,7 @@ export function createUsers<U extends AuthUser, Find = any>(
     deleteSignedCookie: sessions.deleteSignedCookie,
 
     // The login, session and security actions, for a controller of their own.
-    defineActions(options: DefineUserActionsOptions<U> = {}) {
+    defineActions() {
       return defineUserActions<U>({ ...options, source, credentials, secrets })
     }
   }

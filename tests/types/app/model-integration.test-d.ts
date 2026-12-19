@@ -1047,9 +1047,9 @@ describe('ApplicationConfig — extensible via augmentation', () => {
     })
   })
 
-  it('stores sessions through model classes or their names', () => {
+  it('leaves the session model to createUsers()', () => {
+    // @ts-expect-error - `session.model` of `createUsers()` names it
     assertType<ObjectionAdapterOptions>({ session: { modelClass: Task } })
-    assertType<ObjectionAdapterOptions>({ session: { modelClass: 'Task' } })
   })
 
   it('has no config that the application ignores', () => {
