@@ -1,11 +1,11 @@
 import bcrypt from 'bcryptjs'
-import { mixin, isString } from '@ditojs/utils'
+import { mixin, hasMixin, isString } from '@ditojs/utils'
 import { AuthenticationError, ValidationError } from '@ditojs/app'
 import type * as objection from 'objection'
 import type { Knex } from 'knex'
 import type { Constructor } from 'type-fest'
 import type { Model, ModelClass, ModelOptions } from '../models/Model.ts'
-import { isCredentialModel } from './CredentialMixin.ts'
+import { CredentialMixin } from './CredentialMixin.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import type { UserModel } from '../models/UserModel.ts'
 import type { PlainObject } from '../types.ts'
@@ -190,7 +190,7 @@ export const UserMixin = mixin<ModelClass>(
         })
         // The credentials of all user models share the one credential model:
         const credentialClasses = Object.values(this.adapter.models).filter(
-          isCredentialModel
+          model => hasMixin(model, CredentialMixin)
         )
         if (credentialClasses.length > 1) {
           const names = credentialClasses.map(({ name }) => `'${name}'`)

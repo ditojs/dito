@@ -1,4 +1,4 @@
-import { mixin } from './mixin.ts'
+import { mixin, hasMixin } from './mixin.ts'
 
 describe('mixin()', () => {
   class SomeClass {
@@ -68,5 +68,14 @@ describe('mixin()', () => {
     class NewClass2 extends NewClass1 {}
     const NewClass3 = Something1Mixin(NewClass2)
     expect(NewClass3).toBe(NewClass2)
+  })
+
+  it('should tell which classes have a mixin', () => {
+    const NewClass = Something1Mixin(SomeClass)
+    class SubClass extends NewClass {}
+    expect(hasMixin(NewClass, Something1Mixin)).toBe(true)
+    expect(hasMixin(SubClass, Something1Mixin)).toBe(true)
+    expect(hasMixin(SomeClass, Something1Mixin)).toBe(false)
+    expect(hasMixin(NewClass, Something2Mixin)).toBe(false)
   })
 })
