@@ -199,6 +199,25 @@ describe('convertSchema()', () => {
       ])
     })
 
+    it('keeps type and sibling checks alongside enum and const', () => {
+      expect(validate({ type: 'string', enum: [1, 'a'] }, 'a')).toEqual([])
+      expect(validate({ type: 'string', enum: [1, 'a'] }, 1)).toEqual([
+        { path: [], code: 'invalid_type', message: 'must be a string' }
+      ])
+      expect(
+        validate({ type: 'string', minLength: 2, enum: ['a', 'ab'] }, 'a')
+      ).toEqual([
+        {
+          path: [],
+          code: 'too_small',
+          message: 'must be at least 2 characters long'
+        }
+      ])
+      expect(validate({ type: 'string', const: 1 }, 1)).toEqual([
+        { path: [], code: 'invalid_type', message: 'must be a string' }
+      ])
+    })
+
     it('validates `range` as minimum and maximum', () => {
       const schema = { type: 'integer', range: [1, 5] }
       expect(validate(schema, 1)).toEqual([])

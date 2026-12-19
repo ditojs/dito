@@ -439,21 +439,21 @@ function convertValue(sources: SchemaObject[], context: Context) {
   }
 
   const typeNames = asArray(type ?? impliedType ?? [])
-  const valueSources = sources.filter(
-    source => source.enum || source.const !== undefined
-  )
+  const parts: z.ZodType[] =
+    typeNames.length > 1
+      ? [z.union(typeNames.map(convertType), getTypeMessage(typeNames))]
+      : typeNames.length > 0
+        ? [convertType(typeNames[0])]
+        : []
+  for (const source of sources) {
+    if (source.enum || source.const !== undefined) {
+      parts.push(convertValues(source.enum ?? [source.const]))
+    }
+  }
   let schema: z.ZodType =
-    valueSources.length > 0
-      ? valueSources
-          .map((source): z.ZodType =>
-            convertValues(source.enum ?? [source.const])
-          )
-          .reduce((schema, other) => schema.and(other))
-      : typeNames.length > 1
-        ? z.union(typeNames.map(convertType), getTypeMessage(typeNames))
-        : typeNames.length > 0
-          ? convertType(typeNames[0])
-          : z.unknown()
+    parts.length > 0
+      ? parts.reduce((schema, other) => schema.and(other))
+      : z.unknown()
   for (const instanceOf of getValues('instanceof')) {
     schema = schema.refine(...getInstanceOfCheck(instanceOf, context))
   }
