@@ -1,0 +1,171 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { PGlite } from '@electric-sql/pglite'
+import { drizzle } from 'drizzle-orm/pglite'
+import { Application } from '@ditojs/app'
+import { createApi, createHono } from '@ditojs/server'
+import { createDrizzleAdapter } from './adapter.ts'
+import { defineListAction, defineModelController } from './controller.ts'
+import { defineModel } from './model.ts'
+import { books, ddl, schema } from './test/demo-schema.ts'
+
+// Books whose day of publication counts, not its time, and whose documents
+// are one list of assets, with previews of their own:
+const Book = defineModel({
+  schema,
+  table: 'books',
+  properties: {
+    updatedAt: { version: true },
+    internalNote: { hidden: true },
+    createdAt: { type: 'date' }
+  },
+  assets: {
+    'documents': { storage: 'documents' },
+    'documents/*/preview': { storage: 'documents' }
+  }
+})
+
+describe('Drizzle serialization of records', () => {
+  let client: PGlite
+  let storageDir: string
+  let hono: ReturnType<typeof createHono>
+  let bookId: number
+
+  beforeAll(async () => {
+    storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
+    client = await PGlite.create()
+    await client.exec(ddl)
+    const app = new Application({
+      config: {
+        log: false,
+        storages: {
+          documents: {
+            type: 'disk',
+            path: storageDir,
+            url: 'http://localhost/uploads'
+          }
+        }
+      }
+    })
+    await app.setup()
+    const adapter = createDrizzleAdapter(app, {
+      models: { Book },
+      createDatabase: relations => drizzle({ client, relations })
+    })
+    const [book] = await adapter.db
+      .insert(books)
+      .values({
+        isbn: 'isbn-emma',
+        name: 'Emma',
+        slug: 'emma',
+        revision: [1, 0],
+        internalNote: 'Not for readers',
+        // Drizzle reads and writes dates as midnight in UTC:
+        releasedOn: new Date('1815-12-23'),
+        documents: [
+          { key: 'emma.pdf', name: 'emma.pdf' },
+          {
+            key: 'emma.epub',
+            name: 'emma.epub',
+            preview: { key: 'emma.png', name: 'emma.png' }
+          }
+        ],
+        createdAt: new Date('1815-12-23T12:00:00Z')
+      })
+      .returning()
+    bookId = book.id
+    hono = createHono()
+    hono.route(
+      '/api',
+      createApi({
+        adapter,
+        controllers: [
+          defineModelController({
+            model: Book,
+            path: 'books',
+            authorize: true,
+            actions: {
+              'get': true,
+              // The same records and objects in several places:
+              'get twice': async context => {
+                const rows = await context.fetchRecords()
+                const summary = { count: rows.length }
+                return { rows, again: rows, summary, total: summary }
+              },
+              'get names': defineListAction({
+                properties: { id: true, name: true }
+              }),
+              'post :id/archive': () => 0
+            }
+          })
+        ]
+      })
+    )
+  })
+
+  afterAll(async () => {
+    await client.close()
+    await fs.rm(storageDir, { recursive: true, force: true })
+  })
+
+  const request = async (method: string, url: string) => {
+    const res = await hono.fetch(
+      new Request(`http://localhost/api/${url}`, { method })
+    )
+    return { status: res.status, headers: res.headers, body: await res.json() }
+  }
+
+  it('formats dates, hides columns and adds the urls of assets', async () => {
+    const { body } = await request('GET', 'books')
+    const [book] = body
+    expect(book.createdAt).toBe('1815-12-23')
+    expect(book).not.toHaveProperty('internalNote')
+    // Signed, as they were uploaded:
+    const getFile = (name: string) => ({
+      key: name,
+      name,
+      url: `http://localhost/e/m/${name}`,
+      signature: expect.any(String)
+    })
+    expect(book.documents).toStrictEqual([
+      getFile('emma.pdf'),
+      { ...getFile('emma.epub'), preview: getFile('emma.png') }
+    ])
+  })
+
+  it('formats the columns of dates without marking them', async () => {
+    // Drizzle reads them as midnight in UTC, which is the day before west of
+    // it. The tests run in Zurich, and Node follows changes of `TZ`:
+    const { TZ } = process.env
+    process.env.TZ = 'America/New_York'
+    try {
+      const { body } = await request('GET', 'books')
+      expect(body[0].releasedOn).toBe('1815-12-23')
+    } finally {
+      process.env.TZ = TZ
+    }
+  })
+
+  it('formats only the dates that records have', async () => {
+    const { body } = await request('GET', 'books/names')
+    expect(body).toStrictEqual([{ id: bookId, name: 'Emma' }])
+  })
+
+  it('formats records and other objects once, wherever they are', async () => {
+    const { body } = await request('GET', 'books/twice')
+    expect(body.rows).toStrictEqual(body.again)
+    expect(body.rows[0].createdAt).toBe('1815-12-23')
+    expect(body.total).toStrictEqual({ count: 1 })
+  })
+
+  it('sends other values as they are, without versions', async () => {
+    const { status, headers, body } = await request(
+      'POST',
+      `books/${bookId}/archive`
+    )
+    expect(status).toBe(200)
+    expect(body).toBe(0)
+    expect(headers.has('Dito-Record-Version')).toBe(false)
+  })
+})
