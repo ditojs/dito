@@ -35,25 +35,21 @@ export default defineConfig({
       name: 'e2e',
       testIgnore: screenshotFiles
     },
-    ...(
-      screenshotsEndpoint
-        ? [
-            {
-              name: 'screenshots',
-              testMatch: screenshotFiles,
-              use: {
-                viewport: { width: 1600, height: 1000 },
-                deviceScaleFactor: 1,
-                connectOptions: {
-                  wsEndpoint: screenshotsEndpoint,
-                  // Let the browser in the container reach the test servers on
-                  // the host's loopback interface.
-                  exposeNetwork: '<loopback>'
-                }
-              }
-            }
-          ]
-        : []
-    )
+    {
+      name: 'screenshots',
+      testMatch: screenshotFiles,
+      use: {
+        viewport: { width: 1600, height: 1000 },
+        deviceScaleFactor: 1,
+        ...(screenshotsEndpoint && {
+          connectOptions: {
+            wsEndpoint: screenshotsEndpoint,
+            // Let the browser in the container reach the test servers
+            // on the host's loopback interface.
+            exposeNetwork: '<loopback>'
+          }
+        })
+      }
+    }
   ]
 })

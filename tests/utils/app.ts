@@ -133,11 +133,13 @@ export async function serveTestApp(
   }
 }
 
+const isSource = import.meta.resolve('@ditojs/admin/vite').endsWith('.ts')
+
 async function createTestAdmin({
-  name,
   views,
   api
 }: NonNullable<ServeTestAppOptions['admin']>) {
+  const workerId = process.env.TEST_PARALLEL_INDEX ?? '0'
   return createAdmin({
     base: '/admin',
     api: { url: '/api/', normalizePaths: true, ...api },
@@ -146,14 +148,14 @@ async function createTestAdmin({
       // All scenarios share one admin entry, which imports `#views`.
       root: adminRoot,
       base: '/admin',
-      resolve: {
-        alias: [
-          {
-            find: '#views',
-            replacement: views
-          }
-        ]
-      },
+      // Resolve `#views` through a plugin rather than `resolve.alias` so all
+      // scenarios on a worker share one dep-optimization cache hash:
+      plugins: [
+        {
+          name: 'scenario-views',
+          resolveId: id => (id === '#views' ? views : null)
+        }
+      ],
       css: {
         preprocessorOptions: {
           scss: {
@@ -168,15 +170,23 @@ async function createTestAdmin({
       // making `pluginContainer.close()` hang indefinitely on workers that
       // never visit /admin/ (e.g. programmatic-only playwright workers).
       // Same workaround vitest applies for tests, see vitest commit e379f64.
-      optimizeDeps: { noDiscovery: true, include: [] },
-      // Give each checkout, scenario and worker its own cache, as their
-      // vite servers optimize dependencies concurrently, and they share the
-      // admin root:
+      // Against built packages, pre-bundle the admin and its shared peer
+      // dependencies once per worker so browser page loads stay fast:
+      optimizeDeps: {
+        noDiscovery: true,
+        include: isSource
+          ? []
+          : [
+              '@ditojs/admin', '@ditojs/ui', '@ditojs/utils', 'vue',
+              'vue-router'
+            ]
+      },
+      // Give each worker its own cache so concurrent workers don't collide,
+      // while scenarios running sequentially on a worker reuse it:
       cacheDir: path.resolve(
         import.meta.dirname,
         '../node_modules/.vite-e2e',
-        name,
-        process.env.TEST_PARALLEL_INDEX ?? '0'
+        `worker-${workerId}`
       )
     })
   })

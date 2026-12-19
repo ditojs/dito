@@ -7,7 +7,7 @@
     "types": "tsc --noEmit",
     "test": "pnpm run /^test:/",
     "test:types": "vitest --run --typecheck && tsc -p e2e && tsc -p types/app/from-model-js && tsc -p types/app/from-model-js/tsconfig.nodenext.json && vue-tsc -p admin",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test --project=e2e",
     "screenshots": "node scripts/screenshots.ts",
     "serve": "node scripts/serve.ts"
   },

@@ -13,6 +13,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  playwright-image:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.version.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/package.json
+      - id: version
+        run: >-
+          echo "image=mcr.microsoft.com/playwright:v$(node -p "require('./tests/package.json').devDependencies['@playwright/test'].replace(/^[^\d]+/, '')")-noble"
+          >> "$GITHUB_OUTPUT"
+
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -22,14 +35,26 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       # ESLint resolves `@ditojs/app` and `@ditojs/objection` to their built
       # types, as the type tests do.
       - run: pnpm build
-      - run: pnpm lint
-      - run: pnpm dist:check
-      - run: pnpm --filter @ditojs/tests test:types
-      - run: pnpm types
+      # `pnpm build` already built `@ditojs/ui` and `@ditojs/admin` for
+      # `check-dist.ts`; cap concurrency to the runner's 4 cores:
+      - run: >-
+          pnpm exec concurrently --group --max-processes 4
+          pnpm:eslint pnpm:prettier pnpm:stylelint pnpm:peers:check
+          'node scripts/check-dist.ts'
+          'tsc' 'tsc -p tsconfig.types.json'
+          'tsc -p packages/utils' 'tsc -p packages/build'
+          'tsc -p packages/app' 'tsc -p packages/server'
+          'tsc -p packages/auth' 'tsc -p packages/objection'
+          'vue-tsc -p packages/admin' 'vue-tsc -p packages/ui'
+          'pnpm -C tests exec vitest --run --typecheck'
+          'pnpm -C tests exec tsc -p e2e'
+          'pnpm -C tests exec tsc -p types/app/from-model-js'
+          'pnpm -C tests exec tsc -p types/app/from-model-js/tsconfig.nodenext.json'
+          'pnpm -C tests exec vue-tsc -p admin'
 
   unit:
     runs-on: ubuntu-latest
@@ -44,7 +69,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       # The thresholds apply to the merged coverage, in the `coverage` job:
       - run: >-
           pnpm vitest run --coverage --shard=${{ matrix.shard }}
@@ -74,7 +99,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@v4
         with:
           pattern: blob-report-*
@@ -93,7 +118,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       # The app tests run from source and need no build.
       - run: pnpm test:unit --project node packages/app tests/app
 
@@ -110,9 +135,22 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('tests/package.json', 'pnpm-lock.yaml') }}
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter @ditojs/tests exec playwright install chromium
       - run: pnpm build
-      - run: pnpm --filter @ditojs/tests test:e2e --shard=${{ matrix.shard }}
+      # Run against the built packages (clearing `pnpm-workspace.yaml`'s
+      # `@ditojs/source` condition) so Vite serves the built admin and UI
+      # bundles instead of compiling their sources per scenario:
+      - run: >-
+          pnpm --filter @ditojs/tests exec env NODE_OPTIONS=
+          playwright test --project=e2e --shard=${{ matrix.shard }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -121,7 +159,13 @@ jobs:
           retention-days: 7
 
   screenshots:
+    needs: playwright-image
     runs-on: ubuntu-latest
+    # Run natively in the Playwright Docker image matching `@playwright/test`
+    # so screenshots render identically without a nested Docker pull or
+    # WebSocket loopback tunnel:
+    container:
+      image: ${{ needs.playwright-image.outputs.image }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -129,11 +173,11 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm build
-      # Renders in the browser of the Playwright Docker image, see
-      # `tests/scripts/screenshots.ts`.
-      - run: pnpm --filter @ditojs/tests screenshots
+      - run: >-
+          pnpm --filter @ditojs/tests exec env NODE_OPTIONS=
+          playwright test --project=screenshots
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
