@@ -67,7 +67,7 @@ export interface ScenarioOptions {
   tables?: string[]
   /** Extra config merged into the app config. */
   config?: Record<string, unknown>
-  /** Options of the adapter, e.g. the models that store sessions. */
+  /** Options of the adapter, e.g. those of the assets. */
   adapter?: Omit<ObjectionAdapterOptions, 'knex' | 'models'>
   /** Merged into the admin's api config, e.g. `users` with the path of the
    * users' controller. */

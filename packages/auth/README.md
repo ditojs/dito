@@ -25,7 +25,7 @@ const adapter = createObjectionAdapter(app)
 const admins = createUsers(Admin, {
   adapter,
   secrets,
-  session: { expiresAfter: '24h' }
+  session: { model: Session, expiresAfter: '24h' }
 })
 
 const users = defineController({

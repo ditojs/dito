@@ -24,7 +24,7 @@ export interface PasskeysOptions {
 interface CreatePasskeysOptions extends PasskeysOptions {
   // The name that the browser shows.
   name?: string
-  credentials: Credentials
+  credentials: Credentials | null
 }
 
 export function createPasskeys({
@@ -34,6 +34,9 @@ export function createPasskeys({
   credentials
 }: CreatePasskeysOptions) {
   if (!name) throw new Error('Unable to use passkeys without a `name`.')
+  if (!credentials) {
+    throw new Error('Unable to use passkeys without `credentials`.')
+  }
   const getDomain = (c: Context) => domain ?? new URL(c.req.url).hostname
 
   const getExpectations = (c: Context) => ({

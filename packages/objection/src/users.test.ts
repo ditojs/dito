@@ -1,4 +1,4 @@
-import { createUsers } from '@ditojs/auth'
+import { createUsers, type CreateUsersOptions } from '@ditojs/auth'
 import {
   createApi,
   createHono,
@@ -68,11 +68,7 @@ class Team extends Model {
 
 describe('users of Objection models', () => {
   const models = { Session, Credential, Member, Guest, Team }
-  const app = createTestApp({
-    models,
-    session: { modelClass: 'Session' },
-    authentication: { credentials: { modelClass: 'Credential' } }
-  })
+  const app = createTestApp({ models })
   let ada: Member
   let bob: Member
 
@@ -120,8 +116,16 @@ describe('users of Objection models', () => {
     const members = createUsers(Member, {
       adapter,
       secrets: ['cookie secret'],
-      session: { expiresAfter: '1h' },
-      find
+      session: { model: Session, expiresAfter: '1h' },
+      credentials: true,
+      find,
+      name: 'Dito',
+      reconfirmAfter,
+      totp: { secret: 'totp secret' },
+      passwordReset: sendResetLink && {
+        confirmUrl: 'https://example.com/#{token}',
+        send: sendResetLink
+      }
     })
     const actions = {
       'get :id': true,
@@ -140,17 +144,7 @@ describe('users of Objection models', () => {
         controllers: [
           defineController({
             path: 'account',
-            mixins: [
-              members.defineActions({
-                name: 'Dito',
-                reconfirmAfter,
-                totp: { secret: 'totp secret' },
-                passwordReset: sendResetLink && {
-                  confirmUrl: 'https://example.com/#{token}',
-                  send: sendResetLink
-                }
-              })
-            ]
+            mixins: [members.defineActions()]
           }),
           defineModelController({
             path: 'members',
@@ -502,6 +496,13 @@ describe('users of Objection models', () => {
       expect(await isLoggedIn(client)).toBe(false)
     })
 
+    it('deletes them along with users deleted outside of the API', async () => {
+      const credentials = app.adapter.createCredentials(Member)
+      await credentials.insert(ada, 'passkey', { key: 'key', data: {} })
+      await Member.query().deleteById(ada.id)
+      expect(await Credential.query().resultSize()).toBe(0)
+    })
+
     it('stores them by user, type and key', async () => {
       const credentials = app.adapter.createCredentials(Member)
       const data = { counter: 0 }
@@ -551,12 +552,55 @@ describe('users of Objection models', () => {
     })
   })
 
+  describe('without credentials', () => {
+    const createMembers = (
+      options: Pick<CreateUsersOptions, 'passkeys' | 'totp'>
+    ) =>
+      createUsers(Member, {
+        adapter: app.adapter,
+        secrets: ['cookie secret'],
+        session: { model: Session, expiresAfter: '1h' },
+        name: 'Dito',
+        ...options
+      })
+
+    it('logs in with passwords', async () => {
+      const members = createMembers({})
+      const hono = createHono()
+      hono.route(
+        '/',
+        createApi({
+          adapter: app.adapter,
+          users: members,
+          controllers: [
+            defineController({
+              path: 'account',
+              mixins: [members.defineActions()]
+            })
+          ]
+        })
+      )
+      const client = createClient(hono.fetch)
+      expect((await login(client)).status).toBe(200)
+      expect(await isLoggedIn(client)).toBe(true)
+    })
+
+    it('throws with passkeys or TOTP', () => {
+      expect(() => createMembers({ passkeys: true }).defineActions()).toThrow(
+        'Unable to use passkeys without `credentials`.'
+      )
+      expect(() =>
+        createMembers({ totp: { secret: 'totp secret' } }).defineActions()
+      ).toThrow('Unable to use TOTP without `credentials`.')
+    })
+  })
+
   describe('with `find`', () => {
     const createMembers = (find: Shape | string) =>
       createUsers(Member, {
         adapter: app.adapter,
         secrets: ['cookie secret'],
-        session: { expiresAfter: '1h' },
+        session: { model: Session, expiresAfter: '1h' },
         find
       })
 
@@ -639,13 +683,21 @@ describe('users of Objection models', () => {
   })
 })
 
-describe('createUsers() without models to store in', () => {
-  it('names the missing setting', async () => {
-    const app = createTestApp({ models: { Guest: class extends UserModel {} } })
-    const { adapter } = app
-    expect(() => adapter.createSessionStore()).toThrow(`'session'`)
-    expect(() => adapter.createCredentials(UserModel)).toThrow(
-      `'authentication.credentials'`
+describe('createUsers() without a credential model', () => {
+  it('throws with `credentials`', async () => {
+    class Visitor extends UserModel {
+      declare id: number
+    }
+    const app = createTestApp({ models: { Visitor } })
+    expect(() =>
+      createUsers(Visitor, {
+        adapter: app.adapter,
+        secrets: ['cookie secret'],
+        session: { model: Session, expiresAfter: '1h' },
+        credentials: true
+      })
+    ).toThrow(
+      `Unable to store the credentials of 'Visitor' without a model with \`CredentialMixin\`.`
     )
     await destroyTestApp(app)
   })

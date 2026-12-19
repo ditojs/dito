@@ -92,8 +92,8 @@ const orders = defineModelController({
 - Define controllers with `relations` after the setup of the app.
 
 The adapter also stores the users of `createUsers()` of `@ditojs/auth`, with the
-models in `session.modelClass` and `authentication.credentials.modelClass` of
-the adapter options.
+model in its `session.model`, and the credentials in the model with
+`CredentialMixin`.
 
 Model controllers route the upload actions of their model's `assets` with
 `uploads` (controllers without a model use `defineUploads()`):

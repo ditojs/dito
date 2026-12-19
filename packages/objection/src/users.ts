@@ -12,8 +12,8 @@ import type {
   SessionModel,
   UserModel
 } from './models/index.ts'
+import type { UserModelClass } from './mixins/UserMixin.ts'
 import type { QueryBuilder } from './query/index.ts'
-import { isObject } from '@ditojs/utils'
 import type { Knex } from 'knex'
 import { getRecordId } from './getRecordId.ts'
 import {
@@ -25,18 +25,9 @@ import {
 
 type UserRecord = InstanceType<typeof UserModel> & AuthUser
 type CredentialRecord = InstanceType<typeof CredentialModel> & Credential
-// The type of model classes in the application's configuration:
-type ModelClass = NonNullable<ReturnType<ObjectionAdapter['getModel']>>
 
-// Store sessions with the model class of the adapter's `session`:
-export function createSessionStore(adapter: ObjectionAdapter): SessionStore {
-  const { session } = adapter.config
-  const model = getModelClass<typeof SessionModel>(
-    adapter,
-    'session',
-    isObject(session) ? session.modelClass : undefined
-  )
-
+// Store sessions with a model that uses `SessionMixin`:
+export function createSessionStore(model: typeof SessionModel): SessionStore {
   return {
     async find(id) {
       const session = await model
@@ -127,16 +118,17 @@ export function createUserSource(
   }
 }
 
-// Store credentials with the model class of `authentication.credentials`:
+// Store credentials with the credential model of the user model:
 export function createCredentials(
   adapter: ObjectionAdapter,
-  { name: userModel }: typeof UserModel
+  { name: userModel, credentialClass: model }: UserModelClass
 ): Credentials {
-  const model = getModelClass(
-    adapter,
-    'authentication.credentials',
-    adapter.config.authentication?.credentials?.modelClass
-  )
+  if (!model) {
+    throw new Error(
+      `Unable to store the credentials of '${userModel}' without a model ` +
+      'with `CredentialMixin`.'
+    )
+  }
   const createQuery = (transaction?: Knex.Transaction) =>
     model.query(transaction) as QueryBuilder<CredentialRecord>
   const findByUser = (
@@ -193,19 +185,6 @@ export function createCredentials(
             .delete()
     }
   }
-}
-
-function getModelClass<T = typeof Model>(
-  adapter: ObjectionAdapter,
-  setting: string,
-  modelClass: string | ModelClass | undefined
-) {
-  const model =
-    typeof modelClass === 'string' ? adapter.getModel(modelClass) : modelClass
-  if (!model) {
-    throw new Error(`Unable to store users without a model in '${setting}'.`)
-  }
-  return model as T
 }
 
 // The ids of tampered tokens may not even fit the type of the model's id:

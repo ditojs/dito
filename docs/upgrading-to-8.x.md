@@ -148,14 +148,16 @@ has `adapter` next to `app`.
 | `log.routes`                                   | Removed                                                              |
 | `app.keys` for cookies and password resets     | `secrets` of `createUsers()`. `app.keys` still sign uploaded files   |
 | `app.session`, the options of koa-session      | `session` of `createUsers()`: `expiresAfter` and `cookieName`        |
-| `app.name`, `app.authentication.passwordReset` | `name` and `passwordReset` of `users.defineActions()`                |
-| `app.authentication.reconfirmAccessAfter`      | `reconfirmAfter` of `users.defineActions()`                          |
+| `app.name`, `app.authentication.passwordReset` | `name` and `passwordReset` of `createUsers()`                        |
+| `app.authentication.reconfirmAccessAfter`      | `reconfirmAfter` of `createUsers()`                                  |
 | `app.normalizePaths`, `app.normalizePath()`    | `normalizePaths` of `createApi()`, default `true` (`false` opts out) |
 | `config.admin`                                 | The options of [`createAdmin()`](#admin)                             |
 
 Of `config.app`, only `keys` remains.
-`session.modelClass` and `authentication.credentials` are options of
-`createObjectionAdapter()`.
+`session.modelClass` is `session.model` of `createUsers()`. Instead of
+`authentication.credentials.modelClass`, the users find the adapter's model
+with `CredentialMixin`, and `credentials: true` of `createUsers()` stores
+their credentials.
 
 - `logger` logs the requests of API actions and those that answer 400 or
   above, where `log.requests` logged all requests, and each response has an
@@ -527,16 +529,19 @@ export class Users extends UsersController {
 
 ```js
 // 8.x
-const adapter = createObjectionAdapter(app, {
-  knex: config.knex,
-  models,
-  session: { modelClass: 'Session' },
-  authentication: { credentials: { modelClass: 'Credential' } }
-})
+const adapter = createObjectionAdapter(app, { knex: config.knex, models })
 const users = createUsers(User, {
   adapter,
   secrets: [process.env.APP_KEY],
-  session: { expiresAfter: '24h' }
+  session: { model: Session, expiresAfter: '24h' },
+  credentials: true,
+  name: 'Example',
+  passkeys: true,
+  totp: { secret: process.env.TOTP_SECRET },
+  passwordReset: {
+    confirmUrl: 'https://example.com/admin/#password-reset={token}',
+    send: ({ user, url }) => sendEmail(user.email, url)
+  }
 })
 
 const isSelf = ({ user, params }) =>
@@ -546,17 +551,7 @@ const usersController = defineModelController({
   model: User,
   path: 'users',
   resolveId: ({ user, id }) => (id === 'self' ? user?.id : id),
-  mixins: [
-    users.defineActions({
-      name: 'Example',
-      passkeys: true,
-      totp: { secret: process.env.TOTP_SECRET },
-      passwordReset: {
-        confirmUrl: 'https://example.com/admin/#password-reset={token}',
-        send: ({ user, url }) => sendEmail(user.email, url)
-      }
-    })
-  ],
+  mixins: [users.defineActions()],
   actions: {
     'get :id': { authorize: isSelf },
     'patch :id': { authorize: isSelf }
@@ -575,8 +570,8 @@ hono.route(
 | Sessions through `config.app.session`               | `users` of `createApi()`, which loads the session and the user                                         |
 | `collection.allow` with the names of the actions    | Removed: all actions of the enabled features are routed                                                |
 | `UsersController.actionNames`                       | Removed                                                                                                |
-| `PasskeyService`, `services.passkeys`               | `passkeys` of `defineActions()`, see [Passkeys](guide/server/users.md#passkeys)                        |
-| `TotpService`, `services.totp.secret`               | `totp: { secret }` of `defineActions()`                                                                |
+| `PasskeyService`, `services.passkeys`               | `passkeys` of `createUsers()`, see [Passkeys](guide/server/users.md#passkeys)                          |
+| `TotpService`, `services.totp.secret`               | `totp: { secret }` of `createUsers()`                                                                  |
 | `sendPasswordReset(ctx, user, url)`                 | `passwordReset.send({ user, url })`, see [Password reset](guide/server/users.md#password-reset)        |
 | `getPasswordResetTokenValues()`                     | Removed                                                                                                |
 | `checkConfirmedAccess(ctx)`                         | `await session.checkConfirmedAccess()`, see [Confirmed access](guide/server/users.md#confirmed-access) |
@@ -588,19 +583,19 @@ hono.route(
 | `user.$isLoggedIn(ctx)`                             | `user.$is(context.user)`                                                                               |
 | `user.$hasRole('admin')`                            | `user.roles?.includes('admin')`, or a method of the app's user model                                   |
 | `user.$hasOwner(owner)`                             | `user.$is(owner)`                                                                                      |
-| The events `before:login`, `after:login` of users   | `afterLogin` of `defineActions()`                                                                      |
+| The events `before:login`, `after:login` of users   | `afterLogin` of `createUsers()`                                                                        |
 | The events `before:logout`, `after:logout`          | Removed                                                                                                |
 
 ### Behaviour changes
 
-- Sessions need a model: set `session.modelClass` of the adapter. Sessions stored in the
-  cookie are gone, and so are the other options of koa-session.
+- Sessions need a model: set `session.model` of `createUsers()`. Sessions
+  stored in the cookie are gone, and so are the other options of koa-session.
 - The session cookie is named after the user model, e.g. `user.sess`, and is
   signed differently, so the sessions of 7.x end: users log in again.
-- Users need a model for their credentials, also without passkeys and TOTP:
-  set `authentication.credentials.modelClass` of the adapter, and create its table with
-  a migration, see [Users](guide/server/users.md). Stored credentials stay
-  valid with the same TOTP `secret`.
+- Passkeys and TOTP need `credentials: true` of `createUsers()`, and a model
+  with `CredentialMixin` among the adapter's models, whose table a migration
+  creates, see [Users](guide/server/users.md). Stored credentials stay valid
+  with the same TOTP `secret`.
 - `'post login'` and `'post password-reset'` read the username from `username`
   and the password from `password`, also for models with another
   `usernameProperty` or `passwordProperty`.

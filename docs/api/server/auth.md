@@ -10,20 +10,19 @@ access, password changes and resets, passkeys and TOTP. See
 [Users and sessions](../../guide/server/users.md) for the concepts and
 examples; this page lists the members.
 
-| Export                                                  | Description                                                  |
-| ------------------------------------------------------- | ------------------------------------------------------------ |
-| [`createUsers()`](#createusers)                         | Sets up one kind of users on a model.                        |
-| [`useSession()`](#usesession)                           | The session of the running request.                          |
-| [`CreateUsersOptions`](#createusersoptions)             | _Type._ The options of `createUsers()`.                      |
-| [`Users`](#users)                                       | _Type._ The result of `createUsers()`.                       |
-| [`DefineUserActionsOptions`](#defineuseractionsoptions) | _Type._ The options of `users.defineActions()`.              |
-| [`Session`](#session)                                   | _Type._ The session of a request.                            |
-| [`AuthUser`](#authuser)                                 | _Type._ What the package reads of users.                     |
-| [`UsersAdapter`](#usersadapter)                         | _Type._ The part of an ORM's adapter that stores users.      |
-| [`UserSource`](#usersource)                             | _Type._ The users of one kind, as the adapter provides them. |
-| [`SessionStore`](#sessionstore)                         | _Type._ The stored sessions.                                 |
-| [`Credentials`](#credentials)                           | _Type._ The stored passkeys and TOTP secrets.                |
-| [`Credential`](#credential)                             | _Type._ One of them.                                         |
+| Export                                      | Description                                                  |
+| ------------------------------------------- | ------------------------------------------------------------ |
+| [`createUsers()`](#createusers)             | Sets up one kind of users on a model.                        |
+| [`useSession()`](#usesession)               | The session of the running request.                          |
+| [`CreateUsersOptions`](#createusersoptions) | _Type._ The options of `createUsers()`.                      |
+| [`Users`](#users)                           | _Type._ The result of `createUsers()`.                       |
+| [`Session`](#session)                       | _Type._ The session of a request.                            |
+| [`AuthUser`](#authuser)                     | _Type._ What the package reads of users.                     |
+| [`UsersAdapter`](#usersadapter)             | _Type._ The part of an ORM's adapter that stores users.      |
+| [`UserSource`](#usersource)                 | _Type._ The users of one kind, as the adapter provides them. |
+| [`SessionStore`](#sessionstore)             | _Type._ The stored sessions.                                 |
+| [`Credentials`](#credentials)               | _Type._ The stored passkeys and TOTP secrets.                |
+| [`Credential`](#credential)                 | _Type._ One of them.                                         |
 
 ## createUsers()
 
@@ -31,7 +30,15 @@ examples; this page lists the members.
 const users = createUsers(User, {
   adapter,
   secrets: [process.env.SESSION_SECRET],
-  session: { expiresAfter: '24h' }
+  session: { model: Session, expiresAfter: '24h' },
+  credentials: true,
+  name: 'Bookshop',
+  passkeys: true,
+  totp: { secret: process.env.TOTP_SECRET },
+  passwordReset: {
+    confirmUrl: 'https://example.com/admin/#password-reset={token}',
+    send: ({ user, url }) => sendPasswordResetEmail(user, url)
+  }
 })
 ```
 
@@ -44,9 +51,9 @@ Sets up one kind of users: a model with its sessions and credentials. Returns
 | `options` | [`CreateUsersOptions`](#createusersoptions) | Required.                                                                                                                                                        |
 
 Throws if `secrets` is empty, if `session.expiresAfter` isn't a valid duration,
-and with `createObjectionAdapter()` if its options lack the model of
-`session` or of `authentication.credentials`, see
-[`authentication`](./adapter.md#authentication).
+and with `credentials` if the adapter has no model to store them: with
+`createObjectionAdapter()`, a model with
+[`CredentialMixin`](./model.md#credentialmixin).
 
 ### CreateUsersOptions
 
@@ -55,55 +62,17 @@ and with `createObjectionAdapter()` if its options lack the model of
 | `adapter`              | [`UsersAdapter`](#usersadapter) | Stores the users, sessions and credentials, e.g. `createObjectionAdapter(app)` of `@ditojs/objection`. Required.                                                                                                                                                                    |
 | `find`                 | shape                           | Which users log in and have sessions, and what is loaded of them, as the adapter says it: with `createObjectionAdapter()`, a [shape](./controllers.md#shapes) or the name of one, without the function form. Its `properties` also load the id, the username and the password hash. |
 | `secrets`              | `string[]`                      | The secrets that sign the session cookie, the cookies of [`setSignedCookie()`](#users) and the links of password resets. The first one signs, and all of them verify, so secrets can rotate. Required.                                                                              |
+| `session.model`        | class                           | The model that stores the sessions, as the adapter knows it: with `createObjectionAdapter()`, a model with [`SessionMixin`](./model.md#sessionmixin). Required.                                                                                                                     |
 | `session.expiresAfter` | `number \| string`              | The lifetime of sessions, in milliseconds or as a duration such as `'24h'`. Required.                                                                                                                                                                                               |
 | `session.cookieName`   | `string`                        | The name of the session cookie. By default, the lowercased name of the user model and `.sess`, such as `admin.sess`.                                                                                                                                                                |
 | `session.secure`       | `boolean`                       | Whether browsers only send the session cookie and those of [`setSignedCookie()`](#users) over HTTPS. By default, if the request is one.                                                                                                                                             |
-
-### Users
-
-The result of `createUsers()`. `Users<U>` takes the type of the users.
-
-| Member                                   | Description                                                                                                                                                                                                                                                                                                              |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `findById(id)`                           | Resolves to the user with the id, a string, or to `null`, also for ids that can't be of a user.                                                                                                                                                                                                                          |
-| `findByUsername(username)`               | Resolves to the user with the username, or to `null`.                                                                                                                                                                                                                                                                    |
-| `verifyLogin(username, password)`        | Resolves to the user with the username and password, or to `null`, without logging in. Compares the passwords of unknown users against a dummy hash, so that the response time doesn't tell which usernames exist.                                                                                                       |
-| `login(user)`                            | Sets the `lastLogin` of a stored user and logs them in to the session of the request, with a new session id. Throws unless the request runs the `middleware` of these users. Doesn't ask for TOTP codes and doesn't confirm the access.                                                                                  |
-| `setPassword(user, password)`            | Stores the new password. In a request of these users, the session of the request stays logged in if it is the user's own. The user's other sessions end.                                                                                                                                                                 |
-| `defineActions(options?)`                | Returns the mixin with the [actions](#actions) of the users, for [`defineController()`](./controllers.md), see [`DefineUserActionsOptions`](#defineuseractionsoptions).                                                                                                                                                  |
-| `middleware`                             | The Hono middleware that loads the session before, and saves it after the request, also when it fails. `createApi()` and `createAdmin()` run it when they receive the users. As the middleware of an action, it sets `c.var.session` to the session of these users up to the end of the action.                          |
-| `getUser(c)`                             | Resolves to the user of the session of Hono's context `c`, or to `null`. Throws without the `middleware`.                                                                                                                                                                                                                |
-| `readSignedCookie(name)`                 | Resolves to the value of a cookie of the running request that one of `secrets` signed, or to `null`.                                                                                                                                                                                                                     |
-| `setSignedCookie(name, value, options?)` | Sets a cookie on the response of the running request, signed with the first secret, with `httpOnly`, `sameSite: 'Lax'`, `secure` for requests over HTTPS, and `expires` after the lifetime of sessions. `options` are those of Hono's [cookie helper](https://hono.dev/docs/helpers/cookie) and override these defaults. |
-| `deleteSignedCookie(name, options?)`     | Deletes a cookie. Cookies with their own `path` or `domain` need these in `options` too.                                                                                                                                                                                                                                 |
-
-`users` is the `users` option of [`createApi()`](./controllers.md), which
-needs its `middleware` and `getUser()`. The three cookie functions and
-`useSession()` work during the requests of an API, which keeps Hono's context
-for them.
-
-## DefineUserActionsOptions
-
-```js
-users.defineActions({
-  name: 'Bookshop',
-  passkeys: true,
-  totp: { secret: process.env.TOTP_SECRET },
-  passwordReset: {
-    confirmUrl: 'https://example.com/admin/#password-reset={token}',
-    send: ({ user, url }) => sendPasswordResetEmail(user, url)
-  }
-})
-```
-
-| Option           | Type                   | Default | Description                                                                                                                                                                                                                |
-| ---------------- | ---------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`           | `string`               |         | The name that browsers and authenticator apps show, such as the app's name. Passkeys and TOTP throw without it.                                                                                                            |
-| `passkeys`       | `boolean \| object`    |         | Routes the [passkey actions](#passkey-actions). `true` uses the defaults of the options below.                                                                                                                             |
-| `totp`           | `object`               |         | Routes the [TOTP actions](#totp-actions).                                                                                                                                                                                  |
-| `passwordReset`  | `object`               |         | Routes the [password reset actions](#password-reset-actions).                                                                                                                                                              |
-| `reconfirmAfter` | `number \| string`     | `'10m'` | How long logins and `'post confirm-access'` confirm the access, in milliseconds or as a duration, see [Confirmed access](../../guide/server/users.md#confirmed-access).                                                    |
-| `afterLogin`     | `(context) => unknown` |         | Called after each login through the actions, also with a passkey or a code, with the context of the request and the logged-in user as its `user`. May be asynchronous. If it throws, the login fails and the session ends. |
+| `credentials`          | `boolean`                       | Whether the users have credentials beyond their password, which passkeys and TOTP need. Without it, the users log in with their password only.                                                                                                                                      |
+| `name`                 | `string`                        | The name that browsers and authenticator apps show, such as the app's name. Passkeys and TOTP throw without it.                                                                                                                                                                     |
+| `passkeys`             | `boolean \| object`             | Routes the [passkey actions](#passkey-actions). `true` uses the defaults of the options below. Throws without `credentials`.                                                                                                                                                        |
+| `totp`                 | `object`                        | Routes the [TOTP actions](#totp-actions). Throws without `credentials`.                                                                                                                                                                                                             |
+| `passwordReset`        | `object`                        | Routes the [password reset actions](#password-reset-actions).                                                                                                                                                                                                                       |
+| `reconfirmAfter`       | `number \| string`              | How long logins and `'post confirm-access'` confirm the access, in milliseconds or as a duration, `'10m'` by default, see [Confirmed access](../../guide/server/users.md#confirmed-access).                                                                                         |
+| `afterLogin`           | `(context) => unknown`          | Called after each login through the actions, also with a passkey or a code, with the context of the request and the logged-in user as its `user`. May be asynchronous. If it throws, the login fails and the session ends.                                                          |
 
 `passkeys`:
 
@@ -127,6 +96,29 @@ users.defineActions({
 | `onError`      | `(context) => void`    | `onError` of the API | Receives the errors of `send()`, which don't change the response.                                                                                                                                                  |
 | `expiresAfter` | `number \| string`     | `'1h'`               | How long the links are valid, in milliseconds or as a duration.                                                                                                                                                    |
 | `resendAfter`  | `number \| string`     | `'1m'`               | The time before a user gets another link. Requests in between respond the same way, but send nothing. The times are kept in memory, per process.                                                                   |
+
+### Users
+
+The result of `createUsers()`. `Users<U>` takes the type of the users.
+
+| Member                                   | Description                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `findById(id)`                           | Resolves to the user with the id, a string, or to `null`, also for ids that can't be of a user.                                                                                                                                                                                                                          |
+| `findByUsername(username)`               | Resolves to the user with the username, or to `null`.                                                                                                                                                                                                                                                                    |
+| `verifyLogin(username, password)`        | Resolves to the user with the username and password, or to `null`, without logging in. Compares the passwords of unknown users against a dummy hash, so that the response time doesn't tell which usernames exist.                                                                                                       |
+| `login(user)`                            | Sets the `lastLogin` of a stored user and logs them in to the session of the request, with a new session id. Throws unless the request runs the `middleware` of these users. Doesn't ask for TOTP codes and doesn't confirm the access.                                                                                  |
+| `setPassword(user, password)`            | Stores the new password. In a request of these users, the session of the request stays logged in if it is the user's own. The user's other sessions end.                                                                                                                                                                 |
+| `defineActions()`                        | Returns the mixin with the [actions](#actions) of the users, for [`defineController()`](./controllers.md), with the features of the [options](#createusersoptions).                                                                                                                                                      |
+| `middleware`                             | The Hono middleware that loads the session before, and saves it after the request, also when it fails. `createApi()` and `createAdmin()` run it when they receive the users. As the middleware of an action, it sets `c.var.session` to the session of these users up to the end of the action.                          |
+| `getUser(c)`                             | Resolves to the user of the session of Hono's context `c`, or to `null`. Throws without the `middleware`.                                                                                                                                                                                                                |
+| `readSignedCookie(name)`                 | Resolves to the value of a cookie of the running request that one of `secrets` signed, or to `null`.                                                                                                                                                                                                                     |
+| `setSignedCookie(name, value, options?)` | Sets a cookie on the response of the running request, signed with the first secret, with `httpOnly`, `sameSite: 'Lax'`, `secure` for requests over HTTPS, and `expires` after the lifetime of sessions. `options` are those of Hono's [cookie helper](https://hono.dev/docs/helpers/cookie) and override these defaults. |
+| `deleteSignedCookie(name, options?)`     | Deletes a cookie. Cookies with their own `path` or `domain` need these in `options` too.                                                                                                                                                                                                                                 |
+
+`users` is the `users` option of [`createApi()`](./controllers.md), which
+needs its `middleware` and `getUser()`. The three cookie functions and
+`useSession()` work during the requests of an API, which keeps Hono's context
+for them.
 
 ## Actions
 
@@ -257,15 +249,13 @@ hash.
 The part of an ORM's adapter that stores users, sessions and credentials.
 `createObjectionAdapter(app)` of `@ditojs/objection` implements it with the
 models of the adapter: the user model with
-[`UserMixin`](./model.md#usermixin), the sessions in the model of
-`session.modelClass` with [`SessionMixin`](./model.md#sessionmixin), and
-the credentials in the model of `authentication.credentials.modelClass`
-with [`CredentialMixin`](./model.md#credentialmixin), see the
-[options](./adapter.md#options).
+[`UserMixin`](./model.md#usermixin), the sessions in `session.model` with
+[`SessionMixin`](./model.md#sessionmixin), and the credentials in the model
+with [`CredentialMixin`](./model.md#credentialmixin).
 
 ```ts
 interface UsersAdapter<Find = any> {
-  createSessionStore(): SessionStore
+  createSessionStore(model: any): SessionStore
   createUserSource(model: any, find?: Find): UserSource<any>
   createCredentials(model: any): Credentials
 }

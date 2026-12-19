@@ -40,21 +40,12 @@ and `CredentialMixin` the passkeys and TOTP secrets of the users. See
 [Models: mixins](models.md#mixins) and the
 [Mixins API](../../api/server/model.md#mixins).
 
-The options of the [adapter](application.md#the-adapter) name the models that
-store the sessions and the credentials. Both are needed, also without passkeys
-and TOTP:
-
-```js
-// src/server/adapter.js
-const adapter = createObjectionAdapter(app, {
-  knex: config.knex,
-  models,
-  session: { modelClass: 'Session' },
-  authentication: {
-    credentials: { modelClass: 'Credential' }
-  }
-})
-```
+Add the models to the [adapter](application.md#the-adapter).
+[`createUsers()`](#creating-users) names the model of the sessions. The user
+models find the one model with `CredentialMixin` among those of the adapter,
+and delete the credentials of their users along with them, also outside of the
+API, e.g. in the console. Without passkeys and TOTP, the credential model can
+be left out.
 
 Create the tables of the three models with a migration, and run it:
 
@@ -107,22 +98,22 @@ is set up:
 import { createUsers } from '@ditojs/auth'
 import app from './app.js'
 import adapter from './adapter.js'
-import { User } from './models/index.js'
+import { Session, User } from './models/index.js'
 
 await app.setup()
 
 const users = createUsers(User, {
   adapter,
   secrets: [process.env.SESSION_SECRET],
-  session: { expiresAfter: '24h' }
+  session: { model: Session, expiresAfter: '24h' }
 })
 ```
 
 `secrets` sign the session cookie and the links of
 [password resets](#password-reset). The first one signs, and all of them
 verify, so add a new secret in front and remove the old one later to rotate
-them. `session.expiresAfter` is the lifetime of sessions, in milliseconds or as
-a duration.
+them. `session.model` stores the sessions, and `session.expiresAfter` is their
+lifetime, in milliseconds or as a duration.
 
 `find` says which users log in and have sessions, and what is loaded of them,
 as a [shape](./controllers.md#finding-records). Users outside its `where` can't
@@ -133,7 +124,7 @@ receive these of the user, along with the id and the username:
 const users = createUsers(User, {
   adapter,
   secrets: [process.env.SESSION_SECRET],
-  session: { expiresAfter: '24h' },
+  session: { model: Session, expiresAfter: '24h' },
   find: {
     properties: { email: true, roles: true },
     where: { active: true }
@@ -184,13 +175,14 @@ See [Controllers](controllers.md) for `defineController()`, mixins and
   [Models](#models). The user stays logged in
   in the session of the request, and their other sessions end.
 
-The options of `defineActions()` add the actions of
+The options of `createUsers()` add the actions of
 [passkeys](#passkeys), [two-factor authentication](#two-factor-authentication)
 and [password resets](#password-reset). `afterLogin` runs after each login
 through these actions. If it throws, the login fails:
 
 ```js
-users.defineActions({
+const users = createUsers(User, {
+  // …
   afterLogin({ user }) {
     console.info(`${user.username} logged in`)
   }
@@ -375,11 +367,13 @@ const support = defineController({
 ## Passkeys
 
 Users can also log in with passkeys, without a password. Turn them on in the
-options of the actions, with the `name` that browsers and passkey managers
-show:
+options of `createUsers()`, with `credentials` to store them and the `name`
+that browsers and passkey managers show:
 
 ```js
-users.defineActions({
+const users = createUsers(User, {
+  // …
+  credentials: true,
   name: 'Bookshop',
   passkeys: true
 })
@@ -435,12 +429,14 @@ without a session stores a new one: limit its rate like that of
 ## Two-factor authentication
 
 Users can protect their password logins with a second factor, the codes of an
-authenticator app (TOTP). Turn it on with the `name` that authenticator apps
-show, and a secret, a long random string that encrypts the users' TOTP
-secrets:
+authenticator app (TOTP). Turn it on with `credentials`, the `name` that
+authenticator apps show, and a secret, a long random string that encrypts the
+users' TOTP secrets:
 
 ```js
-users.defineActions({
+const users = createUsers(User, {
+  // …
+  credentials: true,
   name: 'Bookshop',
   totp: { secret: process.env.TOTP_SECRET }
 })
@@ -483,7 +479,8 @@ Users who forgot their password can set a new one through a link that the app
 emails them. Set the URL of the page that the link opens, and send the emails:
 
 ```js
-users.defineActions({
+const users = createUsers(User, {
+  // …
   passwordReset: {
     confirmUrl: 'https://example.com/reset-password#token={token}',
     expiresAfter: '1h',
@@ -534,7 +531,8 @@ confirms the access, also with a passkey or with the TOTP code, for the time of
 `reconfirmAfter`:
 
 ```js
-users.defineActions({
+const users = createUsers(User, {
+  // …
   reconfirmAfter: '10m' // The default
 })
 ```

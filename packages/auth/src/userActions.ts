@@ -46,7 +46,7 @@ export interface DefineUserActionsOptions<U extends AuthUser> {
 interface UserActionsOptions<U extends AuthUser>
   extends DefineUserActionsOptions<U> {
   source: UserSource<U>
-  credentials: Credentials
+  credentials: Credentials | null
   secrets: string[]
 }
 
@@ -83,7 +83,7 @@ export function defineUserActions<U extends AuthUser>({
   // Users with TOTP need a code. Without the TOTP feature, they get the error
   // of a wrong password, which doesn't reveal that the password was right.
   const hasTotp = async (user: U) =>
-    !!(await credentials.findFirst(user, 'totp'))
+    !!(await credentials?.findFirst(user, 'totp'))
 
   // The app has users with TOTP, but not its option:
   const reportMissingTotp = (context: RequestContext) =>
@@ -117,7 +117,7 @@ export function defineUserActions<U extends AuthUser>({
   const verifyPasskey = async (c: Context, response: any) => {
     const key = response?.id
     const credential =
-      typeof key === 'string'
+      typeof key === 'string' && credentials
         ? await credentials.findByKey('passkey', key)
         : null
     const user = credential
@@ -240,119 +240,119 @@ export function defineUserActions<U extends AuthUser>({
       })
     }),
 
-    ...(passkeys && {
-      'post passkey-login-options': context =>
-        passkeys.createAuthenticationOptions(context),
+    ...(passkeys && credentials && {
+        'post passkey-login-options': context =>
+          passkeys.createAuthenticationOptions(context),
 
-      'post passkey-login': defineAction({
-        data: anyData,
-        handler: async context =>
-          completeLogin(context, await verifyPasskey(context, context.data))
-      }),
+        'post passkey-login': defineAction({
+          data: anyData,
+          handler: async context =>
+            completeLogin(context, await verifyPasskey(context, context.data))
+        }),
 
-      'get passkeys': async context => {
-        const user = await checkAuthentication(context)
-        const list = await credentials.list(user, 'passkey')
-        return list.map(toPasskey)
-      },
+        'get passkeys': async context => {
+          const user = await checkAuthentication(context)
+          const list = await credentials.list(user, 'passkey')
+          return list.map(toPasskey)
+        },
 
-      'post passkey-options': async context => {
-        const user = await checkConfirmedAccess(context)
-        return passkeys.createRegistrationOptions(
-          context,
-          source.getUsername(user),
-          await credentials.list(user, 'passkey')
-        )
-      },
-
-      'post passkeys': defineAction({
-        data: anyData,
-        handler: async context => {
+        'post passkey-options': async context => {
           const user = await checkConfirmedAccess(context)
-          const credential = await passkeys.verifyRegistration(
+          return passkeys.createRegistrationOptions(
             context,
-            user,
-            context.data
+            source.getUsername(user),
+            await credentials.list(user, 'passkey')
           )
-          return toPasskey(credential)
-        }
-      }),
+        },
 
-      'delete passkeys/:id': async context => {
-        const user = await checkConfirmedAccess(context)
-        const count = await credentials.delete(
-          user,
-          'passkey',
-          context.params.id
-        )
-        if (count === 0) throw new HttpError(404)
-      }
-    }),
-
-    ...(totp && {
-      // The second step of the password logins of users with TOTP, with a TOTP
-      // code or a backup code.
-      'post login-code': defineAction({
-        data: anyData,
-        handler: async context => {
-          const session = getSession(context)
-          const { pendingLogin } = session.value
-          const parsed = parseUserIdentifier(pendingLogin?.user)
-          if (!(
-            parsed?.name === source.name && pendingLogin!.expires > Date.now()
-          )) {
-            throw createAuthError('Missing or expired login', 400)
+        'post passkeys': defineAction({
+          data: anyData,
+          handler: async context => {
+            const user = await checkConfirmedAccess(context)
+            const credential = await passkeys.verifyRegistration(
+              context,
+              user,
+              context.data
+            )
+            return toPasskey(credential)
           }
-          const user = await source.findById(parsed.id)
-          // The password of the first step has to be the current one still:
-          if (
-            !user ||
-            pendingLogin!.passwordFingerprint !==
-            getPasswordFingerprint(user.hash)
-          ) {
-            throw createAuthError('Code is incorrect')
-          }
-          await totp.verifyCode(context, user, context.data.code)
-          return completeLogin(context, user)
-        }
-      }),
+        }),
 
-      'get totp': async context => {
-        const user = await checkAuthentication(context)
-        const credential = await credentials.findFirst(user, 'totp')
-        return {
-          enabled: !!credential,
-          backupCodes: credential?.data.backupCodes.length ?? 0
-        }
-      },
-
-      'post totp': async context => {
-        const user = await checkConfirmedAccess(context)
-        if (await hasTotp(user)) {
-          throw createAuthError('TOTP is already set up', 409)
-        }
-        return totp.createSecret(context, user)
-      },
-
-      'post totp-confirm': defineAction({
-        data: anyData,
-        handler: async context => {
+        'delete passkeys/:id': async context => {
           const user = await checkConfirmedAccess(context)
-          const backupCodes = await totp.confirmSecret(
-            context,
+          const count = await credentials.delete(
             user,
-            context.data.code
+            'passkey',
+            context.params.id
           )
-          // The backup codes are stored hashed, so users see them only here.
-          return { backupCodes }
+          if (count === 0) throw new HttpError(404)
         }
       }),
 
-      'delete totp': async context => {
-        const user = await checkConfirmedAccess(context)
-        await credentials.delete(user, 'totp')
-      }
-    })
+    ...(totp && credentials && {
+        // The second step of the password logins of users with TOTP, with a
+        // TOTP code or a backup code.
+        'post login-code': defineAction({
+          data: anyData,
+          handler: async context => {
+            const session = getSession(context)
+            const { pendingLogin } = session.value
+            const parsed = parseUserIdentifier(pendingLogin?.user)
+            if (!(
+              parsed?.name === source.name && pendingLogin!.expires > Date.now()
+            )) {
+              throw createAuthError('Missing or expired login', 400)
+            }
+            const user = await source.findById(parsed.id)
+            // The password of the first step has to be the current one still:
+            if (
+              !user ||
+              pendingLogin!.passwordFingerprint !==
+              getPasswordFingerprint(user.hash)
+            ) {
+              throw createAuthError('Code is incorrect')
+            }
+            await totp.verifyCode(context, user, context.data.code)
+            return completeLogin(context, user)
+          }
+        }),
+
+        'get totp': async context => {
+          const user = await checkAuthentication(context)
+          const credential = await credentials.findFirst(user, 'totp')
+          return {
+            enabled: !!credential,
+            backupCodes: credential?.data.backupCodes.length ?? 0
+          }
+        },
+
+        'post totp': async context => {
+          const user = await checkConfirmedAccess(context)
+          if (await hasTotp(user)) {
+            throw createAuthError('TOTP is already set up', 409)
+          }
+          return totp.createSecret(context, user)
+        },
+
+        'post totp-confirm': defineAction({
+          data: anyData,
+          handler: async context => {
+            const user = await checkConfirmedAccess(context)
+            const backupCodes = await totp.confirmSecret(
+              context,
+              user,
+              context.data.code
+            )
+            // The backup codes are stored hashed, so users see them only here.
+            return { backupCodes }
+          }
+        }),
+
+        'delete totp': async context => {
+          const user = await checkConfirmedAccess(context)
+          await credentials.delete(user, 'totp')
+        }
+      })
   }
 
   // Each handler checks the login and confirmed access that it needs, and
