@@ -266,7 +266,7 @@ export const books = defineController({
     // POST /api/books/:id/reviews
     'post :id/reviews': defineAction({
       authorize: 'customer',
-      body: z.object({
+      data: z.object({
         rating: z.number().int().min(1).max(5),
         text: z.string().optional()
       }),
@@ -567,7 +567,7 @@ export const books = defineModelController({
 | ------------ | ----------------------------------------------------------------------- |
 | `get`        | Finds the records, with the query parameters of the request.            |
 | `post`       | Inserts a record. Responds with 201, the record and its `Location`.     |
-| `get :id`    | Finds one record, with the query parameters of the request.             |
+| `get :id`    | Finds one record.                                                       |
 | `patch :id`  | Changes the properties of a record that the body holds.                 |
 | `delete :id` | Deletes a record, and responds with the number of records, `{ count }`. |
 
@@ -651,8 +651,9 @@ of the [shapes of the model](queries.md#named-shapes): `find: 'listed'`.
 Shapes are strict: other keys throw, and so do conditions that compare with
 `null` or `undefined`, which would find no records, or all of them.
 
-`find` can also be a function of the [context](#handler-context) that
-returns the shape. With it, customers only find their own orders, in the
+`find` can also be a function of the
+[context](../../api/server/controllers.md#handler-context) that returns the
+shape. With it, customers only find their own orders, in the
 list, by id, and in `fetchRecord()` of their own actions. Record actions
 respond with 404 for the others, before their handlers run. This check only
 reads the id of the record within `where`, so conditions belong there, not in
@@ -815,13 +816,9 @@ The definition replaces that of `TimestampedModel`, so it repeats its
 `default`. Every update of the model writes the next version: the current time,
 or the integer plus one.
 
-`post`, `get :id` and `patch :id` send the version of the record that they
-return in the `Dito-Record-Version` header. A `patch :id` that sends it back
-reads the record's version and fails with status 412 if it differs. Saves
-without the header aren't checked, and neither are deletes. Along with
-`get :id`, controllers route `GET :id/record-version`, authorized like
-`get :id`, which responds with status 204 and only the version, read the same
-way as for saves.
+The `Dito-Record-Version` header lets writes check the version they loaded and
+fail with status 412 when another write changed the record first, see
+[Record versions](../../api/server/controllers.md#record-versions).
 
 The forms of the admin send the version of the record they loaded with every
 save. To keep saves from failing and losing many edits, they also ask for the

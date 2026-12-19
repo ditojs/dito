@@ -64,12 +64,12 @@ const api = createApi({ controllers, users?, adapter?, onError? })
 Turns controllers into a Hono app, for `hono.route('/api', api)`. Returns
 `Hono<DitoEnv>`.
 
-| Option        | Type                                                | Description                                                                                                                                                                                                                                                                    |
-| ------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `controllers` | `ControllerDefinition[] \| Record<string, unknown>` | A list of [controllers](#definecontroller), or an object such as a module namespace, of which only the plain objects with a string `path` count. Required.                                                                                                                     |
-| `users`       | `{ middleware?, getUser }`                          | The users of the API, such as the result of `createUsers()`, see [Auth](./auth.md). `middleware` is Hono middleware, one or a list, that runs first on every action. `getUser({ c })` returns the signed-in [`User`](#user) of the request, or `null`; it may be asynchronous. |
-| `adapter`     | [`Adapter`](#adapter)                               | The database of the API, such as [`createObjectionAdapter(app)`](#createobjectionadapter).                                                                                                                                                                                     |
-| `onError`     | [`ReportError`](#reporterror)                       | Called with each error that responds with 500 or above, with those of [other libraries](#httperror), and with the errors of [`afterCommit()`](#aftercommit) callbacks. Default: logs with `error()` of the request's `logger`, and without one with `console.error()`.         |
+| Option        | Type                                                | Description                                                                                                                                                                                                                                                                |
+| ------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `controllers` | `ControllerDefinition[] \| Record<string, unknown>` | A list of [controllers](#definecontroller), or an object such as a module namespace, of which only the plain objects with a string `path` count. Required.                                                                                                                 |
+| `users`       | `{ middleware?, getUser }`                          | The users of the API, such as the result of `createUsers()`, see [Auth](./auth.md). `middleware` is Hono middleware, one or a list, that runs first on every action. `getUser(c)` returns the signed-in [`User`](#user) of the request, or `null`; it may be asynchronous. |
+| `adapter`     | [`Adapter`](#adapter)                               | The database of the API, such as [`createObjectionAdapter(app)`](#createobjectionadapter).                                                                                                                                                                                 |
+| `onError`     | [`ReportError`](#reporterror)                       | Called with each error that responds with 500 or above, with those of [other libraries](#httperror), and with the errors of [`afterCommit()`](#aftercommit) callbacks. Default: logs with `error()` of the request's `logger`, and without one with `console.error()`.     |
 
 It throws for:
 
@@ -730,11 +730,13 @@ adds these to their [handler context](#handler-context) and to `c.var`:
 
 For models with a [`version`](model.md#static-properties) property:
 
-- The default actions other than `get` send the version of the record that
-  they return in the `Dito-Record-Version` header. Clients treat it as opaque.
-- A `patch :id` with this header locks the record, if the action is
-  transacted, and responds with 412 if the version differs. It then writes the
-  next version, also when only relations change.
+- Default actions other than `get`, and custom record write actions, send the
+  version of the record that they return in the `Dito-Record-Version` header.
+  Clients treat it as opaque.
+- A `patch :id`, `delete :id` or custom record write action with this header
+  locks the record, if the action is transacted, and responds with 412 if the
+  version differs. `patch :id` then writes the next version, also when only
+  relations change.
 - `get :id/record-version` responds with 204 and the header, with the
   authorization of `get :id`. Models without a version respond with 404
   instead.

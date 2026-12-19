@@ -85,7 +85,7 @@ database.
 - [Controllers](controllers.md): routes, actions, authorization and
   middleware.
 - [Users](users.md): users, sessions and logging in.
-- [Validation](validation.md): validating data, custom keywords and formats.
+- [Validation](validation.md): validating data and custom formats.
 - [Errors](errors.md): errors and how they are sent to clients.
 - [Storages and assets](storages.md): file uploads and storage.
 - [Services](services.md): app-wide functionality with a lifecycle.

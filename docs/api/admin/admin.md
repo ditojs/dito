@@ -174,12 +174,12 @@ post them to `confirm-access` and are sent again. See
 The authentication features that the users API offers, which the admin loads
 from `capabilities` at startup, along with the user:
 
-| Property            | Type      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hasPasswordChange` | `boolean` | Set when the users controller at [`api.users`](#users) routes `'post password'`. Changes the user's password in the Security dialog of the account menu. The account menu only offers the Security dialog with `hasPasswordChange`, `hasPasskeys` or `hasTotp`.                                                                                                                                                                                                                                                                                                                                                                 |
-| `hasPasskeys`       | `boolean` | Set when the users controller at `api.users` routes the passkey actions, with [`PasskeyService`](../../guide/server/users.md#passkeys). Adds a Sign In with Passkey button to the login dialog, and lists, adds and removes the user's passkeys, named after their providers, in the Security dialog of the account menu. Needs the peer dependency `@simplewebauthn/browser`.                                                                                                                                                                                                                                                  |
-| `hasTotp`           | `boolean` | Set when the users controller at `api.users` routes the TOTP actions, with [`TotpService`](../../guide/server/users.md#two-factor-authentication). Sets up two-factor authentication with TOTP in the Security dialog of the account menu, with a QR code for the authenticator app and the backup codes, and turns it off again. Needs the peer dependency `lean-qr`. The login dialog asks for the code whenever the server requires one.                                                                                                                                                                                     |
-| `hasPasswordReset`  | `boolean` | Set when the users controller at `api.users` routes the password reset actions, with [`config.app.authentication.passwordReset`](../../guide/server/users.md#password-reset). Adds a Forgot? button to the password field of the login dialog, which asks for the username and posts it to `'post password-reset'`, for the server to email a link. The link opens the admin with `#password-reset=` and the token, which asks for the new password, posts it with the token to `'post password-reset-confirm'`, asking again with the server's validation errors, and removes the token from the URL, before asking to log in. |
+| Property            | Type      | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `hasPasswordChange` | `boolean` | Set when the users controller at [`api.users`](#users) routes `'post password'`. Changes the user's password in the Security dialog of the account menu. The account menu only offers the Security dialog with `hasPasswordChange`, `hasPasskeys` or `hasTotp`.                                                                                                                                                                                                                                                                                                                                                          |
+| `hasPasskeys`       | `boolean` | Set when the users controller at `api.users` routes the passkey actions, with [`passkeys`](../../guide/server/users.md#passkeys) in `createUsers()`. Adds a Sign In with Passkey button to the login dialog, and lists, adds and removes the user's passkeys, named after their providers, in the Security dialog of the account menu. Needs the peer dependency `@simplewebauthn/browser`.                                                                                                                                                                                                                              |
+| `hasTotp`           | `boolean` | Set when the users controller at `api.users` routes the TOTP actions, with [`totp`](../../guide/server/users.md#two-factor-authentication) in `createUsers()`. Sets up two-factor authentication with TOTP in the Security dialog of the account menu, with a QR code for the authenticator app and the backup codes, and turns it off again. Needs the peer dependency `lean-qr`. The login dialog asks for the code whenever the server requires one.                                                                                                                                                                  |
+| `hasPasswordReset`  | `boolean` | Set when the users controller at `api.users` routes the password reset actions, with [`passwordReset`](../../guide/server/users.md#password-reset) in `createUsers()`. Adds a Forgot? button to the password field of the login dialog, which asks for the username and posts it to `'post password-reset'`, for the server to email a link. The link opens the admin with `#password-reset=` and the token, which asks for the new password, posts it with the token to `'post password-reset-confirm'`, asking again with the server's validation errors, and removes the token from the URL, before asking to log in. |
 
 ### defaults
 
@@ -254,7 +254,7 @@ A promise of the `Response`, with the parsed JSON body as `data`.
 ```js
 const { data } = await admin.api.request({
   url: 'books',
-  query: { order: 'title', limit: 10 }
+  query: { order: 'title', range: '0,9' }
 })
 ```
 
@@ -483,10 +483,10 @@ const books = {
 
 ## GlobalConfig
 
-The global `dito` object, served by `createAdmin()` from
-`config.admin` (see [Server API](../server/index.md)) as `window.dito`.
-`window.dito` is only the default of the constructor's `dito` option; the
-admin reads the configuration from that option, and keeps its `settings` in
+The global `dito` object, served by `createAdmin()` (see
+[Admin guide](../../guide/admin/index.md)) as `window.dito`. `window.dito` is only the
+default of the constructor's `dito` option; the admin reads the configuration
+from that option, and keeps its `settings` in
 [`admin.context.settings`](#settings).
 
 | Property   | Type        | Description                                                             |
@@ -494,7 +494,3 @@ admin reads the configuration from that option, and keeps its `settings` in
 | `base`     | `string`    | The base path of the admin's routes.                                    |
 | `api`      | `ApiConfig` | The API configuration, the `api` option of `createAdmin()`.             |
 | `settings` | `object`    | The admin's global settings, see [`admin.context.settings`](#settings). |
-
-The server reads `api.users` from its `config.admin.api` to find the users
-controller, so apps that only pass `api` to `new DitoAdmin()` set `api.users`
-there as well, or the admin offers none of these features.

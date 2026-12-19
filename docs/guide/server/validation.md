@@ -2,8 +2,8 @@
 
 Models validate their data with [Zod](https://zod.dev/) schemas that Dito.js
 generates from their [properties](models.md#properties). Controllers validate
-the parameters and responses of their actions with Zod schemas of their own,
-see [Controllers](controllers.md#parameters).
+the query parameters and request bodies of their actions with Zod schemas of
+their own, see [Controllers](controllers.md#parameters).
 
 ## What is validated
 

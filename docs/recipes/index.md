@@ -8,7 +8,7 @@ authors, chapters, genres, orders, customers and reviews.
 The recipes assume the basics of the [server guide](../guide/server/index.md)
 and the [admin guide](../guide/admin/index.md). Admin code goes into view and
 form schemas passed to `new DitoAdmin()`, server code into the models passed
-to `new Application()` and the controllers passed to `createApi()`.
+to `createObjectionAdapter()` and the controllers passed to `createApi()`.
 
 ## Admin
 

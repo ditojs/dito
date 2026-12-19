@@ -5,9 +5,9 @@ introductions and examples, see the guides in the [docs](../index.md).
 
 | Package                                      | Description                                                                                                  |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| [@ditojs/app](./server/index.md)             | The application: models, queries, validation, services and storages, on Objection.js and Knex.js.            |
+| [@ditojs/app](./server/index.md)             | The application, services, storages and base errors.                                                         |
 | [@ditojs/server](./server/controllers.md)    | Controllers, actions and the HTTP server, on Hono.                                                           |
-| [@ditojs/objection](./server/controllers.md) | Model controllers and uploads for the models of `@ditojs/app`.                                               |
+| [@ditojs/objection](./server/controllers.md) | Models, queries, validation, model controllers, uploads and the `dito` command, on Objection.js and Knex.js. |
 | [@ditojs/auth](./server/auth.md)             | Users, sessions and logins.                                                                                  |
 | [@ditojs/admin](./admin/index.md)            | The admin interface: `DitoAdmin`, view and form schemas, contexts, events and custom types.                  |
 | [@ditojs/ui](./ui.md)                        | The public Vue 3 components, helpers and styles that the admin is built with.                                |
@@ -18,4 +18,5 @@ page; anything not documented here is internal. For the changes since 3.x,
 see [Upgrading to 4.x](../upgrading-to-4.x.md), since 4.x
 [Upgrading to 5.x](../upgrading-to-5.x.md), since 5.x
 [Upgrading to 6.x](../upgrading-to-6.x.md), since 6.x
-[Upgrading to 7.x](../upgrading-to-7.x.md).
+[Upgrading to 7.x](../upgrading-to-7.x.md), and since 7.x
+[Upgrading to 8.x](../upgrading-to-8.x.md).

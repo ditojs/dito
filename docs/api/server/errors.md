@@ -2,9 +2,14 @@
 
 ```js
 import { ResponseError, NotFoundError } from '@ditojs/app'
+import { DatabaseError, ModelError } from '@ditojs/objection'
 ```
 
-The errors of `@ditojs/app` extend `ResponseError`. In an API with the adapter
+The errors of `@ditojs/app` (`ResponseError`, `AssetError`,
+`AuthenticationError`, `AuthorizationError`, `NotFoundError`,
+`NotImplementedError` and `ValidationError`) and `@ditojs/objection`
+(`DatabaseError`, `GraphError`, `ModelError`, `QueryBuilderError` and
+`RelationError`) extend `ResponseError`. In an API with the adapter
 of `createObjectionAdapter(app)`, they respond with their `status`, and with
 their message and data as JSON. A model validation error, e.g. for an empty
 `title`:

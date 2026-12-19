@@ -92,8 +92,8 @@ const orders = defineModelController({
 - Define controllers with `relations` after the setup of the app.
 
 The adapter also stores the users of `createUsers()` of `@ditojs/auth`, with the
-models in `app.session.modelClass` and
-`app.authentication.credentials.modelClass` of the configuration.
+models in `session.modelClass` and `authentication.credentials.modelClass` of
+the adapter options.
 
 `defineUploads()` adds the actions of upload components, which store files in
 the storages of the app:
@@ -103,7 +103,7 @@ const stories = defineModelController({
   model: Story,
   path: 'stories',
   authorize: 'editor',
-  mixins: [defineUploads(app, Story.definition.assets)],
+  mixins: [defineUploads(adapter, Story.definition.assets)],
   actions: { 'post': true, 'patch :id': true }
 })
 ```

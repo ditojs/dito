@@ -555,7 +555,7 @@ await post('confirm-access', {
 })
 ```
 
-The default write actions of model controllers need it too, to set the
+The write actions of model controllers need it too, to set the
 password of an existing user, also when admins set the passwords of other
 users, and to change the username, as password resets go to it, also for users
 nested in the graphs of other models. This applies to the users of the

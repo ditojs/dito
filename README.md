@@ -33,10 +33,11 @@ that automatically create files for you.
 There is however a recommended way to structure a Dito.js application, by
 dividing it into the following folder structure:
 
-- `src/server`: This folder contains the admin Dito.js Server app, along with all
+- `src/server`: This folder contains the Dito.js Server app, along with all
   models and controllers in sub-folders:
-  - `src/server/models`: The place where for the model classes.
-  - `src/server/controllers`: The place for the controller classes.
+  - `src/server/adapter.js`: The Objection adapter exported for the app and CLI scripts.
+  - `src/server/models`: The place for the model classes.
+  - `src/server/controllers`: The place for the controllers.
 - `src/admin`: This folder contains a declarations of all admin views and forms
 - `src/config`: The application configuration files.
 - `migrations`: The folder holding all migration files.
@@ -56,6 +57,7 @@ these aspects separately:
 - [Upgrading to 5.x](docs/upgrading-to-5.x.md)
 - [Upgrading to 6.x](docs/upgrading-to-6.x.md)
 - [Upgrading to 7.x](docs/upgrading-to-7.x.md)
+- [Upgrading to 8.x](docs/upgrading-to-8.x.md)
 
 The [documentation](docs/index.md) covers everything else: guides, recipes
 and the API reference.
@@ -68,9 +70,9 @@ which a selection of predefined tasks are executed:
 
 ```json
 "scripts": {
-  "console": "dito console src/server/app",
-  "db:seed": "dito db:seed src/server/app",
-  "db:create_migration": "dito db:create_migration src/server/app",
+  "console": "dito console src/server/adapter.js",
+  "db:seed": "dito db:seed src/server/adapter.js",
+  "db:create_migration": "dito db:create_migration src/server/adapter.js",
   "db:migrate": "dito db:migrate src/config/index.js",
   "db:rollback": "dito db:rollback src/config/index.js",
   "db:reset": "dito db:reset src/config/index.js"
@@ -78,7 +80,8 @@ which a selection of predefined tasks are executed:
 ```
 
 Note that in order to work, each of these scripts require either the path to the
-application, or the path to the application's configuration, as specified above.
+Objection adapter, or the path to the application's configuration, as specified
+above.
 Here a brief description of each script's purpose:
 
 - `pnpm run console`: Starts an interactive Read-Eval-Print-Loop console in which

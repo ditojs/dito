@@ -329,7 +329,10 @@ interface Credentials {
     type: string,
     values: { data: any; key?: string | null; name?: string | null }
   ): Promise<Credential>
-  update(id: number, values: { data: any; lastUsedAt?: Date }): Promise<void>
+  update(
+    id: number | string,
+    values: { data: any; lastUsedAt?: Date }
+  ): Promise<void>
   lockFirst<T>(
     user: AuthUser,
     type: string,
@@ -338,7 +341,7 @@ interface Credentials {
       update: (values: { data: any; lastUsedAt?: Date }) => Promise<void>
     ) => Promise<T>
   ): Promise<T>
-  delete(user: AuthUser, type: string, id?: number): Promise<number>
+  delete(user: AuthUser, type: string, id?: string): Promise<number>
 }
 ```
 
@@ -352,12 +355,12 @@ interface Credentials {
 
 A passkey or the TOTP secret of a user.
 
-| Property     | Type             | Description                                                                                                                                                |
-| ------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`         | `number`         |                                                                                                                                                            |
-| `userId`     | `string`         | The id of the user, also of numeric ids.                                                                                                                   |
-| `key`        | `string \| null` | The credential id of passkeys, unique per kind of users.                                                                                                   |
-| `name`       | `string \| null` | The name of the provider of passkeys.                                                                                                                      |
-| `data`       | `any`            | The public key, signature counter and transports of passkeys. The encrypted secret, last accepted time step, backup code hashes and failure count of TOTP. |
-| `createdAt`  | `Date \| null`   |                                                                                                                                                            |
-| `lastUsedAt` | `Date \| null`   | The time of the last use of a passkey or a TOTP code.                                                                                                      |
+| Property     | Type               | Description                                                                                                                                                |
+| ------------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`         | `number \| string` |                                                                                                                                                            |
+| `userId`     | `string`           | The id of the user, also of numeric ids.                                                                                                                   |
+| `key`        | `string \| null`   | The credential id of passkeys, unique per kind of users.                                                                                                   |
+| `name`       | `string \| null`   | The name of the provider of passkeys.                                                                                                                      |
+| `data`       | `any`              | The public key, signature counter and transports of passkeys. The encrypted secret, last accepted time step, backup code hashes and failure count of TOTP. |
+| `createdAt`  | `Date \| null`     |                                                                                                                                                            |
+| `lastUsedAt` | `Date \| null`     | The time of the last use of a passkey or a TOTP code.                                                                                                      |

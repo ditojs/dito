@@ -437,7 +437,8 @@ member = {
 - Controllers with `relations` read the relations of their model: define them
   after `app.setup()`.
 - Functions of `authorize` run before the record is loaded, and get no
-  member: they read its id from `params.id`.
+  member: they receive `id` (and `params.id`) and `fetchRecord()` to load the
+  record when needed.
 
 ## Queries
 

@@ -1,30 +1,20 @@
-# @ditojs/app
+# @ditojs/app and @ditojs/objection
 
 ```js
 import { Application } from '@ditojs/app'
 import { Model } from '@ditojs/objection'
 ```
 
-The application of a Dito.js server, with
-[Objection.js](https://vincit.github.io/objection.js/) models, services, file
-storages and JSON schema validation. The package has one entry point,
-`@ditojs/app`, with its TypeScript types; deep imports aren't supported.
+The application, services and file storages of `@ditojs/app`, and the
+[Objection.js](https://vincit.github.io/objection.js/) models, validation,
+adapter and `dito` command of `@ditojs/objection`. Each package has one entry
+point with its TypeScript types; deep imports aren't supported.
 
 Everything not listed here is internal. Members marked _Hook_ are meant to be
 overridden in subclasses; _Hook, call `super`_ means that overrides have to
 call the inherited method. The [server guide](../../guide/server/index.md)
-explains the concepts; these pages list the members.
-
-## Server packages
-
-`@ditojs/app` is one of the four packages of the server:
-
-| Package             | Description                                                                                                                                      |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@ditojs/app`       | The application, models, queries, validation, services and storages, listed on this page.                                                        |
-| `@ditojs/server`    | Controllers, actions and the HTTP server, on [Hono](https://hono.dev/), see [Controllers](controllers.md).                                       |
-| `@ditojs/objection` | Model controllers, uploads, the `dito` command and the [adapter](adapter.md) for the models of `@ditojs/app`, see [Controllers](controllers.md). |
-| `@ditojs/auth`      | Users, sessions and logins, see [Auth](auth.md).                                                                                                 |
+explains the concepts; these pages list the members. See the
+[API reference](../index.md) for all Dito.js packages.
 
 ## Pages
 
@@ -41,7 +31,7 @@ explains the concepts; these pages list the members.
 - [Service](service.md): application services.
 - [Storage](storage.md): file storages and asset files.
 - [Model validation](validation.md): schemas, keywords, formats and types.
-- [Errors](errors.md): the errors of `@ditojs/app`.
+- [Errors](errors.md): the errors of `@ditojs/app` and `@ditojs/objection`.
 
 ## Classes
 
@@ -80,10 +70,8 @@ migrations from models, and starts an interactive console.
 
 ## Errors
 
-[`ResponseError`](errors.md) and its subclasses `AssetError`,
-`AuthenticationError`, `AuthorizationError`, `DatabaseError`, `GraphError`,
-`ModelError`, `NotFoundError`, `NotImplementedError`, `QueryBuilderError`,
-`RelationError` and `ValidationError`.
+See [Errors](errors.md) for `ResponseError` and the error subclasses of
+`@ditojs/app` and `@ditojs/objection`.
 
 ## Types
 

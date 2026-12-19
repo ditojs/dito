@@ -82,7 +82,7 @@ export const bookForm = {
 item that the select sits in, here the book; a leading `/` would make it
 absolute. With `relate: true`, the admin sends new chapters with a temporary
 `#id` and the selected one as a `#ref` to it, and the graph methods that
-`graph = true` enables resolve the reference when they insert the chapters.
+`graph: true` enables resolve the reference when they insert the chapters.
 
 The relation is `nullable`, as the book and its featured chapter refer to each
 other, which a graph insert can only resolve with a nullable foreign key.

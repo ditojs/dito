@@ -6,7 +6,7 @@ Dito.js models extend
 and Objection.js' documentation applies to them. What Dito.js adds are
 declarative definitions: instead of `tableName`, `jsonSchema` and
 `relationMappings`, a model describes its properties, relations and
-filters as static class fields, and Dito.js derives the rest from them.
+shapes as static class fields, and Dito.js derives the rest from them.
 
 ```js
 // src/server/models/Book.js
@@ -110,7 +110,8 @@ The definitions serve two purposes:
 
 The schemas are
 [JSON schemas](https://json-schema.org/understanding-json-schema/) with a few
-additions that make them shorter. All JSON schema keywords work,
+additions that make them shorter.
+[Common JSON schema keywords](../../api/server/validation.md) work,
 e.g. `minLength`, `pattern`, `enum` or `maximum`. Besides the JSON types,
 `type` takes `'text'`, `'date'`, `'datetime'`, `'timestamp'`, `'color'`,
 `'asset'` (a [file object](storages.md#file-objects)), and the name of a model
@@ -566,9 +567,6 @@ Book.on('after:insert', async ({ result }) => {
   await notifySubscribers(result)
 })
 ```
-
-Models with `UserMixin` also emit `before:login`, `after:login`,
-`before:logout` and `after:logout`, with the user as argument.
 
 ## Differences to Objection.js
 
