@@ -47,6 +47,7 @@ function getErrors(error: unknown) {
 
 describe('validate keyword', () => {
   const receivedParams: PlainObject[] = []
+  const receivedModelParams: PlainObject[] = []
 
   class Recipe extends Model {
     static properties: SchemaObject = {
@@ -111,14 +112,14 @@ describe('validate keyword', () => {
       }
     }
 
-    // Root-level validation, validating properties in context of each other.
-    static schema = {
-      validate({ data: recipe }: { data: PlainObject }) {
-        if (recipe.servings > 8 && !recipe.title) {
-          throw new Error('large recipes need a title')
-        }
-        return true
+    // Validates the properties in context of each other.
+    static override validate(params: PlainObject) {
+      receivedModelParams.push({ ...params, this: this })
+      const { data: recipe } = params
+      if (recipe.servings > 8 && !recipe.title) {
+        throw new Error('large recipes need a title')
       }
+      return true
     }
   }
 
@@ -126,6 +127,7 @@ describe('validate keyword', () => {
 
   beforeEach(() => {
     receivedParams.length = 0
+    receivedModelParams.length = 0
   })
 
   it('passes when all validate functions succeed', () => {
@@ -189,11 +191,36 @@ describe('validate keyword', () => {
     expect(recipe.ingredients).toHaveLength(1)
   })
 
-  it('reports errors of root-level validate functions', () => {
+  it(`reports errors of the model's validate() at the root`, () => {
     const errors = getValidationErrors(() => Recipe.fromJson({ servings: 10 }))
     expect(errors).toEqual({
       '': [{ keyword: 'custom', message: 'large recipes need a title' }]
     })
+  })
+
+  it(`calls the model's validate() on the model class, also in patches`, () => {
+    Recipe.fromJson({ title: 'Soup' }, { patch: true })
+    expect(receivedModelParams).toEqual([
+      {
+        data: { title: 'Soup' },
+        app: adapter.app,
+        adapter,
+        options: { patch: true, async: false, graph: false },
+        this: Recipe
+      }
+    ])
+  })
+
+  it('rejects validate() in the static schema of models on setup', async () => {
+    class Dish extends Model {
+      static schema: SchemaObject = {
+        validate: () => true
+      }
+    }
+    await expect(createAdapter({ Dish }).setupModels()).rejects.toThrow(
+      `Model 'Dish': Unsupported 'validate' in 'static schema': ` +
+      `Use 'static validate()' instead.`
+    )
   })
 
   it('passes the value, the app, the adapter and the options', () => {

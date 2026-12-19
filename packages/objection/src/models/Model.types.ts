@@ -22,7 +22,7 @@ import type {
   PartialDitoModelGraph,
   QueryBuilder
 } from '../query/QueryBuilder.types.ts'
-import type { Schema } from '@ditojs/schema'
+import type { Schema, ValidateResult } from '@ditojs/schema'
 import type {
   Id,
   ModelAsset,
@@ -381,22 +381,39 @@ export declare class Model extends ObjectionModel {
   /**
    * Additional schema keywords that are deep-merged
    * into the model's schema (built from
-   * {@link Model.properties}). Used for example to add
-   * a custom `validate` function for cross-field validation.
+   * {@link Model.properties}). Checks across properties go into
+   * {@link Model.validate}.
    *
    * @example
    * ```ts
    * static schema = {
-   *   validate({ data }) {
-   *     if (!data.name) {
-   *       throw new Error('Name is required')
-   *     }
-   *     return true
+   *   properties: {
+   *     name: { maxLength: 40 }
    *   }
    * }
    * ```
    */
-  static schema: Partial<Schema<any, ModelValidateContext>>
+  static schema: Omit<Partial<Schema<any, ModelValidateContext>>, 'validate'>
+
+  /**
+   * Validates the whole model's data, to check its properties against each
+   * other, after they passed their own checks. Receives and returns what the
+   * `validate` keyword's functions do.
+   *
+   * @example
+   * ```ts
+   * static validate({ data }) {
+   *   if (data.isAvailable && !data.publishedAt) {
+   *     throw new Error('needs a publication date when available')
+   *   }
+   * }
+   * ```
+   *
+   * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/validation.md#validating-a-whole-model|Validating a whole model}
+   */
+  static validate?(
+    params: { data: any } & ModelValidateContext
+  ): ValidateResult | Promise<ValidateResult>
 
   static hooks: ModelHooks<Model>
 

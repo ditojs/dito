@@ -134,13 +134,23 @@ static schema = { /* schema */ }
 ```
 
 Additions to the model's schema, deep-merged into the schema built from
-`properties`, e.g. a `validate` function across fields.
+`properties`. Checks across properties go into
+[`validate()`](#static-validate).
+
+### `static` validate()
 
 ```js
-static schema = {
-  validate({ data }) {
-    return !data.isAvailable || data.stock > 0
-  }
+static validate({ data, app, adapter, options }): ValidateResult
+```
+
+Checks the whole model's data, after its properties passed their own checks,
+in every validation of the model, also of patches. It is called on the model
+class, and receives and returns what [`validate`](validation.md#validate)
+functions do.
+
+```js
+static validate({ data }) {
+  return !data.isAvailable || data.stock > 0
 }
 ```
 

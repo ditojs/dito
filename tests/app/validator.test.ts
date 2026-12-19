@@ -119,11 +119,9 @@ describe('Model validation — the schema of the model', () => {
 
       // Saves validate each record without its relations, graph validation
       // validates them together:
-      static override schema = {
-        validate({ data }: { data: Playlist }) {
-          if (data.tracks && data.tracks.length === 0) {
-            throw new Error('needs a track')
-          }
+      static override validate({ data }: { data: Playlist }) {
+        if (data.tracks && data.tracks.length === 0) {
+          throw new Error('needs a track')
         }
       }
     }
