@@ -1,0 +1,425 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { eq } from 'drizzle-orm'
+import { integer, pgTable, serial, text } from 'drizzle-orm/pg-core'
+import { PGlite } from '@electric-sql/pglite'
+import { drizzle } from 'drizzle-orm/pglite'
+import { Application } from '@ditojs/app'
+import { createApi, createHono } from '@ditojs/server'
+import { createDrizzleAdapter, type DrizzleAdapter } from './adapter.ts'
+import { defineModelController } from './controller.ts'
+import { defineModel } from './model.ts'
+import {
+  Address,
+  addresses,
+  Book,
+  Customer,
+  ddl,
+  Edition,
+  editions,
+  Genre,
+  Imprint,
+  Order,
+  OrderItem,
+  orders,
+  Printing,
+  printings
+} from './test/demo-schema.ts'
+import type { AnyModel, Find } from './types.ts'
+
+// The series of books, which name their first and their latest volume among
+// the volumes that they own:
+const seriesTable = pgTable('series', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  firstVolumeId: integer('first_volume_id'),
+  latestVolumeId: integer('latest_volume_id')
+})
+
+const volumesTable = pgTable('volumes', {
+  id: serial('id').primaryKey(),
+  seriesId: integer('series_id')
+    .notNull()
+    .references(() => seriesTable.id, { onDelete: 'cascade' }),
+  name: text('name').notNull()
+})
+
+const seriesSchema = { seriesTable, volumesTable }
+
+const Series = defineModel({
+  schema: seriesSchema,
+  table: 'seriesTable',
+  relations: r => ({
+    firstVolume: r.one.volumesTable({
+      from: r.seriesTable.firstVolumeId,
+      to: r.volumesTable.id
+    }),
+    latestVolume: r.one.volumesTable({
+      from: r.seriesTable.latestVolumeId,
+      to: r.volumesTable.id
+    }),
+    volumes: r.many.volumesTable({
+      from: r.seriesTable.id,
+      to: r.volumesTable.seriesId
+    })
+  }),
+  ownedRelations: ['volumes']
+})
+
+const Volume = defineModel({ schema: seriesSchema, table: 'volumesTable' })
+
+describe('Drizzle graph saves', () => {
+  let client: PGlite
+  let adapter: DrizzleAdapter
+  let storageDir: string
+  let hono: ReturnType<typeof createHono>
+
+  const send = async (method: string, urlPath: string, body?: unknown) => {
+    const response = await hono.fetch(
+      new Request(`http://localhost/api/${urlPath}`, {
+        method,
+        headers:
+          body !== undefined ? { 'Content-Type': 'application/json' } : {},
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+      })
+    )
+    const text = await response.text()
+    return {
+      status: response.status,
+      body: text ? JSON.parse(text) : undefined
+    }
+  }
+
+  const book = { isbn: 'isbn-emma', name: 'Emma', revision: [1, 0] }
+
+  beforeAll(async () => {
+    storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
+    client = await PGlite.create()
+    await client.exec(ddl)
+    const app = new Application({
+      config: {
+        log: false,
+        app: { keys: ['test-signing-key'] },
+        storages: {
+          documents: {
+            type: 'disk',
+            path: storageDir,
+            url: 'http://localhost/uploads'
+          }
+        }
+      }
+    })
+    await app.setup()
+    adapter = createDrizzleAdapter(app, {
+      models: {
+        Book,
+        Edition,
+        Printing,
+        Imprint,
+        Genre,
+        Order,
+        OrderItem,
+        Address,
+        Customer
+      },
+      createDatabase: relations => drizzle({ client, relations })
+    })
+    const actions = {
+      'post': true,
+      'get :id': true,
+      'patch :id': true,
+      'delete :id': true
+    } as const
+    const define = (
+      path: string,
+      model: AnyModel,
+      definition: { graph?: boolean; find?: Find } = {}
+    ) =>
+      defineModelController({
+        path,
+        model,
+        authorize: true,
+        graph: true,
+        actions,
+        ...definition
+      })
+    hono = createHono({ csrf: false })
+    hono.route(
+      '/api',
+      createApi({
+        adapter,
+        controllers: [
+          define('books', Book, {
+            find: { with: { editions: { with: { printings: true } } } }
+          }),
+          define('plain-books', Book, { graph: false }),
+          define('orders', Order, {
+            find: {
+              with: {
+                billingAddress: true,
+                deliveryAddress: true,
+                followUps: true
+              }
+            }
+          }),
+          define('customers', Customer, { find: { with: { address: true } } })
+        ]
+      })
+    )
+  })
+
+  afterAll(async () => {
+    await client.close()
+    await fs.rm(storageDir, { recursive: true, force: true })
+  })
+
+  it('answers 404 for saves and deletes of records that do not exist', async () => {
+    const patch = { name: 'Persuasion' }
+    expect((await send('PATCH', 'books/9999', patch)).status).toBe(404)
+    expect((await send('PATCH', 'plain-books/9999', patch)).status).toBe(404)
+    expect((await send('DELETE', 'books/9999')).status).toBe(404)
+  })
+
+  it('refuses bodies that are no objects', async () => {
+    for (const body of [[book], 'Emma', null]) {
+      const { status, body: error } = await send('POST', 'books', body)
+      expect(status).toBe(400)
+      expect(error.errors).toStrictEqual({
+        '': [{ message: 'must be object', keyword: 'type' }]
+      })
+    }
+  })
+
+  it('refuses relations of graphs whose values have the wrong type', async () => {
+    const getErrorKeys = async (urlPath: string, body: object) => {
+      const { status, body: data } = await send('POST', urlPath, body)
+      expect(status).toBe(400)
+      return Object.keys(data.errors)
+    }
+    const getBookErrorKeys = (data: object) =>
+      getErrorKeys('books', { ...book, ...data })
+    expect(await getBookErrorKeys({ editions: 'Hardcover' })).toStrictEqual([
+      'editions'
+    ])
+    expect(await getBookErrorKeys({ editions: ['Hardcover'] })).toStrictEqual([
+      'editions/0'
+    ])
+    expect(await getBookErrorKeys({ genres: 'Crime' })).toStrictEqual([
+      'genres'
+    ])
+    expect(await getBookErrorKeys({ genres: ['Crime'] })).toStrictEqual([
+      'genres/0'
+    ])
+    // Links refer to records by their key, and create none:
+    expect(
+      await getBookErrorKeys({ genres: [{ name: 'Crime' }] })
+    ).toStrictEqual(['genres/0'])
+    expect(await getBookErrorKeys({ imprint: 'Penguin' })).toStrictEqual([
+      'imprint'
+    ])
+    expect(await getBookErrorKeys({ imprint: {} })).toStrictEqual(['imprint'])
+    expect(
+      await getErrorKeys('customers', {
+        email: 'reader@example.com',
+        address: 'Zurich'
+      })
+    ).toStrictEqual(['address'])
+  })
+
+  it('refuses graph ids that appear twice', async () => {
+    const { status, body } = await send('POST', 'books', {
+      ...book,
+      editions: [
+        { '#id': 'first', 'name': 'Hardcover' },
+        { '#id': 'first', 'name': 'Paperback' }
+      ]
+    })
+    expect(status).toBe(400)
+    expect(body.message).toBe(`Duplicate graph id: 'first'.`)
+  })
+
+  it('refuses links to unknown graph references', async () => {
+    const { status, body } = await send('POST', 'books', {
+      ...book,
+      genres: [{ '#ref': 'crime' }]
+    })
+    expect(status).toBe(400)
+    expect(body.message).toBe(`Unknown graph reference: 'crime'.`)
+  })
+
+  it('deletes all rows that a record owns', async () => {
+    const { body: created } = await send('POST', 'books', {
+      ...book,
+      editions: [
+        { name: 'Hardcover', printings: [{ name: 'First' }] },
+        {
+          name: 'Paperback',
+          printings: [{ name: 'First' }, { name: 'Second' }]
+        }
+      ]
+    })
+    expect((await send('DELETE', `books/${created.id}`)).status).toBe(200)
+    const editionIds = created.editions.map(({ id }: { id: number }) => id)
+    for (const id of editionIds) {
+      expect(
+        await adapter.db.select().from(editions).where(eq(editions.id, id))
+      ).toStrictEqual([])
+      expect(
+        await adapter.db
+          .select()
+          .from(printings)
+          .where(eq(printings.editionId, id))
+      ).toStrictEqual([])
+    }
+  })
+
+  it('replaces and removes the owned records whose keys a record holds', async () => {
+    const zurich = { city: 'Zurich', country: 'CH' }
+    const { status, body: created } = await send('POST', 'orders', {
+      orderNumber: 'ORD-ADDR',
+      billingAddress: zurich,
+      deliveryAddress: null
+    })
+    expect(status).toBe(201)
+    expect(created.deliveryAddress).toBeNull()
+    const storedId = created.billingAddress.id
+    const { body: replaced } = await send('PATCH', `orders/${created.id}`, {
+      billingAddress: { city: 'Basel', country: 'CH' }
+    })
+    expect(replaced.billingAddress).toMatchObject({ city: 'Basel' })
+    expect(replaced.billingAddress.id).not.toBe(storedId)
+    expect(
+      await adapter.db
+        .select()
+        .from(addresses)
+        .where(eq(addresses.id, storedId))
+    ).toStrictEqual([])
+  })
+
+  it('replaces and removes the owned records that hold the key of a record', async () => {
+    const { body: created } = await send('POST', 'customers', {
+      email: 'editor@example.com',
+      address: { city: 'Zurich', country: 'CH' }
+    })
+    const storedId = created.address.id
+    const { body: replaced } = await send('PATCH', `customers/${created.id}`, {
+      address: { city: 'Basel', country: 'CH' }
+    })
+    expect(replaced.address).toMatchObject({ city: 'Basel' })
+    expect(replaced.address.id).not.toBe(storedId)
+    const { body: removed } = await send('PATCH', `customers/${created.id}`, {
+      address: null
+    })
+    expect(removed.address).toBeNull()
+    expect(
+      await adapter.db
+        .select()
+        .from(addresses)
+        .where(eq(addresses.customerId, created.id))
+    ).toStrictEqual([])
+    // Without an address to remove:
+    const { status, body: unchanged } = await send(
+      'PATCH',
+      `customers/${created.id}`,
+      { address: null }
+    )
+    expect(status).toBe(200)
+    expect(unchanged.address).toBeNull()
+  })
+
+  it('relates records by keys that change in the same save', async () => {
+    const [first] = await adapter.db
+      .insert(orders)
+      .values({ orderNumber: 'ORD-10' })
+      .returning()
+    const [followUp] = await adapter.db
+      .insert(orders)
+      .values({ orderNumber: 'ORD-11' })
+      .returning()
+    const { status, body } = await send('PATCH', `orders/${first.id}`, {
+      orderNumber: 'ORD-10B',
+      followUps: [{ id: followUp.id }]
+    })
+    expect(status).toBe(200)
+    expect(body.followUps).toMatchObject([
+      { id: followUp.id, previousOrderNumber: 'ORD-10B' }
+    ])
+  })
+})
+
+describe('Drizzle graph saves of cycles', () => {
+  let client: PGlite
+  let hono: ReturnType<typeof createHono>
+
+  beforeAll(async () => {
+    client = await PGlite.create()
+    await client.exec(`
+      CREATE TABLE series (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        first_volume_id INTEGER,
+        latest_volume_id INTEGER
+      );
+      CREATE TABLE volumes (
+        id SERIAL PRIMARY KEY,
+        series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+        name TEXT NOT NULL
+      );
+    `)
+    const app = new Application({ config: { log: false } })
+    await app.setup()
+    const adapter = createDrizzleAdapter(app, {
+      models: { Series, Volume },
+      createDatabase: relations => drizzle({ client, relations })
+    })
+    hono = createHono({ csrf: false })
+    hono.route(
+      '/api',
+      createApi({
+        adapter,
+        controllers: [
+          defineModelController({
+            path: 'series',
+            model: Series,
+            authorize: true,
+            graph: true,
+            find: { with: { volumes: true } },
+            actions: { post: true }
+          })
+        ]
+      })
+    )
+  })
+
+  afterAll(async () => {
+    await client.close()
+  })
+
+  const send = async (urlPath: string, body: unknown) => {
+    const response = await hono.fetch(
+      new Request(`http://localhost/api/${urlPath}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      })
+    )
+    return { status: response.status, body: await response.json() }
+  }
+
+  it('defers several nullable references to break their cycles', async () => {
+    const { status, body } = await send('series', {
+      name: 'Dune Chronicles',
+      firstVolume: { '#ref': 'dune' },
+      latestVolume: { '#ref': 'chapterhouse' },
+      volumes: [
+        { '#id': 'dune', 'name': 'Dune' },
+        { '#id': 'chapterhouse', 'name': 'Chapterhouse' }
+      ]
+    })
+    expect(status).toBe(201)
+    const [dune, chapterhouse] = body.volumes
+    expect(body.firstVolumeId).toBe(dune.id)
+    expect(body.latestVolumeId).toBe(chapterhouse.id)
+  })
+})
