@@ -276,6 +276,7 @@ describe('createHono()', () => {
       expect(logs).toEqual([
         {
           requestId: expect.any(String),
+          user: { id: 7 },
           count: 2,
           message: 'Listing orders'
         },
