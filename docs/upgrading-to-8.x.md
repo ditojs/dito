@@ -608,6 +608,7 @@ hono.route(
   | `'post login'`, `'post login-code'`, `'post passkey-login'` | `{ success, authenticated, user, error }`   | `{ user }`                       |
   | `'post login'` of users with TOTP                           | `{ success: false, codeRequired: true, … }` | `{ codeRequired: true }`         |
   | A failed login                                              | `{ success: false, error }`                 | `{ message, status }`            |
+  | Too many wrong codes                                        | 400                                         | 429 with `Retry-After`           |
   | `'post logout'`                                             | `{ success, authenticated }`                | 204                              |
   | `'get session'`                                             | `{ authenticated, user }`                   | Removed: `'get self'`            |
   | `'get self'` without a login                                | `null`                                      | 204                              |

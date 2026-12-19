@@ -189,8 +189,9 @@ Routed with the `totp` option:
 Pending logins and new secrets last 5 minutes. A pending login is kept in the
 session, which gets a new id.
 Ten wrong codes in a row lock the codes of the user for 15 minutes, across
-pending logins and sessions: the tenth and all codes during the lock answer 400
-with `'Too many attempts'`, also in `'post confirm-access'`. Wrong codes in
+pending logins and sessions: the tenth and all codes during the lock answer 429
+with `'Too many attempts'` and a `Retry-After` header of the seconds until the
+lock ends, also in `'post confirm-access'`. Wrong codes in
 `'post totp-confirm'` don't count, as the user already has the secret. Each
 TOTP code is accepted once, also the one that confirmed the setup and in
 parallel requests, as well as the codes before and after the current one for

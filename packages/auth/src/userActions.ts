@@ -201,7 +201,7 @@ export function defineUserActions<U extends AuthUser>({
             throw createAuthError('Password is incorrect')
           }
           if (!code) return { codeRequired: true }
-          await totp.verifyCode(user, code)
+          await totp.verifyCode(context, user, code)
         }
         getSession(context).confirmAccess(user, reconfirmAfter)
       }
@@ -312,7 +312,7 @@ export function defineUserActions<U extends AuthUser>({
           ) {
             throw createAuthError('Code is incorrect')
           }
-          await totp.verifyCode(user, context.data.code)
+          await totp.verifyCode(context, user, context.data.code)
           return completeLogin(context, user)
         }
       }),

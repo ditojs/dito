@@ -165,8 +165,8 @@ export class Session {
         return await this.#request(resource, { ...data, ...codeData })
       } catch (error: any) {
         this.#notifyError(error)
-        // Wrong codes answer 401, missing or expired logins and too many
-        // attempts 400:
+        // Wrong codes answer 401, missing or expired logins 400 and too many
+        // attempts 429:
         return error.response?.status === 401
           ? this.#requestWithCode(resource, data)
           : null

@@ -112,16 +112,16 @@ export function createTotp({
       return backupCodes
     },
 
-    async verifyCode(user: AuthUser, code: unknown) {
+    async verifyCode(c: Context, user: AuthUser, code: unknown) {
       const identifier = getUserIdentifier(source, user)
-      const { isValid, isLocked } = await credentials.lockFirst(
+      const { isValid, lockedUntil } = await credentials.lockFirst(
         user,
         'totp',
         async (totp, update) => {
-          if (!totp) return { isValid: false, isLocked: false }
+          if (!totp) return { isValid: false, lockedUntil: null }
           const { data } = totp
           if (data.lockedUntil > Date.now()) {
-            return { isValid: false, isLocked: true }
+            return { isValid: false, lockedUntil: data.lockedUntil }
           }
           const secret = decrypt(key, data.secret, identifier)
           const token = normalizeCode(code)
@@ -133,6 +133,7 @@ export function createTotp({
           const isValid = isTotpCode || isBackupCode
           const failures = isValid ? 0 : (data.failures ?? 0) + 1
           const isLocked = failures >= maxCodeFailures
+          const lockedUntil = isLocked ? Date.now() + codeLockDuration : null
           await update({
             data: {
               ...data,
@@ -142,16 +143,22 @@ export function createTotp({
                 : data.backupCodes,
               // The count starts anew once the lock ends.
               failures: isLocked ? 0 : failures,
-              lockedUntil: isLocked ? Date.now() + codeLockDuration : null
+              lockedUntil
             },
             ...(isTotpCode && { lastUsedAt: new Date() })
           })
-          return { isValid, isLocked }
+          return { isValid, lockedUntil }
         }
       )
       // Report the lock already on the attempt that uses up the limit, so
       // clients don't ask for another code:
-      if (isLocked) throw createAuthError('Too many attempts', 400)
+      if (lockedUntil) {
+        c.header(
+          'Retry-After',
+          String(Math.ceil((lockedUntil - Date.now()) / 1000))
+        )
+        throw createAuthError('Too many attempts', 429)
+      }
       if (!isValid) throw createAuthError('Code is incorrect')
     }
   }
