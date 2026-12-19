@@ -239,6 +239,6 @@ export function setup({
 
 // The value of a cookie as a browser stores it, signed with `secret`.
 export async function signCookie(name: string, value: string, secret: string) {
-  const cookie = await generateSignedCookie(name, value, secret)
+  const cookie = await generateSignedCookie(name, value, `${name}\n${secret}`)
   return cookie.split(';')[0]!.slice(name.length + 1)
 }

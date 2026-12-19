@@ -637,6 +637,41 @@ describe('sessions', () => {
     expect(await read()).toBe(null)
   })
 
+  it('rejects values that were signed for another cookie name', async () => {
+    const { api, sessions } = setup({ store, source: admins })
+    store.sessions.set('valid', {
+      value: {
+        passport: {
+          user: 'Admin-1',
+          passwordFingerprint: getPasswordFingerprint(ada.hash)
+        }
+      },
+      expiresAt: expiresIn(60_000)
+    })
+    const app = new Hono()
+      .use(contextStorage())
+      .post('/', async c => {
+        await sessions.setSignedCookie('admin.sess', 'valid')
+        await sessions.setSignedCookie('other', 'true')
+        return c.text('set')
+      })
+      .get('/', async c => c.json(await sessions.readSignedCookie('flag')))
+    const signer = createClient(app.fetch)
+    await signer.post('/')
+
+    // The session cookie, signed for the cookie `other`:
+    const client = createClient(api.fetch)
+    client.jar.set('admin.sess', signer.jar.get('admin.sess')!)
+    expect((await client.get('/admins/self')).data).toBeDefined()
+    client.jar.set('admin.sess', signer.jar.get('other')!)
+    expect((await client.get('/admins/self')).data).toBeUndefined()
+
+    // An app's cookie, signed for another name:
+    const reader = createClient(app.fetch)
+    reader.jar.set('flag', signer.jar.get('other')!)
+    expect((await reader.get('/')).data).toBe(null)
+  })
+
   it('sets signed cookies that `readSignedCookie()` reads', async () => {
     const { sessions } = setup({
       store,

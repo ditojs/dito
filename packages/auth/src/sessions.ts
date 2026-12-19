@@ -236,11 +236,24 @@ export class RequestSession {
       id = randomUUID()
       await store.insert(id, this.value, expires)
     }
-    await setHonoSignedCookie(c, cookieName, id, secrets[0], {
-      ...getCookieDefaults(c, secure),
-      expires
-    })
+    await setHonoSignedCookie(
+      c,
+      cookieName,
+      id,
+      getCookieKey(secrets[0], cookieName),
+      {
+        ...getCookieDefaults(c, secure),
+        expires
+      }
+    )
   }
+}
+
+// Hono signs only the value of a cookie, so each cookie gets its own key: the
+// name leads, as a cookie name can't contain a newline, and a signed value
+// then doesn't verify under another name.
+function getCookieKey(secret: string, name: string) {
+  return `${name}\n${secret}`
 }
 
 export function createSessions<U extends AuthUser>(
@@ -265,7 +278,7 @@ export function createSessions<U extends AuthUser>(
   // The value of a cookie that one of `secrets` signed, or null.
   async function readCookie(c: Context, name: string) {
     for (const secret of secrets) {
-      const value = await getSignedCookie(c, secret, name)
+      const value = await getSignedCookie(c, getCookieKey(secret, name), name)
       if (value) return value
     }
     return null
@@ -305,11 +318,17 @@ export function createSessions<U extends AuthUser>(
     // with the session's lifetime:
     setSignedCookie(name: string, value: string, options?: CookieOptions) {
       const c = getContext()
-      return setHonoSignedCookie(c, name, value, secrets[0], {
-        ...getCookieDefaults(c, secure),
-        expires: new Date(Date.now() + sessionOptions.expiresAfter),
-        ...options
-      })
+      return setHonoSignedCookie(
+        c,
+        name,
+        value,
+        getCookieKey(secrets[0], name),
+        {
+          ...getCookieDefaults(c, secure),
+          expires: new Date(Date.now() + sessionOptions.expiresAfter),
+          ...options
+        }
+      )
     },
 
     // Cookies with their own `path` or `domain` need these in `options` too.
