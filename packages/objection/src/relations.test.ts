@@ -448,6 +448,42 @@ describe('relations of model controllers', () => {
       expect(ids).toEqual([{ order: `${first.id}` }, { line: `${line.id}` }])
     })
 
+    it('gives the functions of the parent its id and record', async () => {
+      const request = createOrdersRequest(
+        { lines: { actions: { get: true } } },
+        {
+          actions: { get: true },
+          async authorize({ id, fetchRecord }: RequestContext) {
+            return id === first.id && (await fetchRecord()).name === 'Open 1'
+          }
+        },
+        ['sales']
+      )
+      const getStatus = async ({ id }: Order) =>
+        (await request('GET', `orders/${id}/lines`)).status
+      expect(await getStatus(first)).toBe(200)
+      expect(await getStatus(second)).toBe(403)
+    })
+
+    it('fetches that record with the context of the parent', async () => {
+      const request = createOrdersRequest(
+        { lines: { actions: { get: true } } },
+        {
+          actions: { get: true },
+          find: ({ params }: RequestContext) => ({
+            where: { id: Number(params.id) }
+          }),
+          authorize: async ({ fetchRecord }: RequestContext) => (
+            (await fetchRecord()).name === 'Open 1'
+          )
+        },
+        ['sales']
+      )
+      expect((await request('GET', `orders/${first.id}/lines`)).status).toBe(
+        200
+      )
+    })
+
     it('needs a setting for each action', () => {
       expect(() =>
         createOrdersRequest(
