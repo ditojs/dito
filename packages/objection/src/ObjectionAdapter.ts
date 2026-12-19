@@ -767,12 +767,10 @@ export class ObjectionAdapter<$Models extends Models = Models>
                 config
               )
               // The asset holds a copy of the file, which reused files take
-              // their attributes from:
-              if (config.readDimensions || config.readColorProfile) {
-                await AssetModel.query(transaction)
-                  .where('key', file.key)
-                  .patch({ file: { ...changedFile } })
-              }
+              // their size and attributes from:
+              await AssetModel.query(transaction)
+                .where('key', file.key)
+                .patch({ file: { ...changedFile } })
               // Merge back the changed file properties into the actual files
               // object, so that the data from the static model hook can be used
               // directly for the actual running query.
