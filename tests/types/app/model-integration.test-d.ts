@@ -1001,6 +1001,45 @@ describe('Schema<$Value>.validate — typed data param', () => {
   })
 })
 
+describe('Model.validate', () => {
+  it('receives the data, the app, the adapter and the options', () => {
+    class _Good extends Model {
+      static override validate({
+        data,
+        app,
+        adapter,
+        options
+      }: Parameters<NonNullable<typeof Model.validate>>[0]) {
+        expectTypeOf(app).toEqualTypeOf<Application>()
+        expectTypeOf(adapter).toEqualTypeOf<ObjectionAdapter>()
+        expectTypeOf(options).toEqualTypeOf<{
+          patch: boolean
+          async: boolean
+          graph: boolean
+        }>()
+        return !data.isAvailable || data.stock > 0
+      }
+    }
+  })
+
+  it('may be async and return lists of errors', () => {
+    class _Good extends Model {
+      static override async validate() {
+        return ['is invalid', { message: 'is too long', path: ['title'] }]
+      }
+    }
+  })
+
+  it('rejects validate in the static schema', () => {
+    // @ts-expect-error - checks across properties go in `static validate()`
+    class _Bad extends Model {
+      static override schema = {
+        validate: () => true
+      }
+    }
+  })
+})
+
 // Kanel generates interfaces from Postgres tables:
 //   type FilmId = number & { __flavor?: 'FilmId' }
 //   interface Film {

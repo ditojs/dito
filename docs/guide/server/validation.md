@@ -146,16 +146,14 @@ An empty list passes.
 
 ### Validating a whole model
 
-`static schema` is merged into the model's schema. A `validate` function there
-receives the whole model's data, to check properties against each other:
+`static validate()` of the model receives the whole model's data, to check
+properties against each other:
 
 ```js
 export class Book extends Model {
-  static schema = {
-    validate({ data }) {
-      if (data.isAvailable && !data.publishedAt) {
-        throw new Error('needs a publication date when available')
-      }
+  static validate({ data }) {
+    if (data.isAvailable && !data.publishedAt) {
+      throw new Error('needs a publication date when available')
     }
   }
 }

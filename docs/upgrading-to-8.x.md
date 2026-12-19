@@ -799,6 +799,23 @@ To report an error at the item or property that it is about, as the check
 did in its old place, return a list of errors with their `path`, see
 [Custom validation](guide/server/validation.md#custom-validation).
 
+The `validate()` function of `static schema`, which checks the whole model,
+moves to [`static validate()`](api/server/model.md#static-validate) of the
+model, and throws on setup in `static schema`:
+
+```js
+// 7.x
+static schema = {
+  validate({ data }) {
+    return !data.isAvailable || data.stock > 0
+  }
+}
+// 8.x
+static validate({ data }) {
+  return !data.isAvailable || data.stock > 0
+}
+```
+
 Their messages, like those of formats, complete the sentence
 `The {field} field {message}.` of the admin, e.g.
 `throw new Error('must be unique')`.

@@ -13,13 +13,13 @@ export interface ConvertOptions {
 }
 
 // Validate models by their properties, and by their relations in graphs. The
-// model's own `validate()` sees the relations too:
+// model's `static validate()` sees the relations too:
 export function convertModel(
   modelClass: ModelClass,
   { patch = false, async = false, graph = false }: ConvertOptions
 ) {
-  const { validate, ...jsonSchema } = modelClass.jsonSchema
-  const { adapter } = modelClass
+  const { jsonSchema, adapter } = modelClass
+  const validate = modelClass.validate?.bind(modelClass)
   const options = {
     patch,
     async,
