@@ -58,7 +58,7 @@ const admin = createAdmin({
     : { dist: 'dist/admin' })
 })
 
-hono.route('/admin', admin)
+hono.route(admin.base, admin)
 
 await serve(hono, { port: 8080, services: [app, admin] })
 ```
@@ -91,7 +91,8 @@ import { defineAdminViteConfig } from '@ditojs/admin/vite'
 export default defineAdminViteConfig({
   // The folder with the admin's sources, `index.html` and `index.js`:
   root: 'src/admin',
-  // The path the admin is served at, as in `createAdmin()`:
+  // The path the admin is served at, as in `createAdmin()`, which sets it
+  // in development, so only the build reads it:
   base: '/admin',
   // Where the production build of the admin goes:
   build: { outDir: 'dist/admin' }

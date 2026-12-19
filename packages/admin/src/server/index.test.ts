@@ -45,8 +45,13 @@ describe('createAdmin() in production', () => {
       authorize: true,
       ...options
     })
-    return { request: route(admin) }
+    return { admin, request: route(admin) }
   }
+
+  it('exposes the normalized base', () => {
+    expect(setupAdmin({ base: 'shop//admin/' }).admin.base).toBe('/shop/admin')
+    expect(setupAdmin({ base: '/' }).admin.base).toBe('')
+  })
 
   it('needs `users` for roles', () => {
     for (const authorize of ['admin', ['admin']]) {
@@ -392,6 +397,55 @@ describe('createAdmin() in development', () => {
     await vi.waitFor(() => expect(mode).toBeDefined())
     await admin.stop()
     expect(mode).toBe('development')
+  })
+
+  it('serves Vite under the base of the admin', async () => {
+    let base: string | undefined
+    const admin = createAdmin({
+      base: 'shop//admin/',
+      authorize: true,
+      vite: {
+        root: path.join(import.meta.dirname, '../test/admin-app'),
+        base: '/other/',
+        configFile: false,
+        logLevel: 'silent',
+        optimizeDeps: { noDiscovery: true },
+        plugins: [
+          {
+            name: 'read-config',
+            configResolved(config) {
+              base = config.base
+            }
+          }
+        ]
+      }
+    })
+    await vi.waitFor(() => expect(base).toBeDefined())
+    await admin.stop()
+    expect(base).toBe('/shop/admin/')
+  })
+
+  it('loads dito.js from the base of the admin', async () => {
+    const admin = createAdmin({
+      base: '/admin',
+      authorize: true,
+      vite: defineAdminViteConfig({
+        root: path.join(import.meta.dirname, '../test/admin-app'),
+        base: '/other',
+        logLevel: 'silent',
+        optimizeDeps: { noDiscovery: true }
+      })
+    })
+    const app = new Hono()
+    app.route(admin.base, admin)
+    const server = createAdaptorServer({ fetch: app.fetch })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const { port } = server.address() as AddressInfo
+    const response = await fetch(`http://127.0.0.1:${port}/admin/`)
+    const html = await response.text()
+    await new Promise(resolve => server.close(resolve))
+    await admin.stop()
+    expect(html).toContain('<script src="/admin/dito.js"></script>')
   })
 
   it('answers other paths with 404', async () => {

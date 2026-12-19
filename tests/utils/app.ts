@@ -113,7 +113,7 @@ export async function serveTestApp(
   )
   const admin = options.admin && (await createTestAdmin(options.admin))
   if (admin) {
-    hono.route('/admin', admin)
+    hono.route(admin.base, admin)
   }
   const { host: hostname = host, port = 0 } = options
   const { server, close } = await serve(hono, {

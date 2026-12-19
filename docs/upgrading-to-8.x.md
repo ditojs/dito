@@ -651,7 +651,7 @@ const admin = createAdmin({
     ? { vite: './admin.vite.config.js' }
     : { dist: './dist/admin' })
 })
-hono.route('/admin', admin)
+hono.route(admin.base, admin)
 await serve(hono, { port: 8080, services: [app, admin] })
 ```
 
@@ -668,7 +668,7 @@ export default defineAdminViteConfig({
 
 | 7.x                                         | 8.x                                                   |
 | ------------------------------------------- | ----------------------------------------------------- |
-| The path of the controller                  | `base`, and the path of `hono.route()`                |
+| The path of the controller                  | `base`, and `admin.base` for `hono.route()`           |
 | `config.admin.root`                         | `root` of `defineAdminViteConfig()`                   |
 | `config.admin.dist`                         | `dist`, and `build.outDir` of the Vite config         |
 | `config.admin.mode`, `config.env`           | `vite` serves the sources, `dist` the build           |
