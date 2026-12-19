@@ -486,7 +486,7 @@ export function useApp() {
   return appInstance
 }
 
-export function getOptions(options: unknown): PlainObject {
+function getOptions(options: unknown): PlainObject {
   return isObject(options) ? options : {}
 }
 
