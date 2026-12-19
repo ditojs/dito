@@ -2521,6 +2521,22 @@ describe('controllers of a module', () => {
     // A module namespace is such an object, here without controllers.
     expect(() => createApi({ controllers: utils })).not.toThrow()
   })
+  it('routes longer paths before shorter wildcard prefixes', async () => {
+    const api = createApi({
+      controllers: [
+        defineController({
+          path: 'files',
+          authorize: true,
+          actions: {
+            'get *': () => 'wildcard',
+            'get */meta': () => 'meta'
+          }
+        })
+      ]
+    })
+    expect(await (await api.request('/files/a/meta')).json()).toBe('meta')
+    expect(await (await api.request('/files/a/other')).json()).toBe('wildcard')
+  })
 })
 
 describe('types', () => {

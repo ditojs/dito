@@ -339,5 +339,5 @@ function compareRanks(a: number[], b: number[]) {
   for (let i = 0; i < Math.min(a.length, b.length); i++) {
     if (a[i] !== b[i]) return a[i]! - b[i]!
   }
-  return 0
+  return b.length - a.length
 }

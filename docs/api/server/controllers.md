@@ -40,7 +40,7 @@ without one. Returns `Hono`.
 
 | Option          | Type                              | Default | Description                                                                                                                                                                                                                                                                                                          |
 | --------------- | --------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `middleware`    | `MiddlewareHandler[]`             | `[]`    | Hono middleware that runs before all other middleware.                                                                                                                                                                                                                                                               |
+| `middleware`    | `MiddlewareHandler[]`             | `[]`    | Hono middleware that runs after forwarded headers are read, before Hono's standard middleware.                                                                                                                                                                                                                       |
 | `proxy`         | `boolean \| number`               | `false` | The number of trusted reverse proxies in front of the app, `true` for one. With it, the URL of requests is the public one of `X-Forwarded-Proto` and `X-Forwarded-Host`, and [`getClientAddress()`](#getclientaddress) reads `X-Forwarded-For`.                                                                      |
 | `secureHeaders` | `boolean \| object`               | `true`  | Hono's [`secureHeaders()`](https://hono.dev/docs/middleware/builtin/secure-headers).                                                                                                                                                                                                                                 |
 | `cors`          | `boolean \| object`               | `false` | Hono's [`cors()`](https://hono.dev/docs/middleware/builtin/cors). It also exposes `Dito-Record-Version` and `Dito-Record-Graph`, which admins on another origin read. With `credentials: true`, `origin` must list the allowed origins: `createHono()` throws for any origin.                                        |
@@ -51,9 +51,9 @@ without one. Returns `Hono`.
 | `onError`       | [`ReportError`](#reporterror)     |         | Called with the errors outside of APIs that respond with 500 or above. Default: logs with `error()` of the request's `logger`, and without one with `console.error()`.                                                                                                                                               |
 
 For the options of Hono's middleware, `true` uses its defaults, `false` leaves
-it out, and an object is passed on as its options. After `middleware`, the
-forwarded headers are read, then `secureHeaders()`, `cors()`, `etag()`,
-`csrf()` and `bodyLimit()` run in this order.
+it out, and an object is passed on as its options. Forwarded headers are read
+first, then `middleware`, `secureHeaders()`, `cors()`, `etag()`, `csrf()` and
+`bodyLimit()` run in this order.
 
 ## createApi()
 
