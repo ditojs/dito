@@ -295,6 +295,24 @@ describe('convertSchema()', () => {
       expect(validate({ format: 'hostname' }, 'example.com')).toEqual([])
     })
 
+    it('accepts the email addresses that 7.x accepted', () => {
+      for (const email of [
+        'a&b@x.com',
+        'a/b@x.com',
+        'a=b@x.com',
+        'a!b@x.com',
+        'x@domain.xn--p1ai',
+        'a@x.c0m',
+        `o'neil+x@x.co.uk`,
+        'a_b@x.com'
+      ]) {
+        expect(validate({ format: 'email' }, email)).toEqual([])
+      }
+      for (const email of ['a@', '@x.com', 'a b@x.com', 'a@x']) {
+        expect(validate({ format: 'email' }, email)).toHaveLength(1)
+      }
+    })
+
     it(`validates Dito.js' own formats`, () => {
       expect(validate({ format: 'color' }, '#ff8800')).toEqual([])
       expect(validate({ type: 'color' }, '#f80')).toEqual([])
