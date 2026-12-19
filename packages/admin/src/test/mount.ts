@@ -170,9 +170,9 @@ export async function mountAdmin({
   document.body.appendChild(element)
   const requestStub = vi.fn(async (options: RequestOptions) => {
     const { method = 'get', url } = options
-    if (method === 'get' && url === '/self') {
+    if (method === 'get' && url === '/users/self') {
       return { data: { id: 1, username: 'tester' } }
-    } else if (method === 'get' && url === '/capabilities') {
+    } else if (method === 'get' && url === '/users/capabilities') {
       return { data: capabilities }
     }
     if (!request) {

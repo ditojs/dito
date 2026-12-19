@@ -52,25 +52,16 @@ describe('DitoAdmin', () => {
     ])
   })
 
-  it('accepts the global config and the users resource', () => {
+  it('accepts the global config and the path of the users', () => {
     assertType<ConstructorParameters<typeof DitoAdmin>>([
       '#app',
       {
         dito: {
           settings: { forceDragFallback: true }
         },
-        api: {
-          users: {
-            login: { path: 'sign-in' },
-            capabilities: { path: 'features' }
-          }
-        }
+        api: { users: 'admins' }
       }
     ])
-  })
-
-  it('accepts the users resource as a path', () => {
-    assertType<ApiConfig>({ users: 'users' })
   })
 
   it('passes resource objects to the handlers of resource paths', () => {
@@ -84,12 +75,12 @@ describe('DitoAdmin', () => {
     })
   })
 
-  it(`rejects paths of the authentication features' resources`, () => {
+  it('rejects paths of the resources of the users', () => {
     assertType<ConstructorParameters<typeof DitoAdmin>>([
       '#app',
       {
-        // @ts-expect-error: They use the action names of `UsersController`.
-        api: { users: { passkeyLogin: { path: 'passkey-sign-in' } } }
+        // @ts-expect-error: They use the action names of `defineActions()`.
+        api: { users: { path: 'users', login: { path: 'sign-in' } } }
       }
     ])
   })
@@ -112,7 +103,6 @@ describe('DitoAdmin', () => {
     assertType<ConstructorParameters<typeof DitoAdmin>>([
       '#app',
       {
-        api: { users: { path: 'users', self: { path: 'me' } } },
         account: {
           settings: { type: 'form', fields: { title: { type: 'text' } } }
         }

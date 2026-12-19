@@ -650,7 +650,7 @@ import { createAdmin } from '@ditojs/admin/server'
 
 const admin = createAdmin({
   base: '/admin',
-  api: { url: '/api/', normalizePaths: true, users: 'users' },
+  api: { url: '/api/', normalizePaths: true },
   users,
   authorize: ['editor', 'admin'],
   ...(config.env === 'development'
@@ -684,10 +684,15 @@ export default defineAdminViteConfig({
 | `app.loadAdminViteConfig()`                 | `vite`: a Vite config, or the path of its file        |
 | `getGlobalConfig()`                         | Removed: `api` and `settings` are sent as they are    |
 
-- The admin loads the logged-in user from `api.users.self` and the
-  authentication features from `api.users.capabilities`, instead of
-  `api.users.session` and `authentication` of the `dito` object.
-  `session.logout()` resolves to `true` whenever the request succeeds.
+- `api.users` is only the path of the users controller, `'users'` by default,
+  instead of the root of the API: the admin requests the actions of
+  `users.defineActions()` under it by their names, see
+  [`users`](api/admin/admin.md#users). Set `users: ''` for a controller at
+  the root, and remove the resources of `login`, `logout` and `session`.
+- The admin loads the logged-in user from `users/self` and the authentication
+  features from `users/capabilities`, instead of `api.users.session` and
+  `authentication` of the `dito` object. `session.logout()` resolves to `true`
+  whenever the request succeeds.
 - In development, the HMR websocket listens on a port of its own again,
   `server.port` of the Vite config, by default a free one. Browsers connect to
   it directly, also behind a proxy.

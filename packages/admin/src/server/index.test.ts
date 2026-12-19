@@ -16,7 +16,7 @@ function route(admin: AdminServer) {
     app.fetch(new Request(`http://localhost${path}`, init))
 }
 
-const api = { url: '/api/admin/', users: { path: 'admins' } }
+const api = { url: '/api/admin/', users: 'admins' }
 
 describe('createAdmin() in production', () => {
   let dist: string
@@ -340,7 +340,7 @@ describe('createAdmin() in development', () => {
 
   it('sends dito.js itself', async () => {
     const code = await (await request('/admin/dito.js')).text()
-    expect(code).toContain('"path": "admins"')
+    expect(code).toContain('"users": "admins"')
   })
 
   it(`watches the Dito.js packages next to the app's ignored files`, async () => {

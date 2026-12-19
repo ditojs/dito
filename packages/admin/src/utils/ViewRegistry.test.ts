@@ -107,10 +107,10 @@ describe('ViewRegistry across sessions', () => {
         }
       },
       request({ method = 'get', url }) {
-        if (method === 'post' && url === '/logout') {
+        if (method === 'post' && url === '/users/logout') {
           return { data: { success: true } }
         }
-        if (method === 'post' && url === '/login') {
+        if (method === 'post' && url === '/users/login') {
           return { data: { user: { id: 1, username: 'tester' } } }
         }
         if (method === 'get' && url === '/books') {

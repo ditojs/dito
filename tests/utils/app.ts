@@ -101,8 +101,8 @@ export async function serveTestApp(
   const hono = createHono({ secureHeaders: false })
   options.routes?.(hono)
   if (!users) {
-    hono.get('/api/capabilities', c => c.json({}))
-    hono.get('/api/self', c => c.json(stubbedUser))
+    hono.get('/api/users/capabilities', c => c.json({}))
+    hono.get('/api/users/self', c => c.json(stubbedUser))
   }
   hono.route(
     '/api',

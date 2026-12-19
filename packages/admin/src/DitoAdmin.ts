@@ -12,7 +12,6 @@ import * as types from './types/index.ts'
 import DitoRoot from './components/DitoRoot.vue'
 import DitoView from './components/DitoView.vue'
 import ResizeDirective from './directives/resize.ts'
-import { getResource } from './utils/resource.ts'
 import { request, getApiUrl, isApiUrl } from './utils/request.ts'
 import { ViewRegistry } from './utils/ViewRegistry.ts'
 import { AdminContext } from './utils/AdminContext.ts'
@@ -67,42 +66,8 @@ export default class DitoAdmin {
     // Defaults for the schemas of component types, nested per type, as objects
     // or functions that return them or modify the schema directly:
     api.defaults ||= {}
-
-    // Allow configuring the auth resources, e.g. `api.users.path = '/admins'`:
-    const users = getResource(api.users, { type: 'collection' }) || {}
-    const methods = { login: 'post', logout: 'post', capabilities: 'get' }
-    for (const [name, method] of Object.entries(methods)) {
-      users[name] = getResource(users[name] || name, { method, parent: users })
-    }
-    // The own user, that the account settings load and patch:
-    users.self = getResource(users.self || 'self', { parent: users })
-    // The server only detects its authentication features under the names of
-    // dito's actions, so we derive their resources from these:
-    const actions = [
-      'password',
-      'passwordReset',
-      'passwordResetConfirm',
-      'passkeyLoginOptions',
-      'passkeyLogin',
-      'passkeyOptions',
-      'loginCode',
-      'totpConfirm',
-      'confirmAccess'
-    ]
-    for (const name of actions) {
-      users[name] = getResource(hyphenate(name), {
-        method: 'post',
-        parent: users
-      })
-    }
-    // The passkeys and the TOTP of the own user, that the security dialog
-    // manages:
-    users.passkeys = getResource('passkeys', {
-      type: 'collection',
-      parent: users
-    })
-    users.totp = getResource('totp', { parent: users })
-    api.users = users
+    // The path of the users controller, see `getUserResources()`:
+    api.users ??= 'users'
 
     // Apps may override the handlers of resource paths. `any()` also receives
     // the missing parents of resources, which `ApiConfig` leaves out:

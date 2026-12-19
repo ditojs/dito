@@ -25,7 +25,7 @@ import type {
 function getRequests(request: Admin['request']) {
   return request.mock.calls
     .map(([{ method = 'get', url, data }]) => [method, url, data])
-    .filter(([, url]) => url !== '/self' && url !== '/capabilities')
+    .filter(([, url]) => url !== '/users/self' && url !== '/users/capabilities')
 }
 
 // Returns the error that `api.request()` throws for a response with `status`

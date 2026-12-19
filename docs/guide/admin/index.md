@@ -138,7 +138,7 @@ import '@ditojs/admin/style.css'
 
 new DitoAdmin('#dito-admin', {
   api: {
-    users: { path: 'users' }
+    users: 'admins'
   },
   views: () => import('./views/index.js')
 })

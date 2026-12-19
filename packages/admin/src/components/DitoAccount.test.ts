@@ -52,14 +52,14 @@ describe('DitoAccount', () => {
   })
 
   describe('account settings', () => {
-    // The users resource moves the user out of the stubbed `/self`, so the
-    // user can change:
+    // The users at `admins` move the user out of the stubbed `users/self`, so
+    // the user can change:
     const mountWithSettings = async () => {
       let user = { id: 1, username: 'reader', email: 'reader@example.com' }
       const request = vi.fn(({ method = 'get', url, data }) => {
-        if (url === '/users/capabilities') {
+        if (url === '/admins/capabilities') {
           return { data: {} }
-        } else if (url === '/users/self') {
+        } else if (url === '/admins/self') {
           if (method === 'patch') {
             user = { ...user, ...data }
           }
@@ -69,7 +69,7 @@ describe('DitoAccount', () => {
       })
       const admin = await mountAdmin({
         views,
-        api: { users: { path: 'users' } },
+        api: { users: 'admins' },
         request,
         options: {
           account: {
@@ -99,7 +99,7 @@ describe('DitoAccount', () => {
       const form = admin.getRouteComponent(isForm)!
       await settle(form)
       expect(request).toHaveBeenCalledWith(
-        expect.objectContaining({ method: 'get', url: '/users/self' })
+        expect.objectContaining({ method: 'get', url: '/admins/self' })
       )
       expect(form.data).toMatchObject({ username: 'reader' })
       // The view has a route, but no item in the main menu:
@@ -122,7 +122,7 @@ describe('DitoAccount', () => {
       expect(request).toHaveBeenCalledWith(
         expect.objectContaining({
           method: 'patch',
-          url: '/users/self',
+          url: '/admins/self',
           data: expect.objectContaining({ username: 'editor' })
         })
       )

@@ -44,7 +44,7 @@ const mount = ({
   mountAdmin({
     views,
     server: getUrl(),
-    api: { url: '/api/', users: 'users' },
+    api: { url: '/api/' },
     capabilities: features,
     ...options
   })
