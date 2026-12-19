@@ -79,12 +79,17 @@ sent when saving, which the server relates. `relate: 'code'` relates by
 another key than `id`.
 
 Options only need the keys they show and relate by, so load them through a
-narrow scope of the model, instead of the full items:
+narrow shape of the model, instead of the full items, and expose it on a
+controller action such as `'get options': { find: 'options' }` so the admin
+can load it from `authors/options`:
 
 ```js
 // src/server/models/Author.js
-static scopes = {
-  options: query => query.select('id', 'name').orderBy('name')
+static shapes = {
+  options: {
+    columns: { id: true, name: true },
+    orderBy: { name: 'asc' }
+  }
 }
 ```
 

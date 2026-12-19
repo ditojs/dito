@@ -7,10 +7,10 @@ interface.
 
 It has two main parts:
 
-- **Dito.js Server**: models, validation, storages and services in
-  `@ditojs/app`, controllers and the HTTP server in `@ditojs/server`, model
-  controllers and uploads in `@ditojs/objection`, and users and sessions in
-  `@ditojs/auth`, built on Hono, Objection.js and Knex.js.
+- **Dito.js Server**: the application, storages and services in `@ditojs/app`,
+  controllers and the HTTP server in `@ditojs/server`, models, validation,
+  model controllers and uploads in `@ditojs/objection`, and users and sessions
+  in `@ditojs/auth`, built on Hono, Objection.js and Knex.js.
 - **Dito.js Admin** (`@ditojs/admin`): a Vue.js admin interface built from
   schemas that describe views, lists and forms.
 

@@ -141,7 +141,8 @@ await storage.setup()
 ```
 
 Sets up the storage backend: the disk storage checks `path` and creates its
-multer disk storage, the S3 storage imports the AWS SDK and creates its client.
+multer disk storage, the S3 storage imports `@aws-lite/s3` and creates its
+client.
 A disk storage without `path` throws here. Internal, called by
 [`app.setupStorages()`](application.md#setupstorages) before `initialize()`.
 Storage implementations, like the custom storages below, set themselves up
