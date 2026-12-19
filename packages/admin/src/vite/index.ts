@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import type { ConfigEnv, InlineConfig } from 'vite'
+import type { ConfigEnv, InlineConfig, ResolvedConfig } from 'vite'
 import { normalizeBase } from '../server/normalizeBase.ts'
 
 // The admin's Vite config, to build it and to develop it with `createAdmin()`.
@@ -32,6 +32,7 @@ export function defineAdminViteConfig({
     const root = path.resolve(rootPath)
     // The base with one slash on each side, such as `/admin/`, or `/`:
     const base = `${normalizeBase(basePath)}/`
+    let resolvedBase = base
     // The views as the ids of Vite name them: by their real path, with forward
     // slashes also on Windows. Resolve it only when building, as tools also
     // load the config from other directories, where the root doesn't exist.
@@ -60,12 +61,16 @@ export function defineAdminViteConfig({
           {
             // Load the `dito` object from `dito.js` before the main module.
             name: 'inject-dito-object',
+            // `createAdmin()` sets the base in development.
+            configResolved(config: ResolvedConfig) {
+              resolvedBase = config.base
+            },
             transformIndexHtml: {
               order: 'post',
               handler(html: string) {
                 return html.replace(
                   /(\s*)(<script type="module"[^>]*?><\/script>)/,
-                  `$1<script src="${base}dito.js"></script>$1$2`
+                  `$1<script src="${resolvedBase}dito.js"></script>$1$2`
                 )
               }
             }

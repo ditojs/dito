@@ -18,7 +18,8 @@ import {
 import { createRequestContext } from '@ditojs/server/internal'
 import { normalizeBase } from './normalizeBase.ts'
 
-// The admin as a Hono app, for the host to mount with `app.route(base, admin)`.
+// The admin as a Hono app, for the host to mount with
+// `app.route(admin.base, admin)`.
 
 export interface CreateAdminOptions {
   // The path the admin is served at, such as `/admin`.
@@ -46,6 +47,9 @@ export interface CreateAdminOptions {
 }
 
 export type AdminServer = Hono<DitoEnv> & {
+  // The path the admin is served at, without a trailing slash, such as
+  // `/admin`, and an empty string at the root.
+  base: string
   // Stops Vite in development.
   stop: () => Promise<void>
 }
@@ -95,7 +99,7 @@ export function createAdmin(options: CreateAdminOptions): AdminServer {
   }
 
   if (options.vite) {
-    const vite = startVite(options.vite)
+    const vite = startVite(options.vite, base)
     // A failed start reaches the requests through `await vite`.
     vite.catch(() => {})
     app.all('*', async c => {
@@ -155,7 +159,7 @@ export function createAdmin(options: CreateAdminOptions): AdminServer {
     )
   }
 
-  return Object.assign(app, { stop })
+  return Object.assign(app, { base, stop })
 }
 
 const buildFilePattern = /^\/(assets|views)\/[^/]+\.\w+$/
@@ -163,7 +167,8 @@ const buildFilePattern = /^\/(assets|views)\/[^/]+\.\w+$/
 const viewsPathPattern = /^\/+views[/.:\s]/iu
 
 async function startVite(
-  configOrFile: InlineConfig | UserConfigFn | string
+  configOrFile: InlineConfig | UserConfigFn | string,
+  base: string
 ): Promise<ViteDevServer> {
   const { createServer, loadConfigFromFile, mergeConfig } = await import('vite')
   const env = { command: 'serve', mode: 'development' } as const
@@ -195,6 +200,9 @@ async function startVite(
         config
       ),
       {
+        // The base of the admin wins over the config's own, which only
+        // `vite build` reads.
+        base: `${base}/`,
         server: {
           middlewareMode: true,
           // The client uses `ws` unless Vite runs on HTTPS, also on pages
