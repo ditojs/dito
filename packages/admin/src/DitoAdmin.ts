@@ -47,7 +47,7 @@ export default class DitoAdmin {
       ...options
     }: DitoAdminOptions = {}
   ) {
-    // Merge the `api` settings of `config.admin` with the passed ones, and
+    // Merge the `api` settings of the `dito` object with the passed ones, and
     // complete them with the defaults below:
     const api = (this.api = assignDeeply({}, ditoObject.api, apiConfig) as Api)
     this.options = options

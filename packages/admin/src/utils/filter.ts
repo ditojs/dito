@@ -255,8 +255,9 @@ function formatFiltersData(schema: Schema, data: Data | null): string[] {
 
 function parseFiltersData(schema: Schema, query: Query | null): Data {
   const filters: Record<string, unknown[]> = {}
-  // Same as @ditojs/app's QueryParameters.filter: Translate the string data
-  // from $route.query back to param lists per filter:
+  // The inverse of the `name:json` entries of `filter` that model controllers
+  // read: Translate the string data from $route.query back to param lists per
+  // filter:
   if (query) {
     for (const filter of asArray(query.filter)) {
       // Query values without a value, e.g. `?filter`, are `null`:

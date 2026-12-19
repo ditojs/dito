@@ -8,7 +8,9 @@ This guide describes how to upgrade an app from Dito.js 7.x to 8.x.
 requests: controllers are plain objects, and the app creates and starts its
 server itself. The models move to `@ditojs/objection`, whose adapter has their
 knex. Models validate with Zod instead of Ajv, see [Validation](#validation).
-Models, queries and the admin's schemas stay as they are otherwise.
+Models, queries and the admin's schemas keep their definitions, apart from
+scopes, which become shapes and filters, and `validate()` functions, see
+[Queries](#queries) and [Validation](#validation).
 
 ## Packages
 
@@ -27,17 +29,24 @@ in `@ditojs/server` as missing exports.
 | `@ditojs/admin/server` | `createAdmin()`                                                                                                                                                         |
 | `@ditojs/admin/vite`   | `defineAdminViteConfig()`                                                                                                                                               |
 
+The other exports of `@ditojs/server` 7.x moved:
+
+| Moved to            | Exports of `@ditojs/server` 7.x                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@ditojs/app`       | `AssetFile`, `AssetError`, `AuthenticationError`, `AuthorizationError`, `NotFoundError`, `NotImplementedError`, `ValidationError`, the `Service` class |
+| `@ditojs/objection` | `AssetModel`, `CredentialModel`, `SessionModel`, `TimestampedModel`, `UserModel`, `types`, `convertRelation()`, `convertRelations()`                   |
+
 ### Dependencies
 
 | Package                                                  | 8.x                                                                                            |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `@ditojs/app`, `@ditojs/objection`                       | Replace `@ditojs/server` 7.x                                                                   |
 | `@ditojs/server`                                         | New, for the server                                                                            |
-| `@ditojs/auth`                                           | New, for apps with users                                                                       |
+| `@ditojs/auth`                                           | New, and a peer of `@ditojs/objection`: install it also without users                          |
 | `@ditojs/admin`                                          | No longer a dependency of the server package: install it in apps with an admin                 |
 | `hono`                                                   | New peer of `@ditojs/server`, `/objection` and `/auth`, and of `@ditojs/admin/server`          |
 | `zod`                                                    | New peer of `@ditojs/server`, `/objection` and `/auth`                                         |
-| `@hono/node-server`                                      | New peer, for `@ditojs/server/node`, `defineUploads()` and `createAdmin()`                     |
+| `@hono/node-server`                                      | New optional peer of `@ditojs/server` and `@ditojs/admin`, for `serve()` and `createAdmin()`   |
 | `knex`, `objection`                                      | Peers of `@ditojs/objection`                                                                   |
 | `vite`, `@vitejs/plugin-vue`                             | Peers of `@ditojs/admin` instead of the server, to build the admin and to serve it with `vite` |
 | `autoprefixer`                                           | New peer of `@ditojs/admin`, along with `vite`                                                 |
@@ -114,8 +123,13 @@ application. `app.setup()` sets up its models, and `app.start()` and
 | `Application<Models>`, `useApp<Models>()`                                | `createObjectionAdapter<Models>()`                              |
 | `dito <command> <path of the module that exports the app>`               | The same, with a module that exports the adapter as its default |
 
-Models read their adapter from `Model.adapter`, next to `Model.app`, and the
-`dito console` has `adapter` next to `app`.
+`recountAssets()`, `getAssetReferences()`, `getAssetConfig()`,
+`createDatabaseError()`, `normalizeIdentifier()` and `denormalizeIdentifier()`
+of `app` are methods of the adapter, too.
+
+Models read their adapter from `Model.adapter`, next to `Model.app`, and
+`Model.configure()` takes the adapter instead of the app. The `dito console`
+has `adapter` next to `app`.
 
 ### Middleware and configuration
 
@@ -142,6 +156,22 @@ Of `config.app`, only `normalizePaths` and `keys` remain.
 `session.modelClass` and `authentication.credentials` are options of
 `createObjectionAdapter()`.
 
+- `logger` logs the requests of API actions and those that answer 400 or
+  above, where `log.requests` logged all requests, and each response has an
+  `X-Request-Id` header, see [Serving](guide/server/controllers.md#serving).
+- `secureHeaders` sends the defaults of Hono: no `Content-Security-Policy`,
+  and HSTS for 180 days, where helmet sent `default-src 'self'` and a year.
+  Apps that serve HTML set `contentSecurityPolicy` themselves.
+- `cors` with `credentials: true` needs an `origin`, and `createHono()` throws
+  without one: 7.x allowed the origin of any request.
+- `cors` takes the options of Hono's
+  [`cors()`](https://hono.dev/docs/middleware/builtin/cors), not those of
+  `@koa/cors`: `allowMethods`, `allowHeaders` and `exposeHeaders` are arrays
+  instead of comma-separated strings, an `origin` function receives
+  `(origin, context)` instead of `ctx`, `credentials` is a boolean, and
+  `keepHeadersOnError`, `privateNetworkAccess` and `secureContext` are gone.
+- A method that a path doesn't route answers 404, where 7.x answered 405 with
+  an `Allow` header.
 - `csrf` is new and on by default, for requests with an `Origin` header:
   admins on another origin than the API set its `origin` option.
 - `normalizePaths` only hyphenates the paths of relations and uploads.
@@ -296,7 +326,7 @@ middleware reads the same values from `c.var`.
 | `ctx.app`, `ctx.controller`, `ctx.route` | Removed                                             |
 
 Handlers return data, which is sent as JSON, or a `Response`. Returning nothing
-answers 204.
+answers 204, and returning `null` answers 200 with `null`.
 
 ### Authorization
 
@@ -348,9 +378,11 @@ member = {
 - `'get :id'` and `'delete :id'` read no query parameters.
 - `'post'` and `'patch :id'` leave out the hidden properties in the body,
   also in the related records of graphs: `hidden` keeps a property from
-  clients in both directions. `'patch :id'` also leaves out the id, where a
-  changed one answered 404. Handlers of the app write such properties
-  themselves.
+  clients in both directions. They also leave out the version property, which
+  the saves set themselves, and `'patch :id'` the id, where a changed one
+  answered 404. Handlers of the app write such properties themselves.
+- `'post'` and `'patch :id'` answer 404 and roll back when the saved record is
+  outside `where` of `find`.
 - Updates and patches of models with `TimestampedMixin` leave out a passed
   `createdAt`. Code that has to set it writes it with knex.
 - Requests can't ask for scopes, and `allowScope` is removed. A scope that
@@ -372,7 +404,7 @@ member = {
   app that takes the query, or a shape. The
   `equals` filter type goes with them: a controller filter with a schema
   alone compares the property of its name.
-- `adapter.compileParametersValidator()` and the type `ParameterSchema`,
+- `app.compileParametersValidator()` and the type `ParameterSchema`,
   which validated the parameters of model filters, are removed.
 - The `text` filter type matches `%` and `_` in the text literally, where
   they were wildcards.
@@ -451,7 +483,17 @@ const books = await Book.query().find('published')
 | `ModelScope`, `ModelScopes`, `ModelModifier`, `ModelModifiers`                                | Removed                                                                        |
 
 The `static modifiers` of Objection.js still work as in Objection.js, but
-Dito.js doesn't merge them along the class chain any more.
+Dito.js doesn't merge them along the class chain any more, and neither does it
+merge `static shapes`, as it did `static scopes`: a model that defines its own
+`shapes` spreads `...super.shapes` to keep those of its parent, see
+[`shapes`](api/server/model.md#static-shapes).
+
+- A graph scope also applied to the nested relations of a graph, and added its
+  columns there. A shape applies to its own query only: each nested `with`
+  names its own columns.
+- A `modify` function that orders breaks counting through the relation, e.g.
+  `relatedQuery('books').count()`, on PostgreSQL, unless it leaves counts
+  alone: `if (!query.has('count'))`.
 
 ## Users
 
@@ -560,6 +602,7 @@ hono.route(
   | ----------------------------------------------------------- | ------------------------------------------- | -------------------------------- |
   | `'post login'`, `'post login-code'`, `'post passkey-login'` | `{ success, authenticated, user, error }`   | `{ user }`                       |
   | `'post login'` of users with TOTP                           | `{ success: false, codeRequired: true, … }` | `{ codeRequired: true }`         |
+  | A failed login                                              | `{ success: false, error }`                 | `{ message, status }`            |
   | `'post logout'`                                             | `{ success, authenticated }`                | 204                              |
   | `'get session'`                                             | `{ authenticated, user }`                   | Removed: `'get self'`            |
   | `'get self'` without a login                                | `null`                                      | 204                              |
@@ -567,8 +610,16 @@ hono.route(
   | `'post password'`, the password reset actions               | `{ success }`                               | 204                              |
   | `'delete passkeys/:id'`, `'delete totp'`                    | `{ success }`                               | 204                              |
 
+- `'get self'` answers the user as `find` of `createUsers()` loads it, not
+  through `'get :id'` of the controller: its `find` doesn't apply.
 - `'get capabilities'` is new, and answers the enabled features:
   `hasPasskeys`, `hasTotp`, `hasPasswordChange` and `hasPasswordReset`.
+- Sessions are saved also when the action fails, so that used challenges and
+  codes stay used. 7.x saved those of transacted actions only on success.
+- Passkeys accept only the origin of the request, where 7.x also accepted
+  subdomains of the `domain`, unless `origins` lists others. `origins` is an
+  array. Behind a proxy that ends TLS, the app needs the `proxy` option of
+  `createHono()`, see [Passkeys](guide/server/users.md#passkeys).
 - Failed password reset emails go to `onError` instead of the `'error'` event.
 - New passwords need at least 8 characters. Existing passwords still log in,
   and `minLength` of the password property sets another length.
@@ -637,7 +688,14 @@ export default defineAdminViteConfig({
 - `api.normalizePaths` no longer follows `config.app.normalizePaths`: set it
   in `api`.
 - Requests of views that `authorize` denies answer 403 for logged-in users,
-  and 401 without a login.
+  and 401 without a login. With `authorize`, only paths that start with
+  `/views/` reach the views: variants like `/Views/` or `//views/` answer 404.
+- Responses carry `Cache-Control` headers: `no-cache`, except for the hashed
+  files of `assets/` and `views/`, which are cached for a year.
+- The build of `defineAdminViteConfig()` fails unless the views are in a
+  `views` folder of `root`, see the [admin guide](guide/admin/index.md).
+- `context.sourceQuery` no longer holds `scope`: the filters of the selected
+  scope are part of its `filter`.
 - Only the response of a list's own `resource` can hold the list as
   `{ results, total }`, also as part of the whole data of its view. Lists in
   the data of forms and further lists of views have to be arrays.
@@ -659,7 +717,8 @@ mixin, at the same paths, see [Uploads](guide/server/storages.md#uploads):
 - `readDimensions` and `readColorProfile` also read the attributes of files
   that writes import from `allowedImports`, copy from other storages, create in
   code or replace with new `data`, where only uploads had them. Files that
-  claim attributes get the ones of their data instead.
+  claim attributes get the ones of their data instead. `storage.addFile()`
+  takes the asset's config as a third argument for this.
 - Uploads need the Node server of `@hono/node-server`, as `serve()` starts it.
 - Uploads that aren't `multipart/form-data` answer 415.
 - Uploads only take `maxSize` and `maxFiles` as limits, where they passed any
@@ -704,6 +763,12 @@ Invalid data throws the error of `createValidationError()` of
   schema that it returns is ignored.
 - `prefixItems` tuples accept fewer items unless `minItems` requires them, as
   in JSON Schema.
+- The built-in formats are those of [Formats](api/server/validation.md#formats),
+  where 7.x had all of `ajv-formats`. `time` takes no zone, and `iso-time`
+  takes an optional one.
+- `validate()` isn't called for `null` of `nullable` properties, and at the
+  root of a model it gets a plain copy of the data, not the model instance.
+- `$validate()` and `fromJson()` take no Ajv options.
 
 `validate()` functions receive `{ data, app, adapter, options }`, with
 `patch`, `async` and `graph` in `options`. `validateAsync` is gone: `validate`
@@ -752,13 +817,12 @@ createObjectionAdapter(app, {
 })
 ```
 
-These are removed: `Validator`, `adapter.validator`,
-`adapter.compileJsonSchema()`, `adapter.compileDitoSchema()`,
-`adapter.createValidationError()`, `Model.createValidator()`,
-`Model.getValidator()`, `convertSchema()`, `addRelationSchemas()`, the exports
-`keywords` and `formats`, and the dependency of `@ditojs/objection` on
-`@ditojs/schema`. The package `@ditojs/schema` is gone: its definitions are
-part of the admin.
+These are removed: `Validator`, `app.validator`, `app.compileJsonSchema()`,
+`app.compileDitoSchema()`, `app.createValidationError()`,
+`Model.createValidator()`, `Model.getValidator()`, `convertSchema()`,
+`addRelationSchemas()`, the exports `keywords` and `formats`, and the
+dependency of `@ditojs/objection` on `@ditojs/schema`. The package
+`@ditojs/schema` is gone: its definitions are part of the admin.
 
 ## Errors
 
@@ -788,7 +852,9 @@ of `@ditojs/objection`:
   where 7.x sent their messages.
 - Errors answer as JSON whatever the request accepts, also unknown paths, with
   404 and `Not Found`.
-- Bodies that aren't valid JSON answer 400.
+- Bodies that aren't valid JSON answer 400. Other bodies, e.g. of type
+  `application/x-www-form-urlencoded`, are no longer parsed: actions get JSON
+  bodies only.
 - `ResponseError`s with a status of 500 or above send the generic message of
   their status unless they set `expose: true` (7.x sent their message).
 - Only errors with a status of 500 and above and those of other libraries are
@@ -809,7 +875,19 @@ their sources instead of written by hand. Where the two disagreed, the types cha
   objects, and `AssetFileObject.url` is optional.
 - The options of `new Application()` are optional, and `app.config` has the
   type of the resolved config.
-- The types `ModelDefinition`, `Relation` and `UserModelClass` are exported.
+- `@ditojs/objection` exports the types `ModelDefinition`, `Relation` and
+  `UserModelClass`.
+- Module augmentations of `ApplicationConfig`, `ApplicationServices` and
+  `ApplicationStorages` declare `module '@ditojs/app'` instead of
+  `'@ditojs/server'`.
+- `@ditojs/server` exports an `Authorize` type, which isn't generic, and a
+  `Service` interface, which differ from those of 7.x: the `Service` class is
+  of `@ditojs/app`.
+- These types are removed without replacement: `ModelFilterFunction`,
+  `ModelFilter`, `ModelFilters`, `QueryFilterTypes`, `QueryFilterDefinition`,
+  `QueryFilters`, `ControllerAsset`, `ControllerAssets`, `ValidationOptions`,
+  `ValidatorOptions`, `CompiledParametersValidator`, `ApplicationControllers`
+  and `ApplicationRouter`.
 
 | 7.x                                                                | 8.x                                                            |
 | ------------------------------------------------------------------ | -------------------------------------------------------------- |

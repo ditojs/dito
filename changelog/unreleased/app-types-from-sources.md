@@ -18,5 +18,5 @@
 
 ### New
 
-- **app:** The types `ModelDefinition`, `Relation` and `UserModelClass` are
-  exported.
+- **objection:** The types `ModelDefinition`, `Relation` and `UserModelClass`
+  are exported.
