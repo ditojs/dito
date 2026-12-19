@@ -116,7 +116,8 @@ export function createRelationController(
       relate: owner
         ? undefined
         : async (query, data) => {
-            const id = getRecordId(relatedModel, data.id)
+            const [idProperty] = relatedModel.getIdPropertyArray()
+            const id = getRecordId(relatedModel, data[idProperty])
             // Join tables can have extra columns, such as an order:
             const extras = relation.joinTableExtras.map(
               ({ aliasProp }: { aliasProp: string }) => aliasProp
