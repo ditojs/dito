@@ -516,6 +516,32 @@ describe('convertSchema()', () => {
       expect(validate(record, { a: 'b' })).toHaveLength(1)
     })
 
+    it('applies additionalProperties only to keys outside patternProperties', () => {
+      const schema = {
+        type: 'object',
+        properties: { title: { type: 'string' } },
+        patternProperties: { '^x-': { type: 'integer' } },
+        additionalProperties: { type: 'boolean' }
+      }
+      expect(
+        validate(schema, { 'title': 'Dune', 'x-year': 1965, 'active': true })
+      ).toEqual([])
+      expect(validate(schema, { 'x-year': '1965' })).toEqual([
+        {
+          path: ['x-year'],
+          code: 'invalid_type',
+          message: 'must be a whole number'
+        }
+      ])
+      expect(validate(schema, { active: 'yes' })).toEqual([
+        {
+          path: ['active'],
+          code: 'invalid_type',
+          message: 'must be a boolean'
+        }
+      ])
+    })
+
     it('closes objects combined through allOf at the outer level', () => {
       const schema = {
         type: 'object',
