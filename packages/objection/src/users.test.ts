@@ -107,16 +107,21 @@ describe('users of Objection models', () => {
 
   function createTestClient({
     reconfirmAfter,
-    controllers = []
+    controllers = [],
+    find,
+    sendResetLink
   }: {
     reconfirmAfter?: number
     controllers?: ControllerDefinition[]
+    find?: Shape
+    sendResetLink?: (context: { url: string }) => void
   } = {}) {
     const { adapter } = app
     const members = createUsers(Member, {
       adapter,
       secrets: ['cookie secret'],
-      session: { expiresAfter: '1h' }
+      session: { expiresAfter: '1h' },
+      find
     })
     const actions = {
       'get :id': true,
@@ -139,7 +144,11 @@ describe('users of Objection models', () => {
               members.defineActions({
                 name: 'Dito',
                 reconfirmAfter,
-                totp: { secret: 'totp secret' }
+                totp: { secret: 'totp secret' },
+                passwordReset: sendResetLink && {
+                  confirmUrl: 'https://example.com/#{token}',
+                  send: sendResetLink
+                }
               })
             ]
           }),
@@ -567,10 +576,30 @@ describe('users of Objection models', () => {
         expect(user!.toJSON()).toEqual({
           id: ada.id,
           username: 'ada',
+          lastLogin: null,
           roles: ['editor']
         })
       }
     )
+  })
+
+  it('ends reset links with a login, also with `find` columns', async () => {
+    let url = ''
+    const client = createTestClient({
+      find: { columns: { roles: true } },
+      sendResetLink: context => {
+        url = context.url
+      }
+    })
+    await client.post('/account/password-reset', { username: 'ada' })
+    const token = url.slice('https://example.com/#'.length)
+    await login(createTestClient({ find: { columns: { roles: true } } }))
+    expect(
+      await client.post('/account/password-reset-confirm', {
+        token,
+        password: 'new secret'
+      })
+    ).toMatchObject({ status: 400 })
   })
 
   it('finds users by id, also for ids of no user', async () => {
