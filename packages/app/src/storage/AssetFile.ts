@@ -3,6 +3,7 @@ import mime from 'mime-types'
 import { v4 as uuidv4 } from 'uuid'
 import { dataUriToBuffer } from 'data-uri-to-buffer'
 import { isString } from '@ditojs/utils'
+import { keyExtensionPattern } from '../utils/asset.ts'
 import type { Storage } from './Storage.ts'
 
 export type AssetFileObject = {
@@ -91,7 +92,11 @@ export class AssetFile {
       }
     } else {
       // Buffer & co. `Buffer.from()` takes all of them, in separate overloads:
-      data = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer)
+      data = Buffer.isBuffer(data)
+        ? data
+        : ArrayBuffer.isView(data)
+          ? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+          : Buffer.from(data)
       this.type ||= (
         (data as Buffer & { type?: string }).type || // See Storage._readFile()
         mime.lookup(this.name) ||
@@ -124,9 +129,13 @@ export class AssetFile {
   }
 
   static getUniqueKey(name: string) {
-    return `${uuidv4()}${path.extname(name).toLowerCase()}`
+    const extension = path.extname(name).toLowerCase()
+    const safeExtension = safeExtensionRegExp.test(extension) ? extension : ''
+    return `${uuidv4()}${safeExtension}`
   }
 }
+
+const safeExtensionRegExp = new RegExp(`^${keyExtensionPattern}$`, 'u')
 
 function setHiddenProperty(object: object, key: symbol, value: unknown) {
   Object.defineProperty(object, key, {

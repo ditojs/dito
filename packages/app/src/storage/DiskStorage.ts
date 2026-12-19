@@ -45,12 +45,20 @@ export class DiskStorage extends Storage<DiskStorageConfig> {
 
   // @override
   _getFilePath(file: Pick<AssetFileObject, 'key'>) {
-    const filePath = this._getPath(this._getNestedFolder(file.key), file.key)!
+    const { key } = file
+    if (
+      !key ||
+      key.includes('\0') ||
+      (this.nestedFolders && (key.length < 2 || /[/\\]/.test(key)))
+    ) {
+      throw new AssetError(`Invalid asset key: '${key}'`)
+    }
+    const filePath = this._getPath(this._getNestedFolder(key), key)!
     // Never address files outside of the storage folder or the folder itself,
     // whatever the key. `path.join()` also handles folders at the root.
     const folder = path.join(this._getPath()!, path.sep)
     if (!filePath.startsWith(folder) || filePath === folder) {
-      throw new AssetError(`Invalid asset key: '${file.key}'`)
+      throw new AssetError(`Invalid asset key: '${key}'`)
     }
     return filePath
   }

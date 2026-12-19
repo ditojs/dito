@@ -441,6 +441,92 @@ describe('S3Storage', () => {
       })
     })
 
+    it('falls back to application/octet-stream once unknown data exceeds 8 MB', async () => {
+      const storage = await createS3Storage()
+      const stream = new PassThrough()
+      let uploadStarted!: () => void
+      const started = new Promise<void>(resolve => {
+        uploadStarted = resolve
+      })
+      testing.mock('S3.CreateMultipartUpload', (params: PlainObject) => {
+        const UploadId = `upload-${uploads.size + 1}`
+        uploads.set(UploadId, { params, parts: [] })
+        uploadStarted()
+        return { UploadId }
+      })
+      const promise = new Promise<StorageFile>((resolve, reject) => {
+        storage.storage!._handleFile(
+          {} as UploadRequest,
+          {
+            originalname: 'large.bin',
+            stream: stream as Readable
+          } as StorageFile,
+          (err, info) => (err ? reject(err) : resolve(info as StorageFile))
+        )
+      })
+      const chunks = createChunks(8 * MB)
+      for (const chunk of chunks) {
+        stream.write(chunk)
+      }
+      // Without the 8 MB sniffing cap, getContentType() waits for `end` and
+      // never starts the multipart upload while the stream is still open:
+      await started
+      const tail = Buffer.alloc(MB, 2)
+      stream.end(tail)
+      const { key, size } = await promise
+      expect(size).toBe(9 * MB)
+      expect(objects.get(key)!.ContentType).toBe('application/octet-stream')
+      expect(
+        objects.get(key)!.Body.equals(Buffer.concat([...chunks, tail]))
+      ).toBe(true)
+
+      // Also when a single first chunk already reaches the 8 MB cap:
+      const single = Buffer.alloc(8 * MB, 3)
+      const firstChunkResult = await uploadFile(storage, {
+        originalname: 'single-large.bin',
+        chunks: [single]
+      })
+      expect(objects.get(firstChunkResult.key)!.ContentType).toBe(
+        'application/octet-stream'
+      )
+      expect(objects.get(firstChunkResult.key)!.Body.equals(single)).toBe(true)
+    })
+
+    it('rejects when an upload stream without mimetype errors', async () => {
+      const storage = await createS3Storage()
+      const stream = new PassThrough()
+      const promise = new Promise<StorageFile>((resolve, reject) => {
+        storage.storage!._handleFile(
+          {} as UploadRequest,
+          { originalname: 'notes', stream: stream as Readable } as StorageFile,
+          (err, info) => (err ? reject(err) : resolve(info as StorageFile))
+        )
+      })
+      stream.emit('data', Buffer.from('partial'))
+      stream.emit('error', new Error('Upload aborted'))
+      await expect(promise).rejects.toThrow('Upload aborted')
+      await new Promise(resolve => setTimeout(resolve, 10))
+    })
+
+    it('forwards stream errors after content-type sniffing pipes the upload', async () => {
+      const storage = await createS3Storage()
+      const stream = new PassThrough()
+      const promise = new Promise<StorageFile>((resolve, reject) => {
+        storage.storage!._handleFile(
+          {} as UploadRequest,
+          {
+            originalname: 'cover.png',
+            stream: stream as Readable
+          } as StorageFile,
+          (err, info) => (err ? reject(err) : resolve(info as StorageFile))
+        )
+      })
+      stream.write(createPngHeader(10, 10))
+      await new Promise(resolve => setTimeout(resolve, 20))
+      stream.destroy(new Error('Aborted mid-upload'))
+      await expect(promise).rejects.toThrow('Aborted mid-upload')
+    })
+
     it('falls back for empty uploads', async () => {
       const storage = await createS3Storage()
       const { key } = await uploadFile(storage, {

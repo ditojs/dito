@@ -228,6 +228,22 @@ describe('DiskStorage', () => {
     )
   })
 
+  it('rejects short keys and path separators with nested folders', async () => {
+    const storage = await createDiskStorage()
+    for (const key of [
+      '',
+      'a',
+      '..',
+      'a/../../stray',
+      'a\\b.txt',
+      'ab\0.txt'
+    ]) {
+      expect(() => storage.getFilePath({ key })).toThrow(
+        `Invalid asset key: '${key}'`
+      )
+    }
+  })
+
   describe('without nested folders', () => {
     it('stores, lists and removes files in the storage folder', async () => {
       const storage = await createDiskStorage({ nestedFolders: false })

@@ -26,6 +26,19 @@ describe('AssetFile', () => {
         AssetFile.getUniqueKey('a.txt')
       )
     })
+
+    it('drops unsafe characters in extensions', () => {
+      for (const name of [
+        'photo.png?x=1',
+        'photo.png#hash',
+        'photo.png%2f',
+        'photo.p g'
+      ]) {
+        expect(AssetFile.getUniqueKey(name)).toMatch(
+          new RegExp(`^${uuidPattern}$`)
+        )
+      }
+    })
   })
 
   describe('create()', () => {
@@ -77,6 +90,28 @@ describe('AssetFile', () => {
         data: Buffer.from([0x89])
       })
       expect(file.type).toBe('image/png')
+    })
+
+    it('preserves bytes from ArrayBufferView inputs', () => {
+      const bytes = new Uint8Array([0x00, 0x12, 0x34, 0x56, 0x78, 0xff])
+      const view = new DataView(bytes.buffer, 1, 4)
+      const fromDataView = AssetFile.create({ name: 'a.bin', data: view })
+      expect(fromDataView.size).toBe(4)
+      expect(fromDataView.data).toEqual(Buffer.from([0x12, 0x34, 0x56, 0x78]))
+
+      const u16 = new Uint16Array(bytes.buffer, 2, 2)
+      const fromU16 = AssetFile.create({ name: 'b.bin', data: u16 })
+      expect(fromU16.size).toBe(4)
+      expect(fromU16.data).toEqual(Buffer.from([0x34, 0x56, 0x78, 0xff]))
+
+      const fromArrayBuffer = AssetFile.create({
+        name: 'c.bin',
+        data: bytes.buffer.slice(1, 5)
+      })
+      expect(fromArrayBuffer.size).toBe(4)
+      expect(fromArrayBuffer.data).toEqual(
+        Buffer.from([0x12, 0x34, 0x56, 0x78])
+      )
     })
 
     it('falls back to application/octet-stream for unknown buffers', () => {

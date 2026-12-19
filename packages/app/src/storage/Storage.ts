@@ -1,5 +1,5 @@
 import path from 'path'
-import { URL } from 'url'
+import { URL, fileURLToPath } from 'url'
 import crypto from 'crypto'
 import multer from 'multer'
 import picomatch from 'picomatch'
@@ -9,7 +9,7 @@ import { hyphenate, isString, toPromiseCallback } from '@ditojs/utils'
 import { AssetFile, type AssetFileObject } from './AssetFile.ts'
 import { readColorProfile } from './colorProfile.ts'
 import { AssetError } from '../errors/AssetError.ts'
-import { resolveFileUrl } from '../utils/asset.ts'
+import { keyExtensionPattern, resolveFileUrl } from '../utils/asset.ts'
 import type { Readable } from 'stream'
 import type { Class } from 'type-fest'
 import type { Application } from '../app/Application.ts'
@@ -209,10 +209,13 @@ export class Storage<
 
   isImportSourceAllowed(url: unknown) {
     // Files of storages without `url` have no url to match.
-    if (!isString(url)) return false
-    return picomatch.isMatch(
-      resolveFileUrl(url as string),
-      (this.config.allowedImports || []).map(resolveFileUrl)
+    const normalized = typeof url === 'string' && normalizeImportUrl(url)
+    return (
+      !!normalized &&
+      picomatch.isMatch(
+        normalized,
+        (this.config.allowedImports || []).map(resolveFileUrl)
+      )
     )
   }
 
@@ -486,12 +489,19 @@ export class Storage<
     const { attributes, stream } = await new Promise<{
       attributes: MediaAttributes
       stream: PassThrough
-    }>(resolve => {
+    }>((resolve, reject) => {
       let data: Buffer | null = null
       let attributes: MediaAttributes = {}
 
+      const cleanup = () => {
+        file.stream
+          .off('data', onData)
+          .off('end', onEnd)
+          .off('error', onError)
+      }
+
       const done = (hasUploadEnded = false) => {
-        file.stream.off('data', onData).off('end', onEnd)
+        cleanup()
         if (config.readDimensions && !('width' in attributes)) {
           this.app.emit('error', new Error('Unable to determine image size'))
         }
@@ -501,6 +511,7 @@ export class Storage<
           // empty, which `end()` accepts.
           stream.end(data)
         } else {
+          file.stream.on('error', error => stream.destroy(error))
           stream.write(data)
           file.stream.pipe(stream)
         }
@@ -508,6 +519,11 @@ export class Storage<
       }
 
       const onEnd = () => done(true)
+
+      const onError = (error: Error) => {
+        cleanup()
+        reject(error)
+      }
 
       const onData = (chunk: Buffer) => {
         data = data ? Buffer.concat([data, chunk]) : chunk
@@ -523,6 +539,7 @@ export class Storage<
       file.stream
         .on('data', onData)
         .on('end', onEnd)
+        .on('error', onError)
     })
 
     Object.assign(file, attributes)
@@ -530,9 +547,27 @@ export class Storage<
   }
 }
 
-// The keys of `AssetFile.getUniqueKey()`: a name, and an extension without
-// path or URL delimiters, `%`, whitespace or control characters.
-export const generatedKeyRegExp = /^[\w-]{2,}(\.[^\s\p{Cc}./\\:%?#]*)?$/u
+// The keys of `AssetFile.getUniqueKey()`.
+export const generatedKeyRegExp = new RegExp(
+  `^[\\w-]{2,}(${keyExtensionPattern})?$`,
+  'u'
+)
+
+// Canonicalize import URLs before matching against `allowedImports`.
+function normalizeImportUrl(url: string): string | null {
+  try {
+    if (url.startsWith('file://')) {
+      const resolved = new URL(resolveFileUrl(url))
+      if (resolved.protocol !== 'file:') return null
+      return `file://${path.resolve(fileURLToPath(resolved))}`
+    }
+    const parsed = new URL(url)
+    parsed.pathname = parsed.pathname.replace(/%5c/gi, '/')
+    return new URL(parsed.href).href
+  } catch {
+    return null
+  }
+}
 
 function isMediaType(type: string | undefined) {
   return /^(image|video)\//.test(type ?? '')

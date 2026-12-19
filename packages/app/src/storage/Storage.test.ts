@@ -157,6 +157,31 @@ describe('Storage: asset key signature verification', () => {
     storage.convertAssetFile(fromClient, { trusted: false })
     expect('signature' in fromClient).toBe(false)
   })
+
+  it('rejects traversal attempts in allowedImports URLs', () => {
+    const storage = new Storage(createApp(), 'test', {
+      allowedImports: [
+        'file:///app/imports/**',
+        'https://example.com/public/**'
+      ]
+    })
+    expect(storage.isImportSourceAllowed('file:///app/imports/ok.png')).toBe(
+      true
+    )
+    expect(
+      storage.isImportSourceAllowed('https://example.com/public/ok.png')
+    ).toBe(true)
+    for (const url of [
+      'file:///app/imports/%2e%2e/%2e%2e/etc/passwd',
+      'file:///app/imports/sub/..%2f..%2fetc/passwd',
+      'https://example.com/public/%2e%2e/%2e%2e/admin/secret.json',
+      'https://example.com/public/%5c..%5c..%5cadmin/secret.json',
+      'https://example.com/public/foo\\..\\..\\admin/secret.json',
+      'not-a-valid-url'
+    ]) {
+      expect(storage.isImportSourceAllowed(url)).toBe(false)
+    }
+  })
 })
 
 // A storage that keeps files in memory, to test the generic `Storage` logic.
@@ -216,6 +241,7 @@ function createUploadEngine(): multer.StorageEngine {
     _handleFile(req, file: StorageFile, callback) {
       const chunks: Buffer[] = []
       file.stream.on('data', (chunk: Buffer) => chunks.push(chunk))
+      file.stream.on('error', callback)
       file.stream.on('end', () => {
         callback(null, {
           key: `${file.originalname}-key`,
@@ -806,5 +832,31 @@ describe('Storage: uploads', () => {
     const file = createUpload([createPngHeader(10, 10)])
     await storage._handleUpload({} as UploadRequest, file, {})
     expect(file.width).toBeUndefined()
+  })
+
+  it('rejects when a media upload stream errors', async () => {
+    const storage = createMemoryStorage()
+    storage.storage = createUploadEngine()
+    const stream = new PassThrough()
+    const file = { ...createUpload([]), stream }
+    const promise = storage._handleUpload({} as UploadRequest, file, {
+      readDimensions: true
+    })
+    stream.destroy(new Error('Stream failed'))
+    await expect(promise).rejects.toThrow('Stream failed')
+  })
+
+  it('forwards stream errors after piping a media upload', async () => {
+    const storage = createMemoryStorage()
+    storage.storage = createUploadEngine()
+    const stream = new PassThrough()
+    const file = { ...createUpload([]), stream }
+    const promise = storage._handleUpload({} as UploadRequest, file, {
+      readDimensions: true
+    })
+    stream.write(createPngHeader(10, 10))
+    await new Promise(resolve => setImmediate(resolve))
+    stream.destroy(new Error('Aborted mid-upload'))
+    await expect(promise).rejects.toThrow('Aborted mid-upload')
   })
 })
