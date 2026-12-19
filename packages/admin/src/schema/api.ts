@@ -218,8 +218,8 @@ export interface ApiConfig {
   denormalizePath?: (path: string) => string
   /**
    * Authentication resource configuration. The `path` defines the
-   * user collection endpoint, and `login`, `logout`, and `session`
-   * are nested as child resources under it (e.g. `users/login`). The
+   * user collection endpoint, and `login`, `logout`, `capabilities` and
+   * `self` are nested as child resources under it (e.g. `users/login`). The
    * password changes, password resets, passkeys and TOTP use the action
    * names of `defineActions()` under it (e.g. `users/passkey-login`). A
    * string is short for `{ path }`.
