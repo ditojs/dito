@@ -198,7 +198,7 @@ clocks that drift. Each backup code is removed once used.
 
 Without the `totp` option, users who have TOTP set up can't log in with their
 password: `'post login'` and `'post confirm-access'` answer like for a wrong
-password.
+password, and report the misconfiguration to `onError`.
 
 The credentials of TOTP are stored under the name of the user model, which
 also encrypts their secrets, so they don't move to other users or models.

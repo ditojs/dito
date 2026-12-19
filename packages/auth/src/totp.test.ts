@@ -337,6 +337,8 @@ describe('totp()', () => {
     await setUpTotp()
     const { api } = setup({ store, source: createSource('Admin', [ada]) })
     const plain = createClient(api.fetch)
+    // Keep the log of the default `onError` out of the output:
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(
       await plain.post('/admins/login', { username: 'ada', password: 'secret' })
     ).toMatchObject({
@@ -348,5 +350,13 @@ describe('totp()', () => {
     expect(
       await plain.post('/admins/confirm-access', { password: 'secret' })
     ).toMatchObject({ status: 401, data: { message: 'Password is incorrect' } })
+    // Both are reported as misconfiguration:
+    expect(log).toHaveBeenCalledTimes(2)
+    expect(log).toHaveBeenCalledWith(
+      new Error(
+        'Unable to authenticate users with TOTP without the `totp` option.'
+      )
+    )
+    log.mockRestore()
   })
 })
