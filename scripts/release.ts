@@ -18,6 +18,14 @@ const branch = git('branch', '--show-current')
 if (git('status', '--porcelain', '--untracked-files=no')) {
   fail('Unable to release with uncommitted changes.')
 }
+// Fail before writing anything, rather than when tagging or pushing:
+git('fetch', '--tags', 'origin', branch)
+if (git('tag', '--list', tag)) {
+  fail(`Unable to release ${tag}, the tag exists already.`)
+}
+if (git('rev-list', '--count', `HEAD..origin/${branch}`) !== '0') {
+  fail(`Unable to release with '${branch}' behind 'origin/${branch}'.`)
+}
 if (!options.includes('--yes')) {
   const readline = createInterface({
     input: process.stdin,
