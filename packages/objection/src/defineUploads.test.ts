@@ -232,6 +232,23 @@ describe('defineUploads()', () => {
     expect(status).toBe(415)
   })
 
+  it('matches the type of form data case-insensitively', async () => {
+    const body = new FormData()
+    body.append('coverImage', new Blob(['a cover']), 'file.txt')
+    // Serialize the form data with its boundary, to send it with another case:
+    const request = new Request(url, { method: 'POST', body })
+    const response = await fetch(`${url}/stories/upload/cover-image`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': request.headers
+          .get('Content-Type')!
+          .replace('multipart/form-data', 'Multipart/Form-Data')
+      },
+      body: await request.arrayBuffer()
+    })
+    expect(response.status).toBe(200)
+  })
+
   it('throws for unknown storages', () => {
     expect(() =>
       defineUploads(app.adapter, { file: { storage: 'none' } })

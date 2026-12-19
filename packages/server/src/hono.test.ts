@@ -57,6 +57,9 @@ describe('createHonoMiddleware()', () => {
     expect(refused.status).toBe(413)
     expect((await refused.json()).status).toBe(413)
     expect((await post(app, multipart, large)).status).toBe(200)
+    // Media types are case-insensitive:
+    const upper = { 'Content-Type': 'Multipart/Form-Data; boundary=x' }
+    expect((await post(app, upper, large)).status).toBe(200)
     expect((await post(app, plain, 'x'.repeat(1024))).status).toBe(200)
     const small = hono({ bodyLimit: { maxSize: 2 } })
     expect((await post(small, plain, 'abc')).status).toBe(413)
