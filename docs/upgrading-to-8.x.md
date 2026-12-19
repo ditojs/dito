@@ -159,6 +159,10 @@ Of `config.app`, only `normalizePaths` and `keys` remain.
 - `logger` logs the requests of API actions and those that answer 400 or
   above, where `log.requests` logged all requests, and each response has an
   `X-Request-Id` header, see [Serving](guide/server/controllers.md#serving).
+- `app.logger` is no longer the request's logger by itself: models and
+  services log without the id of the request and its user unless the app runs
+  each request with `app.requestStorage`, see
+  [Serving](guide/server/controllers.md#serving).
 - `secureHeaders` sends the defaults of Hono: no `Content-Security-Policy`,
   and HSTS for 180 days, where helmet sent `default-src 'self'` and a year.
   Apps that serve HTML set `contentSecurityPolicy` themselves.

@@ -140,6 +140,23 @@ const hono = createHono({ logger: app.logger })
 }
 ```
 
+Models and services log with `app.logger`, which is the logger of the request
+only while `app.requestStorage` holds it. To give them the id of the request
+and of its user too, run each request with it:
+
+```js
+const hono = createHono({
+  logger: app.logger,
+  middleware: [
+    (c, next) => {
+      // A getter, as `createApi()` adds the user to the logger later:
+      const locals = { get logger() { return c.var.logger } }
+      return app.requestStorage.run(locals, next)
+    }
+  ]
+})
+```
+
 `serve()` of `@ditojs/server/node` listens with `@hono/node-server`. It starts
 its `services` in order before the server listens, and stops them in reverse
 order after it has stopped: pass the application, so that its
