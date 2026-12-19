@@ -39,6 +39,7 @@ describe('defineUploads()', () => {
   let app: ReturnType<typeof createTestApp>
   let server: Awaited<ReturnType<typeof serve>>
   let url: string
+  let uploadInTransaction: boolean | undefined
 
   beforeAll(async () => {
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-uploads-'))
@@ -84,6 +85,20 @@ describe('defineUploads()', () => {
                   authorize: true,
                   maxFiles: 1
                 }
+              })
+            ]
+          }),
+          defineController({
+            path: 'transacted-imports',
+            authorize: true,
+            transacted: true,
+            middleware: (context, next) => {
+              uploadInTransaction = Boolean(context.var.database?.isTransaction)
+              return next()
+            },
+            mixins: [
+              defineUploads(app.adapter, {
+                file: { storage: 'files' }
               })
             ]
           })
@@ -247,6 +262,15 @@ describe('defineUploads()', () => {
       body: await request.arrayBuffer()
     })
     expect(response.status).toBe(200)
+  })
+
+  it('runs uploads outside transactions even when the controller is transacted', async () => {
+    uploadInTransaction = undefined
+    const { status } = await upload('transacted-imports/upload/file', {
+      file: 'content'
+    })
+    expect(status).toBe(200)
+    expect(uploadInTransaction).toBe(false)
   })
 
   it('throws for unknown storages', () => {
