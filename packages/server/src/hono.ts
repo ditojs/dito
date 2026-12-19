@@ -2,7 +2,7 @@ import { Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { csrf } from 'hono/csrf'
-import { etag } from 'hono/etag'
+import { RETAINED_304_HEADERS, etag } from 'hono/etag'
 import { secureHeaders } from 'hono/secure-headers'
 import { parseFileSize } from '@ditojs/utils'
 import {
@@ -45,6 +45,15 @@ const defaultBodyLimit = 1024 * 1024
 const versionHeader = 'Dito-Record-Version'
 const recordGraphHeader = 'Dito-Record-Graph'
 
+// Hono's `etag()` drops headers outside `RETAINED_304_HEADERS` on 304
+// responses, which would strip the CORS headers that `cors()` set earlier:
+const retained304Headers = [
+  ...RETAINED_304_HEADERS,
+  'access-control-allow-origin',
+  'access-control-allow-credentials',
+  'access-control-expose-headers'
+]
+
 const rejectLargeBody = () => {
   throw new HttpError(413)
 }
@@ -86,7 +95,15 @@ export function createHonoMiddleware({
       })
     )
   }
-  if (etagOptions) middleware.push(etag(getOptions(etagOptions)))
+  if (etagOptions) {
+    const { retainedHeaders = [], ...options } = getOptions(etagOptions) ?? {}
+    middleware.push(
+      etag({
+        ...options,
+        retainedHeaders: [...retained304Headers, ...retainedHeaders]
+      })
+    )
+  }
   // `csrf()` and `bodyLimit()` run last, so that their responses have the
   // headers of `secureHeaders()` and `cors()`.
   if (csrfOptions) {
