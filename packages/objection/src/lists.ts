@@ -83,7 +83,7 @@ function getQueryParameters(c: Context) {
   const queries = Object.entries(c.req.queries()).filter(
     ([key]) => !Object.hasOwn(ownQuery, key)
   )
-  return mapValues(Object.fromEntries(queries), values =>
+  return mapValues(Object.fromEntries(queries), (values = []) =>
     values.length > 1 ? values : values[0]
   )
 }

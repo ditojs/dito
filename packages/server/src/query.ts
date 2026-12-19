@@ -18,11 +18,11 @@ const booleans: Record<string, boolean> = {
 // schema to reject. Keys that it doesn't describe keep their strings.
 export function convertQuery(
   schema: z.ZodType,
-  query: Record<string, string[]>
+  query: Record<string, string[] | undefined>
 ) {
   const { properties = {} } = getJsonSchema(schema)
   return Object.fromEntries(
-    Object.entries(query).map(([key, values]) => [
+    Object.entries(query).map(([key, values = []]) => [
       key,
       Object.hasOwn(properties, key)
         ? convertValues(properties[key] as JsonSchema, values)

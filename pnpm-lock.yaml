@@ -352,7 +352,7 @@ importers:
         version: 1.8.1
       '@hono/node-server':
         specifier: ^2.1.13
-        version: 2.1.13(hono@4.13.27)
+        version: 2.1.13(hono@5.0.3)
       '@internationalized/date':
         specifier: ^3.12.4
         version: 3.12.4
@@ -456,8 +456,8 @@ importers:
         specifier: ^0.8.4
         version: 0.8.4
       hono:
-        specifier: ^4.13.27
-        version: 4.13.27
+        specifier: ^5.0.3
+        version: 5.0.3
       lean-qr:
         specifier: ^2.7.4
         version: 2.7.4
@@ -575,8 +575,8 @@ importers:
         specifier: workspace:^
         version: link:../server
       hono:
-        specifier: ^4.13.27
-        version: 4.13.27
+        specifier: ^5.0.3
+        version: 5.0.3
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -685,8 +685,8 @@ importers:
         specifier: ^0.0.33
         version: 0.0.33
       hono:
-        specifier: ^4.13.27
-        version: 4.13.27
+        specifier: ^5.0.3
+        version: 5.0.3
       knex:
         specifier: ^3.3.0
         version: 3.3.0(better-sqlite3@13.2.0)(pg@8.23.1)(supports-color@11.0.0)
@@ -727,13 +727,13 @@ importers:
     devDependencies:
       '@hono/node-server':
         specifier: ^2.1.13
-        version: 2.1.13(hono@4.13.27)
+        version: 2.1.13(hono@5.0.3)
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
       hono:
-        specifier: ^4.13.27
-        version: 4.13.27
+        specifier: ^5.0.3
+        version: 5.0.3
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -800,10 +800,10 @@ importers:
         version: 0.6.3
       '@hono/node-server':
         specifier: ^2.1.13
-        version: 2.1.13(hono@4.13.27)
+        version: 2.1.13(hono@5.0.3)
       hono:
-        specifier: ^4.13.27
-        version: 4.13.27
+        specifier: ^5.0.3
+        version: 5.0.3
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -2779,9 +2779,9 @@ packages:
   help-me@5.0.0:
     resolution: {integrity: sha512-7xgomUX6ADmcYzFik0HzAxh/73YlKR9bmFzf51CZwR+b6YtzU2m0u49hQCqV6SvlqIqsaxovfwdvbnsw3b/zpg==}
 
-  hono@4.13.27:
-    resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
-    engines: {node: '>=16.9.0'}
+  hono@5.0.3:
+    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==}
+    engines: {node: '>=22.12.0'}
 
   hookable@5.5.3:
     resolution: {integrity: sha512-Yc+BQe8SvoXH1643Qez1zqLRmbA5rCL+sSmk6TVos0LWVfNIB7PGncdlId77WzLGSIB5KaWgTaNTs2lNVEI6VQ==}
@@ -4548,9 +4548,9 @@ snapshots:
 
   '@hexagon/base64@1.1.28': {}
 
-  '@hono/node-server@2.1.13(hono@4.13.27)':
+  '@hono/node-server@2.1.13(hono@5.0.3)':
     dependencies:
-      hono: 4.13.27
+      hono: 5.0.3
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -6374,7 +6374,7 @@ snapshots:
 
   help-me@5.0.0: {}
 
-  hono@4.13.27: {}
+  hono@5.0.3: {}
 
   hookable@5.5.3: {}
 
