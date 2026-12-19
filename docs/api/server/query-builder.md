@@ -20,8 +20,7 @@ Differences to Objection.js that apply to all queries:
   `deleteById()` and the `…ById()` graph methods report the id in their
   [`NotFoundError`](errors.md).
 - Graph writes (`upsert()`, `patchAndFetch()` / `updateAndFetch()` with arrays,
-  inserts of several models outside PostgreSQL, and the [graph
-  methods](#graph-methods)) reject Objection.js' graph control
+  and the [graph methods](#graph-methods)) reject Objection.js' graph control
   properties `#dbRef`, `#unrelate` and `#delete` with a
   [`GraphError`](errors.md), thrown when the method is called, as such graphs
   often come from clients.
@@ -322,12 +321,13 @@ pass `allowRefs: true`, and all but `insert…` pass
 takes the options of strict `insertGraph()` calls, without `fetchStrategy` and
 with only the `added` and `created` settings:
 
-| Key             | Type                                                | Description                                                                                                                                    |
-| --------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `root`          | `GraphRootSettings`                                 | Settings of the root models, merged into the defaults.                                                                                         |
-| `relations`     | `{ [expression]: GraphRelationSettings }`           | Settings by relation expression, e.g. `'*'` or `'chapters'`, applied in their order after the defaults and `graphOptions`, setting by setting. |
-| `fetchStrategy` | `'OnlyNeeded' \| 'OnlyIdentifiers' \| 'Everything'` | What upserts fetch to find the changes.                                                                                                        |
-| `allowRefs`     | `boolean`                                           | Allow `#ref` references.                                                                                                                       |
+| Key             | Type                                                | Description                                                                                                                                                                                                                                                    |
+| --------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `root`          | `GraphRootSettings`                                 | Settings of the root models, merged into the defaults.                                                                                                                                                                                                         |
+| `relations`     | `{ [expression]: GraphRelationSettings }`           | Settings by relation expression, e.g. `'*'` or `'chapters'`, applied in their order after the defaults and `graphOptions`, setting by setting.                                                                                                                 |
+| `fetchStrategy` | `'OnlyNeeded' \| 'OnlyIdentifiers' \| 'Everything'` | What upserts fetch to find the changes.                                                                                                                                                                                                                        |
+| `allowRefs`     | `boolean`                                           | Allow `#ref` references.                                                                                                                                                                                                                                       |
+| `delta`         | `boolean`                                           | The graph is a delta: its relations keep the rows that it leaves out, and remove the rows marked with `'#removed': true` as their `removed` setting says, see [Deltas](../../guide/server/controllers.md#deltas). `relations` then take no `removed` settings. |
 
 The settings are `removed`, `added`, `kept` and `created`, see Objection.js'
 [strict mode](https://ditojs.github.io/objection/guide/query-examples.html#strict-mode).

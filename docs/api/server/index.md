@@ -55,11 +55,10 @@ explains the concepts; these pages list the members. See the
 | [`CredentialMixin`, `CredentialModel`](model.md#credentialmixin)    | The passkeys and TOTP of users.    |
 | [`AssetMixin`, `AssetModel`](model.md#assetmixin)                   | Asset records.                     |
 
-## Registries and schema
+## Relations
 
 | Export                                                                        | Description                                                     |
 | ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| [`types`](validation.md#built-in-types)                                       | The built-in schema types.                                      |
 | [`convertRelations()`, `convertRelation()`](model.md#relation-helpers)        | Convert relation definitions to Objection.js relation mappings. |
 | [`getRelationClass()`, `isThroughRelationClass()`](model.md#relation-helpers) | Map relation type names to Objection.js relation classes.       |
 
@@ -84,6 +83,6 @@ Main TypeScript types, besides the classes above:
 | `ModelProperty`, `ModelProperties`, `ModelRelation`, `ModelRelations`, `ModelHooks`, `ModelAsset(s)` | [Model definitions](model.md#definitions).                                              |
 | `GraphWriteOptions`                                                                                  | [Query builder](query-builder.md) options.                                              |
 | `StorageConfig`, `DiskStorageConfig`, `S3StorageConfig`                                              | [Storage](storage.md) configurations.                                                   |
-| `Schema`                                                                                             | [Schemas](validation.md#schemas).                                                       |
+| `Schema`, of `@ditojs/schema`                                                                        | [Schemas](validation.md#schemas).                                                       |
 | `Id`, `Page`, `SerializedModel`                                                                      | Ids, `range` results, and the JSON of models.                                           |
 | `FromModel`                                                                                          | [Instance types derived from definitions](../../guide/server/models.md#deriving-types). |

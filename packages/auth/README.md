@@ -36,6 +36,6 @@ const users = defineController({
 const hono = createHono()
 hono.route(
   '/api/admin',
-  createApi({ controllers: [users, ...controllers], adapter, users: admins })
+  createApi({ controllers: { users, ...controllers }, adapter, users: admins })
 )
 ```

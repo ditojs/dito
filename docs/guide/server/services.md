@@ -102,7 +102,7 @@ services, then models, so services can use storages in `initialize()`, and
 models can use services in their own `initialize()`.
 
 `initialize()` also runs when the application is only set up, e.g. by
-`dito console` or scripts that call `app.setup()`. Work that should only happen
+`dito db:seed` or scripts that call `app.setup()`. Work that should only happen
 in a started application, such as timers, belongs in `start()`:
 
 ```js

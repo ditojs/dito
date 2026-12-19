@@ -9,8 +9,9 @@ requests: controllers are plain objects, and the app creates and starts its
 server itself. The models move to `@ditojs/objection`, whose adapter has their
 knex. Models validate with Zod instead of Ajv, see [Validation](#validation).
 Models, queries and the admin's schemas keep their definitions, apart from
-scopes, which become shapes and filters, and `validate()` functions, see
-[Queries](#queries) and [Validation](#validation).
+scopes, which become shapes and filters, the JSON Schema keywords of model
+schemas, and `validate()` functions, see [Queries](#queries),
+[Keywords](#keywords) and [Validation](#validation).
 
 ## Packages
 
@@ -28,13 +29,14 @@ in `@ditojs/server` as missing exports.
 | `@ditojs/auth`         | `createUsers()`, `useSession()`                                                                                                                                         |
 | `@ditojs/admin/server` | `createAdmin()`                                                                                                                                                         |
 | `@ditojs/admin/vite`   | `defineAdminViteConfig()`                                                                                                                                               |
+| `@ditojs/schema`       | The keywords of model schemas, their types and `convertSchema()`, see [Validation](#validation)                                                                         |
 
 The other exports of `@ditojs/server` 7.x moved:
 
 | Moved to            | Exports of `@ditojs/server` 7.x                                                                                                                        |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `@ditojs/app`       | `AssetFile`, `AssetError`, `AuthenticationError`, `AuthorizationError`, `NotFoundError`, `NotImplementedError`, `ValidationError`, the `Service` class |
-| `@ditojs/objection` | `AssetModel`, `CredentialModel`, `SessionModel`, `TimestampedModel`, `UserModel`, `types`, `convertRelation()`, `convertRelations()`                   |
+| `@ditojs/objection` | `AssetModel`, `CredentialModel`, `SessionModel`, `TimestampedModel`, `UserModel`, `convertRelation()`, `convertRelations()`                            |
 
 ### Dependencies
 
@@ -45,7 +47,7 @@ The other exports of `@ditojs/server` 7.x moved:
 | `@ditojs/auth`                                           | New, and a peer of `@ditojs/objection`: install it also without users                          |
 | `@ditojs/admin`                                          | No longer a dependency of the server package: install it in apps with an admin                 |
 | `hono`                                                   | New peer of `@ditojs/server`, `/objection` and `/auth`, and of `@ditojs/admin/server`          |
-| `zod`                                                    | New peer of `@ditojs/server`, `/objection` and `/auth`                                         |
+| `zod`                                                    | New peer of `@ditojs/server`, `/objection`, `/auth` and `/schema`                              |
 | `@hono/node-server`                                      | New optional peer of `@ditojs/server` and `@ditojs/admin`, for `serve()` and `createAdmin()`   |
 | `knex`, `objection`                                      | Peers of `@ditojs/objection`                                                                   |
 | `vite`, `@vitejs/plugin-vue`                             | Peers of `@ditojs/admin` instead of the server, to build the admin and to serve it with `vite` |
@@ -181,10 +183,6 @@ their credentials.
   an `Allow` header.
 - `csrf` is new and on by default, for requests with an `Origin` header:
   admins on another origin than the API set its `origin` option.
-- `normalizePaths` moved from `config.app` to `createApi()` (and
-  `app.normalizePath()` is removed). It defaults to `true`, hyphenating all
-  static path segments while keeping parameters such as `:parentId` unchanged;
-  pass `normalizePaths: false` to keep paths as written.
 
 ## Controllers
 
@@ -500,7 +498,7 @@ merge `static shapes`, as it did `static scopes`: a model that defines its own
 
 - A graph scope also applied to the nested relations of a graph, and added its
   columns there. A shape applies to its own query only: each nested `with`
-  names its own columns.
+  names its own `properties`.
 - A `modify` function that orders breaks counting through the relation, e.g.
   `relatedQuery('books').count()`, on PostgreSQL, unless it leaves counts
   alone: `if (!query.has('count'))`.
@@ -530,6 +528,8 @@ export class Users extends UsersController {
 ```js
 // 8.x
 const adapter = createObjectionAdapter(app, { knex: config.knex, models })
+await app.setup()
+
 const users = createUsers(User, {
   adapter,
   secrets: [process.env.APP_KEY],
@@ -556,7 +556,11 @@ const usersController = defineModelController({
 
 hono.route(
   '/api',
-  createApi({ controllers: [usersController, ...controllers], adapter, users })
+  createApi({
+    controllers: { usersController, ...controllers },
+    adapter,
+    users
+  })
 )
 ```
 
@@ -590,8 +594,9 @@ hono.route(
   signed differently, so the sessions of 7.x end: users log in again.
 - Passkeys and TOTP need `credentials: true` of `createUsers()`, and a model
   with `CredentialMixin` among the adapter's models, whose table a migration
-  creates, see [Users](guide/server/users.md). Stored credentials stay valid
-  with the same TOTP `secret`.
+  creates, see [Users](guide/server/users.md). `app.setup()` finds this model,
+  so `createUsers()` comes after it. Stored credentials stay valid with the
+  same TOTP `secret`.
 - `'post login'` and `'post password-reset'` read the username from `username`
   and the password from `password`, also for models with another
   `usernameProperty` or `passwordProperty`.
@@ -682,7 +687,8 @@ export default defineAdminViteConfig({
   instead of the root of the API: the admin requests the actions of
   `users.defineActions()` under it by their names, see
   [`users`](api/admin/admin.md#users). Set `users: ''` for a controller at
-  the root, and remove the resources of `login`, `logout` and `session`.
+  the root, and remove the resources of `login`, `logout`, `session` and
+  `self`.
 - The admin loads the logged-in user from `users/self` and the authentication
   features from `users/capabilities`, instead of `api.users.session` and
   `authentication` of the `dito` object. `session.logout()` resolves to `true`
@@ -736,6 +742,14 @@ paths, see [Uploads](guide/server/storages.md#uploads):
 - Uploads take files only: requests with other form fields answer 400.
 - `readFile()`, `listKeys()` and `listFiles()` of a storage that doesn't
   implement them throw an `AssetError`, instead of resolving to `undefined`.
+- `allowedImports` matches import URLs in their canonical form, so encoded
+  `..` and `\` can't step outside a pattern. Hosts are lowercased, and a
+  pattern of a bare origin needs its trailing slash: `'https://example.com/'`.
+- Disk storages with `nestedFolders` reject keys that are shorter than 2
+  characters or contain `/` or `\`.
+- S3 uploads without a type from the client are examined for their type up to
+  8 MB. Longer files without a detected type are stored as
+  `application/octet-stream`.
 
 ## Validation
 
@@ -754,8 +768,8 @@ Invalid data throws the error of `createValidationError()` of
 { "title": [{ "message": "is required", "keyword": "custom" }] }
 ```
 
-- Missing keys of `required` lists are reported at their own path with
-  `is required`, not at the object with
+- Missing properties with `required: true` are reported at their own path
+  with `is required`, not at the object with
   `must have required property 'title'`.
 - Some messages change, e.g. `must be between 1 and 10` of `range` is now
   `must be 1 or more` or `must be 10 or less`, `must match format "email"` is
@@ -847,13 +861,13 @@ createObjectionAdapter(app, {
 These are removed: `Validator`, `app.validator`, `app.compileJsonSchema()`,
 `app.compileDitoSchema()`, `app.createValidationError()`,
 `Model.createValidator()`, `Model.getValidator()`, `addRelationSchemas()`,
-and the exports `keywords` and `formats`. The package `@ditojs/schema` holds
-the keywords of model schemas, their types and `convertSchema()`, which
-converts them to Zod, see
+and the exports `keywords`, `formats` and `types`. The package
+`@ditojs/schema` holds the keywords of model schemas, their types and
+`convertSchema()`, which converts them to Zod, see
 [`convertSchema()`](api/server/validation.md#convertschema). The admin's
 formats and keywords that it held in 7.x are part of the admin. The types
-`Schema`, `SchemaType` and `ValidateResult` are exports of `@ditojs/schema`
-instead of `@ditojs/objection`.
+`Schema` and `SchemaType` are exports of `@ditojs/schema` instead of
+`@ditojs/server`, next to the new `ValidateResult`.
 
 ### Keywords
 
@@ -871,6 +885,7 @@ strings, numbers and arrays, `items` and `properties` stay. The others change:
 | `discriminator` and `oneOf` with `const` tags               | `variants: { print: { properties }, audio: { properties } }`, with `discriminator: 'format'` for other tags than `type`, and shared `properties` next to it |
 | `const: 'a'`                                                | `enum: ['a']`                                                                                                                                               |
 | `prefixItems`, `items: false`                               | `tuple: [...]`, exactly these items; `items` next to it for further ones                                                                                    |
+| `additionalProperties: false`                               | Leave it out: objects with `properties` hold no other keys                                                                                                  |
 | `additionalProperties: true`, `unevaluatedProperties: true` | `values: true`                                                                                                                                              |
 | `additionalProperties: schema`                              | `values: schema`                                                                                                                                            |
 | `patternProperties: { '^[a-z]+$': schema }`                 | `keys: '^[a-z]+$', values: schema`, without `properties`                                                                                                    |
@@ -938,6 +953,7 @@ their sources instead of written by hand. Where the two disagreed, the types cha
   objects, and `AssetFileObject.url` is optional.
 - The options of `new Application()` are optional, and `app.config` has the
   type of the resolved config.
+- `FromModel` types properties of `type: 'asset'` as `AssetFileObject`.
 - `@ditojs/objection` exports the types `ModelDefinition`, `Relation` and
   `UserModelClass`.
 - Module augmentations of `ApplicationConfig`, `ApplicationServices` and

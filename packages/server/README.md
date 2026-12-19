@@ -45,7 +45,8 @@ await serve(app, { port: 8080 })
 ```
 
 - `@ditojs/server`: `createApi()`, `defineController()`, `defineMixin()`,
-  `defineAction()`, `sendFile()`, `createHono()`, `HttpError` and
-  `createValidationError()`.
-- `@ditojs/server/node`: `serve()` and `getClientAddress()`. Needs
+  `defineAction()`, `isAuthorized()`, `afterCommit()`, `sendFile()`,
+  `createHono()`, `HttpError` and `createValidationError()`.
+- `@ditojs/server/node`: `serve()`, `startServices()` and
+  `getClientAddress()`. Needs
   `@hono/node-server`, an optional peer.

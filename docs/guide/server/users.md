@@ -118,7 +118,7 @@ lifetime, in milliseconds or as a duration.
 `find` says which users log in and have sessions, and what is loaded of them,
 as a [shape](./controllers.md#finding-records). Users outside its `where` can't
 log in, and their sessions end. With `properties`, handlers and responses only
-receive these of the user, along with the id and the username:
+receive these of the user, along with the id, the username and `lastLogin`:
 
 ```js
 const users = createUsers(User, {
@@ -152,7 +152,7 @@ const account = defineController({
 const hono = createHono()
 hono.route(
   '/api',
-  createApi({ controllers: [account, ...controllers], adapter, users })
+  createApi({ controllers: { account, ...controllers }, adapter, users })
 )
 ```
 
@@ -465,10 +465,11 @@ if (response.codeRequired) {
 const { user } = response
 ```
 
-Ten wrong codes in a row lock the codes of the user for 15 minutes. Failed
-codes stay counted when the request fails, as the actions don't run in a
-transaction. `GET /api/users/totp` tells whether TOTP is set up and how many
-backup codes are left, and `DELETE /api/users/totp` turns it off, with
+Ten wrong codes in a row lock the codes of the user for 15 minutes, which then
+answer 429 with a `Retry-After` header. Failed codes stay counted when the
+request fails, as the actions don't run in a transaction.
+`GET /api/users/totp` tells whether TOTP is set up and how many backup codes
+are left, and `DELETE /api/users/totp` turns it off, with
 [confirmed access](#confirmed-access).
 
 Keep the `totp` option for as long as users have TOTP set up: without it, their

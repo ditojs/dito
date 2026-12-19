@@ -99,8 +99,9 @@ See [Events](./events.md).
 
 | Type                                | Description                                                                                                     |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `View<$Item>`                       | A top-level view: `ViewSchema` or `MenuSchema`.                                                                 |
+| `View<$Item>`                       | A top-level view: `ViewSchema`, `PageSchema` or `MenuSchema`.                                                   |
 | `ViewSchema<$Item>`                 | `type: 'view'`.                                                                                                 |
+| `PageSchema`                        | `type: 'page'`, see [`page`](./schemas.md#page).                                                                |
 | `MenuSchema<$Item>`                 | `type: 'menu'`, a group of views in the navigation.                                                             |
 | `FormSchema<$Item>`                 | `type: 'form'`.                                                                                                 |
 | `ResolvableForm<$Item>`             | A form, a record of forms, or a promise or function returning them.                                             |
@@ -122,6 +123,8 @@ See [Events](./events.md).
 | `ListSchema<$Item>`                 | `type: 'list'`.                                                                                                 |
 | `ColumnSchema<$Item, $Value>`       | A column of a list.                                                                                             |
 | `Columns<$Item>`                    | A record of column schemas.                                                                                     |
+| `DisplaySchema<$Item, $Value>`      | How a value shows read-only, in columns and details, see [`DisplaySchema`](./schemas.md#displayschema).         |
+| `Details<$Item>`                    | The `details` of tree items, a record of `DisplaySchema`s.                                                      |
 | `MarkupSchema<$Item>`               | `type: 'markup'`.                                                                                               |
 | `MultiselectSchema<$Item, $Option>` | `type: 'multiselect'`.                                                                                          |
 | `NumberSchema<$Item>`               | `type: 'number' \| 'integer'`.                                                                                  |
@@ -157,6 +160,7 @@ See [Schemas](./schemas.md).
 | `NumberSettings<$Item>`             | The options of numbers, sliders and progress bars: `minimum`, `maximum`, `step`, … |
 | `TextSettings<$Item>`               | The `trim` option of text inputs and textareas.                                    |
 | `SchemaLabel`                       | Text, `html` or `{ text, prefix, suffix }`: the `label` of fields and items.       |
+| `TextOrHtml`                        | Text, `html` or `{ text }`, see [Text and HTML](./schemas.md#text-and-html).       |
 | `AffixSettings<$Item>`              | The `prefix` and `suffix` options.                                                 |
 | `SchemaAffix`                       | One prefix or suffix, see [Affixes](./schemas.md#affixes).                         |
 | `DataSettings<$Item>`               | The `data` and `dataPath` options of `value`.                                      |

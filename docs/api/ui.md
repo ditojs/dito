@@ -6,10 +6,11 @@ import '@ditojs/ui/style.css'
 ```
 
 Vue 3 components and helpers that the admin is built with, for use in custom
-admin components and in other Vue apps. `vue` is a peer dependency.
+admin components and in other Vue apps. `vue`, `reka-ui` and
+`@internationalized/date` are peer dependencies.
 
-The components of `@ditojs/admin` itself are internal; these are the public
-ones.
+Apart from those that the [Admin API](./admin/index.md) lists, the components
+of `@ditojs/admin` itself are internal; these are the public ones.
 
 ## Entry points
 
@@ -87,7 +88,7 @@ export default {
 import { DitoButton, DitoMenuButton } from '@ditojs/ui'
 ```
 
-All components are Vue 3 components with the Options API. Values are bound
+All components are Vue 3 components. Values are bound
 with `v-model` (`modelValue`) or `v-model:page`. Components that wrap a native
 element pass the attributes they don't declare, including listeners, on to it,
 as noted per component.
@@ -362,7 +363,7 @@ from 00 to 23. Picking a value sets that part of `modelValue` and emits
 
 | Prop          | Type                             | Default    | Description                                  |
 | ------------- | -------------------------------- | ---------- | -------------------------------------------- |
-| `modelValue`  | `TimeValue`                      | required   | The time, or a date with a time (`v-model`). |
+| `modelValue`  | `Time \| CalendarDateTime`       | required   | The time, or a date with a time (`v-model`). |
 | `granularity` | `'hour' \| 'minute' \| 'second'` | `'minute'` | The smallest part that the panel shows.      |
 
 ### TransitionHeight
@@ -436,13 +437,14 @@ but `false` and empty ones do, as in ARIA.
 #### addEvents()
 
 ```js
-addEvents(targets, events, { signal } = {})
+addEvents(targets, events, options = {})
 ```
 
 Adds the handlers of `events`, an object of event types and handlers, to one
 or more targets (an element, an array or a `NodeList`), and returns
-`{ remove() }` to remove them all. With an `AbortSignal`, they're also
-removed when it aborts, and not added if it already has.
+`{ remove() }` to remove them all. `options` are those of
+`addEventListener()`. With a `signal`, they're also removed when it aborts,
+and not added if it already has.
 
 ```js
 const events = addEvents(window, {
@@ -545,17 +547,20 @@ The variables of `_settings.scss`, with these groups:
 | Group               | Variables                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Colors              | `$color-dark-offset`, `$color-light-offset` (how much darker the dark and light greys are), `$color-black`, `$color-darkest`, `$color-darker`, `$color-dark`, `$color-grey`, `$color-light`, `$color-lighter`, `$color-lightest`, `$color-white`, `$color-active`, `$color-highlight`, `$color-success`, `$color-warning`, `$color-error`, `$color-text`, `$color-text-inverted`, `$color-placeholder`, `$color-disabled`, `$color-shadow` |
-| Sizes               | `$input-height`, `$input-height-factor`, `$input-padding`, `$input-padding-ver`, `$input-padding-hor`, `$chevron-indent`                                                                                                                                                                                                                                                                                                                   |
+| Sizes               | `$input-height`, `$input-height-factor`, `$input-padding`, `$input-padding-ver`, `$input-padding-hor`, `$chevron-indent`, `$focus-ring-padding`, `$focus-ring-height`                                                                                                                                                                                                                                                                      |
 | Borders and shadows | `$border-radius`, `$border-color`, `$border-width`, `$border-style`, `$shadow-window`, `$shadow-focus`                                                                                                                                                                                                                                                                                                                                     |
 | Buttons             | `$button-color`, `$button-color-hover`, `$button-color-active`, `$button-color-active-hover`, `$button-color-active-border`, `$button-round-padding`, `$button-round-padding-ver`, `$button-round-padding-hor`                                                                                                                                                                                                                             |
 | Selects             | `$select-arrow-width`, `$select-arrow-size`, `$select-arrow-bottom`, `$select-arrow-right`                                                                                                                                                                                                                                                                                                                                                 |
-| Other               | `$z-index-popup`, `$ease-out-quart`, `$ease-out-circ`, `$ease-out-elastic`, `$math-sqrt2`                                                                                                                                                                                                                                                                                                                                                  |
+| Other               | `$z-index-popup`, `$ease-out-quart`, `$ease-out-quint`, `$ease-out-circ`, `$ease-out-elastic`, `$math-sqrt2`                                                                                                                                                                                                                                                                                                                               |
 
 ### Mixins
 
 | Mixin                                                                       | Description                                                                                                                                                                                                                             |
 | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `focus-ring($color: null)`                                                  | The focus ring of keyboard-focused elements, drawn as a shadow that doesn't affect the layout. Pass `$color` on backgrounds of `$color-active`.                                                                                         |
+| `focus-ring($color: null, $inset: false)`                                   | The focus ring of keyboard-focused elements, drawn as a shadow that doesn't affect the layout. Pass `$color` on backgrounds of `$color-active`, and `$inset: true` to draw it inside the element.                                       |
+| `focus-ring-line($color: null)`                                             | The focus ring around a chevron and its text, padded with `$focus-ring-padding` and as high as their line. The element needs to be positioned.                                                                                          |
+| `button-active`                                                             | The look of active buttons, e.g. selected ones.                                                                                                                                                                                         |
+| `scroll-mask`                                                               | Scrolls sideways without a scrollbar, and fades out the sides that the modifiers `--masked-start` and `--masked-end` mark.                                                                                                              |
 | `arrow($size: $select-arrow-size, $direction: 'down', $position: absolute)` | A rotated border arrow, e.g. for selects, pointing `'up'`, `'down'`, `'left'` or `'right'`.                                                                                                                                             |
 | `ellipsis`                                                                  | Cuts text off with an ellipsis on one line.                                                                                                                                                                                             |
 | `user-select($select: none)`                                                | Sets `user-select` and `-webkit-user-drag`.                                                                                                                                                                                             |
@@ -571,10 +576,12 @@ Use with `@extend`:
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `%field`                                 | Border, padding and background of fields.                                                                              |
 | `%field--has-errors`, `%field--disabled` | The looks of fields with errors and of disabled fields, for the block's own `--has-errors` and `--disabled` modifiers. |
+| `%field--readonly`                       | Read-only values that read as text, aligned with their label.                                                          |
 | `%input`                                 | `%field` with placeholder and focus styles of text inputs.                                                             |
 | `%input--has-errors`                     | `%field--has-errors` that also shows while the input has focus.                                                        |
 | `%input--borderless`                     | Height and alignment of inputs without border, e.g. checkboxes, to line up with bordered ones.                         |
 | `%button--disabled`                      | The disabled look of buttons.                                                                                          |
+| `%button--plain`                         | A button without the look of one, e.g. an icon or a text link.                                                         |
 | `%icon--{name}`                          | One of the [icons](#icons), as a mask in `currentColor`, e.g. in a `::before`.                                         |
 | `%popup`                                 | The `z-index` of popups, menus and lists.                                                                              |
 | `%popup--animated`                       | `%popup` with the panel and enter animation of larger popups, e.g. calendars. Menus and lists open at once.            |

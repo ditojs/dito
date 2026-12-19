@@ -7,11 +7,12 @@ error as JSON:
 { "message": "'Book' model with id 42 not found", "status": 404 }
 ```
 
-The errors of `@ditojs/app` extend `ResponseError`, which carries the status
-and the data to send. The [Errors API](../../api/server/errors.md) lists all
-error classes. The adapter of `createObjectionAdapter(app)` turns them into
-the responses of an API. Controllers can also throw the `HttpError` of
-`@ditojs/server`, see [Controllers](controllers.md#errors).
+The errors of `@ditojs/app` extend `ResponseError`, which carries the status and
+the data to send. The [Errors API](../../api/server/errors.md) lists all error
+classes. `@ditojs/server` turns them into the responses of an API, and the
+adapter of `createObjectionAdapter(app)` the errors of the database. Controllers
+can also throw the `HttpError` of `@ditojs/server`, see
+[Controllers](controllers.md#errors).
 
 ## Throwing errors
 
@@ -126,7 +127,7 @@ throw new ValidationError({
   message: 'The order is invalid',
   errors: {
     'lines/0/quantity': [
-      { message: 'exceeds the stock', keyword: 'stock', params: {} }
+      { message: 'exceeds the stock', keyword: 'stock' }
     ]
   }
 })
@@ -155,9 +156,10 @@ The SQL query isn't sent, unless `log.errors.sql` is set in the options of
 
 Errors of requests with a status of 500 or above, and those of other libraries
 with a `status` but without `expose`, go to the `onError` option of
-`createApi()` and `createHono()`, which logs them with `console.error()` by
-default, see [Controllers](controllers.md#errors). To log them with the
-application's logger, pass its `logError()`:
+`createApi()` and `createHono()`, which logs them with `error()` of the
+request's `logger` by default, and without one with `console.error()`, see
+[Controllers](controllers.md#errors). To log them with the application's
+logger, pass its `logError()`:
 
 ```js
 createApi({

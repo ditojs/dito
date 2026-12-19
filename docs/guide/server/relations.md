@@ -262,7 +262,7 @@ export class Book extends Model {
     reviews: {
       relation: Model.HasManyRelation,
       modelClass: Review,
-      join: { from: 'book.id', to: 'review.book_id' }
+      join: { from: 'Book.id', to: 'Review.bookId' }
     }
   }
 }
