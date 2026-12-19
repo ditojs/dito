@@ -12,7 +12,7 @@ import {
 } from '@ditojs/server/internal'
 import type { Model } from './models/index.ts'
 import type { QueryBuilder } from './query/index.ts'
-import { asArray, isString } from '@ditojs/utils'
+import { asArray, isArray, isString } from '@ditojs/utils'
 
 // The condition of a filter: the values of properties, or a function that
 // adds to the query. Without one, the filter is skipped.
@@ -25,7 +25,7 @@ export type FilterWhere<Value = any> = (
   context: RequestContext & { value: Value; name: string }
 ) => Condition | Promise<Condition>
 
-// A schema alone is short for `{ [name]: value }`.
+// A schema alone filters by its property, with `whereIn` for arrays.
 export type Filter = z.ZodType | { schema: z.ZodType; where: FilterWhere }
 
 export function defineFilter<S extends z.ZodType>(filter: {
@@ -149,9 +149,8 @@ export async function applyFilters(
   }
 }
 
-const getPropertyCondition: FilterWhere = ({ value, name }) => ({
-  [name]: value
-})
+const getPropertyCondition: FilterWhere = ({ value, name }) =>
+  isArray(value) ? query => query.whereIn(name, value) : { [name]: value }
 
 // The condition that any of the properties matches the pattern, in any case:
 function matchText(properties: string[], pattern: string) {

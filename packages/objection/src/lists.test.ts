@@ -193,6 +193,32 @@ describe('lists of model controllers', () => {
       expect(Object.keys(data.errors)).toEqual(['year'])
     })
 
+    it('matches array schemas with whereIn', async () => {
+      const arrayFilters = { year: z.array(z.number().int()) }
+      const getByYears = (query: string) =>
+        getTitles(`${query}&order=year`, { filters: arrayFilters })
+      expect(await getByYears('filter=year:1965,1984')).toEqual([
+        'Dune',
+        'Neuromancer'
+      ])
+      expect(await getByYears('filter=year:[1965,1984]')).toEqual([
+        'Dune',
+        'Neuromancer'
+      ])
+      expect(await getByYears('filter=year:1965')).toEqual(['Dune'])
+      expect(await getByYears('filter=!year:1965,1984')).toEqual([
+        'Emma',
+        'Ulysses'
+      ])
+      expect(await getByYears('filter=year:[]')).toEqual([])
+      expect(await getByYears('filter=!year:[]')).toEqual([
+        'Emma',
+        'Ulysses',
+        'Dune',
+        'Neuromancer'
+      ])
+    })
+
     it('gives filters with several arguments an array of strings', async () => {
       expect(await getFiltered('filter=years:1900,1970')).toEqual([
         'Ulysses',
