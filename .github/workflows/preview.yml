@@ -27,4 +27,5 @@ jobs:
           pnpm dlx pkg-pr-new@0.0.92 publish --pnpm
           ./packages/utils ./packages/schema ./packages/build
           ./packages/server ./packages/app ./packages/objection ./packages/auth
+          ./packages/drizzle
           ./packages/ui ./packages/admin

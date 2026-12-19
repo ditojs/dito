@@ -1,0 +1,278 @@
+import {
+  getColumns,
+  type ExtractTablesFromSchema,
+  type SQL
+} from 'drizzle-orm'
+import {
+  getTableConfig,
+  type PgColumn,
+  type PgTable
+} from 'drizzle-orm/pg-core'
+import type { Schema } from '@ditojs/schema'
+import { HttpError } from '@ditojs/server'
+import type {
+  AnyModel,
+  ColumnRule,
+  GetProperty,
+  Model,
+  ModelDefinition,
+  ModelShapes,
+  PropertyDefinition,
+  RelationsRecord,
+  TableKeyOf,
+  TableOf,
+  ValidateContext
+} from './types.ts'
+
+export function defineModel<
+  TSchema extends Record<string, unknown>,
+  TTableName extends TableKeyOf<TSchema>,
+  TRelations extends RelationsRecord = {},
+  TProperties = {}
+>(
+  definition: ModelDefinition<TSchema, TTableName, TRelations, TProperties>
+): Model<
+  TableOf<TSchema, TTableName>,
+  TRelations,
+  ExtractTablesFromSchema<TSchema>,
+  TTableName
+> {
+  const {
+    schema,
+    table: tableName,
+    relations,
+    ownedRelations = [],
+    timestamps = false,
+    assets = {},
+    properties = {},
+    shapes = {},
+    validate,
+    hooks = {}
+  } = definition
+
+  const table = schema[tableName] as TableOf<TSchema, TTableName>
+  const columns = getColumns(table) as Record<string, PgColumn>
+  const { rules, sqlProperties, getProperties, version, hidden, dates } =
+    splitProperties(
+      tableName,
+      table,
+      columns,
+      properties as Record<string, PropertyDefinition | ColumnRule>
+    )
+  // The saves fill in the timestamps and the version:
+  const filledColumns: string[] = [
+    ...(timestamps ? ['createdAt', 'updatedAt'] : []),
+    ...(version ? [version] : [])
+  ]
+
+  const model: Model<
+    TableOf<TSchema, TTableName>,
+    TRelations,
+    ExtractTablesFromSchema<TSchema>,
+    TTableName
+  > = {
+    schema,
+    tableName,
+    defineRelations: relations,
+    ownedRelations,
+    table,
+    idColumn: getIdColumn(tableName, table, columns),
+    columns,
+    timestamps,
+    versionProperty: version,
+    hidden,
+    dates,
+    assets,
+    sqlProperties,
+    getProperties,
+    shapes: shapes as ModelShapes,
+    columnSchemas: Object.fromEntries(
+      Object.entries(columns).map(([key, column]) => [
+        key,
+        getColumnSchema(column, {
+          ...(filledColumns.includes(key) && { required: false }),
+          ...rules[key]
+        })
+      ])
+    ),
+    validate,
+    hooks,
+    // Until the adapter names the model, attaches itself, and resolves its
+    // relations:
+    adapter: undefined!,
+    name: '',
+    relations: {},
+    getColumn(name: string) {
+      const column = columns[name]
+      if (!column) {
+        throw new Error(
+          `Unknown column of the model '${model.name}': '${name}'.`
+        )
+      }
+      return column
+    }
+  }
+  return model
+}
+
+// Sorts the properties into the rules of columns and the properties that are
+// computed, by who computes them, and checks what the model alone can tell:
+// `setupModels()` checks `depends`, which may lead through relations.
+function splitProperties(
+  tableName: string,
+  table: PgTable,
+  columns: Record<string, PgColumn>,
+  properties: Record<string, PropertyDefinition | ColumnRule>
+) {
+  const rules: Record<string, ColumnRule> = {}
+  const sqlProperties: Record<string, SQL> = {}
+  const getProperties: Record<string, GetProperty> = {}
+  const versionProperties: string[] = []
+  const hidden: string[] = []
+  const dates: string[] = []
+  const fail = (name: string, message: string): never => {
+    throw new Error(
+      `The property '${name}' of the model of the table '${tableName}' ` +
+      message
+    )
+  }
+  for (const [name, property] of Object.entries(properties)) {
+    if (isComputed(property)) {
+      if (name in columns) {
+        fail(name, 'is named like a column, which only holds stored values.')
+      }
+      if ('version' in property && property.version) {
+        fail(name, `cannot be the version: computed properties aren't stored.`)
+      }
+      if (property.hidden) {
+        hidden.push(name)
+      }
+      if (property.sql && property.get) {
+        fail(name, 'has both `sql` and `get`.')
+      } else if (property.sql) {
+        sqlProperties[name] = property.sql(table)
+      } else {
+        getProperties[name] = {
+          depends: property.depends ?? [],
+          get: property.get!
+        }
+      }
+    } else if (name in columns) {
+      rules[name] = property
+      if (property.hidden) {
+        hidden.push(name)
+      }
+      if (property.version) {
+        versionProperties.push(name)
+      }
+      if (property.type === 'date') {
+        dates.push(name)
+      }
+    } else {
+      fail(name, 'is no column: add `sql` or `get` for a computed property.')
+    }
+  }
+  // Columns of dates in `mode: 'date'` are dates without being marked:
+  for (const [name, column] of Object.entries(columns)) {
+    if (column.columnType === 'PgDate' && !dates.includes(name)) {
+      dates.push(name)
+    }
+  }
+  if (versionProperties.length > 1) {
+    throw new Error(
+      `Invalid version properties: ${versionProperties.join(', ')} in the ` +
+      `model of the table '${tableName}'. Only one property can be the ` +
+      'version.'
+    )
+  }
+  const [version] = versionProperties
+  // Versions count up, or are the time of the last change. Drizzle names the
+  // kind of number and of string too, as in 'number int32':
+  const versionType = version && columns[version].dataType
+  if (
+    versionType &&
+    !/^(number int|object date$|string timestamp$)/.test(versionType)
+  ) {
+    throw new Error(
+      `Invalid version column '${version}' of type '${versionType}' in the ` +
+      `model of the table '${tableName}'. Versions are integers or timestamps.`
+    )
+  }
+  return { rules, sqlProperties, getProperties, version, hidden, dates }
+}
+
+function isComputed(
+  property: PropertyDefinition | ColumnRule
+): property is PropertyDefinition {
+  return 'sql' in property || 'get' in property
+}
+
+// What the column says about its values: the type, whether they can be null,
+// and whether inserts need them, which its rule can override. Defaults are the
+// database's, so inserts leave the values with a default out.
+function getColumnSchema(
+  column: PgColumn,
+  rule: ColumnRule = {}
+): Schema<any, ValidateContext> {
+  const [kind, subtype] = column.dataType.split(' ')
+  const type =
+    kind === 'number'
+      ? subtype?.startsWith('int')
+        ? 'integer'
+        : 'number'
+      : kind === 'string' || kind === 'boolean'
+        ? kind
+        : column.dataType === 'object date'
+          ? 'datetime'
+          : undefined
+  const format = kind === 'string' && stringFormats[subtype]
+  const value = {
+    ...(type && { type }),
+    ...(format && { format }),
+    ...(column.enumValues && { enum: column.enumValues }),
+    ...(kind === 'string' && column.length && { maxLength: column.length })
+  }
+  return {
+    // Array columns hold lists of these values, or lists of such lists, which
+    // Drizzle doesn't tell apart:
+    ...(column.dimensions > 0 ? { type: 'array', items: value } : value),
+    ...(!column.notNull && { nullable: true }),
+    ...(column.notNull && !column.hasDefault && { required: true }),
+    ...rule
+  }
+}
+
+// The formats of the strings that Drizzle names next to their type, as in
+// 'string date':
+const stringFormats: Record<string, string> = {
+  date: 'date',
+  time: 'time',
+  timestamp: 'datetime',
+  uuid: 'uuid'
+}
+
+// The primary key, which the column or the table declares:
+function getIdColumn(
+  tableName: string,
+  table: PgTable,
+  columns: Record<string, PgColumn>
+) {
+  const [primaryKey] = getTableConfig(table).primaryKeys
+  const keys = Object.keys(columns).filter(
+    key => (
+      columns[key].primary ||
+      primaryKey?.columns.some(column => column.name === columns[key].name)
+    )
+  )
+  if (keys.length !== 1) {
+    throw new Error(
+      `Models need one primary key column, unlike the table '${tableName}'.`
+    )
+  }
+  return keys[0]
+}
+
+// The answer to ids that no record of the model has, as Objection's:
+export function createNotFoundError(model: AnyModel, id: unknown) {
+  return new HttpError(404, `'${model.name}' model with id ${id} not found`)
+}
