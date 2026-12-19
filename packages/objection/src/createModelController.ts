@@ -121,6 +121,20 @@ export function createModelController(
     isRecordAction(key) && !key.startsWith('get ')
   )
 
+  // `authorize` and `setupVariables` both need the record's id, so resolve it
+  // once per request:
+  const resolvedIds = new WeakMap<Request, Promise<any>>()
+  const getId = (context: RequestContext) => {
+    const request = context.req.raw
+    if (!resolvedIds.has(request)) {
+      resolvedIds.set(
+        request,
+        resolveRecordId(definition, context, context.params.id)
+      )
+    }
+    return resolvedIds.get(request)
+  }
+
   const setupVariables: Middleware = async (c, next) => {
     c.set('model', model)
     // Read the context on each call, for the transaction of the action:
@@ -137,7 +151,7 @@ export function createModelController(
     })
     if (isRecordAction(c.var.action)) {
       const context = createRequestContext(c)
-      const id = await resolveRecordId(definition, context, context.params.id)
+      const id = await getId(context)
       await checkRecord(context, id)
       c.set('id', id)
       c.set('fetchRecord', options =>
@@ -216,7 +230,7 @@ export function createModelController(
   function createAuthorize(key: string, authorize: Authorize): Authorize {
     return async context => {
       if (isRecordAction(key)) {
-        const id = await resolveRecordId(definition, context, context.params.id)
+        const id = await getId(context)
         return isAuthorized(
           extendContext(context, {
             model,
