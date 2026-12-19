@@ -58,6 +58,16 @@ class Note extends Model {
   }
 }
 
+class Badge extends Model {
+  declare code: string
+  declare orderId: number | null
+
+  static override properties: ModelProperties = {
+    code: { type: 'string', primary: true },
+    orderId: { type: 'integer', foreign: true, nullable: true }
+  }
+}
+
 class Tag extends Model {
   declare id: number
   declare name: string
@@ -111,6 +121,12 @@ class Order extends Model {
       }
     },
 
+    badges: {
+      relation: 'hasMany',
+      from: 'Order.id',
+      to: 'Badge.orderId'
+    },
+
     note: {
       relation: 'hasOne',
       from: 'Order.id',
@@ -137,7 +153,7 @@ describe('relations of model controllers', () => {
   beforeAll(async () => {
     app = createTestApp({
       config: { app: { normalizePaths: true } },
-      models: { Order, Line, Part, Note, Tag, OrderTag }
+      models: { Order, Line, Part, Note, Badge, Tag, OrderTag }
     })
     await app.setup()
     await createTestDatabase(app)
@@ -161,6 +177,7 @@ describe('relations of model controllers', () => {
     await Part.query().delete()
     await Line.query().delete()
     await Note.query().delete()
+    await Badge.query().delete()
     await Tag.query().delete()
     await Order.query().delete()
   })
@@ -342,6 +359,18 @@ describe('relations of model controllers', () => {
       })
       expect((await request('POST', url, { id: note.id })).status).toBe(201)
       expect((await note.$query()).orderId).toBe(first.id)
+    })
+
+    it('links records by their own id property', async () => {
+      const request = createOrdersRequest({ badges: { actions } })
+      await Badge.query().insert({ code: 'gold' })
+      const url = `orders/${first.id}/badges`
+      const { status, data } = await request('POST', url, { code: 'gold' })
+      expect([status, data]).toEqual([
+        201,
+        { code: 'gold', orderId: first.id }
+      ])
+      expect((await Badge.query().findById('gold'))!.orderId).toBe(first.id)
     })
 
     it('stores the extra columns of join tables', async () => {
