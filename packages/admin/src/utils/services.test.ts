@@ -637,6 +637,24 @@ describe('services', () => {
       expect(admin.context.user!.username).toBe('reader')
     })
 
+    it(`doesn't fetch the user again after patching without a logged-in user`, async () => {
+      const { admin, state, getSessionRequestCount } = await mountWithUsers()
+      state.loggedIn = false
+      await admin.context.session.fetchUser()
+      expect(admin.context.user).toBe(null)
+      const count = getSessionRequestCount()
+      const response = await sendRequest(
+        { adminContext: admin.context } as RequestServices,
+        {
+          method: 'patch',
+          url: '/books/1',
+          data: { title: 'Updated' }
+        }
+      )
+      expect(response.data).toEqual({ title: 'Updated' })
+      expect(getSessionRequestCount()).toBe(count)
+    })
+
     it(`doesn't check the user for internal requests`, async () => {
       const { admin, request, getSessionRequestCount } = await mountWithUsers()
       const count = getSessionRequestCount()

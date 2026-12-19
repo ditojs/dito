@@ -76,8 +76,8 @@ export function createAdmin(options: CreateAdminOptions): AdminServer {
   )
   if (isProtected) {
     // Case-insensitive file systems serve the views in any case, Windows also
-    // as `views.` or `views::$INDEX_ALLOCATION`, and Vite behind more than one
-    // slash, which the route of `authorize` doesn't match.
+    // as `views.`, `views ` or `views::$INDEX_ALLOCATION`, and Vite behind
+    // more than one slash, which the route of `authorize` doesn't match.
     app.use('*', async (c, next) => {
       const file = getFilePath(c.req.path)
       if (viewsPathPattern.test(file) && !file.startsWith('/views/')) {
@@ -138,9 +138,15 @@ export function createAdmin(options: CreateAdminOptions): AdminServer {
         // admin, unless the file exists.
         rewriteRequestPath: pathname => {
           const file = getFilePath(pathname)
-          const stats = fs.statSync(path.join(root, file), {
-            throwIfNoEntry: false
-          })
+          let stats: fs.Stats | undefined
+          try {
+            stats = fs.statSync(path.join(root, file), {
+              throwIfNoEntry: false
+            })
+          } catch {
+            // Paths over the filesystem limit (e.g. ENAMETOOLONG) are not
+            // files.
+          }
           return stats?.isFile() || /\.(js|css)$/.test(file)
             ? file
             : '/index.html'
@@ -154,7 +160,7 @@ export function createAdmin(options: CreateAdminOptions): AdminServer {
 
 const buildFilePattern = /^\/(assets|views)\/[^/]+\.\w+$/
 // With the `u` flag, it also matches the `ſ` that file systems read as `s`.
-const viewsPathPattern = /^\/+views[/.:]/iu
+const viewsPathPattern = /^\/+views[/.:\s]/iu
 
 async function startVite(
   configOrFile: InlineConfig | UserConfigFn | string

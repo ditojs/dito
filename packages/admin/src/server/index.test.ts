@@ -193,9 +193,9 @@ describe('createAdmin() in production', () => {
   })
 
   it('protects the views also by the names that Windows resolves', async () => {
-    // Windows reads `views.` and `views::$INDEX_ALLOCATION` as `views`, which
-    // these folders stand in for on other systems:
-    const folders = ['views.', 'views::$INDEX_ALLOCATION']
+    // Windows reads `views.`, `views ` and `views::$INDEX_ALLOCATION` as
+    // `views`, which these folders stand in for on other systems:
+    const folders = ['views.', 'views ', 'views::$INDEX_ALLOCATION']
     for (const folder of folders) {
       await fs.cp(path.join(dist, 'views'), path.join(dist, folder), {
         recursive: true
@@ -205,7 +205,7 @@ describe('createAdmin() in production', () => {
       const admin = setupAdmin({ authorize: () => false })
       for (const folder of folders) {
         const response = await admin.request(
-          `/admin/${encodeURIComponent(folder)}/views-Cd34_y-W.js`
+          `/admin/${encodeURI(folder)}/views-Cd34_y-W.js`
         )
         expect(response.status).toBe(404)
       }
@@ -214,6 +214,13 @@ describe('createAdmin() in production', () => {
         await fs.rm(path.join(dist, folder), { recursive: true })
       }
     }
+  })
+
+  it('serves the index for paths longer than the filesystem segment limit', async () => {
+    const admin = setupAdmin({ authorize: true })
+    const response = await admin.request(`/admin/${'a'.repeat(300)}`)
+    expect(response.status).toBe(200)
+    expect(await response.text()).toContain('admin')
   })
 
   it('authorizes the views by the roles of the user', async () => {

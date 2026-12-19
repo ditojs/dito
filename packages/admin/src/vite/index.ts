@@ -143,10 +143,10 @@ export function defineAdminViteConfig({
           // One copy of ProseMirror for the editor and its plugins, see:
           // https://discuss.prosemirror.net/t/rangeerror-adding-different-instances-of-a-keyed-plugin-plugin/4242/13
           include: [
-            'prosemirror-state',
-            'prosemirror-transform',
-            'prosemirror-model',
-            'prosemirror-view'
+            '@tiptap/pm > prosemirror-state',
+            '@tiptap/pm > prosemirror-transform',
+            '@tiptap/pm > prosemirror-model',
+            '@tiptap/pm > prosemirror-view'
           ]
         },
         resolve: {
