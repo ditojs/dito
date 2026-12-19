@@ -22,7 +22,7 @@ entry point, `@ditojs/utils`, an ES module with TypeScript types.
 | [Functions](#functions)                       | `deprecate()`, `toAsync()`, `toCallback()`, `toPromiseCallback()`                                                                                                                                                                                                                                               |
 | [Timers](#timers)                             | `debounce()`, `debounceAsync()`                                                                                                                                                                                                                                                                                 |
 | [Promises](#promises)                         | `mapConcurrently()`, `mapSequentially()`                                                                                                                                                                                                                                                                        |
-| [Classes](#classes)                           | `mixin()`                                                                                                                                                                                                                                                                                                       |
+| [Classes](#classes)                           | `mixin()`, `hasMixin()`                                                                                                                                                                                                                                                                                         |
 
 The types also export the helper types `ArrayLike<T>`, `Dictionary<T>` and
 `RecursiveArray<T>`, and the format option types `DateFormat`, `TimeFormat`
@@ -982,7 +982,7 @@ const receipts = await mapSequentially(orders, order => sendReceipt(order))
 ## Classes
 
 ```js
-import { mixin } from '@ditojs/utils'
+import { mixin, hasMixin } from '@ditojs/utils'
 ```
 
 ### mixin()
@@ -1016,3 +1016,17 @@ class Ebook extends Priced(Book) {} // Priced(Book) returns Book
 
 The model mixins of `@ditojs/app`, e.g. `TimestampedMixin`, are made with
 `mixin()`.
+
+### hasMixin()
+
+```js
+hasMixin(target, mixin)
+```
+
+Returns `true` if the class `target`, or any class in its inheritance chain, was
+created by `mixin`, a mixin returned by `mixin()`.
+
+```js
+hasMixin(Ebook, Priced) // true
+hasMixin(Model, Priced) // false
+```

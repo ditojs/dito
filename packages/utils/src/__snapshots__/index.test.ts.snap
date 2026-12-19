@@ -43,6 +43,7 @@ exports[`index > exports all symbols 1`] = `
   "getEntriesAtDataPath": [Function],
   "getValueAtDataPath": [Function],
   "groupBy": [Function],
+  "hasMixin": [Function],
   "html": [Function],
   "hyphenate": [Function],
   "is": [Function],

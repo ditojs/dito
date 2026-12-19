@@ -3,16 +3,9 @@ import { mixin } from '@ditojs/utils'
 import type { ModelClass } from '../models/Model.ts'
 import type { PlainObject, SchemaObject } from '../types.ts'
 
-// The classes that the mixin creates, to find the models that use it:
-const credentialClasses = new WeakSet<object>()
-
 export const CredentialMixin = mixin<ModelClass>(
   Model =>
     class extends Model {
-      static {
-        credentialClasses.add(this)
-      }
-
       static properties: SchemaObject = {
         type: {
           type: 'string',
@@ -85,14 +78,3 @@ export const CredentialMixin = mixin<ModelClass>(
     createdAt: Date
     lastUsedAt: Date | null
   }>
-
-export function isCredentialModel(modelClass: ModelClass) {
-  for (
-    let current: object | null = modelClass;
-    current;
-    current = Object.getPrototypeOf(current)
-  ) {
-    if (credentialClasses.has(current)) return true
-  }
-  return false
-}

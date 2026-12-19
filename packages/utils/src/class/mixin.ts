@@ -1,4 +1,4 @@
-// `mixinsMap` is a weak-map that links classes to the mixin functions that
+// `mixinsMap` is a weak-map that links classes to the mixin decorators that
 // produced them.
 const mixinsMap = new WeakMap<object, Function>()
 
@@ -12,24 +12,31 @@ const mixinsMap = new WeakMap<object, Function>()
 export function mixin<T extends new (...args: any[]) => any>(
   mixinFunction: (targetClass: T) => T
 ): (targetClass: T) => T {
-  return function (targetClass) {
+  const decorator = function (targetClass: T) {
     // Prevent multiple application of the same mixins in nested inheritance
     // through keeping track of what was already applied in weak-maps:
-    if (targetClass && !hasMixin(targetClass, mixinFunction)) {
+    if (targetClass && !hasMixin(targetClass, decorator)) {
       const mixinClass = mixinFunction(targetClass)
-      mixinsMap.set(mixinClass, mixinFunction)
+      mixinsMap.set(mixinClass, decorator)
       return mixinClass
     }
     return targetClass
   }
+  return decorator
 }
 
-function hasMixin(targetClass: object, mixinFunction: Function) {
+/**
+ * Checks whether a class or any of its base classes was created by a mixin.
+ *
+ * @param targetClass The class to check.
+ * @param mixinDecorator The decorator that `mixin()` returned.
+ */
+export function hasMixin(targetClass: object, mixinDecorator: Function) {
   // Walk up the inheritance chain and check on every level if this mixin was
   // already applied.
   let currentClass: object | null = targetClass
   while (currentClass) {
-    if (mixinsMap.get(currentClass) === mixinFunction) {
+    if (mixinsMap.get(currentClass) === mixinDecorator) {
       return true
     }
     currentClass = Object.getPrototypeOf(currentClass)
