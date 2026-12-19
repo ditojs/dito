@@ -1,7 +1,8 @@
 // Prints the section of a version in `CHANGELOG.md`, without its heading, as
 // the notes of its GitHub release: `node scripts/release-notes.ts v4.8.0`.
 // Release pages don't resolve the changelog's relative links, so they point to
-// the files on GitHub instead.
+// the files on GitHub instead, and they keep line breaks, so the lines of each
+// entry are joined.
 
 import fs from 'node:fs'
 
@@ -13,6 +14,7 @@ const section = fs
 const notes = section
   ?.replace(/^.*/, '')
   .replace(/\]\((?![a-z]+:|#)/g, '](https://github.com/ditojs/dito/blob/main/')
+  .replace(/\n(?![ \t]*(?:- |#|\n))[ \t]*/g, ' ')
   .trim()
 
 if (version && notes) {
