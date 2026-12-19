@@ -58,7 +58,9 @@ export function createModelController(
   const { model, graph = false, relations, ...layer } = definition
   const { path, authorize, transacted, delta, filters, maxRows } = layer
   const keys = getLayers(layer).flatMap(({ actions = {} }) =>
-    Object.keys(actions)
+    Object.entries(actions).flatMap(([key, value]) =>
+      value !== undefined ? [key] : []
+    )
   )
   if (keys.includes(recordVersionKey)) {
     throw new Error(`Invalid action: '${recordVersionKey}' is reserved.`)
@@ -113,6 +115,9 @@ export function createModelController(
 
   // Other actions can have an `:id` further on in their path:
   const isRecordAction = (key: string) => / :id\b/.test(key)
+  const isRecordWrite = (key: string) => (
+    isRecordAction(key) && !key.startsWith('get ')
+  )
 
   const setupVariables: Middleware = async (c, next) => {
     // Read the context on each call, for the transaction of the action:
@@ -147,12 +152,13 @@ export function createModelController(
       const hasVersion = !!model.versionProperty
       const takesDelta = hasVersion && !!getSetting('patch :id', 'delta')
       const isPatch = key === 'patch :id'
+      const isWrite = isRecordWrite(key)
       checkDelta(context, takesDelta && isPatch)
-      if (hasVersion && isPatch && req.header(versionHeader)) {
+      if (hasVersion && isWrite && req.header(versionHeader)) {
         await checkVersion(model, context)
       }
       if (isObject(data)) {
-        await checkUserChanges(model, isPatch ? id : null, context)
+        await checkUserChanges(model, isWrite ? id : null, context)
       }
       const result = await next()
       if (hasVersion && key !== 'get' && result instanceof model) {
@@ -181,7 +187,11 @@ export function createModelController(
       },
       layer
     ],
-    actions: mapValues(defaultActions, (action, key) => createHandler(key))
+    actions: Object.fromEntries(
+      keys
+        .filter(key => key in defaultActions || isRecordWrite(key))
+        .map(key => [key, createHandler(key)])
+    )
   })
 
   const actions = resolveController(controller)
