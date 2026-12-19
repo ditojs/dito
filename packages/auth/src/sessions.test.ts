@@ -292,6 +292,25 @@ describe('sessions', () => {
     expect((await client.get('/admins/self')).data).toBe(undefined)
   })
 
+  it('keeps anonymous sessions on logout', async () => {
+    const { api } = setup({ store, source: admins })
+    const id = '0b7d4d4e-3f71-4c3e-9c2a-1a2b3c4d5e6f'
+    store.sessions.set(id, {
+      value: { cart: ['book'] },
+      expiresAt: expiresIn(60_000)
+    })
+    const client = createClient(api.fetch)
+    client.jar.set(
+      'admin.sess',
+      await signCookie('admin.sess', id, secrets[0]!)
+    )
+    const { status, cookies } = await client.post('/admins/logout')
+    expect(status).toBe(204)
+    expect(cookies).toEqual([])
+    expect(client.jar.size).toBe(1)
+    expect(getSessionValues()).toEqual([{ cart: ['book'] }])
+  })
+
   it('ends other sessions when the password changes', async () => {
     const { api } = setup({ store, source: admins })
     const first = createClient(api.fetch)

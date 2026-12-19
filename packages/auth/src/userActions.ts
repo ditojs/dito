@@ -153,7 +153,11 @@ export function defineUserActions<U extends AuthUser>({
     }),
 
     'post logout': context => {
-      getSession(context).logout()
+      const session = getSession(context)
+      // Leave anonymous sessions and what they hold alone:
+      if (session.value.passport || session.value.pendingLogin) {
+        session.logout()
+      }
     },
 
     // The logged-in user. Without a login, the answer is empty.

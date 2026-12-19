@@ -170,7 +170,8 @@ See [Controllers](controllers.md) for `defineController()`, mixins and
 
 - `POST /api/users/login` logs in with `{ username, password }` in the body,
   and responds with `{ user }`.
-- `POST /api/users/logout` logs out and ends the session.
+- `POST /api/users/logout` logs out and ends the session. Anonymous sessions
+  stay as they are.
 - `GET /api/users/self` responds with the logged-in user, or with an empty
   response without a login.
 - `GET /api/users/capabilities` tells which of the features below the actions
