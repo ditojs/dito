@@ -78,7 +78,8 @@ export function createUserSource(
             ...shape.columns,
             ...getCheckShape(model).columns,
             [usernameProperty]: true,
-            hash: true
+            hash: true,
+            lastLogin: true
           }
         }
       : shape
