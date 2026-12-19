@@ -111,10 +111,10 @@ export async function sendRequest(
   const send = () => api.request({ method, url, query, data, headers, signal })
   const response = checkUser ? await session.send(send) : await send()
   // Fetch the own user again when it changed, through its member or `self`:
-  if (checkUser && method === 'patch') {
+  if (checkUser && method === 'patch' && adminContext.user) {
     const { users } = api
     const userUrls = [
-      getMemberResource(adminContext.user!.id, users)!,
+      getMemberResource(adminContext.user.id, users)!,
       users.self!
     ].map(resource =>
       getResourceUrl({ adminContext, resourceContext: null }, resource)

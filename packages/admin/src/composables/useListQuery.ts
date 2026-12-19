@@ -61,9 +61,9 @@ export function useListQuery(
         ...asArray(filter).filter(
           (entry: string) => !scopeNames.includes(getName(entry.split(':')[0]))
         ),
-        ...Object.entries(scopeFilter).map(
-          ([name, value]) => `${name}:${JSON.stringify(value)}`
-        )
+        ...Object.entries(scopeFilter)
+          .filter(([, value]) => value !== undefined)
+          .map(([name, value]) => `${name}:${JSON.stringify(value)}`)
       ]
       return { ...rest, ...(filters.length > 0 && { filter: filters }) }
     }

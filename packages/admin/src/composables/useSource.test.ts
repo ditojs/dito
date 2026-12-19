@@ -955,6 +955,33 @@ describe('useSource()', () => {
       })
       expect(getComponent('books')!.listQuery.query.scope).toBe('all')
     })
+
+    it('omits undefined entries from scope filters', async () => {
+      const request = vi.fn(() => ({ data: [] }))
+      await mountSchema({
+        schema: {
+          fields: {
+            books: {
+              type: 'list',
+              resource: { path: 'books' },
+              scopes: {
+                active: {
+                  filter: () => ({ status: 'active', authorId: undefined })
+                }
+              },
+              columns: { title: {} }
+            }
+          }
+        },
+        request
+      })
+      expect(request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: '/books',
+          query: { filter: ['status:"active"'] }
+        })
+      )
+    })
   })
 
   describe('wrapPrimitives', () => {
