@@ -5,7 +5,17 @@ import { Application, NotFoundError, ResponseError } from '@ditojs/app'
 import { HttpError } from '@ditojs/server'
 import { createObjectionAdapter } from '../ObjectionAdapter.ts'
 import { GraphError, ModelError, RelationError } from '../errors/index.ts'
-import { Model, type ModelClass, type ModelRelations } from './Model.ts'
+import {
+  AssetModel,
+  CredentialModel,
+  Model,
+  SessionModel,
+  TimestampedModel,
+  UserModel,
+  type ModelClass,
+  type ModelRelations
+} from './index.ts'
+import type { UserModelClass } from '../mixins/index.ts'
 import type { Schema } from '../schema/index.ts'
 import RelationAccessor from './RelationAccessor.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
@@ -1439,6 +1449,38 @@ describe('Model.query()', () => {
   it('rejects unknown modifiers', () => {
     expect(() => Book.query().modify('missing')).toThrow(
       'Unable to determine modify function from provided value: "missing".'
+    )
+  })
+})
+
+describe('bundled models', () => {
+  it('have class names and table names', () => {
+    expect(AssetModel.name).toBe('AssetModel')
+    expect(AssetModel.tableName).toBe('Asset')
+    expect(CredentialModel.name).toBe('CredentialModel')
+    expect(CredentialModel.tableName).toBe('Credential')
+    expect(SessionModel.name).toBe('SessionModel')
+    expect(SessionModel.tableName).toBe('Session')
+    expect(TimestampedModel.name).toBe('TimestampedModel')
+    expect(TimestampedModel.tableName).toBe('Timestamped')
+    expect(UserModel.name).toBe('UserModel')
+    expect(UserModel.tableName).toBe('User')
+  })
+
+  it('resolves CredentialModel through adapter.getModel()', async () => {
+    class Member extends UserModel {}
+    const adapter = createObjectionAdapter(
+      new Application({ config: { log: { silent: true } } }),
+      {
+        knex: { client: 'pg' },
+        models: [Member, CredentialModel],
+        authentication: { credentials: { modelClass: 'Credential' } }
+      }
+    )
+    await adapter.setupModels()
+    expect(adapter.getModel('Credential')).toBe(CredentialModel)
+    expect((Member as unknown as UserModelClass).credentialClass).toBe(
+      CredentialModel
     )
   })
 })

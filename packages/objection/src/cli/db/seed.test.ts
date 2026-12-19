@@ -8,6 +8,7 @@ import { promisify, stripVTControlCharacters } from 'util'
 import { Application } from '@ditojs/app'
 import { createObjectionAdapter } from '../../ObjectionAdapter.ts'
 import { Model } from '../../models/index.ts'
+import { UserMixin } from '../../mixins/index.ts'
 import { seed } from './seed.ts'
 import { createTestKnex } from '../../../../../tests/utils/test-knex.ts'
 import { createTestDatabase } from '../../../../../tests/utils/database.ts'
@@ -232,5 +233,34 @@ describe('seed()', () => {
       { env: { ...process.env, NO_COLOR: '1' } }
     )
     expect(stdout).toContain('Author.json: 1 seed records created.')
+  })
+
+  it('sets up models before seeding on an uninitialized adapter', async () => {
+    class Member extends UserMixin(Model) {}
+    const freshAdapter = createObjectionAdapter(
+      new Application({ basePath, config: { log: { silent: true } } }),
+      {
+        knex: {
+          client: 'better-sqlite3',
+          connection: { filename: ':memory:' },
+          useNullAsDefault: true
+        },
+        models: { Member }
+      }
+    )
+    await freshAdapter.knex.schema.createTable('Member', table => {
+      table.increments('id')
+      table.string('username')
+      table.string('hash')
+      table.timestamp('lastLogin')
+    })
+    await writeSeed(
+      'Member.json',
+      JSON.stringify([{ username: 'ada', password: 'open sesame' }])
+    )
+    expect(await seed(freshAdapter)).toBe(true)
+    const member = await Member.query().findOne({ username: 'ada' })
+    expect(await member!.$verifyPassword('open sesame')).toBe(true)
+    await freshAdapter.knex.destroy()
   })
 })

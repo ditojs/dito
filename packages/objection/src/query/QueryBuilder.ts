@@ -137,20 +137,13 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
   // @override
   clone() {
     const copy = super.clone()
+    copy.#omits = [...this.#omits]
     copy.#transacted = this.#transacted
     return copy
   }
 
   // @override
   async execute(): Promise<any> {
-    if (this.#omits.length > 0) {
-      this.runAfter((result: OrArrayOf<Model>) => {
-        for (const model of asArray(result)) {
-          model.$omitFromJson(...this.#omits)
-        }
-        return result
-      })
-    }
     // knex rejects `limit` in deletes and leaves out `offset`, which would
     // delete all matching rows instead of a page:
     if (this.isDelete() || this.isUnrelate()) {
@@ -163,9 +156,24 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
     }
     // Execute a clone in the transaction, so that the query itself isn't bound
     // to it and can be executed again:
-    return this.#transacted && !this.knex().isTransaction
-      ? this.knex().transaction(trx => this.clone().transacting(trx).execute())
-      : super.execute()
+    if (this.#transacted && !this.knex().isTransaction) {
+      return this.knex().transaction(trx =>
+        this.clone().transacting(trx).execute()
+      )
+    }
+    const result = await super.execute()
+    if (this.#omits.length > 0 && result) {
+      const items =
+        isPlainObject(result) && isArray(result.results)
+          ? result.results
+          : asArray(result)
+      for (const item of items) {
+        if (item instanceof objection.Model) {
+          item.$omitFromJson(this.#omits)
+        }
+      }
+    }
+    return result
   }
 
   hasNormalSelects() {

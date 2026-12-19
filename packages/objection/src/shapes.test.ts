@@ -1,4 +1,10 @@
-import { Model, type ModelProperties, type ModelShapes } from './index.ts'
+import { Application } from '@ditojs/app'
+import {
+  createObjectionAdapter,
+  Model,
+  type ModelProperties,
+  type ModelShapes
+} from './index.ts'
 import { applyShape, mergeShapes, type Shape } from './shapes.ts'
 import {
   createTestApp,
@@ -166,8 +172,11 @@ describe('shapes', () => {
     [{ year: { isNotNull: true } }, ['Engines', 'Notes']],
     [{ year: 1843, title: 'Notes' }, []],
     [{ OR: [{ year: 1843 }, { title: 'Notes' }] }, ['Engines', 'Notes']],
+    [{ OR: [] }, []],
     [{ AND: [{ year: { gt: 1800 } }, { title: 'Notes' }] }, ['Notes']],
     [{ NOT: { year: 1843 } }, ['Notes']],
+    [{ NOT: {} }, []],
+    [{ NOT: [] as any }, []],
     [
       { title: { ne: 'Notes' }, OR: [{ year: 1842 }, { year: 1843 }] },
       ['Engines']
@@ -365,5 +374,42 @@ describe('shapes', () => {
       const second: Shape = { columns: { title: true } }
       expect(mergeShapes({ orderBy: { year: 'asc' } }, second)).toBe(second)
     })
+  })
+
+  it('translates ilike and notIlike on SQLite', async () => {
+    class Note extends Model {
+      static properties = { title: { type: 'string' } }
+    }
+    const sqliteAdapter = createObjectionAdapter(
+      new Application({ config: { log: { silent: true } } }),
+      {
+        knex: {
+          client: 'better-sqlite3',
+          connection: { filename: ':memory:' },
+          useNullAsDefault: true
+        },
+        models: { Note }
+      }
+    )
+    await sqliteAdapter.setupModels()
+    await sqliteAdapter.knex.schema.createTable('Note', table => {
+      table.increments('id')
+      table.string('title')
+    })
+    await Note.query().insert([
+      { title: 'Notes' },
+      { title: 'Engines' }
+    ])
+    expect(
+      (await Note.find({ where: { title: { ilike: 'no%' } } })).map(
+        note => note.title
+      )
+    ).toEqual(['Notes'])
+    expect(
+      (await Note.find({ where: { title: { notIlike: 'no%' } } })).map(
+        note => note.title
+      )
+    ).toEqual(['Engines'])
+    await sqliteAdapter.knex.destroy()
   })
 })

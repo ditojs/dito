@@ -60,6 +60,12 @@ declare module '@ditojs/app' {
   }
 }
 
+declare module '@ditojs/server' {
+  interface DitoVariables {
+    logger: Application['logger'] | undefined
+  }
+}
+
 export type Models = Record<string, ModelClass>
 
 type Asset = InstanceType<typeof AssetModel>
@@ -279,7 +285,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
 
   transact: Adapter['transact'] = async (c, fn) => {
     const { app } = this
-    const { database, session } = c.var
+    const { database, session, logger } = c.var
     try {
       return await this.knex.transaction(transaction => {
         c.set('database', transaction)
@@ -287,7 +293,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
         return app.requestStorage.run(
           {
             transaction,
-            logger: app.logger,
+            logger: logger ?? app.logger,
             // User models keep the session of users who change their own
             // password:
             refreshSession: (

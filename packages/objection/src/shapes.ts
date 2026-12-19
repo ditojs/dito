@@ -64,9 +64,7 @@ const operators: Record<string, string> = {
   lt: '<',
   lte: '<=',
   like: 'like',
-  notLike: 'not like',
-  ilike: 'ilike',
-  notIlike: 'not ilike'
+  notLike: 'not like'
 }
 
 // The shape that `shape` names among the shapes of `model`, or `shape` itself:
@@ -173,13 +171,24 @@ function applyWhere(
         query.where(group(part))
       }
     } else if (key === 'OR') {
-      query.where(query => {
-        for (const part of value) {
-          query.orWhere(group(part))
-        }
-      })
+      if (value.length === 0) {
+        query.whereRaw('1 = 0')
+      } else {
+        query.where(query => {
+          for (const part of value) {
+            query.orWhere(group(part))
+          }
+        })
+      }
     } else if (key === 'NOT') {
-      query.whereNot(group(value))
+      if (
+        (isArray(value) && value.length === 0) ||
+        (isPlainObject(value) && Object.keys(value).length === 0)
+      ) {
+        query.whereRaw('1 = 0')
+      } else {
+        query.whereNot(group(value))
+      }
     } else if (isPlainObject(value)) {
       for (const [operator, operand] of Object.entries<any>(value)) {
         const column = getColumn(key)
@@ -192,6 +201,13 @@ function applyWhere(
           query.whereNull(column)
         } else if (operator === 'isNotNull' && operand === true) {
           query.whereNotNull(column)
+        } else if (
+          (operator === 'ilike' || operator === 'notIlike') &&
+          typeof operand === 'string'
+        ) {
+          applyIlike(query, column, operand, {
+            negate: operator === 'notIlike'
+          })
         } else if (operator in operators && !isArray(operand)) {
           query.where(column, operators[operator], operand)
         } else {
@@ -206,6 +222,29 @@ function applyWhere(
       checkOperand(key, value)
       query.where(getColumn(key), value)
     }
+  }
+}
+
+// Match a column case-insensitively across dialects: PostgreSQL uses `ILIKE`,
+// while other databases lower both sides and declare the backslash escape.
+export function applyIlike(
+  query: QueryBuilder<any>,
+  column: string,
+  pattern: string,
+  { negate = false, or = false } = {}
+) {
+  if (query.isPostgreSQL()) {
+    query[or ? 'orWhere' : 'where'](
+      column,
+      negate ? 'not ilike' : 'ilike',
+      pattern
+    )
+  } else {
+    // Only PostgreSQL escapes with backslashes by default:
+    query[or ? 'orWhereRaw' : 'whereRaw'](
+      `LOWER(??) ${negate ? 'NOT LIKE' : 'LIKE'} ? ESCAPE ?`,
+      [column, pattern.toLowerCase(), '\\']
+    )
   }
 }
 

@@ -28,8 +28,10 @@ export const UserMixin = mixin<ModelClass>(
       // `setup()`:
       static credentialClass: ModelClass | null = null
 
-      // The hash that the password property set, so that only updates that set
-      // the password refresh the session, with the hash they wrote:
+      // The plain password and its hash set through the password property, so
+      // graph writes can validate the password and only password updates
+      // refresh the session:
+      #password: unknown = undefined
       #passwordHash: string | null = null
 
       static get properties() {
@@ -125,9 +127,34 @@ export const UserMixin = mixin<ModelClass>(
       }
 
       // @override
+      $beforeValidate(
+        jsonSchema: objection.JSONSchema,
+        json: PlainObject,
+        options: ModelOptions
+      ) {
+        const { passwordProperty } = this.constructor.definition.options
+        // Graph writes validate shallow clones of instances where the password
+        // setter already ran without an own property on `json`:
+        if (
+          json !== this &&
+          this.#password !== undefined &&
+          !Object.hasOwn(json, passwordProperty)
+        ) {
+          Object.defineProperty(json, passwordProperty, {
+            value: this.#password,
+            enumerable: true,
+            configurable: true,
+            writable: true
+          })
+        }
+        return super.$beforeValidate(jsonSchema, json, options)
+      }
+
+      // @override
       $clone(options?: objection.CloneOptions) {
         const clone = super.$clone(options)
         // Graph saves write clones of the models that received the password:
+        clone.#password = this.#password
         clone.#passwordHash = this.#passwordHash
         return clone
       }
@@ -149,10 +176,13 @@ export const UserMixin = mixin<ModelClass>(
 
           // The anonymous mixin class can't be named for the type of `this`:
           set(this: any, password: string) {
-            this.hash = this.#passwordHash = bcrypt.hashSync(
-              password,
-              hashRounds
-            )
+            this.#password = password
+            if (typeof password === 'string') {
+              this.hash = this.#passwordHash = bcrypt.hashSync(
+                password,
+                hashRounds
+              )
+            }
           },
 
           configurable: true
@@ -161,11 +191,10 @@ export const UserMixin = mixin<ModelClass>(
           this.adapter.config.authentication?.credentials ?? {}
         )
         if (modelClass) {
-          // `isString()` also accepts `String` objects, which the lookup
-          // converts:
-          this.credentialClass = isString(modelClass)
-            ? this.adapter.models[modelClass as string]
-            : modelClass
+          this.credentialClass =
+            typeof modelClass === 'string'
+              ? this.adapter.getModel(modelClass)
+              : modelClass
           if (!this.credentialClass) {
             throw new Error(
               `Unable to find credential model class: '${modelClass}'.`

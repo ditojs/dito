@@ -12,6 +12,7 @@ import {
 } from '@ditojs/server/internal'
 import type { Model } from './models/index.ts'
 import type { QueryBuilder } from './query/index.ts'
+import { applyIlike } from './shapes.ts'
 import { asArray, isArray, isString } from '@ditojs/utils'
 
 // The condition of a filter: the values of properties, or a function that
@@ -157,20 +158,12 @@ function matchText(properties: string[], pattern: string) {
   return (query: QueryBuilder<Model>) => {
     const modelClass = query.modelClass()
     for (const property of properties) {
-      if (query.isPostgreSQL()) {
-        query.orWhere(property, 'ILIKE', pattern)
-      } else {
-        // Raw conditions don't qualify the properties of the model with its
-        // table, as `orWhere()` does:
-        const column = Object.hasOwn(modelClass.definition.properties, property)
-          ? `${query.tableRefFor(modelClass)}.${property}`
-          : property
-        // Only PostgreSQL escapes with backslashes by default:
-        query.orWhereRaw(
-          `LOWER(??) LIKE ? ESCAPE ?`,
-          [column, pattern.toLowerCase(), '\\']
-        )
-      }
+      // Raw conditions don't qualify the properties of the model with its
+      // table, as `orWhere()` does:
+      const column = Object.hasOwn(modelClass.definition.properties, property)
+        ? `${query.tableRefFor(modelClass)}.${property}`
+        : property
+      applyIlike(query, column, pattern, { or: true })
     }
   }
 }

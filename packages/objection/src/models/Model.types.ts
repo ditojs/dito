@@ -1293,13 +1293,15 @@ type ValueTypeForSchemaType<$Name, $Schema, $Models, $Definitions, $IsRoot> =
               ? string
               : Date
             : string
-          : $Name extends 'object'
-            ? $Schema extends { properties: infer P }
-              ? PropertyFields<P, $Models, $Definitions, false>
-              : Record<string, unknown>
-            : $Name extends 'array'
-              ? ArrayTypeForSchema<$Schema, $Models, $Definitions>
-              : ModelTypeForName<$Name, $Models>
+          : $Name extends 'asset'
+            ? AssetFileObject
+            : $Name extends 'object'
+              ? $Schema extends { properties: infer P }
+                ? PropertyFields<P, $Models, $Definitions, false>
+                : Record<string, unknown>
+              : $Name extends 'array'
+                ? ArrayTypeForSchema<$Schema, $Models, $Definitions>
+                : ModelTypeForName<$Name, $Models>
 
 type ArrayTypeForSchema<$Schema, $Models, $Definitions> = $Schema extends {
   prefixItems: infer I extends readonly unknown[]

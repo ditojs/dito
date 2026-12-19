@@ -1,10 +1,10 @@
-import repl from 'repl'
+import repl from 'node:repl'
 import path from 'path'
 import fs from 'fs/promises'
 import pico from 'picocolors'
 import * as objection from 'objection'
 import { isFunction, deindent } from '@ditojs/utils'
-import type { REPLServer, ReplOptions } from 'repl'
+import type { REPLServer, ReplOptions } from 'node:repl'
 import type { Context } from 'vm'
 import type { ObjectionAdapter } from '../ObjectionAdapter.ts'
 
@@ -12,7 +12,7 @@ type ConsoleConfig = ReplOptions & { quiet?: boolean; historySize?: number }
 
 // The REPL keeps the history of its readline interface, missing in its types:
 /** @internal */
-declare module 'repl' {
+declare module 'node:repl' {
   interface REPLServer {
     history: string[]
   }

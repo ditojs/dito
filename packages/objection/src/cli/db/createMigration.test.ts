@@ -365,6 +365,84 @@ describe('createMigration()', () => {
     await plainAdapter.knex.destroy()
   })
 
+  it('uses tableName in foreign keys, escapes defaultTo strings, and skips explicit through tables', async () => {
+    class WriterModel extends Model {
+      static tableName = 'writers'
+    }
+    class TopicModel extends Model {}
+    class ArticleModel extends Model {
+      static properties: ModelProperties = {
+        publisher: { type: 'string', default: `O'Reilly\\Press` },
+        writerId: { type: 'integer', foreign: true }
+      }
+
+      static relations: ModelRelations = {
+        writer: {
+          relation: 'belongsTo',
+          from: 'ArticleModel.writerId',
+          to: 'WriterModel.id'
+        },
+        topics: {
+          relation: 'manyToMany',
+          from: 'ArticleModel.id',
+          to: 'TopicModel.id'
+        },
+        featuredTopics: {
+          relation: 'manyToMany',
+          from: 'ArticleModel.id',
+          to: 'TopicModel.id',
+          through: {
+            from: 'featured_links.article_id',
+            to: 'featured_links.topic_id'
+          }
+        }
+      }
+    }
+    const customAdapter = createObjectionAdapter(
+      new Application({ basePath, config: { log: { silent: true } } }),
+      {
+        knex: { client: 'pg' },
+        models: { WriterModel, TopicModel, ArticleModel }
+      }
+    )
+    await customAdapter.setupModels()
+    await createMigration(
+      customAdapter,
+      'create_articles',
+      'WriterModel',
+      'TopicModel',
+      'ArticleModel'
+    )
+    const code = await fs.readFile(
+      getMigrationPath('20260304050607_create_articles.js'),
+      'utf8'
+    )
+    expect(getTableLines(code, 'Article')).toEqual([
+      `table.increments('id').primary()`,
+      `table.integer('writerId')`,
+      `.references('id').inTable('writers').onDelete('CASCADE')`,
+      `table.string('publisher').defaultTo('O\\'Reilly\\\\Press')`
+    ])
+    expect(getTableLines(code, 'ArticleModelTopicModel')).toEqual([
+      `table.increments('id').primary()`,
+      `table.integer('articleModelId').unsigned().index()`,
+      `.references('id').inTable('Article').onDelete('CASCADE')`,
+      `table.integer('topicModelId').unsigned().index()`,
+      `.references('id').inTable('Topic').onDelete('CASCADE')`
+    ])
+    const tableNames = [...code.matchAll(/createTable\('(\w+)'/g)].map(
+      match => match[1]
+    )
+    // Only one join table (for `topics`), none for `featuredTopics`:
+    expect(tableNames).toEqual([
+      'writers',
+      'Topic',
+      'Article',
+      'ArticleModelTopicModel'
+    ])
+    await customAdapter.knex.destroy()
+  })
+
   it('creates empty functions without models', async () => {
     await createMigration(adapter, 'empty')
     const code = await fs.readFile(

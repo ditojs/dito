@@ -95,10 +95,9 @@ class ModelReference {
   }
 
   toValue() {
+    const tableName = this.modelClass?.tableName ?? this.modelName
     return this.asValue(
-      this.propertyNames.map(
-        propName => `${this.modelName}.${propName}`
-      )
+      this.propertyNames.map(propName => `${tableName}.${propName}`)
     )
   }
 

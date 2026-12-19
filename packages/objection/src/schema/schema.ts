@@ -42,6 +42,7 @@ export interface ConvertOptions {
 
 interface Context extends Required<ConvertOptions> {
   adapter: ObjectionAdapter
+  patchObject: boolean
   definitions: SchemaObject
   schemas: Map<unknown, z.ZodType>
 }
@@ -97,6 +98,7 @@ function createContext(
   return {
     adapter,
     patch,
+    patchObject: patch,
     async,
     graph,
     definitions: collectDefinitions(schema),
@@ -430,9 +432,13 @@ function convertValue(sources: SchemaObject[], context: Context) {
           throw new Error(`Unknown type '${type}'.`)
         }
         // Data of models in properties holds its relations, as in graphs:
-        const { patch, async } = context
+        const { patchObject, async } = context
         return z.lazy(() =>
-          modelClass._getValidationSchema({ patch, async, graph: true })
+          modelClass._getValidationSchema({
+            patch: patchObject,
+            async,
+            graph: true
+          })
         )
       }
     }
@@ -519,19 +525,24 @@ function convertObject(sources: SchemaObject[], context: Context) {
     )
   }
 
-  const { patch } = context
+  const { patchObject } = context
+  // Patches only make the top-level object's properties optional; nested JSON
+  // objects are replaced as whole values and must satisfy their own schema:
+  const childContext = patchObject
+    ? { ...context, patchObject: false, schemas: new Map() }
+    : context
   const shape: Record<string, z.ZodType> = {}
   for (const key of requiredKeys) {
     propertiesByKey[key] ??= [true]
   }
   for (const [key, properties] of Object.entries(propertiesByKey)) {
-    const schema = convertAll(properties, context)
+    const schema = convertAll(properties, childContext)
     const value = properties.findLast(
       property => (
         property?.default !== undefined && property.default !== 'now()'
       )
     )?.default
-    shape[key] = patch
+    shape[key] = patchObject
       ? schema.optional()
       : value !== undefined
         ? schema.prefault(() => clone(value))
@@ -542,14 +553,14 @@ function convertObject(sources: SchemaObject[], context: Context) {
   const patterns = Object.entries(patternProperties).map(
     ([pattern, properties]) => ({
       regex: new RegExp(pattern, 'u'),
-      schema: convertAll(properties, context)
+      schema: convertAll(properties, childContext)
     })
   )
   const hasPatterns = patterns.length > 0
   const object: z.ZodType = additionalProperties
     ? hasPatterns
       ? z.looseObject(shape)
-      : z.object(shape).catchall(convert(additionalProperties, context))
+      : z.object(shape).catchall(convert(additionalProperties, childContext))
     : !isClosed && (isOpen || !sources.some(hasObjectKeywords))
       ? z.looseObject(shape)
       : z.strictObject(shape)
@@ -573,7 +584,7 @@ function convertObject(sources: SchemaObject[], context: Context) {
                 !patterns.some(({ regex }) => regex.test(key))
               )
             ),
-          convert(additionalProperties, context)
+          convert(additionalProperties, childContext)
         )
       )
     : schema

@@ -773,6 +773,8 @@ Invalid data throws the error of `createValidationError()` of
 - `validate()` isn't called for `null` of `nullable` properties, and at the
   root of a model it gets a plain copy of the data, not the model instance.
 - `$validate()` and `fromJson()` take no Ajv options.
+- `patch: true` only makes top-level properties optional: nested JSON objects
+  are replaced as whole values and must include their required properties.
 
 `validate()` functions receive `{ data, app, adapter, options }`, with
 `patch`, `async` and `graph` in `options`. `validateAsync` is gone: `validate`

@@ -396,8 +396,13 @@ describe('lists of model controllers', () => {
     expect(data).toMatchObject([{ title: 'Ulysses' }])
   })
 
-  it('refuses the names of object methods as properties', async () => {
-    for (const query of ['order=__proto__', 'order=toString']) {
+  it('refuses the names of object methods and graph reference props as properties', async () => {
+    for (const query of [
+      'order=__proto__',
+      'order=toString',
+      'order=%23id',
+      'order=%23ref'
+    ]) {
       expect((await get(`books?${query}`)).status).toBe(400)
     }
   })

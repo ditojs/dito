@@ -1,4 +1,8 @@
-import { HttpError, type RequestContext } from '@ditojs/server'
+import {
+  HttpError,
+  type RequestContext,
+  type ValidationIssue
+} from '@ditojs/server'
 import { extendContext } from '@ditojs/server/internal'
 import type { Id, Model } from './models/index.ts'
 import type { ModelControllerDefinition } from './defineModelController.ts'
@@ -7,15 +11,25 @@ import type { ModelControllerDefinition } from './defineModelController.ts'
 // and validate it:
 export function getRecordId(model: typeof Model, id: Id) {
   const reference = model.getReference(id)
+  const missing: ValidationIssue[] = []
   for (const name of model.getIdPropertyArray()) {
     const value = reference[name]
-    if (
+    if (value === undefined) {
+      missing.push({ path: [name], message: 'is required', code: 'custom' })
+    } else if (
       ['integer', 'number'].includes(model.getProperty(name)?.type) &&
       typeof value === 'string' &&
       /^-?\d+(\.\d+)?$/.test(value)
     ) {
       reference[name] = +value
     }
+  }
+  if (missing.length > 0) {
+    throw model.createValidationError({
+      type: 'ModelValidation',
+      issues: missing,
+      json: reference
+    })
   }
   // eslint-disable-next-line new-cap
   new model().$validate(reference, { patch: true })
