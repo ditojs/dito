@@ -593,7 +593,7 @@ These settings apply to the queries of the default handlers:
 - `maxRows` is the most rows that a list answers, 1000 by default. Longer
   lists answer 400 and need a `range` within it. The admin sends a `range`
   for lists that [paginate](../admin/views.md). Set a higher number, or
-  `Infinity` for no limit.
+  `Infinity` for no limit. A `limit()` that a `find` shape sets stays.
 - `graph: true` saves with the [graph methods](queries.md#graphs), so that
   `post` and `patch :id` also save the related records in the body.
 
