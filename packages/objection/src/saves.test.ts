@@ -116,7 +116,17 @@ describe('saves of model controllers', () => {
         find: { ...withSteps, orderBy: { name: 'asc' } },
         actions: { 'delete :id': true }
       }),
-      define('notes', { model: Note }),
+      define('notes', {
+        model: Note,
+        delta: true,
+        actions: {
+          ...actions,
+          'put :id': ({ database, id, data }) =>
+            Note.query(database).patchAndFetchById(id, data),
+          'post :id/publish': ({ database, id }) =>
+            Note.query(database).patchAndFetchById(id, { text: 'Published' })
+        }
+      }),
       define('touched-notes', {
         model: Note,
         actions: {
@@ -474,6 +484,29 @@ describe('saves of model controllers', () => {
       expect(headers.get(versionHeader)).toBe('2')
       expect(data).toEqual({ id, text: 'Saved!', revision: 2 })
     })
+
+    it('checks and sends the version on custom record write actions', async () => {
+      const { id } = await Note.query().insertAndFetch({ text: 'Note' })
+      const url = `notes/${id}`
+      const version = await loadVersion(url)
+      const replaced = await request('PUT', url, { text: 'Replaced' }, version)
+      expect(replaced.status).toBe(200)
+      expect(replaced.headers.get(versionHeader)).toBe('1')
+      expect(
+        (await request('PUT', url, { text: 'Stale' }, version)).status
+      ).toBe(412)
+      expect(
+        (await request('POST', `${url}/publish`, undefined, version)).status
+      ).toBe(412)
+      const published = await request(
+        'POST',
+        `${url}/publish`,
+        undefined,
+        await loadVersion(url)
+      )
+      expect(published.status).toBe(200)
+      expect(published.headers.get(versionHeader)).toBe('2')
+    })
   })
 
   describe('with `delta`', () => {
@@ -565,6 +598,22 @@ describe('saves of model controllers', () => {
       })
       expect(created.status).toBe(400)
       expect((await Plan.query()).map(({ name }) => name)).toEqual(['Plan'])
+      const note = await Note.query().insertAndFetch({ text: 'Note' })
+      const noteVersion = await loadVersion(`notes/${note.id}`)
+      const putDelta = await request(
+        'PUT',
+        `notes/${note.id}`,
+        { '#delta': true, 'text': 'Changed' },
+        noteVersion
+      )
+      expect(putDelta.status).toBe(400)
+      const postDelta = await request(
+        'POST',
+        `notes/${note.id}/publish`,
+        { '#delta': true },
+        noteVersion
+      )
+      expect(postDelta.status).toBe(400)
     })
   })
 })
