@@ -137,6 +137,16 @@ describe('defineModelController()', () => {
     expect((await request('GET', 'authors/first')).status).toBe(400)
   })
 
+  it('resolves the id once per request with an `authorize` function', async () => {
+    const resolveId = vi.fn(({ id }: RequestContext & { id: string }) => id)
+    const request = createAuthorsRequest({
+      resolveId,
+      actions: { 'get :id': { authorize: ({ id }) => id === 2 } }
+    })
+    expect((await request('GET', 'authors/2')).data.name).toBe('Grace')
+    expect(resolveId).toHaveBeenCalledTimes(1)
+  })
+
   it('passes the model to `authorize` and the actions', async () => {
     const isAuthor = ({ model }: RequestContext) => model === Author
     const request = createAuthorsRequest({
