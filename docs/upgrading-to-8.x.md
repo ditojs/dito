@@ -257,7 +257,7 @@ export const books = defineModelController({
 | `allowFilter`                                         | `filters`, see [Filters](guide/server/controllers.md#filters)                                    |
 | `graph`, `delta`, `transacted`                        | The same settings                                                                                |
 | `relations: { books: { relation, member } }`          | `relations: { books: { actions } }`, see [Relations](guide/server/controllers.md#relations)      |
-| `assets`                                              | `mixins: [defineUploads()]`, see [Uploads](#uploads)                                             |
+| `assets`                                              | `uploads` on model controllers, or `mixins: [defineUploads()]`, see [Uploads](#uploads)          |
 | `static hooks`, `before` and `after` of actions       | Handlers that call `next()`, or `middleware`                                                     |
 | A shared base class                                   | `defineMixin()` and `mixins`                                                                     |
 | `super.patch(ctx, modify)`                            | `next()`, with `find` of the controller in place of `modify`                                     |
@@ -707,17 +707,18 @@ export default defineAdminViteConfig({
 
 ## Uploads
 
-`assets` of controllers and `Storage#getUploadHandler()` are gone.
-`defineUploads()` of `@ditojs/objection` returns the upload actions as a
-mixin, at the same paths, see [Uploads](guide/server/storages.md#uploads):
+`assets` of controllers and `Storage#getUploadHandler()` are gone. Model
+controllers route their model's assets with `uploads`, and controllers without
+a model use `defineUploads()` of `@ditojs/objection` in `mixins`, at the same
+paths, see [Uploads](guide/server/storages.md#uploads):
 
-| 7.x                                         | 8.x                                                                  |
-| ------------------------------------------- | -------------------------------------------------------------------- |
-| `assets = true`                             | `mixins: [defineUploads(adapter, Book.definition.assets)]`           |
-| `assets = { cover: { storage: 'covers' } }` | `mixins: [defineUploads(adapter, { cover: { storage: 'covers' } })]` |
-| `assets.authorize`, also by data path       | `authorize` of each upload, by default the controller's              |
-| `assets.allow`, `transacted` of uploads     | Removed: uploads run without a transaction                           |
-| `storage.getUploadHandler()`                | Removed                                                              |
+| 7.x                                         | 8.x                                                                                    |
+| ------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `assets = true`                             | `uploads: true` on `defineModelController()`                                           |
+| `assets = { cover: { storage: 'covers' } }` | `uploads: { cover: true }` (or `mixins: [defineUploads(adapter, { cover: { ... } })]`) |
+| `assets.authorize`, also by data path       | `authorize` of each upload, by default the controller's                                |
+| `assets.allow`, `transacted` of uploads     | Removed: uploads run without a transaction                                             |
+| `storage.getUploadHandler()`                | Removed                                                                                |
 
 - `readDimensions` and `readColorProfile` also read the attributes of files
   that writes import from `allowedImports`, copy from other storages, create in

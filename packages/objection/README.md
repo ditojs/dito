@@ -95,15 +95,15 @@ The adapter also stores the users of `createUsers()` of `@ditojs/auth`, with the
 models in `session.modelClass` and `authentication.credentials.modelClass` of
 the adapter options.
 
-`defineUploads()` adds the actions of upload components, which store files in
-the storages of the app:
+Model controllers route the upload actions of their model's `assets` with
+`uploads` (controllers without a model use `defineUploads()`):
 
 ```js
 const stories = defineModelController({
   model: Story,
   path: 'stories',
   authorize: 'editor',
-  mixins: [defineUploads(adapter, Story.definition.assets)],
+  uploads: true,
   actions: { 'post': true, 'patch :id': true }
 })
 ```

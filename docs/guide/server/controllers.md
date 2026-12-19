@@ -1092,19 +1092,22 @@ after `app.setup()`.
 
 ## Uploads
 
-`defineUploads()` creates a mixin with the actions that store the files of
-upload fields in the [storages](storages.md) of the application. It takes the
-adapter and the uploads by data path, as the `assets` of a model define
-them:
+Model controllers route the upload actions of their model's
+[`assets`](storages.md) with `uploads: true`, or with an object using the same
+keys as the model's `assets` (data paths, wildcards included) mapped to `true`
+or overrides of `maxSize`, `maxFiles` and `authorize`:
 
 ```js
-import { defineModelController, defineUploads } from '@ditojs/objection'
+import { defineModelController } from '@ditojs/objection'
 
 export const books = defineModelController({
   model: Book,
   path: 'books',
   authorize: 'editor',
-  mixins: [defineUploads(adapter, Book.definition.assets)],
+  uploads: {
+    cover: true,
+    samplePages: { maxFiles: 10, authorize: 'admin' }
+  },
   actions: { 'post': true, 'get :id': true, 'patch :id': true }
 })
 ```
@@ -1118,9 +1121,13 @@ Each upload can set its own `authorize`. The `maxSize` of the asset limits the
 size of its files, and `maxFiles` their number in one request, by default 100:
 uploads over these limits answer 413. Uploads take files only: other fields
 answer 400.
-Any controller can have uploads:
+
+Controllers without a model add uploads with `defineUploads()` in `mixins`:
 
 ```js
+import { defineController } from '@ditojs/server'
+import { defineUploads } from '@ditojs/objection'
+
 export const imports = defineController({
   path: 'imports',
   authorize: 'admin',

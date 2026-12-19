@@ -148,20 +148,21 @@ replaced or removed.
 
 ## Uploads
 
-`defineUploads()` of `@ditojs/objection` defines the upload actions of a
-controller, as one of its `mixins`. It takes the adapter and the uploads
-by data path, e.g. the `assets` of a model:
+Model controllers route the upload actions of their model's `assets` with
+`uploads: true` (or an object using the same keys as the model's `assets`,
+including wildcards, mapped to `true` or overrides of `maxSize`, `maxFiles` and
+`authorize`). Controllers without a model use `defineUploads()` of
+`@ditojs/objection` in `mixins`:
 
 ```js
-import { defineModelController, defineUploads } from '@ditojs/objection'
-import adapter from '../adapter.js'
+import { defineModelController } from '@ditojs/objection'
 import { Book } from '../models/index.js'
 
 export const books = defineModelController({
   model: Book,
   path: 'books',
   authorize: 'editor',
-  mixins: [defineUploads(adapter, Book.definition.assets)],
+  uploads: true,
   actions: {
     'get': true,
     'post': true,

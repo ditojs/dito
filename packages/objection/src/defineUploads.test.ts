@@ -281,3 +281,258 @@ describe('defineUploads()', () => {
     )
   })
 })
+
+describe('defineModelController() uploads', () => {
+  let directory: string
+  let app: ReturnType<typeof createTestApp>
+  let server: Awaited<ReturnType<typeof serve>>
+  let url: string
+  let uploadInTransaction: boolean | undefined
+
+  class Plain extends Model {
+    static override properties: ModelProperties = {
+      title: { type: 'string' }
+    }
+  }
+
+  class Article extends Model {
+    static override properties: ModelProperties = {
+      coverImage: { type: 'object', nullable: true },
+      gallery: { type: 'array', nullable: true }
+    }
+
+    static override assets: ModelAssets = {
+      'coverImage': { storage: 'files', maxSize: 10 },
+      'gallery/*': { storage: 'files' }
+    }
+  }
+
+  beforeAll(async () => {
+    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-model-uploads-'))
+    app = createTestApp({
+      models: { Asset, Plain, Article },
+      config: {
+        app: { normalizePaths: true },
+        storages: {
+          files: { type: 'disk', path: directory, nestedFolders: false }
+        }
+      }
+    })
+    await createTestDatabase(app)
+    const hono = createHono()
+    hono.route(
+      '/',
+      createApi({
+        adapter: app.adapter,
+        onError: () => {},
+        users: {
+          getUser: c =>
+            c.req.header('X-Role')
+              ? { id: 1, roles: [c.req.header('X-Role')!] }
+              : null
+        },
+        controllers: [
+          defineModelController({
+            path: 'no-uploads',
+            model: Article,
+            authorize: true
+          }),
+          defineModelController({
+            path: 'plain',
+            model: Plain,
+            authorize: true,
+            uploads: true
+          }),
+          defineModelController({
+            path: 'all-uploads',
+            model: Article,
+            authorize: true,
+            transacted: true,
+            middleware: (context, next) => {
+              uploadInTransaction = Boolean(context.var.database?.isTransaction)
+              return next()
+            },
+            uploads: true,
+            actions: { post: true }
+          }),
+          defineModelController({
+            path: 'selected-uploads',
+            model: Article,
+            authorize: true,
+            uploads: {
+              'coverImage': { maxSize: 4, maxFiles: 1, authorize: 'editor' },
+              'gallery/*': false
+            }
+          }),
+          defineModelController({
+            path: 'picked-uploads',
+            model: Article,
+            authorize: true,
+            uploads: { coverImage: true }
+          })
+        ]
+      })
+    )
+    await app.setup()
+    server = await serve(hono, { host: '127.0.0.1' })
+    const address = server.server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Expected TCP address')
+    }
+    url = `http://127.0.0.1:${address.port}`
+  })
+
+  afterEach(async () => {
+    await Asset.query().delete()
+    for (const file of await fs.readdir(directory)) {
+      await fs.unlink(path.join(directory, file))
+    }
+  })
+
+  afterAll(async () => {
+    await server.close()
+    await destroyTestApp(app)
+    await fs.rm(directory, { recursive: true })
+  })
+
+  const upload = async (
+    route: string,
+    files: [string, string][],
+    headers?: Record<string, string>
+  ) => {
+    const body = new FormData()
+    for (const [name, content] of files) {
+      body.append(name, new Blob([content], { type: 'text/plain' }), 'file.txt')
+    }
+    const response = await fetch(`${url}/${route}`, {
+      method: 'POST',
+      headers,
+      body
+    })
+    return { status: response.status, data: await response.json() }
+  }
+
+  it('routes no uploads by default', async () => {
+    const { status } = await upload('no-uploads/upload/cover-image', [
+      ['coverImage', 'hi']
+    ])
+    expect(status).toBe(404)
+  })
+
+  it('routes all model assets with uploads: true outside transactions', async () => {
+    uploadInTransaction = undefined
+    const cover = await upload('all-uploads/upload/cover-image', [
+      ['coverImage', 'a cover']
+    ])
+    expect(cover.status).toBe(200)
+    expect(uploadInTransaction).toBe(false)
+    expect(cover.data).toHaveLength(1)
+
+    const gallery = await upload('all-uploads/upload/gallery/0', [
+      ['gallery/0', 'photo']
+    ])
+    expect(gallery.status).toBe(200)
+    expect(gallery.data).toHaveLength(1)
+  })
+
+  it('merges per-asset upload overrides over the model assets', async () => {
+    // Disabled asset is not routed:
+    expect(
+      (await upload('selected-uploads/upload/gallery/0', [['gallery/0', 'x']]))
+        .status
+    ).toBe(404)
+
+    // `authorize` override applies:
+    expect(
+      (
+        await upload('selected-uploads/upload/cover-image', [
+          ['coverImage', 'ok']
+        ])
+      ).status
+    ).toBe(401)
+    expect(
+      (
+        await upload(
+          'selected-uploads/upload/cover-image',
+          [['coverImage', 'ok']],
+          { 'X-Role': 'viewer' }
+        )
+      ).status
+    ).toBe(403)
+    expect(
+      (
+        await upload(
+          'selected-uploads/upload/cover-image',
+          [['coverImage', 'ok']],
+          { 'X-Role': 'editor' }
+        )
+      ).status
+    ).toBe(200)
+
+    // `maxSize` and `maxFiles` overrides apply:
+    expect(
+      (
+        await upload(
+          'selected-uploads/upload/cover-image',
+          [['coverImage', '12345']],
+          { 'X-Role': 'editor' }
+        )
+      ).status
+    ).toBe(413)
+    expect(
+      (
+        await upload(
+          'selected-uploads/upload/cover-image',
+          [
+            ['coverImage', 'a'],
+            ['coverImage', 'b']
+          ],
+          { 'X-Role': 'editor' }
+        )
+      ).status
+    ).toBe(413)
+    // `true` entry inherits the model asset's settings (`maxSize: 10`) and
+    // leaves unlisted assets unrouted:
+    expect(
+      (
+        await upload('picked-uploads/upload/cover-image', [
+          ['coverImage', '1234567890']
+        ])
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await upload('picked-uploads/upload/cover-image', [
+          ['coverImage', '12345678901']
+        ])
+      ).status
+    ).toBe(413)
+    expect(
+      (await upload('picked-uploads/upload/gallery/0', [['gallery/0', 'x']]))
+        .status
+    ).toBe(404)
+  })
+
+  it('throws for unknown model assets or unregistered models', () => {
+    expect(() =>
+      defineModelController({
+        path: 'bad',
+        model: Article,
+        uploads: { missing: true }
+      })
+    ).toThrow(`Unknown asset: 'missing' on 'Article'.`)
+
+    class Unregistered extends Model {
+      static override assets: ModelAssets = { cover: { storage: 'files' } }
+    }
+    expect(() =>
+      defineModelController({
+        path: 'unregistered',
+        model: Unregistered,
+        uploads: true
+      })
+    ).toThrow(
+      `Unable to define the uploads of 'Unregistered' before it is registered with an adapter.`
+    )
+  })
+})

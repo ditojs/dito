@@ -31,9 +31,7 @@ Declare the asset properties on the model, register an asset model, and let
 the controller accept uploads for them:
 
 ```js
-import { Model, AssetMixin } from '@ditojs/objection'
-import { defineModelController, defineUploads } from '@ditojs/objection'
-import adapter from '../adapter.js'
+import { Model, AssetMixin, defineModelController } from '@ditojs/objection'
 
 // Add it to the `models` of the adapter under the name `Asset`:
 export class Asset extends AssetMixin(Model) {}
@@ -55,7 +53,7 @@ export const books = defineModelController({
   model: Book,
   path: 'books',
   authorize: ['editor', 'admin'],
-  mixins: [defineUploads(adapter, Book.definition.assets)],
+  uploads: true,
   actions: {
     'get': true,
     'post': true,
@@ -96,7 +94,7 @@ export const bookForm = {
 ## Why
 
 Upload fields send each file to the controller's upload action for their data
-path, e.g. `POST books/upload/cover`, which `defineUploads()` creates from the
+path, e.g. `POST books/upload/cover`, which `uploads: true` creates from the
 model's `assets`. The storage keeps the file and responds with a file object
 (`key`, `name`, `type`, `size`, `url`, …) that the field holds as its value.
 Saving the book stores the file objects, and the `Asset` model counts their
