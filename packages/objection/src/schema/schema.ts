@@ -488,6 +488,7 @@ function convertObject(sources: SchemaObject[], context: Context) {
   const requiredKeys = new Set<string>()
   let additionalProperties: AnySchema = null
   let isOpen = false
+  let isClosed = false
   for (const source of sources) {
     for (const [key, property] of Object.entries<AnySchema>(
       source.properties ?? {}
@@ -511,6 +512,10 @@ function convertObject(sources: SchemaObject[], context: Context) {
     isOpen ||= (
       source.additionalProperties === true ||
       source.unevaluatedProperties === true
+    )
+    isClosed ||= (
+      source.additionalProperties === false ||
+      source.unevaluatedProperties === false
     )
   }
 
@@ -536,7 +541,7 @@ function convertObject(sources: SchemaObject[], context: Context) {
   }
   const object: z.ZodType = additionalProperties
     ? z.object(shape).catchall(convert(additionalProperties, context))
-    : isOpen || !sources.some(hasObjectKeywords)
+    : !isClosed && (isOpen || !sources.some(hasObjectKeywords))
       ? z.looseObject(shape)
       : z.strictObject(shape)
   // Zod's intersections only reject the keys that both sides reject, so the

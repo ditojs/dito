@@ -813,6 +813,41 @@ describe('convertSchema()', () => {
       expect(validate(schema, { data: { any: 1 } })).toEqual([])
     })
 
+    it('closes objects referencing open definitions when closed explicitly', () => {
+      const sibling = {
+        $ref: '#data',
+        properties: { title: { type: 'string' } },
+        additionalProperties: false,
+        definitions: { '#data': { type: 'object' } }
+      }
+      const allOf = {
+        type: 'object',
+        additionalProperties: false,
+        allOf: [
+          { $ref: '#data' },
+          { properties: { title: { type: 'string' } } }
+        ],
+        definitions: { '#data': { type: 'object' } }
+      }
+      const unevaluated = {
+        $ref: '#data',
+        properties: { title: { type: 'string' } },
+        unevaluatedProperties: false,
+        definitions: { '#data': { type: 'object' } }
+      }
+      const issue = [
+        {
+          path: [],
+          code: 'unrecognized_keys',
+          message: 'must NOT have unevaluated properties'
+        }
+      ]
+      for (const schema of [sibling, allOf, unevaluated]) {
+        expect(validate(schema, { title: 'Dune' })).toEqual([])
+        expect(validate(schema, { title: 'Dune', extra: 1 })).toEqual(issue)
+      }
+    })
+
     it('validates recursive schemas', () => {
       const step: SchemaObject = {
         $ref: '#step',
