@@ -4,7 +4,6 @@ import {
   isObject,
   isPlainObject,
   isModule,
-  hyphenate,
   clone,
   assignDeeply
 } from '@ditojs/utils'
@@ -85,13 +84,6 @@ export interface ApplicationConfig {
             }
       }
   app?: {
-    /**
-     * Whether to normalize paths from camel case to kebab case.
-     *
-     * @defaultValue `false`
-     * @see {@link https://github.com/ditojs/dito/blob/main/docs/guide/server/controllers.md#paths|Paths}
-     */
-    normalizePaths?: boolean
     /** The secrets that sign the uploads of the storages. */
     keys?: string[]
   }
@@ -360,10 +352,6 @@ export class Application extends EventEmitter {
       options,
       transport as pino.DestinationStream | undefined
     ).child({ name: 'app' })
-  }
-
-  normalizePath(path: string) {
-    return this.config.app.normalizePaths ? hyphenate(path) : path
   }
 
   formatError(error: Error & { headers?: unknown }) {

@@ -11,9 +11,8 @@
   `ModelController`, `CollectionController`, `RelationController`,
   `UsersController`, `AdminController`, `ControllerError`, `PasskeyService` and
   `TotpService`) are removed, along with `config.server`, `config.admin`,
-  `config.log.requests` and `config.log.routes`; of `config.app`, only
-  `normalizePaths` and `keys` remain. Serve requests with `createHono()` and
-  `createApi()`, see
+  `config.log.requests` and `config.log.routes`; of `config.app`, only `keys`
+  remains. Serve requests with `createHono()` and `createApi()`, see
   [Starting the server](../../docs/upgrading-to-8.x.md#starting-the-server).
 - **app:** `app.logger` no longer becomes the request's logger automatically;
   pass `logger` to `createHono()` and run each request with

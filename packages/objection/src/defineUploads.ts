@@ -39,7 +39,7 @@ export function defineUploads(
         transacted: false,
         handler: createUploadHandler(adapter, dataPath, definition)
       })),
-      dataPath => `post upload/${getRoutePath(adapter, dataPath)}`
+      dataPath => `post upload/${getRoutePath(dataPath)}`
     ) as Actions
   })
 }
@@ -97,14 +97,14 @@ function createUploadHandler(
 // The errors of multer for files over `maxSize` and `maxFiles`:
 const tooLargeCodes = ['LIMIT_FILE_SIZE', 'LIMIT_FILE_COUNT']
 
-function getRoutePath(adapter: ObjectionAdapter, dataPath: string) {
+function getRoutePath(dataPath: string) {
   return parseDataPath(dataPath)
     .map((token, index) =>
       token === '*'
         ? `:token${index}`
         : token === '**'
           ? `:token${index}{.+}`
-          : adapter.app.normalizePath(token)
+          : token
     )
     .join('/')
 }

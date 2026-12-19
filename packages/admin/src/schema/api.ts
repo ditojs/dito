@@ -192,28 +192,28 @@ export interface ApiConfig {
     credentials: boolean
   }
   /**
-   * When `true`, sets {@link ApiConfig.normalizePath} to
+   * When `true` (the default), sets {@link ApiConfig.normalizePath} to
    * `hyphenate` (camelCase to kebab-case) and
    * {@link ApiConfig.denormalizePath} to `camelize` (kebab-case to
    * camelCase). Used for automatic path conversion between JS
-   * naming conventions and URL paths.
+   * naming conventions and URL paths. Pass `false` to disable.
    *
-   * @defaultValue `false`
+   * @defaultValue `true`
    */
   normalizePaths?: boolean
   /**
    * Converts a camelCase path segment to its URL form. Applied
    * when building schema routes and upload paths.
    *
-   * @defaultValue `hyphenate` when {@link ApiConfig.normalizePaths}
-   * is `true`, otherwise an identity function.
+   * @defaultValue `hyphenate` unless {@link ApiConfig.normalizePaths}
+   * is `false`, in which case an identity function.
    */
   normalizePath?: (path: string) => string
   /**
    * Converts a URL path segment back to its camelCase form.
    *
-   * @defaultValue `camelize` when {@link ApiConfig.normalizePaths}
-   * is `true`, otherwise an identity function.
+   * @defaultValue `camelize` unless {@link ApiConfig.normalizePaths}
+   * is `false`, in which case an identity function.
    */
   denormalizePath?: (path: string) => string
   /**

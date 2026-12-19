@@ -31,7 +31,6 @@ export default {
   },
 
   app: {
-    normalizePaths: true,
     keys: [env.APP_KEY]
   },
 
@@ -81,12 +80,7 @@ export default {
 - `logger`: [Pino](https://getpino.io/) options for the application logger.
   Pretty printing is on by default; set `prettyPrint: false` to log JSON lines,
   e.g. in production.
-- `app`: see [`config.app`](../../api/server/application.md#configapp). Most
-  apps set:
-  - `normalizePaths`: hyphenates the paths of relations and uploads, so that
-    the relation `orderLines` is served at `/order-lines`. Without it, paths
-    keep the case of the names. Controllers name their own `path`, see
-    [Controllers](controllers.md#paths).
+- `app`: see [`config.app`](../../api/server/application.md#configapp):
   - `keys`: the secret keys that sign uploaded files, see
     [Storages](storages.md#signatures). Dito.js removes them from
     `app.config`.

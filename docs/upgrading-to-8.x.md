@@ -135,24 +135,25 @@ has `adapter` next to `app`.
 
 `createHono()` takes over the middleware that `config.app` set up:
 
-| 7.x                                            | 8.x                                                                |
-| ---------------------------------------------- | ------------------------------------------------------------------ |
-| `app.helmet`                                   | `secureHeaders` of `createHono()`, on by default                   |
-| `app.cors`, on by default                      | `cors`, off by default                                             |
-| `app.etag`, on by default                      | `etag`, off by default                                             |
-| `app.bodyParser`                               | `bodyLimit`, 1 MB by default                                       |
-| `app.proxy`                                    | `proxy`, the number of trusted proxies                             |
-| `ctx.ip`                                       | `getClientAddress(context)` of `@ditojs/server/node`               |
-| `app.compress`, `app.responseTime`             | Removed: add Hono's `compress()` or `timing()` with `hono.use()`   |
-| `log.requests`                                 | `logger` of `createHono()`: `createHono({ logger: app.logger })`   |
-| `log.routes`                                   | Removed                                                            |
-| `app.keys` for cookies and password resets     | `secrets` of `createUsers()`. `app.keys` still sign uploaded files |
-| `app.session`, the options of koa-session      | `session` of `createUsers()`: `expiresAfter` and `cookieName`      |
-| `app.name`, `app.authentication.passwordReset` | `name` and `passwordReset` of `users.defineActions()`              |
-| `app.authentication.reconfirmAccessAfter`      | `reconfirmAfter` of `users.defineActions()`                        |
-| `config.admin`                                 | The options of [`createAdmin()`](#admin)                           |
+| 7.x                                            | 8.x                                                                  |
+| ---------------------------------------------- | -------------------------------------------------------------------- |
+| `app.helmet`                                   | `secureHeaders` of `createHono()`, on by default                     |
+| `app.cors`, on by default                      | `cors`, off by default                                               |
+| `app.etag`, on by default                      | `etag`, off by default                                               |
+| `app.bodyParser`                               | `bodyLimit`, 1 MB by default                                         |
+| `app.proxy`                                    | `proxy`, the number of trusted proxies                               |
+| `ctx.ip`                                       | `getClientAddress(context)` of `@ditojs/server/node`                 |
+| `app.compress`, `app.responseTime`             | Removed: add Hono's `compress()` or `timing()` with `hono.use()`     |
+| `log.requests`                                 | `logger` of `createHono()`: `createHono({ logger: app.logger })`     |
+| `log.routes`                                   | Removed                                                              |
+| `app.keys` for cookies and password resets     | `secrets` of `createUsers()`. `app.keys` still sign uploaded files   |
+| `app.session`, the options of koa-session      | `session` of `createUsers()`: `expiresAfter` and `cookieName`        |
+| `app.name`, `app.authentication.passwordReset` | `name` and `passwordReset` of `users.defineActions()`                |
+| `app.authentication.reconfirmAccessAfter`      | `reconfirmAfter` of `users.defineActions()`                          |
+| `app.normalizePaths`, `app.normalizePath()`    | `normalizePaths` of `createApi()`, default `true` (`false` opts out) |
+| `config.admin`                                 | The options of [`createAdmin()`](#admin)                             |
 
-Of `config.app`, only `normalizePaths` and `keys` remain.
+Of `config.app`, only `keys` remains.
 `session.modelClass` and `authentication.credentials` are options of
 `createObjectionAdapter()`.
 
@@ -178,8 +179,10 @@ Of `config.app`, only `normalizePaths` and `keys` remain.
   an `Allow` header.
 - `csrf` is new and on by default, for requests with an `Origin` header:
   admins on another origin than the API set its `origin` option.
-- `normalizePaths` only hyphenates the paths of relations and uploads.
-  Controllers state their `path` as it is routed.
+- `normalizePaths` moved from `config.app` to `createApi()` (and
+  `app.normalizePath()` is removed). It defaults to `true`, hyphenating all
+  static path segments while keeping parameters such as `:parentId` unchanged;
+  pass `normalizePaths: false` to keep paths as written.
 
 ## Controllers
 
@@ -650,7 +653,7 @@ import { createAdmin } from '@ditojs/admin/server'
 
 const admin = createAdmin({
   base: '/admin',
-  api: { url: '/api/', normalizePaths: true },
+  api: { url: '/api/' },
   users,
   authorize: ['editor', 'admin'],
   ...(config.env === 'development'
@@ -696,8 +699,8 @@ export default defineAdminViteConfig({
 - In development, the HMR websocket listens on a port of its own again,
   `server.port` of the Vite config, by default a free one. Browsers connect to
   it directly, also behind a proxy.
-- `api.normalizePaths` no longer follows `config.app.normalizePaths`: set it
-  in `api`.
+- `api.normalizePaths` defaults to `true` (matching `createApi()`): pass
+  `normalizePaths: false` in `api` to keep camelCase paths as written.
 - Requests of views that `authorize` denies answer 403 for logged-in users,
   and 401 without a login. With `authorize`, only paths that start with
   `/views/` reach the views: variants like `/Views/` or `//views/` answer 404.

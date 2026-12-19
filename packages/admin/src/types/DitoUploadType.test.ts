@@ -473,7 +473,7 @@ describe('DitoUploadType', () => {
       data: { coverImage: null }
     })
     expect(getComponent('coverImage')!.uploadPath).toBe(
-      '/items/upload/coverImage'
+      '/items/upload/cover-image'
     )
   })
 

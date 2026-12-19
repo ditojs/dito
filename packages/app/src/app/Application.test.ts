@@ -45,10 +45,10 @@ describe('Application', () => {
 
     it('keeps `config.app.keys` out of the exposed config', () => {
       const app = createApp({
-        config: { app: { keys: ['secret'], normalizePaths: true } }
+        config: { app: { keys: ['secret'] } }
       })
       expect(app.keys).toEqual(['secret'])
-      expect(app.config.app).toEqual({ normalizePaths: true })
+      expect(app.config.app).toEqual({})
     })
 
     it('merges the logger options with the defaults', () => {
@@ -68,12 +68,6 @@ describe('Application', () => {
     it('silences all logging with `log: false`', () => {
       const app = createApp({ config: { log: false } })
       expect(app.config.log).toEqual({ silent: true })
-    })
-
-    it('normalizes paths only with `normalizePaths`', () => {
-      expect(createApp().normalizePath('sideDishes')).toBe('sideDishes')
-      const app = createApp({ config: { app: { normalizePaths: true } } })
-      expect(app.normalizePath('sideDishes')).toBe('side-dishes')
     })
   })
 

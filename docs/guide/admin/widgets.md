@@ -263,8 +263,8 @@ Levels can be shown and hidden like other components, e.g. with `v-if`.
 
 Selecting an item opens its form beside the tree, which edits the item in
 place. The form has its own route in the page, which follows the item's place
-in the data, e.g. `/fonts/1/shopSets/0/cuts/1`, or
-`/fonts/1/shop-sets/0/cuts/1` with `api.normalizePaths`, so reloads, the
+in the data, e.g. `/fonts/1/shop-sets/0/cuts/1` (or
+`/fonts/1/shopSets/0/cuts/1` with `api.normalizePaths: false`), so reloads, the
 browser's history and shared links open it again. Errors in items open the
 forms that show them.
 

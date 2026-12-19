@@ -185,19 +185,19 @@ describe('DitoAdmin', () => {
     })
   })
 
-  it('normalizes the paths with `normalizePaths`', () => {
-    const { api } = createAdmin({
-      api: {
-        normalizePaths: true,
-        request: async () => ({ data: { user: null } })
-      }
-    })
+  it('normalizes paths by default', () => {
+    const { api } = createAdmin()
     expect(api.normalizePath('bookAuthors')).toBe('book-authors')
     expect(api.denormalizePath('book-authors')).toBe('bookAuthors')
   })
 
-  it('keeps the paths without `normalizePaths`', () => {
-    const { api } = createAdmin()
+  it('keeps paths with `normalizePaths: false`', () => {
+    const { api } = createAdmin({
+      api: {
+        normalizePaths: false,
+        request: async () => ({ data: { user: null } })
+      }
+    })
     expect(api.normalizePath('bookAuthors')).toBe('bookAuthors')
     expect(api.denormalizePath('book-authors')).toBe('book-authors')
   })

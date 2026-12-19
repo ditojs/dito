@@ -186,7 +186,6 @@ const { env } = process
 export default {
   env: env.NODE_ENV || 'development',
   app: {
-    normalizePaths: true,
     keys: [env.APP_KEY]
   },
   knex: {

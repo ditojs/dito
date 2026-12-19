@@ -60,9 +60,10 @@ export default class DitoAdmin {
     api.request ||= options => request(api, options)
     api.getApiUrl ||= options => getApiUrl(api, options)
     api.isApiUrl ||= url => isApiUrl(api, url)
-    // `api.normalizePaths` (plural) sets both directions:
-    api.normalizePath ||= api.normalizePaths ? hyphenate : path => path
-    api.denormalizePath ||= api.normalizePaths ? camelize : path => path
+    // `api.normalizePaths` (plural) sets both directions, on by default:
+    const normalizePaths = api.normalizePaths ?? true
+    api.normalizePath ||= normalizePaths ? hyphenate : path => path
+    api.denormalizePath ||= normalizePaths ? camelize : path => path
     // Defaults for the schemas of component types, nested per type, as objects
     // or functions that return them or modify the schema directly:
     api.defaults ||= {}

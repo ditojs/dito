@@ -46,7 +46,6 @@ describe('defineUploads()', () => {
     app = createTestApp({
       models: { Asset, Story },
       config: {
-        app: { normalizePaths: true },
         storages: {
           files: { type: 'disk', path: directory, nestedFolders: false }
         }
@@ -101,6 +100,22 @@ describe('defineUploads()', () => {
                 file: { storage: 'files' }
               })
             ]
+          })
+        ]
+      })
+    )
+    hono.route(
+      '/raw',
+      createApi({
+        adapter: app.adapter,
+        normalizePaths: false,
+        onError: () => {},
+        controllers: [
+          defineModelController({
+            path: 'stories',
+            model: Story,
+            authorize: true,
+            mixins: [defineUploads(app.adapter, Story.definition.assets!)]
           })
         ]
       })
@@ -273,6 +288,20 @@ describe('defineUploads()', () => {
     expect(uploadInTransaction).toBe(false)
   })
 
+  it('keeps upload paths unnormalized with `normalizePaths: false`', async () => {
+    expect(
+      (await upload('raw/stories/upload/coverImage', { coverImage: 'a cover' }))
+        .status
+    ).toBe(200)
+    expect(
+      (
+        await upload('raw/stories/upload/cover-image', {
+          coverImage: 'a cover'
+        })
+      ).status
+    ).toBe(404)
+  })
+
   it('throws for unknown storages', () => {
     expect(() =>
       defineUploads(app.adapter, { file: { storage: 'none' } })
@@ -312,7 +341,6 @@ describe('defineModelController() uploads', () => {
     app = createTestApp({
       models: { Asset, Plain, Article },
       config: {
-        app: { normalizePaths: true },
         storages: {
           files: { type: 'disk', path: directory, nestedFolders: false }
         }

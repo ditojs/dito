@@ -152,7 +152,6 @@ describe('relations of model controllers', () => {
 
   beforeAll(async () => {
     app = createTestApp({
-      config: { app: { normalizePaths: true } },
       models: { Order, Line, Part, Note, Badge, Tag, OrderTag }
     })
     await app.setup()
@@ -789,5 +788,27 @@ describe('relations of model controllers', () => {
     ]
   ])('refuses the relation `%s`', (name, message) => {
     expect(() => createOrdersRequest({ [name]: { actions } })).toThrow(message)
+  })
+
+  it('keeps relation paths unnormalized with `normalizePaths: false`', async () => {
+    const request = createRequest(
+      app,
+      [
+        defineModelController({
+          model: Order,
+          path: 'orders',
+          authorize: true,
+          actions: { 'get :id': true },
+          relations: { orderNotes: { actions } }
+        })
+      ],
+      { normalizePaths: false }
+    )
+    expect(
+      (await request('GET', `orders/${first.id}/orderNotes`)).status
+    ).toBe(200)
+    expect(
+      (await request('GET', `orders/${first.id}/order-notes`)).status
+    ).toBe(404)
   })
 })

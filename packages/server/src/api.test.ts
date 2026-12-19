@@ -344,6 +344,73 @@ describe('routing', () => {
     })
   })
 
+  it('normalizes static path segments by default', async () => {
+    const api = setup([
+      defineController({
+        path: 'bookCategories',
+        authorize: true,
+        actions: {
+          'get': () => 'list',
+          'post :id/sendInvoice': ({ params }) => params,
+          'get files/:filePath{.+}': ({ params }) => params
+        },
+        controllers: [
+          defineController({
+            path: ':categoryId/subCategories',
+            authorize: true,
+            actions: { get: ({ params }) => params }
+          })
+        ]
+      })
+    ])
+    expect(await json(api, 'GET', '/api/book-categories')).toBe('list')
+    expect((await request(api, 'GET', '/api/bookCategories')).status).toBe(404)
+    expect(
+      await json(api, 'POST', '/api/book-categories/5/send-invoice')
+    ).toEqual({ id: '5' })
+    expect(
+      await json(api, 'GET', '/api/book-categories/files/a/MyFile.pdf')
+    ).toEqual({ filePath: 'a/MyFile.pdf' })
+    expect(
+      await json(api, 'GET', '/api/book-categories/7/sub-categories')
+    ).toEqual({ categoryId: '7' })
+    expect(() =>
+      setup([
+        { path: 'bookCategories', authorize: true, actions: { get: () => 1 } },
+        { path: 'book-categories', authorize: true, actions: { get: () => 2 } }
+      ])
+    ).toThrow(`Unable to route 'GET /book-categories' twice.`)
+  })
+
+  it('keeps path segments as written with `normalizePaths: false`', async () => {
+    const api = setup(
+      [
+        defineController({
+          path: 'bookCategories',
+          authorize: true,
+          actions: {
+            'get': () => 'camel',
+            'post :id/sendInvoice': ({ params }) => params
+          }
+        }),
+        defineController({
+          path: 'book-categories',
+          authorize: true,
+          actions: { get: () => 'kebab' }
+        })
+      ],
+      { normalizePaths: false }
+    )
+    expect(await json(api, 'GET', '/api/bookCategories')).toBe('camel')
+    expect(await json(api, 'GET', '/api/book-categories')).toBe('kebab')
+    expect(
+      await json(api, 'POST', '/api/bookCategories/5/sendInvoice')
+    ).toEqual({ id: '5' })
+    expect(
+      (await request(api, 'POST', '/api/bookCategories/5/send-invoice')).status
+    ).toBe(404)
+  })
+
   it('throws for empty segments in the controller path', () => {
     for (const path of ['', '/fonts', 'fonts/', 'fonts//by-name']) {
       expect(() => setup([{ path, actions: { get: () => 'list' } }])).toThrow(

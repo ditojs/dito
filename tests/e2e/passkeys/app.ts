@@ -39,7 +39,6 @@ export const scenario = {
       ]
     })
   ],
-  config: { app: { normalizePaths: true } },
   adapter: {
     session: { modelClass: 'Session' },
     authentication: { credentials: { modelClass: 'Credential' } }

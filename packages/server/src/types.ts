@@ -235,6 +235,9 @@ export interface CreateApiOptions {
     getUser: (c: DitoContext) => User | null | Promise<User | null>
   }
   adapter?: Adapter
+  // Hyphenates static path segments (`relatedBooks` -> `related-books`), on by
+  // default. Pass `false` to keep the paths as written.
+  normalizePaths?: boolean
   // By default, logs with `console.error()`.
   onError?: ReportError
 }

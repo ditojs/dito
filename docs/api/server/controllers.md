@@ -58,18 +58,19 @@ first, then `middleware`, `secureHeaders()`, `cors()`, `etag()`, `csrf()` and
 ## createApi()
 
 ```js
-const api = createApi({ controllers, users?, adapter?, onError? })
+const api = createApi({ controllers, users?, adapter?, normalizePaths?, onError? })
 ```
 
 Turns controllers into a Hono app, for `hono.route('/api', api)`. Returns
 `Hono<DitoEnv>`.
 
-| Option        | Type                                                | Description                                                                                                                                                                                                                                                                |
-| ------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `controllers` | `ControllerDefinition[] \| Record<string, unknown>` | A list of [controllers](#definecontroller), or an object such as a module namespace, of which only the plain objects with a string `path` count. Required.                                                                                                                 |
-| `users`       | `{ middleware?, getUser }`                          | The users of the API, such as the result of `createUsers()`, see [Auth](./auth.md). `middleware` is Hono middleware, one or a list, that runs first on every action. `getUser(c)` returns the signed-in [`User`](#user) of the request, or `null`; it may be asynchronous. |
-| `adapter`     | [`Adapter`](#adapter)                               | The database of the API, such as [`createObjectionAdapter(app)`](#createobjectionadapter).                                                                                                                                                                                 |
-| `onError`     | [`ReportError`](#reporterror)                       | Called with each error that responds with 500 or above, with those of [other libraries](#httperror), and with the errors of [`afterCommit()`](#aftercommit) callbacks. Default: logs with `error()` of the request's `logger`, and without one with `console.error()`.     |
+| Option           | Type                                                | Description                                                                                                                                                                                                                                                                |
+| ---------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `controllers`    | `ControllerDefinition[] \| Record<string, unknown>` | A list of [controllers](#definecontroller), or an object such as a module namespace, of which only the plain objects with a string `path` count. Required.                                                                                                                 |
+| `users`          | `{ middleware?, getUser }`                          | The users of the API, such as the result of `createUsers()`, see [Auth](./auth.md). `middleware` is Hono middleware, one or a list, that runs first on every action. `getUser(c)` returns the signed-in [`User`](#user) of the request, or `null`; it may be asynchronous. |
+| `adapter`        | [`Adapter`](#adapter)                               | The database of the API, such as [`createObjectionAdapter(app)`](#createobjectionadapter).                                                                                                                                                                                 |
+| `normalizePaths` | `boolean`                                           | Hyphenates static path segments (`relatedBooks` → `related-books`), leaving parameters such as `:parentId` unchanged. Default: `true`. Pass `false` to keep paths as written.                                                                                              |
+| `onError`        | [`ReportError`](#reporterror)                       | Called with each error that responds with 500 or above, with those of [other libraries](#httperror), and with the errors of [`afterCommit()`](#aftercommit) callbacks. Default: logs with `error()` of the request's `logger`, and without one with `console.error()`.     |
 
 It throws for:
 
@@ -769,8 +770,8 @@ relations: {
 ```
 
 Routes the records of the to-many relation `name` at
-`<path>/:parentId/<name>`, with the name normalized by
-[`app.normalizePath()`](application.md#normalizepath). A `RelationDefinition`
+`<path>/:parentId/<name>`, hyphenated by [`createApi()`](#createapi) unless
+`normalizePaths: false` is set. A `RelationDefinition`
 takes the keys of `defineModelController()` except `model`, `path` and
 `relations`, and is a model controller of the related model, with the same
 [default actions](#default-actions).
@@ -805,9 +806,9 @@ for controllers without a model (model controllers use `uploads` instead).
 `uploads` are keyed by data path, as the [`assets`](model.md#static-assets) of
 models. Returns `MixinDefinition`.
 
-Each data path adds the action `post upload/<path>`, with the tokens of the
-path normalized by [`app.normalizePath()`](application.md#normalizepath). The
-wildcard `*` matches one token of the path and `**` any number, such as the
+Each data path adds the action `post upload/<path>`, with static segments
+hyphenated by [`createApi()`](#createapi) unless `normalizePaths: false` is set.
+The wildcard `*` matches one token of the path and `**` any number, such as the
 indices of `chapters/*/image`.
 
 An `UploadDefinition` takes these keys:

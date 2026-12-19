@@ -3,6 +3,7 @@ import { contextStorage, tryGetContext } from 'hono/context-storage'
 import type { z } from 'zod'
 import {
   asArray,
+  hyphenate,
   isArray,
   isBoolean,
   isFunction,
@@ -40,6 +41,7 @@ export function createApi({
   controllers,
   users,
   adapter = {},
+  normalizePaths = true,
   onError = logError
 }: CreateApiOptions) {
   const app = new Hono<DitoEnv>()
@@ -107,9 +109,12 @@ export function createApi({
           '`transact`.'
         )
       }
+      const rawPath = `/${
+        [definition.path, action.path].filter(Boolean).join('/')
+      }`
       return {
         action: { ...action, authorize },
-        path: `/${[definition.path, action.path].filter(Boolean).join('/')}`
+        path: normalizePaths ? normalizeRoutePath(rawPath) : rawPath
       }
     })
   )
@@ -309,6 +314,15 @@ function flattenControllers(
 // Tell controllers from the other exports of a module.
 function hasPath(value: unknown): value is ControllerDefinition {
   return isPlainObject(value) && isString(value.path)
+}
+
+function normalizeRoutePath(path: string) {
+  return path
+    .split('/')
+    .map(segment =>
+      segment.startsWith(':') || segment === '*' ? segment : hyphenate(segment)
+    )
+    .join('/')
 }
 
 function getRouteShape(path: string) {

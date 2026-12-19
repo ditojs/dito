@@ -173,8 +173,8 @@ export const books = defineModelController({
 ```
 
 This adds `POST /api/books/upload/cover` and
-`POST /api/books/upload/sample-pages` (with `app.normalizePaths`). They take
-multipart form data, with the files in fields named like the data path, and
+`POST /api/books/upload/sample-pages` (hyphenated by `createApi()` by default).
+They take multipart form data, with the files in fields named like the data path, and
 respond with an array of file objects. The client puts these into the model's
 data and saves it. The admin's `upload` type does all of this, see the
 [admin guide](../admin/fields.md).
