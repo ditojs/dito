@@ -47,7 +47,20 @@ describe('ResponseError', () => {
     const error = new ResponseError({ message: 'Down', expose: false })
     expect(error.expose).toBe(false)
     expect(error.data).toBeUndefined()
-    expect(new ResponseError('Down').expose).toBeUndefined()
+  })
+
+  it('exposes errors below status 500 by default', () => {
+    expect(new ResponseError({ message: 'Bad', status: 400 }).expose).toBe(true)
+    expect(new ResponseError({ message: 'Down', status: 503 }).expose).toBe(
+      false
+    )
+    expect(new ResponseError('Down').expose).toBe(false)
+    expect(
+      new ResponseError({ message: 'Down', status: 503, expose: true }).expose
+    ).toBe(true)
+    expect(
+      new ResponseError({ message: 'Bad', status: 400, expose: false }).expose
+    ).toBe(false)
   })
 
   it('serializes to the message and data with JSON.stringify()', () => {

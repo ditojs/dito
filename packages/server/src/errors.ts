@@ -5,7 +5,7 @@ import type {
   NotFoundHandler
 } from 'hono'
 import { HTTPException } from 'hono/http-exception'
-import { isBoolean, isNumber, isString } from '@ditojs/utils'
+import { isBoolean, isNumber, isPlainObject, isString } from '@ditojs/utils'
 import { createRequestContext } from './context.ts'
 import type { Adapter, ReportError } from './types.ts'
 
@@ -205,17 +205,20 @@ function getFieldErrors(issues: readonly ValidationIssue[]) {
 
 // Convert errors with a numeric `status` between 400 and 599, such as those of
 // http-errors. Their message is exposed if `expose` is true, by default below
-// 500.
+// 500. Errors with `expose` true also send their `data`, as the
+// `ResponseError`s of `@ditojs/app` do.
 function convertStatusError(error: unknown) {
-  const { status, expose, message } = (error ?? {}) as {
+  const { status, expose, message, data } = (error ?? {}) as {
     status?: unknown
     expose?: boolean
     message?: string
+    data?: Record<string, unknown>
   }
   return error instanceof HttpError
     ? error
     : isNumber(status) && status >= 400 && status <= 599
       ? new HttpError(status, {
+          ...(expose === true && isPlainObject(data) && data),
           message: ((expose ?? status < 500) && message) || undefined,
           cause: error
         })

@@ -33,8 +33,8 @@ describe('DatabaseError', () => {
   })
 
   it.each([
-    [UniqueViolationError, undefined],
-    [DataError, undefined],
+    [UniqueViolationError, true],
+    [DataError, true],
     [DBError, false]
   ])('marks %o with `expose: %o`', (ErrorClass, expose) => {
     const error = new DatabaseError(createDBError(ErrorClass))

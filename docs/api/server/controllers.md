@@ -383,7 +383,8 @@ with such a body:
   the result.
 - Other errors with a numeric `status` from 400 to 599, such as Hono's
   `HTTPException` and those of `http-errors`, respond with that status. Their
-  message is sent if `expose` is `true`, by default below 500.
+  message is sent if `expose` is `true`, by default below 500, and their
+  `data` is sent if `expose` is `true`.
 - All other errors respond with 500 and `Internal Server Error`.
 
 Errors with a status of 500 or above also go to `onError`, and so do those of

@@ -789,6 +789,8 @@ of `@ditojs/objection`:
 - Errors answer as JSON whatever the request accepts, also unknown paths, with
   404 and `Not Found`.
 - Bodies that aren't valid JSON answer 400.
+- `ResponseError`s with a status of 500 or above send the generic message of
+  their status unless they set `expose: true` (7.x sent their message).
 - Only errors with a status of 500 and above and those of other libraries are
   reported, to `onError`. 7.x emitted all of them as `'error'` on the app.
 

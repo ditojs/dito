@@ -78,8 +78,9 @@ throw new Error('Stock service timed out')
 So throw a `ResponseError` for messages meant for clients. Other errors with a
 `status` below 500 describe the request and send their message too. The
 `expose` flag decides otherwise: errors with `expose: true` send their
-message, and errors with `expose: false` send the generic message of their
-status, as `DatabaseError`s with status 500 do.
+message and data, and errors with `expose: false` send the generic message of
+their status. A `ResponseError` sends its message and data below status 500,
+and from 500 on only with `expose: true`.
 
 ## Error classes
 

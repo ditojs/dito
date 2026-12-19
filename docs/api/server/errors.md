@@ -68,13 +68,13 @@ The base class of all errors sent as responses.
 
 #### Properties
 
-| Name      | Type                   | Description                                                                                                            |
-| --------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `message` | `string`               | The message.                                                                                                           |
-| `status`  | `number`               | The HTTP status.                                                                                                       |
-| `expose`  | `boolean \| undefined` | `false` keeps the message and data out of the response, see [Plain errors](../../guide/server/errors.md#plain-errors). |
-| `data`    | `object \| undefined`  | Additional data sent with the response, e.g. `code` or `errors`.                                                       |
-| `cause`   | `unknown`              | The wrapped error.                                                                                                     |
+| Name      | Type                  | Description                                                                                                                                   |
+| --------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message` | `string`              | The message.                                                                                                                                  |
+| `status`  | `number`              | The HTTP status.                                                                                                                              |
+| `expose`  | `boolean`             | `status < 500` by default, `false` keeps message and data out of the response, see [Plain errors](../../guide/server/errors.md#plain-errors). |
+| `data`    | `object \| undefined` | Additional data sent with the response, e.g. `code` or `errors`.                                                                              |
+| `cause`   | `unknown`             | The wrapped error.                                                                                                                            |
 
 ### toJSON()
 

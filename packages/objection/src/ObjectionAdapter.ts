@@ -22,7 +22,6 @@ import type { UsersAdapter } from '@ditojs/auth'
 import { HttpError, type Adapter } from '@ditojs/server'
 import {
   AssetError,
-  ResponseError,
   type Application,
   type AssetFile,
   type Storage
@@ -312,12 +311,9 @@ export class ObjectionAdapter<$Models extends Models = Models>
     // Models convert the errors of their queries, but errors of knex and of
     // failed commits come straight from the database driver:
     const databaseError = error instanceof Error && wrapError(error)
-    const responseError =
-      databaseError instanceof DBError
-        ? this.createDatabaseError(databaseError)
-        : error
-    if (responseError instanceof ResponseError) {
-      const { status = 500, message, expose = true, data } = responseError
+    if (databaseError instanceof DBError) {
+      const { status, message, expose, data } =
+        this.createDatabaseError(databaseError)
       return new HttpError(status, {
         ...(expose && { ...data, message }),
         cause: error
