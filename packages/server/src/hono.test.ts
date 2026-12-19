@@ -95,6 +95,20 @@ describe('createHonoMiddleware()', () => {
     )
   })
 
+  it('throws for `cors` credentials without allowed origins', () => {
+    expect(() => createHonoMiddleware({ cors: { credentials: true } })).toThrow(
+      `Unable to allow credentials for any origin`
+    )
+    expect(() =>
+      createHonoMiddleware({ cors: { credentials: true, origin: '*' } })
+    ).toThrow(`Unable to allow credentials for any origin`)
+    expect(() =>
+      createHonoMiddleware({
+        cors: { credentials: true, origin: ['https://example.com'] }
+      })
+    ).not.toThrow()
+  })
+
   it('lets admins on other origins use the headers of records', async () => {
     const getHeader = async (
       cors: NonNullable<Parameters<typeof hono>[0]>['cors'],
