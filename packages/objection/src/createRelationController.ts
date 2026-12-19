@@ -4,7 +4,8 @@ import {
   type Authorize,
   type ControllerDefinition,
   type HandlerContext,
-  type Middleware
+  type Middleware,
+  type RequestContext
 } from '@ditojs/server'
 import {
   createRequestContext,
@@ -21,7 +22,13 @@ import type {
   RelationDefinition
 } from './defineModelController.ts'
 import { getRecordId, resolveRecordId } from './getRecordId.ts'
-import { applyShape, getCheckShape, resolveFind } from './shapes.ts'
+import { getListOptions, type RecordOptions } from './lists.ts'
+import {
+  applyShape,
+  getCheckShape,
+  mergeShapes,
+  resolveFind
+} from './shapes.ts'
 
 // What sets the controller of a relation apart from others of its model.
 export interface RelationOptions {
@@ -151,8 +158,25 @@ export function createRelationController(
             params.parentId!
           )
           set('parentId', parentId)
-          const parentContext = extendContext(context, {
-            params: { ...params, id: params.parentId }
+          const parentContext: RequestContext = extendContext(context, {
+            params: { ...params, id: params.parentId },
+            // The functions of actions that the parent doesn't route have no
+            // wrapper that provides these:
+            id: parentId,
+            fetchRecord: (options?: RecordOptions) =>
+              applyShape(
+                model.query(context.database),
+                mergeShapes(
+                  resolveFind(model, find, parentContext),
+                  resolveFind(
+                    model,
+                    getListOptions(options).find,
+                    parentContext
+                  )
+                )
+              )
+                .findById(parentId)
+                .throwIfNotFound()
           })
           return (
             (await isAuthorized(parentContext, parentGet)) && (
