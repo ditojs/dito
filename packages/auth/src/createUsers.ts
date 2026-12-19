@@ -1,3 +1,4 @@
+import { defineMixin, type User } from '@ditojs/server'
 import type { Credentials } from './credentials.ts'
 import { login, setPassword, verifyLogin } from './passwords.ts'
 import {
@@ -12,6 +13,13 @@ import {
 import type { AuthUser, UserSource } from './users.ts'
 
 type UserClass<U> = new (...args: any[]) => U
+
+// What `resolveId` and `authorize` of model controllers read:
+interface ModelContext {
+  model?: unknown
+  user: User | null
+  id?: unknown
+}
 
 // The part of an ORM's adapter that stores users, such as
 // `createObjectionAdapter(app)`, with the model classes of the ORM and its
@@ -76,8 +84,19 @@ export function createUsers<U extends AuthUser, Find = any>(
     deleteSignedCookie: sessions.deleteSignedCookie,
 
     // The login, session and security actions, for a controller of their own.
+    // In model controllers of these users, `self` is the logged-in user.
     defineActions() {
-      return defineUserActions<U>({ ...options, source, credentials, secrets })
-    }
+      return defineMixin({
+        ...defineUserActions<U>({ ...options, source, credentials, secrets }),
+        resolveId: ({ model: controllerModel, user, id }: ModelContext) =>
+          controllerModel === model && id === 'self' ? user?.id : id
+      })
+    },
+
+    // Authorizes the logged-in user for their own record, in model controllers
+    // of these users:
+    isSelf: ({ model: controllerModel, user, id }: ModelContext) => (
+      controllerModel === model && !!user && id === user.id
+    )
   }
 }

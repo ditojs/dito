@@ -289,28 +289,24 @@ The Security dialog of the account menu changes the password through
 `'post password'` of the users' actions, which needs no `patch`, see
 [Confirmed access](../server/users.md#confirmed-access).
 
-On the server, both requests go through the `get :id` and `patch :id` actions
-of the users' controller, which resolves `self` to the id of the logged-in
-user with `resolveId`, and only allows users to read and patch themselves. To
-keep users from changing some of their fields, e.g. their roles, give
-`patch :id` a handler of its own, which removes them before the default
-handler runs:
+On the server, the user is loaded through `'get self'` of the users' actions,
+and saved through `patch :id` of the users' controller, which resolves `self`
+to the id of the logged-in user, and only allows users to patch themselves
+with [`users.isSelf`](../server/users.md#actions). To keep users from changing
+some of their fields, e.g. their roles, give `patch :id` a handler of its own,
+which removes them before the default handler runs:
 
 ```js
 import { defineModelController } from '@ditojs/objection'
 
-const isSelf = ({ user, params: { id } }) =>
-  !!user && (id === 'self' || id === `${user.id}`)
-
 export const usersController = defineModelController({
   model: User,
   path: 'users',
-  resolveId: ({ user, id }) => (id === 'self' ? user?.id : id),
   mixins: [users.defineActions()],
   actions: {
-    'get :id': { authorize: isSelf },
+    'get :id': { authorize: users.isSelf },
     'patch :id': {
-      authorize: isSelf,
+      authorize: users.isSelf,
       handler({ user, data, next }) {
         if (!user.roles?.includes('admin')) {
           delete data.roles

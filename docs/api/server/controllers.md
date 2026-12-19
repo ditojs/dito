@@ -610,7 +610,7 @@ definition, `ModelControllerDefinition`, takes the keys of
 | `maxRows`   | `number`                                          | `1000`           | The most rows that a list answers. Longer lists respond with 400 and need a `range` within it. `Infinity` lifts the limit.                                                                                                                                    |
 | `graph`     | `boolean`                                         | `false`          | `post` and `patch :id` also save the related records in the body, with the [graph methods](query-builder.md#graph-methods).                                                                                                                                   |
 | `delta`     | `boolean`                                         |                  | Whether `patch :id` takes [deltas](#deltas), if the model has a version. An action setting: `'patch :id': { delta: false }` turns it off for a handler that reads the whole record.                                                                           |
-| `resolveId` | `(context) => unknown`                            | `({ id }) => id` | Resolves the id of a record action before it is validated, for aliases such as `self`. It gets the `RequestContext` with `id` as sent, and may be asynchronous.                                                                                               |
+| `resolveId` | `(context) => unknown`                            | `({ id }) => id` | Resolves the id of a record action before it is validated, for aliases such as `self`. It gets the `RequestContext` with `id` as sent and `model`, and may be asynchronous. Mixins can set it too: the last layer that has it resolves the ids.               |
 | `relations` | `Record<string, RelationDefinition>`              |                  | Routes the related records of each record, see [Relations](#relations).                                                                                                                                                                                       |
 | `uploads`   | `boolean \| Record<string, boolean \| object>`    | `false`          | Routes upload actions for the model's [`assets`](model.md#static-assets): `true` for all of them, or an object with the same keys as `model.assets` (data paths, wildcards included) mapping to `true` or overrides of `maxSize`, `maxFiles` and `authorize`. |
 
@@ -640,10 +640,12 @@ access, also in the graphs of other models, see [Auth](./auth.md).
 
 ### Queries of actions
 
-The model controller adds `createQuery()` to the
-[handler context](#handler-context) of its actions and to `c.var`:
+The model controller adds `model` and `createQuery()` to the
+[handler context](#handler-context) of its actions and to `c.var`, and `model`
+also to the context of the functions of `authorize` and `resolveId`:
 
 ```ts
+model: typeof Model
 createQuery: () => QueryBuilder
 ```
 

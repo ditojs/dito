@@ -16,6 +16,9 @@ declare module '@ditojs/server' {
   }
 
   interface DitoVariables {
+    // In the actions of model controllers, and in their functions of
+    // `authorize` and `resolveId`: the model of the controller.
+    model: typeof Model
     // In the actions of model controllers: a new query on each call, with the
     // `find` of the controller, in the transaction of the action and, in
     // relations, for the records of the parent. It leaves out the parameters
@@ -58,9 +61,6 @@ export interface ModelControllerDefinition extends ControllerDefinition {
   maxRows?: number
   // Writes also save the related records in the body.
   graph?: boolean
-  // Resolves the id of a record action before it is validated, for aliases
-  // such as `self`. It gets the id as sent.
-  resolveId?: (context: RequestContext & { id: string }) => unknown
   // Routes the related records of each record, such as
   // `orders/:parentId/lines/:id`, by the names of to-many relations. Relations
   // use the `graph`, `delta` and `transacted` of the controller unless they
