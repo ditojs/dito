@@ -43,7 +43,7 @@ export class Book extends Model {
 
 From these definitions, Dito.js builds:
 
-- The JSON schema that validates the data of the model, see
+- The schema that validates the data of the model, see
   [Properties](#properties) and [Validation](validation.md).
 - The Objection.js relation mappings, see [Relations](relations.md).
 - The columns and foreign keys of migrations, see
@@ -101,20 +101,18 @@ export class Book extends Model {
 
 The definitions serve two purposes:
 
-- **Validation**: Dito.js builds the model's JSON schema from them. Data is
+- **Validation**: Dito.js builds the model's schema from them. Data is
   validated against it when it is inserted or updated, see
   [Validation](validation.md).
 - **Migrations**: `dito db:create_migration` builds the table's columns from
   them, see [Database](database.md#creating-migrations-from-models). Some
   keywords, e.g. `index` and `unsigned`, are only read there.
 
-The schemas are
-[JSON schemas](https://json-schema.org/understanding-json-schema/) with a few
-additions that make them shorter.
-[Common JSON schema keywords](../../api/server/validation.md) work,
-e.g. `minLength`, `pattern`, `enum` or `maximum`. Besides the JSON types,
-`type` takes `'text'`, `'date'`, `'datetime'`, `'timestamp'`, `'color'`,
-`'asset'` (a [file object](storages.md#file-objects)), and the name of a model
+The schemas are plain objects of Dito.js keywords, from
+[`@ditojs/schema`](../../api/server/validation.md). Checks like `minLength`,
+`pattern`, `enum` or `maximum` keep their names from JSON Schema. Besides the
+JSON types, `type` takes `'text'`, `'date'`, `'datetime'`, `'timestamp'`,
+`'color'`, `'buffer'`, `'asset'` (a [file object](storages.md#file-objects)), and the name of a model
 for that model's JSON data. Dito.js' own keywords include `required`,
 `nullable`, `primary`, `unique`, `hidden` and `computed`. The
 [`Model` API](../../api/server/model.md#static-properties) lists every type
@@ -160,11 +158,10 @@ static properties = {
 ### Unknown properties
 
 Objects with `properties` don't accept other properties: inserting a book with
-a property that isn't defined fails validation. The same goes for objects
-combined from parts with `allOf`, `anyOf` or `oneOf`, and for references to
-[definitions](#reusable-schemas). Set `unevaluatedProperties: true` on an
-object schema to allow them. [Objects](../../api/server/validation.md#objects)
-lists where Dito.js closes schemas.
+a property that isn't defined fails validation. Set `values: true` next to
+`properties` to accept other properties, or `values` to a schema to validate
+them. [Objects](../../api/server/validation.md#objects) lists the forms of
+objects.
 
 Data stored earlier can still hold properties that were removed from a schema
 since. Saving it fails validation, so declare the properties that code writes.
@@ -216,61 +213,49 @@ export class Customer extends Model {
 ### Reusable schemas
 
 Schemas are plain objects, so pieces that several properties or models share
-can live in a module of their own and be imported. To have a piece appear
-once in the JSON schema, or to let it refer to itself, name it in
-`definitions` and reference it with `$ref`. Names start with `#`; Dito.js
-collects the definitions of all properties at the root of the model's schema,
-so any property of the model can reference them:
+are constants that can live in a module of their own and be imported. Spread
+them to extend them:
 
 ```js
 // src/server/models/schemas.js
-export const addressProperties = {
-  street: { type: 'string', required: true },
-  city: { type: 'string', required: true },
-  country: { type: 'string', minLength: 2, maxLength: 2 }
+export const address = {
+  type: 'object',
+  properties: {
+    street: { type: 'string', required: true },
+    city: { type: 'string', required: true },
+    country: { type: 'string', minLength: 2, maxLength: 2 }
+  }
 }
 ```
 
 ```js
-import { addressProperties } from './schemas.js'
+import { address } from './schemas.js'
 
 export class Customer extends Model {
   static properties = {
-    shippingAddress: {
-      $ref: '#Address',
-      nullable: true,
-      definitions: {
-        '#Address': { type: 'object', properties: addressProperties }
-      }
-    },
+    shippingAddress: { ...address, nullable: true },
     billingAddress: {
-      type: 'object',
+      ...address,
       nullable: true,
-      allOf: [
-        { $ref: '#Address' },
-        { properties: { vatNumber: { type: 'string' } } }
-      ]
+      properties: {
+        ...address.properties,
+        vatNumber: { type: 'string' }
+      }
     }
   }
 }
 ```
 
-- A definition of the same name with a different schema throws.
-- Definitions are closed where they're used: `shippingAddress` rejects unknown
-  properties, while `#Address` itself stays open, so it can serve as the base
-  of other schemas. An object definition without properties, e.g.
-  `'#Meta': { type: 'object' }`, accepts any properties wherever it's used.
-- `allOf` combines pieces, and the combining schema rejects unknown
-  properties when it has `type: 'object'`. A `$ref` that is a part of `allOf`
-  isn't closed on its own.
-  Leave `type` out of the other pieces, as an object schema with `properties`
-  rejects all other properties, including those of the other pieces.
+- A schema that contains itself, e.g. a section with nested sections, returns
+  itself from a function, as its own initializer can't reference it yet:
+  `items: () => section`. Dito.js calls the function once, when it converts
+  the schema.
 - Data of several shapes, e.g. print and audio editions, is described with
   [variants](validation.md#variants).
 
 ### Inspecting the schema
 
-To see the JSON schema that Dito.js builds, set `log.schema` of the adapter
+To see the schema that Dito.js builds for a model, set `log.schema` of the adapter
 to `true`, or to the names of models, and start the app:
 
 ```js
@@ -376,13 +361,14 @@ and in `type` are found. Without it, relations are left out.
   numbers, `'boolean'` booleans.
 - `'date'`, `'datetime'` and `'timestamp'` are `Date` objects, as models read
   them. Computed ones and those nested in objects and arrays are strings.
-- Objects with `properties` and arrays with `items` or `prefixItems` are typed
-  by them. Objects without `properties` are `Record<string, unknown>`.
-- `enum` and `const` give their values, a model name that model, `$ref` its
-  definition, `anyOf` and `oneOf` a union and `allOf` an intersection.
+- Objects with `properties`, maps with `values` and `keys`, and arrays with
+  `items` or `tuple` are typed by them. Other objects are
+  `Record<string, unknown>`.
+- `enum` gives its values, a model name that model, a function the schema it
+  returns, `union`, `variants` and lists of types a union.
 - Computed properties are `readonly`. Hidden properties are left out of
   `SerializedModel`, the type of their JSON data.
-- Other types, e.g. `'asset'`, are `unknown`: declare them in the interface,
+- `'buffer'` is a `Buffer`. Other types, e.g. `'asset'`, are `unknown`: declare them in the interface,
   e.g. `cover?: AssetFile`.
 - `belongsTo`, `hasOne` and `hasOneThrough` relations are `M | null`,
   `hasMany` and `manyToMany` relations `M[]`. Relations are optional, as they

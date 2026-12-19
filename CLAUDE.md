@@ -12,6 +12,8 @@ Dito.js is a declarative web framework with two main components: **Dito.js Serve
 - **packages/server/**: HTTP server on Hono, with controllers and actions
 - **packages/objection/**: Models, their controllers, uploads and CLI, on
   Objection.js
+- **packages/schema/**: The keywords of model schemas, their types and their
+  conversion to Zod
 - **packages/auth/**: Users, sessions, passkeys and TOTP
 - **packages/admin/**: Vue.js admin interface with forms, types, and schema components
 - **packages/ui/**: Shared Vue.js UI components and styles
@@ -192,7 +194,8 @@ seeds/              # Database seeds
 - Uses pnpm with workspaces
 - Peer dependencies follow the rule in `scripts/sync-peers.ts`: admin and UI
   declare every package their code imports at runtime as a peer, the server
-  only `knex`, `objection` and optional ones like the AWS SDK; required peers
+  only `knex`, `objection` and optional ones like the AWS SDK, the schema
+  only `zod`; required peers
   are mirrored in `devDependencies`, types-only packages are `dependencies`
 - Every pull request that changes what apps see adds its changelog entries in
   a file of its own in `changelog/unreleased/`, not in `CHANGELOG.md`, see its

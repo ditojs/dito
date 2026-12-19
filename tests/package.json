@@ -17,6 +17,7 @@
     "@ditojs/server": "workspace:^",
     "@ditojs/objection": "workspace:^",
     "@ditojs/app": "workspace:^",
+    "@ditojs/schema": "workspace:^",
     "@ditojs/utils": "workspace:^",
     "@electric-sql/pglite": "^0.6.1",
     "@hono/node-server": "^2.1.5",

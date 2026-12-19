@@ -77,7 +77,7 @@ const supportedTypes = new Set([
 ])
 
 // The keywords of written properties that aren't supported yet:
-const unsupportedKeys = ['definitions', '$ref']
+const unsupportedKeys = ['variants', 'union', 'tuple', 'keys', 'values']
 
 // Values of any type resolve to the schema that they hold:
 export async function resolveSchema(

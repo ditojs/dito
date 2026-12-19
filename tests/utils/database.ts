@@ -59,7 +59,7 @@ function addColumn(
   property: PropertyDefinition,
   isJson: boolean
 ) {
-  // `jsonAttributes` also holds the properties that reference definitions:
+  // `jsonAttributes` also holds the properties without `type`, e.g. variants:
   const type = isJson ? 'json' : property.type
   let column: Knex.ColumnBuilder
 

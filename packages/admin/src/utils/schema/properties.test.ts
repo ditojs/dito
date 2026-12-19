@@ -549,18 +549,12 @@ describe('getFormProperties()', () => {
           type: 'array',
           items: {
             type: 'object',
-            discriminator: { propertyName: 'type' },
-            oneOf: [
-              {
-                properties: { ...item.properties, type: { const: 'text' } }
-              },
-              {
-                properties: {
-                  height: { type: 'integer', nullable: true },
-                  type: { const: 'spacer' }
-                }
+            variants: {
+              text: { properties: item.properties },
+              spacer: {
+                properties: { height: { type: 'integer', nullable: true } }
               }
-            ]
+            }
           },
           default: []
         }
@@ -1342,9 +1336,9 @@ describe('written properties', () => {
     it('rejects what properties can not describe yet', () => {
       const check = (property: Schema) => () =>
         checkProperties({ value: property })
-      expect(check({ type: 'object', $ref: '#node' })).toThrow(
-        `Unsupported property keyword: '$ref'.`
-      )
+      expect(
+        check({ type: 'object', variants: { note: { properties: {} } } })
+      ).toThrow(`Unsupported property keyword: 'variants'.`)
       expect(check({ type: 'string', relate: true })).toThrow(
         `Unsupported property: 'relate' on 'string'.`
       )
@@ -1368,10 +1362,10 @@ describe('written properties', () => {
           type: 'array',
           items: {
             type: 'object',
-            properties: { owner: { type: 'object', definitions: {} } }
+            properties: { owner: { type: 'object', values: true } }
           }
         })
-      ).toThrow(`Unsupported property keyword: 'definitions'.`)
+      ).toThrow(`Unsupported property keyword: 'values'.`)
       expect(() =>
         checkProperties({
           owner: { type: 'object', relate: true },

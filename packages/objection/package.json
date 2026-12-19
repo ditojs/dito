@@ -30,6 +30,7 @@
     "node": ">= 24.0.0"
   },
   "dependencies": {
+    "@ditojs/schema": "workspace:^",
     "@ditojs/utils": "workspace:^",
     "bcryptjs": "^3.0.3",
     "eventemitter2": "^6.4.9",

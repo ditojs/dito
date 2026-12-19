@@ -46,7 +46,8 @@ jobs:
           pnpm:eslint pnpm:prettier pnpm:stylelint pnpm:peers:check
           'node scripts/check-dist.ts'
           'tsc' 'tsc -p tsconfig.types.json'
-          'tsc -p packages/utils' 'tsc -p packages/build'
+          'tsc -p packages/utils' 'tsc -p packages/schema'
+          'tsc -p packages/build'
           'tsc -p packages/app' 'tsc -p packages/server'
           'tsc -p packages/auth' 'tsc -p packages/objection'
           'vue-tsc -p packages/admin' 'vue-tsc -p packages/ui'

@@ -656,12 +656,16 @@ export function getItemProperty(
           }
       : {
           type: 'object',
-          discriminator: { propertyName: 'type' },
-          oneOf: entries.map(([type, form]) => ({
-            get properties() {
-              return { ...getProperties(form), type: { const: type } }
-            }
-          }))
+          variants: Object.fromEntries(
+            entries.map(([type, form]) => [
+              type,
+              {
+                get properties() {
+                  return getProperties(form)
+                }
+              }
+            ])
+          )
         }
   } else {
     return null

@@ -264,7 +264,7 @@ const Implementation = class QueryBuilder extends ObjectionQueryBuilder {
       if (
         !(
           wildcard ||
-          property && ['object', 'array'].includes(property.type)
+          property && (property.type === 'object' || property.type === 'array')
         )
       ) {
         throw new QueryBuilderError(

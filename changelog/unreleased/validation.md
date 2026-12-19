@@ -4,9 +4,8 @@
   `HttpError` (400) with Zod issue codes; `validate()` receives
   `{ data, app, adapter, options }` and may be async, app formats use Zod
   schemas in `createObjectionAdapter({ formats })`, unknown keywords, formats
-  and types throw on setup, and `Validator`, `convertSchema()`,
-  `compileJsonSchema()`, `compileDitoSchema()`, `keywords` and `formats` are
-  removed. See [Validation](../../docs/upgrading-to-8.x.md#validation).
+  and types throw on setup, and `Validator`, `compileJsonSchema()`,
+  `compileDitoSchema()`, `keywords` and `formats` are removed. See [Validation](../../docs/upgrading-to-8.x.md#validation).
 - **objection:** `patch: true` only makes top-level properties optional; nested
   JSON objects are replaced as whole values and must include their required
   properties.

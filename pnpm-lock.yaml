@@ -641,6 +641,9 @@ importers:
 
   packages/objection:
     dependencies:
+      '@ditojs/schema':
+        specifier: workspace:^
+        version: link:../schema
       '@ditojs/utils':
         specifier: workspace:^
         version: link:../utils
@@ -696,6 +699,22 @@ importers:
       otpauth:
         specifier: ^9.6.0
         version: 9.6.0
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/schema:
+    dependencies:
+      '@ditojs/utils':
+        specifier: workspace:^
+        version: link:../utils
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -770,6 +789,9 @@ importers:
       '@ditojs/objection':
         specifier: workspace:^
         version: link:../packages/objection
+      '@ditojs/schema':
+        specifier: workspace:^
+        version: link:../packages/schema
       '@ditojs/server':
         specifier: workspace:^
         version: link:../packages/server

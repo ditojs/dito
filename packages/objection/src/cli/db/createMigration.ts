@@ -24,7 +24,8 @@ const typeToKnex: Record<string, string> = {
   object: 'json',
   array: 'json',
   asset: 'json',
-  color: 'string'
+  color: 'string',
+  buffer: 'binary'
 }
 
 const defaultValues: Record<string, string> = {
@@ -103,7 +104,7 @@ async function collectModelTables(
   const statements: string[] = []
   tables.push({ tableName, statements })
   const uniqueComposites: Record<string, string[]> = {}
-  for (const [name, property] of Object.entries<SchemaObject>(properties)) {
+  for (const name of Object.keys(properties)) {
     // Skip the internal properties for Objection's #id and #ref references
     // that Dito.js adds to all models, see `definitions/properties.js`.
     const isGraphReferenceProperty = (
@@ -112,8 +113,9 @@ async function collectModelTables(
     )
     if (isGraphReferenceProperty) continue
     const column = adapter.normalizeIdentifier(name)
+    // `getProperty()` infers the types of `variants` and `union`:
+    const property: SchemaObject = modelClass.getProperty(name)!
     let {
-      description,
       type,
       specificType,
       unsigned,
@@ -126,14 +128,9 @@ async function collectModelTables(
       index,
       default: _default
     } = property
-    // Properties that reference definitions take their type from them:
-    type ??= getReferencedType(properties, property.$ref)
     // Properties of model types hold their models as JSON:
     const knexType = typeToKnex[type] || (adapter.models[type] ? 'json' : type)
     if (!computed) {
-      if (description) {
-        statements.push(`// ${description.replace(/\s{2,}/g, ' ').trim()}`)
-      }
       if (isString(unique)) {
         // To declare composite foreign keys as unique, you can give each
         // property the same string value in the `unique` keywords, e.g.:
@@ -280,41 +277,4 @@ function getTimestamp() {
     padDate(d.getMinutes()) +
     padDate(d.getSeconds())
   )
-}
-
-function getReferencedType(
-  properties: SchemaObject,
-  $ref: string | undefined
-): string | undefined {
-  if ($ref) {
-    const definition = findDefinition(properties, $ref)
-    // Definitions without a type, e.g. with only `properties`, hold objects:
-    return (
-      definition?.type ??
-      getReferencedType(properties, definition?.$ref) ??
-      'object'
-    )
-  }
-}
-
-function findDefinition(
-  schema: unknown,
-  $ref: string,
-  visited = new Set<object>()
-): SchemaObject | null {
-  if ((isObject(schema) || isArray(schema)) && !visited.has(schema)) {
-    visited.add(schema)
-    // Arrays hold no definitions:
-    const definition = (schema as SchemaObject).definitions?.[$ref]
-    if (definition) {
-      return definition
-    }
-    for (const value of Object.values(schema)) {
-      const definition = findDefinition(value, $ref, visited)
-      if (definition) {
-        return definition
-      }
-    }
-  }
-  return null
 }

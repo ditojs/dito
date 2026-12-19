@@ -88,7 +88,8 @@ hold `properties`, and arrays hold `items`. The admin validates them as the
 server does, so the same properties can describe the model and the form,
 except that required arrays need one item, see
 [Types and limits of fields](./validation.md#types-and-limits-of-fields).
-Other types and formats, and `definitions` and `$ref`, aren't supported yet:
+Other types and formats, and `variants`, `union`, `tuple`, `keys` and
+`values`, aren't supported yet:
 properties with them throw when the form is set up.
 
 The admin's own keywords go into the same objects:

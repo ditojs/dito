@@ -14,10 +14,11 @@ export function getRecordId(model: typeof Model, id: Id) {
   const missing: ValidationIssue[] = []
   for (const name of model.getIdPropertyArray()) {
     const value = reference[name]
+    const type = model.getProperty(name)?.type
     if (value === undefined) {
       missing.push({ path: [name], message: 'is required', code: 'custom' })
     } else if (
-      ['integer', 'number'].includes(model.getProperty(name)?.type) &&
+      (type === 'integer' || type === 'number') &&
       typeof value === 'string' &&
       /^-?\d+(\.\d+)?$/.test(value)
     ) {

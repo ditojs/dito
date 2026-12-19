@@ -73,7 +73,7 @@ export default {
   in development.
 - `log`: `log.errors` controls how errors are logged, see
   [Errors](errors.md#logging), and `log.silent` turns off the logging of the
-  adapter. SQL, and the JSON schemas and relation mappings that Dito.js builds
+  adapter. SQL, and the schemas and relation mappings that Dito.js builds
   from the model definitions, are logged with the [`log` option of the
   adapter](../../api/server/adapter.md#log). See
   [`config.log`](../../api/server/application.md#configlog).

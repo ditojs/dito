@@ -6,7 +6,6 @@ import type { Id } from '../models/Model.ts'
 import type { Model } from '../models/Model.types.ts'
 import type { GraphWriteOptions } from './QueryBuilder.ts'
 import type { Shape } from '../shapes.ts'
-import type { Schema } from '../schema/Schema.types.ts'
 import type { OrArrayOf } from '../types.ts'
 
 export type Page<$Model extends Model = Model> = {
