@@ -14,9 +14,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  update:
+  playwright-image:
     if: ${{ contains(github.event.pull_request.labels.*.name, 'update screenshots') }}
     runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.version.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/package.json
+      - id: version
+        run: >-
+          echo "image=mcr.microsoft.com/playwright:v$(node -p "require('./tests/package.json').devDependencies['@playwright/test'].replace(/^[^\d]+/, '')")-noble"
+          >> "$GITHUB_OUTPUT"
+
+  update:
+    needs: playwright-image
+    if: ${{ contains(github.event.pull_request.labels.*.name, 'update screenshots') }}
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ needs.playwright-image.outputs.image }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -24,9 +41,11 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm build
-      - run: pnpm --filter @ditojs/tests screenshots --update-snapshots
+      - run: >-
+          pnpm --filter @ditojs/tests exec env NODE_OPTIONS=
+          playwright test --project=screenshots --update-snapshots
       - id: baselines
         run: |
           git ls-files --modified --others --exclude-standard \

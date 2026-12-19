@@ -40,7 +40,13 @@ export function defineAdminViteConfig({
       (viewsDirectory ??= path
         .join(fs.realpathSync(root), 'views', path.sep)
         .replaceAll(path.sep, '/'))
-    const linkedSources = isDevelopment ? getLinkedSources(root) : null
+    // Resolve linked packages to their sources only when Node itself loaded
+    // this module from source (`--conditions=@ditojs/source`), so running
+    // against built packages serves the built admin and UI bundles too:
+    const linkedSources =
+      isDevelopment && import.meta.url.endsWith('.ts')
+        ? getLinkedSources(root)
+        : null
 
     return mergeConfig(
       {
