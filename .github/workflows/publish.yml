@@ -33,9 +33,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm lint
-      # Publishes the versions that aren't on npm yet. pnpm retries a failed
-      # provenance signature with a new one, where lerna's sigstore client
-      # sends the same Rekor entry again and fails on its 409 conflict.
+      # Publishes the versions that aren't on npm yet.
       - run: pnpm -r publish --no-git-checks
 
   # Creates the GitHub release of the tag, or updates its notes when rerun,

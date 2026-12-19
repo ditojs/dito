@@ -103,10 +103,11 @@ Here a brief description of each script's purpose:
 Releases are versioned locally and published to npm by GitHub Actions:
 
 ```sh
-pnpm release patch # or minor, major
+pnpm release patch # or minor, major, or a version like 8.1.0
 ```
 
-This runs `lerna version`, which bumps the versions of all packages, commits
+This runs [`scripts/release.ts`](scripts/release.ts), which sets the version in
+the root `package.json` and in all packages, collects the changelog, commits
 them as `vX.Y.Z`, tags the commit and pushes both. The pushed tag starts the
 [Publish workflow](.github/workflows/publish.yml), which builds the packages and
 publishes them through npm's trusted publishing, without npm tokens or
@@ -117,7 +118,7 @@ creates the GitHub release of the tag, with the version's section of
 `CHANGELOG.md` as its notes, so the section needs to be named after the version
 before releasing.
 
-All packages are always released together, also the ones that didn't change
-(`forcePublish` in `lerna.json`), so their versions stay in sync and each
-package's trusted publisher on npm is used with every release: npm lets
-trusted publisher configurations that are never used expire.
+All packages are always released together, also the ones that didn't change,
+so their versions stay in sync and each package's trusted publisher on npm is
+used with every release: npm lets trusted publisher configurations that are
+never used expire.

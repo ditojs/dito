@@ -1,7 +1,7 @@
 // Collects the changelog entries of the unreleased changes, one file per change
 // in `changelog/unreleased/`, into a section of the new version at the top of
-// `CHANGELOG.md`, and deletes them. Run by the `version` script of `lerna
-// version`, after the version is bumped: `node scripts/changelog.ts`
+// `CHANGELOG.md`, and deletes them. Run by `scripts/release.ts`, after the
+// version is set: `node scripts/changelog.ts`
 //
 // Each file holds the entries of one change under the headings of their kind,
 // in the format of `CHANGELOG.md`, so that pull requests don't conflict:
@@ -30,7 +30,7 @@ const packages = [
   'build'
 ]
 
-const { version } = JSON.parse(fs.readFileSync('lerna.json', 'utf8'))
+const { version } = JSON.parse(fs.readFileSync('package.json', 'utf8'))
 const files = fs
   .readdirSync(folder)
   .filter(file => file.endsWith('.md') && file !== 'README.md')
