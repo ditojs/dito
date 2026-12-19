@@ -3,6 +3,33 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 8.1.0 (2026-12-20)
+
+### Behaviour changes
+
+- **server, auth, objection:** The peer dependency `hono` is `^4.13.27`, and
+  `objection` is `^4.4.6`.
+- **server, auth, objection:** The peer dependency `hono` is `^5.0.3`, so apps
+  update `hono` to 5. Apps that import from `hono` themselves check its
+  [migration guide](https://github.com/honojs/hono/blob/main/docs/MIGRATION.md).
+- **admin:** The peers require their latest versions, e.g. `vue-router`
+  `^5.7.6`, `vue` `^3.5.48` and the `@tiptap` packages `^3.35.3`.
+- **admin:** Its optional peer `hono` takes `^4.13.14 || ^5.0.3`.
+- **build:** `sass` is `^2.1.0`, which compiles the styles of apps' admins
+  unless they bring their own `sass` or `sass-embedded`. Sass 2 removes `/` as
+  division outside `calc()` (use `math.div()`), the global color functions
+  such as `lighten()`, `darken()` and `transparentize()` with their
+  `sass:color` equivalents, `@elseif` and `meta.feature-exists()`, see its
+  [changelog](https://github.com/sass/dart-sass/blob/main/CHANGELOG.md#200).
+
+### Fixes
+
+- **objection:** Assets whose file content is replaced store its new `size`
+  also without `readDimensions` or `readColorProfile`, so files that reuse
+  the asset no longer take the old one.
+- **objection:** A controller's `resolveId` runs once per request, also for
+  record actions with an `authorize` function, which called it twice.
+
 ## 8.0.0 (2026-12-19)
 
 ### Behaviour changes
