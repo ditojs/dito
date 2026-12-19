@@ -80,8 +80,8 @@ another key than `id`.
 
 Options only need the keys they show and relate by, so load them through a
 narrow shape of the model, instead of the full items, and expose it on a
-controller action such as `'get options': { find: 'options' }` so the admin
-can load it from `authors/options`:
+controller action such as `'get options': defineListAction('options')` so the
+admin can load it from `authors/options`:
 
 ```js
 // src/server/models/Author.js
@@ -118,10 +118,11 @@ genres: {
 ```
 
 The controller declares such a list with `defineListAction()`, see
-[List actions](../server/controllers.md#list-actions). `url` is resolved against the API's URL,
-unlike `resource`, which resolves relative to the nearest form or list, see
-[Buttons](./buttons.md#click-handlers). `cache: 'global'` keeps the response
-for the session, `cache: 'local'` while the form is shown.
+[List actions](../server/controllers.md#list-actions). `url` is resolved
+against the API's URL, unlike `resource`, which resolves relative to the
+nearest form or list, see [Buttons](./buttons.md#click-handlers).
+`cache: 'global'` keeps the response for the session, `cache: 'local'` while
+the form is shown.
 
 Options can also come from the data being edited, with `options.dataPath`:
 
@@ -217,9 +218,8 @@ cover: {
 ```
 
 On the server, the model's `assets` name the storage of the field, and
-`defineUploads()` routes its uploads, see
-[Storages](../server/storages.md). Saving waits for
-running uploads.
+`uploads` of its model controller routes its uploads, see
+[Uploads](../server/controllers.md#uploads). Saving waits for running uploads.
 
 ## Derived values
 

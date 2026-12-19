@@ -4,7 +4,7 @@ Dito.js Server builds a REST API out of declarations. You describe your data as
 model classes, and controllers turn them into routes. The models check the data
 that comes in and save it to the database.
 
-The server consists of four packages:
+The server consists of five packages:
 
 | Package             | What it is for                                                                                                                                                               |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -12,6 +12,7 @@ The server consists of four packages:
 | `@ditojs/server`    | Controllers and actions, the API that routes them, and the HTTP server.                                                                                                      |
 | `@ditojs/objection` | The models with their queries and validation, their controllers, uploads to the storages, the adapter that runs the actions of an API on the models, and the `dito` command. |
 | `@ditojs/auth`      | Users who log in, and their sessions.                                                                                                                                        |
+| `@ditojs/schema`    | The keywords of the schemas of model properties, and their conversion to Zod schemas, which `@ditojs/objection` uses.                                                        |
 
 They build on these libraries:
 
@@ -290,7 +291,10 @@ configuration, the others the adapter. Add them to the scripts of your
     "db:unlock": "dito db:unlock config/index.js",
     "db:seed": "dito db:seed src/server/adapter.js",
     "db:create_migration": "dito db:create_migration src/server/adapter.js",
-    "db:list_asset_config": "dito db:list_asset_config src/server/adapter.js"
+    "db:list_asset_config": "dito db:list_asset_config src/server/adapter.js",
+    "db:recount_assets": "dito db:recount_assets src/server/adapter.js",
+    "db:find_orphaned_files": "dito db:find_orphaned_files src/server/adapter.js",
+    "db:delete_expired_records": "dito db:delete_expired_records src/server/adapter.js"
   }
 }
 ```

@@ -190,7 +190,7 @@ gap: { type: 'spacer', width: '1/3' }
 
 ## Compact and wide
 
-`compact: true` reduces the spacing of a view, form or section, and
+`compact: true` reduces the spacing of a section or an inlined form, and
 `wide: true` widens the content area of views and forms.
 
 ## Menu and sidebar

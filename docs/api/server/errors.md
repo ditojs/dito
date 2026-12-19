@@ -9,9 +9,10 @@ The errors of `@ditojs/app` (`ResponseError`, `AssetError`,
 `AuthenticationError`, `AuthorizationError`, `NotFoundError`,
 `NotImplementedError` and `ValidationError`) and `@ditojs/objection`
 (`DatabaseError`, `GraphError`, `ModelError`, `QueryBuilderError` and
-`RelationError`) extend `ResponseError`. In an API with the adapter
-of `createObjectionAdapter(app)`, they respond with their `status`, and with
-their message and data as JSON. A model validation error, e.g. for an empty
+`RelationError`) extend `ResponseError`. In an API, they respond with their
+`status`, and with their message and data as JSON: `@ditojs/server` converts
+them, and the adapter of `createObjectionAdapter(app)` the errors of the
+database. A model validation error, e.g. for an empty
 `title`:
 
 ```json
@@ -241,15 +242,16 @@ new RelationError(error?)
 new ValidationError(error?)
 ```
 
-400. Failed validation of the parameters of filters, and of the passwords of
-     users. Models throw the error of
+400. Invalid data that the app's own code reports. Dito.js throws it only for
+     a `hash` that untrusted data sets on a user, with the type
+     `'BodyValidation'`. Models, filters and actions throw the error of
      [`createValidationError()`](controllers.md#createvalidationerror) instead,
      see [Model validation](validation.md#errors). With `data`:
 
-| Property | Description                                                      |
-| -------- | ---------------------------------------------------------------- |
-| `type`   | `'ModelValidation'`, `'FilterValidation'` or `'BodyValidation'`. |
-| `errors` | Errors by data path (not for `'BodyValidation'`).                |
+| Property | Description                                  |
+| -------- | -------------------------------------------- |
+| `type`   | What was validated, e.g. `'BodyValidation'`. |
+| `errors` | Errors by data path.                         |
 
 #### Example
 
@@ -259,7 +261,7 @@ throw new ValidationError({
   message: 'The book is invalid',
   errors: {
     isbn: [
-      { message: 'needs to be an ISBN-13', keyword: 'isbn', params: {} }
+      { message: 'needs to be an ISBN-13', keyword: 'isbn' }
     ]
   }
 })

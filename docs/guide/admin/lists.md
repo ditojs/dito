@@ -77,7 +77,11 @@ books: {
   resource: 'books',
   scopes: {
     all: { label: 'All' },
-    published: { label: 'Published', defaultScope: true }
+    published: {
+      label: 'Published',
+      filter: { published: true },
+      defaultScope: true
+    }
   },
   filters: {
     title: { filter: 'text', operators: ['contains', 'starts-with'] },

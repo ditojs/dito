@@ -97,8 +97,8 @@ clicked, and to `undefined` when it's cancelled. `request()` resolves
 `resource` relative to the list's resource, here `POST books/import`, whose
 `data` schema validates the body before the handler receives it: invalid input
 responds with status 400 and its errors, which rejects the request and shows
-as an error notification. The dialog itself doesn't validate on submit, so the
-server's `data` schema is where the input is checked.
+as an error notification. The dialog validates its own fields on submit, but
+only the server's `data` schema checks the whole input.
 
 On `isRunning`, see
 [Buttons that wait for a dialog](../guide/admin/buttons.md#buttons-that-wait-for-a-dialog).

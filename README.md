@@ -39,7 +39,7 @@ dividing it into the following folder structure:
   - `src/server/models`: The place for the model classes.
   - `src/server/controllers`: The place for the controllers.
 - `src/admin`: This folder contains a declarations of all admin views and forms
-- `src/config`: The application configuration files.
+- `config`: The application configuration files.
 - `migrations`: The folder holding all migration files.
 - `seeds`: The folder holding all seeds files.
 
@@ -73,9 +73,10 @@ which a selection of predefined tasks are executed:
   "console": "dito console src/server/adapter.js",
   "db:seed": "dito db:seed src/server/adapter.js",
   "db:create_migration": "dito db:create_migration src/server/adapter.js",
-  "db:migrate": "dito db:migrate src/config/index.js",
-  "db:rollback": "dito db:rollback src/config/index.js",
-  "db:reset": "dito db:reset src/config/index.js"
+  "db:migrate": "dito db:migrate config/index.js",
+  "db:rollback": "dito db:rollback config/index.js",
+  "db:reset": "dito db:reset config/index.js",
+  "db:unlock": "dito db:unlock config/index.js"
 }
 ```
 
@@ -97,6 +98,8 @@ Here a brief description of each script's purpose:
 - `pnpm run db:reset`: Resets the database by rolling back all applied migrations,
   and then reapplying all available migrations.
   See [Migrations](docs/guide/server/database.md) for more information.
+- `pnpm run db:unlock`: Frees the lock of the migrations table after an aborted
+  migration.
 
 ## Releasing Dito.js
 

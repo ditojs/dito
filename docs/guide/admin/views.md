@@ -47,7 +47,7 @@ export const orders = {
     openOrders: {
       type: 'list',
       label: 'Open',
-      resource: { path: 'orders', query: { status: 'open' } },
+      resource: { path: 'orders', query: { filter: 'status:"open"' } },
       columns: ['number', 'customer', 'createdAt'],
       editable: true,
       form: () => import('../forms/order.js'),
@@ -56,7 +56,7 @@ export const orders = {
     shippedOrders: {
       type: 'list',
       label: 'Shipped',
-      resource: { path: 'orders', query: { status: 'shipped' } },
+      resource: { path: 'orders', query: { filter: 'status:"shipped"' } },
       columns: ['number', 'customer', 'createdAt'],
       editable: true,
       form: () => import('../forms/order.js'),
@@ -65,6 +65,9 @@ export const orders = {
   }
 }
 ```
+
+The controller of `orders` declares the `status` filter, see
+[Filters](../server/controllers.md#filters).
 
 The forms of such lists are routed under the view's path and the list's name,
 e.g. `/admin/orders/open-orders/12` (or `/admin/orders/openOrders/12` with

@@ -45,8 +45,8 @@ const adapter = createObjectionAdapter(app, { knex: config.knex, models })
 export default adapter
 ```
 
-It also takes the sessions and credentials of users, the cleanup of expired
-records and assets, and what it logs. The
+It also takes the formats of the models, the cleanup of expired records and
+assets, and what it logs. The
 [`Adapter` API](../../api/server/adapter.md) lists all options and methods.
 
 ## Lifecycle
@@ -103,7 +103,7 @@ await adapter.knex.destroy()
 ## Events
 
 The application is an asynchronous event emitter: `await app.emit()` waits for
-all listeners, which may be async. Besides the four lifecycle events above, it
+all listeners, which may be async. Besides the five lifecycle events above, it
 emits `'error'` with the errors of background work, e.g. failed file removals.
 The [API reference](../../api/server/application.md#events) lists the events.
 

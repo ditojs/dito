@@ -49,6 +49,8 @@ export class Book extends Model {
   }
 }
 
+// `uploads` reads the adapter of `Book`: define the controller once
+// `createObjectionAdapter()` has registered the model.
 export const books = defineModelController({
   model: Book,
   path: 'books',

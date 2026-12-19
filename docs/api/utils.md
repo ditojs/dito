@@ -16,7 +16,7 @@ entry point, `@ditojs/utils`, an ES module with TypeScript types.
 | [Arrays](#arrays)                             | `flatten()`, `shuffle()`                                                                                                                                                                                                                                                                                        |
 | [Objects](#objects)                           | `clone()`, `equals()`, `groupBy()`, `mapKeys()`, `mapValues()`, `mergeDeeply()`, `assignDeeply()`, `pick()`, `pickBy()`                                                                                                                                                                                         |
 | [Strings](#strings)                           | `camelize()`, `capitalize()`, `decamelize()`, `hyphenate()`, `underscore()`, `labelize()`, `deindent()`, `escapeRegExp()`, `getCommonPrefix()`, `getCommonOffset()`, `isAbsoluteUrl()`, `isUrl()`, `isDomain()`, `isHostname()`, `isEmail()`, `isCreditCard()`                                                  |
-| [Dates and numbers](#dates-and-numbers)       | `format()`, `formatDate()`, `defaultFormats`, `formatPlainDate()`, `parsePlainDate()`, `formatFileSize()`, `parseFileSize()`                                                                                                                                                                                    |
+| [Dates and numbers](#dates-and-numbers)       | `format()`, `formatDate()`, `defaultFormats`, `formatPlainDate()`, `parsePlainDate()`, `formatFileSize()`, `parseFileSize()`, `parseDuration()`                                                                                                                                                                 |
 | [Data paths](#data-paths)                     | `parseDataPath()`, `normalizeDataPath()`, `resolveDataPath()`, `getValueAtDataPath()`, `getEntriesAtDataPath()`, `setValueAtDataPath()`, `setEntriesAtDataPath()`                                                                                                                                               |
 | [HTML](#html)                                 | `html`, `isHtml()`, `asHtml()`, `escapeHtml()`, `stripHtml()`                                                                                                                                                                                                                                                   |
 | [Functions](#functions)                       | `deprecate()`, `toAsync()`, `toCallback()`, `toPromiseCallback()`                                                                                                                                                                                                                                               |
@@ -546,6 +546,23 @@ parseFileSize('1 MiB') // 1048576
 parseFileSize('1 MB', { base: 2 }) // 1048576
 ```
 
+### parseDuration()
+
+```js
+parseDuration(input)
+```
+
+Parses a duration in milliseconds, or as a string with units, into
+milliseconds. The units are `ms`, `s`, `m`, `h`, `d` and `w`, or their long
+forms like `'hours'`, and a string of a single amount without a unit is in
+milliseconds. Throws for anything else, also for negative numbers.
+
+```js
+parseDuration('24h') // 86400000
+parseDuration('1h30m') // 5400000
+parseDuration('2 days') // 172800000
+```
+
 ## Data paths
 
 ```js
@@ -1014,8 +1031,8 @@ class Book extends Priced(Model) {}
 class Ebook extends Priced(Book) {} // Priced(Book) returns Book
 ```
 
-The model mixins of `@ditojs/app`, e.g. `TimestampedMixin`, are made with
-`mixin()`.
+The model mixins of `@ditojs/objection`, e.g. `TimestampedMixin`, are made
+with `mixin()`.
 
 ### hasMixin()
 

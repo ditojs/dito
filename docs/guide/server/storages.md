@@ -231,14 +231,15 @@ them at the first run after them. Before removing a file, it checks that no
 data references it anymore, as writes that skip the model hooks, e.g. of
 scripts and seeds, don't count the references they add. To remove unused
 files right away, e.g. from an admin action, call
-`adapter.releaseUnusedAssets({ olderThan: 0 })`. `pnpm db:recount_assets` sets the
-counts to the references in the data again.
+`adapter.releaseUnusedAssets({ olderThan: 0 })`. `pnpm db:recount_assets`
+sets the counts to the references in the data again.
 
 Files that a storage holds without an asset record and without a reference,
 e.g. of uploads from before the asset model, are orphaned.
 `pnpm db:find_orphaned_files` lists the ones older than a day, and removes
-them with `--remove`. It counts every file in the storage's folder or bucket,
-also the ones of other apps that share it, so check the list before removing.
+them with `--remove`. It only counts files with the keys that Dito.js
+generates, but also those of other apps that share the storage's folder or
+bucket, so check the list before removing.
 See
 [`adapter.findOrphanedFiles()`](../../api/server/adapter.md#findorphanedfiles).
 

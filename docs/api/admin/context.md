@@ -322,7 +322,7 @@ The top-level views.
 ### flattenedViews
 
 ```ts
-context.flattenedViews: Record<string, ViewSchema>
+context.flattenedViews: Record<string, ViewSchema | PageSchema>
 ```
 
 All views, including the ones inside menus, by name.
@@ -353,8 +353,9 @@ as `item`. The buttons of lists describe the item that holds the list; in the
 filters panel of a list, `item` is the filters' data and `parentItem` the item
 that holds the list. The `onClick()`, `onSuccess()` and `onError()` of a
 submit button get the same context. Validation evaluates `if` with the same
-contexts as rendering. In the callbacks of the files of uploads, `item` is the
-array of files and `itemIndex` is `null`.
+contexts as rendering. In the callbacks of the files of uploads with
+`multiple: true`, `item` is the array of files and `itemIndex` is `null`. Those
+of single files get the context of the field.
 
 ## Callback and event properties
 
@@ -727,9 +728,9 @@ to its defaults.
 
 #### Parameters
 
-| Name           | Type     | Description                     |
-| -------------- | -------- | ------------------------------- |
-| `options.data` | `object` | The new data. Defaults to `{}`. |
+| Name   | Type     | Description                     |
+| ------ | -------- | ------------------------------- |
+| `data` | `object` | The new data. Defaults to `{}`. |
 
 #### Return value
 
@@ -867,7 +868,7 @@ Also available outside of schemas as `admin.context.showDialog()`, see
 | `options.settings.minDuration`  | `number`              | The time in milliseconds that the dialog stays visible at least, when it's submitted right after it opened, e.g. by a password manager. Defaults to `0`. |
 
 Submitting validates the data first, like forms do. Escape cancels dialogs
-that have a `cancel` button or no buttons.
+that have a `cancel` button or at most one button.
 
 #### Return value
 
@@ -909,10 +910,10 @@ button to confirm.
 
 #### Parameters
 
-| Name             | Type         | Description                                                                                                                                   |
-| ---------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `message`        | `TextOrHtml` | Text, whose line breaks are kept, or `html`, see [Text and HTML](./schemas.md#text-and-html). Its text is the accessible label of the dialog. |
-| `options.action` | `string`     | The text of the button to confirm. Defaults to `'OK'`.                                                                                        |
+| Name             | Type             | Description                                                                                                                                   |
+| ---------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message`        | `string \| Html` | Text, whose line breaks are kept, or `html`, see [Text and HTML](./schemas.md#text-and-html). Its text is the accessible label of the dialog. |
+| `options.action` | `string`         | The text of the button to confirm. Defaults to `'OK'`.                                                                                        |
 
 #### Return value
 
@@ -941,12 +942,12 @@ it isn't required.
 
 #### Parameters
 
-| Name             | Type         | Description                                                                                                                                                 |
-| ---------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `message`        | `TextOrHtml` | Text, whose line breaks are kept, or `html`, see [Text and HTML](./schemas.md#text-and-html). Its text is the accessible label of the dialog and the field. |
-| `options.action` | `string`     | The text of the button to submit. Defaults to `'OK'`.                                                                                                       |
-| `options.value`  | `any`        | The initial value of the field.                                                                                                                             |
-| `options.type`   | `string`     | The type of the field, any type of field that holds a value, e.g. `'email'`, `'number'` or `'textarea'`. Defaults to `'text'`.                              |
+| Name             | Type             | Description                                                                                                                                                 |
+| ---------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message`        | `string \| Html` | Text, whose line breaks are kept, or `html`, see [Text and HTML](./schemas.md#text-and-html). Its text is the accessible label of the dialog and the field. |
+| `options.action` | `string`         | The text of the button to submit. Defaults to `'OK'`.                                                                                                       |
+| `options.value`  | `any`            | The initial value of the field.                                                                                                                             |
+| `options.type`   | `string`         | The type of the field, any type of field that holds a value, e.g. `'email'`, `'number'` or `'textarea'`. Defaults to `'text'`.                              |
 
 #### Return value
 
@@ -978,10 +979,10 @@ Shows the message in a dialog with a single button.
 
 #### Parameters
 
-| Name             | Type         | Description                                                                                                                                   |
-| ---------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `message`        | `TextOrHtml` | Text, whose line breaks are kept, or `html`, see [Text and HTML](./schemas.md#text-and-html). Its text is the accessible label of the dialog. |
-| `options.action` | `string`     | The text of the button. Defaults to `'OK'`.                                                                                                   |
+| Name             | Type             | Description                                                                                                                                   |
+| ---------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message`        | `string \| Html` | Text, whose line breaks are kept, or `html`, see [Text and HTML](./schemas.md#text-and-html). Its text is the accessible label of the dialog. |
+| `options.action` | `string`         | The text of the button. Defaults to `'OK'`.                                                                                                   |
 
 #### Return value
 
@@ -1009,13 +1010,13 @@ of button and form events, calling it suppresses dito's own notification.
 
 #### Parameters
 
-| Name               | Type                                            | Description                                                                                                                                                 |
-| ------------------ | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options.type`     | `'info' \| 'success' \| 'warning' \| 'error'`   | Defaults to `'info'`.                                                                                                                                       |
-| `options.title`    | `string`                                        | The heading. Defaults to a label for `type`.                                                                                                                |
-| `options.text`     | `TextOrHtml \| (TextOrHtml \| false \| null)[]` | Text or `html`, see [Text and HTML](./schemas.md#text-and-html). Each entry is a paragraph, newlines in text become `<br>`, `false` and `null` are skipped. |
-| `options.error`    | `unknown`                                       | The original error, logged to the console for `type: 'error'`.                                                                                              |
-| `options.duration` | `number`                                        | Milliseconds to show it, `0` for sticky. Defaults to a duration from the length of the content, see [`api.notifications`](./admin.md#apiconfig).            |
+| Name               | Type                                                    | Description                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options.type`     | `'info' \| 'success' \| 'warning' \| 'error'`           | Defaults to `'info'`.                                                                                                                                       |
+| `options.title`    | `string`                                                | The heading. Defaults to a label for `type`.                                                                                                                |
+| `options.text`     | `string \| Html \| (string \| Html \| false \| null)[]` | Text or `html`, see [Text and HTML](./schemas.md#text-and-html). Each entry is a paragraph, newlines in text become `<br>`, `false` and `null` are skipped. |
+| `options.error`    | `unknown`                                               | The original error, logged to the console for `type: 'error'`.                                                                                              |
+| `options.duration` | `number`                                                | Milliseconds to show it, `0` for sticky. Defaults to a duration from the length of the content, see [`api.notifications`](./admin.md#apiconfig).            |
 
 Notifications are `reka-ui` toasts: they pause while hovered or focused, and
 close on a click. Each is a `.dito-notification` with a modifier of its type,

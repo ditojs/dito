@@ -52,6 +52,7 @@ From these definitions, Dito.js builds:
   [filters](controllers.md#filters) they accept.
 
 The other definitions are `schema` (see
+[`static schema`](../../api/server/model.md#static-schema)), `validate()` (see
 [Validation](validation.md#validating-a-whole-model)), `hooks` (see
 [Hooks](#hooks)), `assets` (see
 [Storages and assets](storages.md#asset-properties)) and `options`, which
@@ -112,8 +113,9 @@ The schemas are plain objects of Dito.js keywords, from
 [`@ditojs/schema`](../../api/server/validation.md). Checks like `minLength`,
 `pattern`, `enum` or `maximum` keep their names from JSON Schema. Besides the
 JSON types, `type` takes `'text'`, `'date'`, `'datetime'`, `'timestamp'`,
-`'color'`, `'buffer'`, `'asset'` (a [file object](storages.md#file-objects)), and the name of a model
-for that model's JSON data. Dito.js' own keywords include `required`,
+`'color'`, `'password'`, `'buffer'`, `'asset'` (a
+[file object](storages.md#file-objects)), and the name of a model for that
+model's JSON data. Dito.js' own keywords include `required`,
 `nullable`, `primary`, `unique`, `hidden` and `computed`. The
 [`Model` API](../../api/server/model.md#static-properties) lists every type
 and keyword; [Database](database.md#creating-migrations-from-models) lists the
@@ -157,11 +159,11 @@ static properties = {
 
 ### Unknown properties
 
-Objects with `properties` don't accept other properties: inserting a book with
-a property that isn't defined fails validation. Set `values: true` next to
+Objects with `properties` don't accept other properties: inserting a book with a
+property that isn't defined fails validation. Set `values: true` next to
 `properties` to accept other properties, or `values` to a schema to validate
-them. [Objects](../../api/server/validation.md#objects) lists the forms of
-objects.
+them, for a model in its `static schema`.
+[Objects](../../api/server/validation.md#objects) lists the forms of objects.
 
 Data stored earlier can still hold properties that were removed from a schema
 since. Saving it fails validation, so declare the properties that code writes.
@@ -357,8 +359,8 @@ and in `type` are found. Without it, relations are left out.
 
 - `required: true` makes a property required, others are optional.
   `nullable: true` adds `null`.
-- `'string'`, `'text'` and `'color'` are strings, `'number'` and `'integer'`
-  numbers, `'boolean'` booleans.
+- `'string'`, `'text'`, `'color'` and `'password'` are strings, `'number'`
+  and `'integer'` numbers, `'boolean'` booleans.
 - `'date'`, `'datetime'` and `'timestamp'` are `Date` objects, as models read
   them. Computed ones and those nested in objects and arrays are strings.
 - Objects with `properties`, maps with `values` and `keys`, and arrays with
@@ -368,8 +370,8 @@ and in `type` are found. Without it, relations are left out.
   returns, `union`, `variants` and lists of types a union.
 - Computed properties are `readonly`. Hidden properties are left out of
   `SerializedModel`, the type of their JSON data.
-- `'buffer'` is a `Buffer`. Other types, e.g. `'asset'`, are `unknown`: declare them in the interface,
-  e.g. `cover?: AssetFile`.
+- `'buffer'` is a `Buffer`, `'asset'` an `AssetFileObject` and `'null'`
+  `null`.
 - `belongsTo`, `hasOne` and `hasOneThrough` relations are `M | null`,
   `hasMany` and `manyToMany` relations `M[]`. Relations are optional, as they
   are only present when loaded.

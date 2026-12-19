@@ -105,7 +105,8 @@ returns a function that Vite calls with its mode: `vite build` builds the
 admin for production, and `createAdmin()` serves its sources for development.
 To build the admin, run `vite build --config admin.vite.config.js`. The build
 puts the views into a file of their own below `views`, which `authorize`
-protects, so keep the views in the `views` folder of `root`.
+protects, so keep the views in the `views` folder of `root`. See
+[Server and Vite](../../api/admin/server.md) for all options.
 
 ## The admin entry
 
@@ -225,4 +226,5 @@ receive the context too, see [Events](./events.md).
 - [Forms with properties and widgets](./widgets.md): forms in Vue templates.
 - [Custom types](./custom-types.md): your own components and type defaults.
 
-Upgrading from Dito.js 3.x: see [Upgrading to 4.x](../../upgrading-to-4.x.md).
+Upgrading from Dito.js 7.x: see [Upgrading to 8.x](../../upgrading-to-8.x.md).
+The [API reference](../../api/index.md) links the guides of earlier versions.

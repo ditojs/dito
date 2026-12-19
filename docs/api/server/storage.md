@@ -259,8 +259,9 @@ const files = await storage.listFiles()
 Lists all files in the storage with the time of their last change, to find
 orphaned files with
 [`adapter.findOrphanedFiles()`](adapter.md#findorphanedfiles). Returns
-`Promise<{ key: string, lastModified: Date }[]>`, or `undefined` for storages
-that don't implement `_listFiles()`.
+`Promise<{ key: string, lastModified: Date }[]>`. Throws an
+[`AssetError`](errors.md#asseterror) for storages that don't implement
+`_listFiles()`.
 
 ### getFilePath()
 
@@ -410,7 +411,7 @@ _Hooks._ The public methods delegate to these:
 | `_getFileUrl(file)`    | `getFileUrl()`, `addFile()`, uploads |
 
 Uploads need a multer storage engine in `this.storage`, created in
-`initialize()`. `_getUrl(...parts)` and `_getPath(...parts)` resolve parts
+`setup()`. `_getUrl(...parts)` and `_getPath(...parts)` resolve parts
 against `url` and `path`.
 
 ## AssetFile

@@ -107,8 +107,10 @@ The admin's own keywords go into the same objects:
 | `orderKey`, `idKey`                      | The order and id keys of the items of arrays, as in lists.                                                       |
 | `forms`                                  | The forms of the items of arrays of several kinds, by their `type`, see [Lists and objects](#lists-and-objects). |
 
-Every keyword may be a function of the [context](./context.md), e.g.
-`required: ({ item }) => item.isPublished`.
+The keywords of checks and values, such as `required`, `maxLength`,
+`nullable`, `default`, `exclude` and `trim`, may be functions of the
+[context](./context.md), e.g. `required: ({ item }) => item.isPublished`. Those
+of the structure, such as `type`, `properties`, `items` and `forms`, may not.
 
 Values without a `default` start with the empty value of their type: `''`
 for strings, `false` for booleans, `[]` for arrays, `{}` with the defaults of

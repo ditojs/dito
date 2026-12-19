@@ -6,7 +6,9 @@ schemas then use like the built-in types.
 
 The admin's own components are internal and not meant to be imported, except
 `DitoSchemaField` and `DitoPane`, which place fields in custom layouts, see
-[Laying out fields](#laying-out-fields). Build custom components with plain
+[Laying out fields](#laying-out-fields), `DitoSchemaForm` of
+[forms in pages](./views.md#forms-in-pages), and the [widgets](./widgets.md) of
+forms with properties. Build custom components with plain
 Vue and the public components of [`@ditojs/ui`](../../api/ui.md), e.g.
 `DitoProgress` for the progress of a background job.
 
@@ -263,7 +265,8 @@ const context = useDitoContext()
 </template>
 ```
 
-- Forms with `component` need `fields`, all fields come from the schema.
+- Forms with `component` need `fields`, all fields come from the schema, or
+  `properties`, laid out with [widgets](./widgets.md).
 - Fields that the layout doesn't place still validate, and then block saving
   without showing their errors.
 - `width` applies where the parent element of a field is a flex row, like the

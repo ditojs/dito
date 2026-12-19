@@ -5,8 +5,8 @@ Controllers map HTTP routes to actions. Two packages define and serve them:
 | Package                                    | Exports                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`@ditojs/server`](#ditojsserver)          | [`createHono()`](#createhono), [`createApi()`](#createapi), [`defineController()`](#definecontroller), [`defineMixin()`](#definemixin), [`defineAction()`](#defineaction), [`isAuthorized()`](#isauthorized), [`afterCommit()`](#aftercommit), [`sendFile()`](#sendfile), [`HttpError`](#httperror), [`createValidationError()`](#createvalidationerror) |
-| [`@ditojs/server/node`](#ditojsservernode) | [`serve()`](#serve), [`getClientAddress()`](#getclientaddress)                                                                                                                                                                                                                                                                                           |
-| [`@ditojs/objection`](#ditojsobjection)    | [`createObjectionAdapter()`](#createobjectionadapter), [`defineModelController()`](#definemodelcontroller), [`defineUploads()`](#defineuploads)                                                                                                                                                                                                          |
+| [`@ditojs/server/node`](#ditojsservernode) | [`serve()`](#serve), [`startServices()`](#startservices), [`getClientAddress()`](#getclientaddress)                                                                                                                                                                                                                                                      |
+| [`@ditojs/objection`](#ditojsobjection)    | [`createObjectionAdapter()`](#createobjectionadapter), [`defineModelController()`](#definemodelcontroller), [`defineListAction()`](#lists), [`defineFilter()`, `defineTextFilter()`, `defineDateRangeFilter()`](#filters), [`defineUploads()`](#defineuploads)                                                                                           |
 
 The users of an API come from `@ditojs/auth`, see [Auth](./auth.md). The
 [Controllers guide](../../guide/server/controllers.md) explains how to use all
@@ -523,7 +523,7 @@ once its work is done, as the database may close right after it.
 ## @ditojs/server/node
 
 ```js
-import { serve, getClientAddress } from '@ditojs/server/node'
+import { serve, startServices, getClientAddress } from '@ditojs/server/node'
 ```
 
 Needs `@hono/node-server`, an optional peer dependency of `@ditojs/server`.
@@ -550,6 +550,17 @@ stops it, waits for its open requests, then stops the services. It resolves
 once all have stopped, and rejects when the timeout is reached or services
 fail to stop.
 
+## startServices()
+
+```js
+const stopServices = await startServices(services)
+```
+
+Starts the [services](#service) in order, as `serve()` does, for servers of
+your own. When one fails to start, it stops those before it and throws.
+Returns `Promise<() => Promise<void>>`: the function stops the services in
+reverse order, and throws an `AggregateError` when some fail to stop.
+
 ## getClientAddress()
 
 ```js
@@ -565,15 +576,20 @@ Returns `string | undefined`.
 ```js
 import {
   createObjectionAdapter,
+  defineDateRangeFilter,
+  defineFilter,
+  defineListAction,
   defineModelController,
+  defineTextFilter,
   defineUploads
 } from '@ditojs/objection'
 ```
 
 Runs the [models](model.md) of an [`Application`](application.md) on
 `@ditojs/server`. It exports the types of its definitions too:
-`ModelControllerDefinition`, `RelationDefinition`, `UploadDefinition`, and
-`Filter` with the `FilterWhere` of its `where` function.
+`ModelControllerDefinition`, `RelationDefinition`, `UploadDefinition`,
+`ListOptions`, `RecordOptions`, and `Filter` with the `FilterWhere` of its
+`where` function.
 
 ## createObjectionAdapter()
 
@@ -586,11 +602,11 @@ of `app`, with its knex, formats and asset records, see [Adapter](adapter.md)
 for its options and methods. The same adapter stores the users, sessions and
 credentials of `createUsers()`, see [Auth](./auth.md).
 
-| Part          | Description                                                                                                                                                                                                                                                |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `connect`     | Sets `database` to `adapter.knex`, for `Model.query(database)`.                                                                                                                                                                                            |
-| `transact`    | Runs transacted actions in a transaction of `adapter.knex`, and sets `database` to it. Code that runs deeper also finds it as `app.requestLocals.transaction`.                                                                                             |
-| `toHttpError` | Converts the [`ResponseError`](errors.md#responseerror) classes of `@ditojs/app` and the errors of the database to responses with their status and data, such as 409 for violated constraints. Errors that aren't exposed keep their message from clients. |
+| Part          | Description                                                                                                                                                                                                                                                                              |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connect`     | Sets `database` to `adapter.knex`, for `Model.query(database)`.                                                                                                                                                                                                                          |
+| `transact`    | Runs transacted actions in a transaction of `adapter.knex`, and sets `database` to it. Code that runs deeper also finds it as `app.requestLocals.transaction`.                                                                                                                           |
+| `toHttpError` | Converts the errors of the database to responses with their status and data, such as 409 for violated constraints. Errors that aren't exposed keep their message from clients. `@ditojs/server` converts the [`ResponseError`](errors.md#responseerror) classes of `@ditojs/app` itself. |
 
 ## defineModelController()
 
@@ -602,17 +618,17 @@ Creates the controller of a model. Returns `ControllerDefinition`. The
 definition, `ModelControllerDefinition`, takes the keys of
 [`defineController()`](#definecontroller) and these:
 
-| Key         | Type                                              | Default          | Description                                                                                                                                                                                                                                                   |
-| ----------- | ------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model`     | `typeof Model`                                    |                  | The [model](model.md). Required.                                                                                                                                                                                                                              |
-| `find`      | `Shape \| string \| (context) => Shape \| string` |                  | [What all actions find and load](#shapes), as data or by the request. Record actions respond with 404 for the records that its `where` leaves out, and saves that leave their record outside of it respond with 404 and roll back.                            |
-| `filters`   | `Record<string, Filter>`                          |                  | The [filters](../../guide/server/controllers.md#filters) that the `filter` query parameter may use: schemas, or the results of `defineFilter()`, `defineTextFilter()` and `defineDateRangeFilter()`.                                                          |
-| `maxRows`   | `number`                                          | `1000`           | The most rows that a list answers. Longer lists respond with 400 and need a `range` within it. `Infinity` lifts the limit.                                                                                                                                    |
-| `graph`     | `boolean`                                         | `false`          | `post` and `patch :id` also save the related records in the body, with the [graph methods](query-builder.md#graph-methods).                                                                                                                                   |
-| `delta`     | `boolean`                                         |                  | Whether `patch :id` takes [deltas](#deltas), if the model has a version. An action setting: `'patch :id': { delta: false }` turns it off for a handler that reads the whole record.                                                                           |
-| `resolveId` | `(context) => unknown`                            | `({ id }) => id` | Resolves the id of a record action before it is validated, for aliases such as `self`. It gets the `RequestContext` with `id` as sent and `model`, and may be asynchronous. Mixins can set it too: the last layer that has it resolves the ids.               |
-| `relations` | `Record<string, RelationDefinition>`              |                  | Routes the related records of each record, see [Relations](#relations).                                                                                                                                                                                       |
-| `uploads`   | `boolean \| Record<string, boolean \| object>`    | `false`          | Routes upload actions for the model's [`assets`](model.md#static-assets): `true` for all of them, or an object with the same keys as `model.assets` (data paths, wildcards included) mapping to `true` or overrides of `maxSize`, `maxFiles` and `authorize`. |
+| Key         | Type                                              | Default          | Description                                                                                                                                                                                                                                                                                                                                                 |
+| ----------- | ------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`     | `typeof Model`                                    |                  | The [model](model.md). Required.                                                                                                                                                                                                                                                                                                                            |
+| `find`      | `Shape \| string \| (context) => Shape \| string` |                  | [What all actions find and load](#shapes), as data or by the request. Record actions respond with 404 for the records that its `where` leaves out, and saves that leave their record outside of it respond with 404 and roll back.                                                                                                                          |
+| `filters`   | `Record<string, Filter>`                          |                  | The [filters](#filters) that the `filter` query parameter may use: schemas, or the results of `defineFilter()`, `defineTextFilter()` and `defineDateRangeFilter()`.                                                                                                                                                                                         |
+| `maxRows`   | `number`                                          | `1000`           | The most rows that a list answers. Longer lists respond with 400 and need a `range` within it. `Infinity` lifts the limit.                                                                                                                                                                                                                                  |
+| `graph`     | `boolean`                                         | `false`          | `post` and `patch :id` also save the related records in the body, with the [graph methods](query-builder.md#graph-methods).                                                                                                                                                                                                                                 |
+| `delta`     | `boolean`                                         |                  | Whether `patch :id` takes [deltas](#deltas), if the model has a version. An action setting: `'patch :id': { delta: false }` turns it off for a handler that reads the whole record.                                                                                                                                                                         |
+| `resolveId` | `(context) => unknown`                            | `({ id }) => id` | Resolves the id of a record action before it is validated, for aliases such as `self`. It gets the `RequestContext` with `id` as sent and `model`, and may be asynchronous. Mixins can set it too: the last layer that has it resolves the ids.                                                                                                             |
+| `relations` | `Record<string, RelationDefinition>`              |                  | Routes the related records of each record, see [Relations](#relations).                                                                                                                                                                                                                                                                                     |
+| `uploads`   | `boolean \| Record<string, boolean \| object>`    | `false`          | Routes upload actions for the model's [`assets`](model.md#static-assets): `true` for all of them, or an object with the same keys as `model.assets` (data paths, wildcards included) mapping to `true` or overrides of `maxSize`, `maxFiles` and `authorize`. Throws before [`createObjectionAdapter()`](#createobjectionadapter) has registered the model. |
 
 ### Default actions
 
@@ -719,6 +735,25 @@ const handler = defineListAction(options)
 `defineListAction()` declares an action that responds with
 `fetchRecords(options)`. Returns `Handler`.
 
+### Filters
+
+```js
+const filter = defineFilter({ schema, where })
+const filter = defineTextFilter(properties?)
+const filter = defineDateRangeFilter(property?)
+```
+
+`filters` maps the names of `filter=name:arguments` to a
+[Zod](https://zod.dev) schema, which compares the property of the name, or to
+a `Filter` of these functions. See
+[Filters](../../guide/server/controllers.md#filters) for the arguments.
+
+| Function                           | Description                                                                                                                                                                                                                                                                       |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defineFilter({ schema, where })`  | Validates the arguments with `schema`, and passes the result to `where`, a `FilterWhere`. It gets the `RequestContext` with `value` and `name`, and returns the values of properties or a function that adds to the query, or nothing to skip the filter. It may be asynchronous. |
+| `defineTextFilter(properties?)`    | The admin's `text` filter: `"text"`, or `"operator","text"` with `contains` (the default), `equals`, `starts-with` or `ends-with`, matching `%` and `_` literally and ignoring case. Matches the property of its name, or any of `properties`.                                    |
+| `defineDateRangeFilter(property?)` | The admin's `date-range` filter: `"from","to"`, ISO dates of which either may be empty. Compares the property of its name, or `property`.                                                                                                                                         |
+
 ### Record actions
 
 Actions whose path starts with `:id` address a record. The model controller
@@ -771,12 +806,11 @@ relations: {
 }
 ```
 
-Routes the records of the to-many relation `name` at
-`<path>/:parentId/<name>`, hyphenated by [`createApi()`](#createapi) unless
-`normalizePaths: false` is set. A `RelationDefinition`
-takes the keys of `defineModelController()` except `model`, `path` and
-`relations`, and is a model controller of the related model, with the same
-[default actions](#default-actions).
+Routes the records of the to-many relation `name` at `<path>/:parentId/<name>`,
+hyphenated by [`createApi()`](#createapi) unless `normalizePaths: false` is set.
+A `RelationDefinition` takes the keys of `defineModelController()` except
+`model`, `path`, `relations` and `uploads`, and is a model controller of the
+related model, with the same [default actions](#default-actions).
 
 - Without their own, relations use the `graph`, `delta` and `transacted` of
   their controller, but not its `find`.

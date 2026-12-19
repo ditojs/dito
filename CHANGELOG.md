@@ -41,9 +41,9 @@ version, see the upgrade guides in `docs/`.
 - **app:** `Application` and `useApp()` take no model type parameter (pass it
   to `createObjectionAdapter<Models>()`), and a `ResponseError` with status 500
   or above sends the generic status message unless it sets `expose: true`.
-- **app, objection:** Database, model, validation, asset, session, credential
-  and `log` settings (`sql`, `schema`, `relations`, `errors.sql` and
-  `errors.json`) move from `Application` to `createObjectionAdapter(app, options)`.
+- **app, objection:** Database, model, validation, asset and `log` settings
+  (`sql`, `schema`, `relations`, `errors.sql` and `errors.json`) move from
+  `Application` to `createObjectionAdapter(app, options)`.
   Models expose `Model.adapter`, and `defineUploads()` and the `dito` CLI take
   the adapter instead of the application, see
   [Packages](docs/upgrading-to-8.x.md#packages).
@@ -66,9 +66,8 @@ version, see the upgrade guides in `docs/`.
   [Keywords](docs/upgrading-to-8.x.md#keywords).
 - **objection:** Unknown keys fail with `must not contain the key "x"`, and
   `enum`s of one value with `must be "x"`.
-- **objection:** `Schema`, `SchemaType` and `ValidateResult` are exports of
-  `@ditojs/schema`, and `description` no longer becomes a comment in
-  migrations.
+- **objection:** `Schema` and `SchemaType` are exports of `@ditojs/schema`, and
+  `description` no longer becomes a comment in migrations.
 - **objection:** `static validate()` of models checks the whole model's data,
   in place of the `validate()` function of `static schema`, which throws on
   setup. See [Validation](docs/upgrading-to-8.x.md#validation).
@@ -103,37 +102,35 @@ version, see the upgrade guides in `docs/`.
 - **objection:** Models validate with Zod schemas instead of Ajv, throwing
   `HttpError` (400) with Zod issue codes; `validate()` receives
   `{ data, app, adapter, options }` and may be async, app formats use Zod
-  schemas in `createObjectionAdapter({ formats })`, unknown keywords, formats
-  and types throw on setup, and `Validator`, `compileJsonSchema()`,
-  `compileDitoSchema()`, `keywords` and `formats` are removed. See [Validation](docs/upgrading-to-8.x.md#validation).
+  schemas in `createObjectionAdapter(app, { formats })`, unknown keywords,
+  formats and types throw on setup, and `Validator`, `compileJsonSchema()`,
+  `compileDitoSchema()`, `keywords`, `formats` and `types` are removed. See
+  [Validation](docs/upgrading-to-8.x.md#validation).
 - **objection:** `patch: true` only makes top-level properties optional; nested
   JSON objects are replaced as whole values and must include their required
   properties.
 - **auth:** Locked TOTP and backup codes answer 429 with a `Retry-After` header
   instead of 400.
-- **auth:** `createUsers()` takes all options of the users: `session.model`
-  replaces `session.modelClass` of the adapter, `credentials: true` with a
-  model that uses `CredentialMixin` replaces
-  `authentication.credentials.modelClass`, and the options of
-  `users.defineActions()` move to `createUsers()`, see
-  [Users](docs/upgrading-to-8.x.md#users).
+- **auth:** `createUsers()` takes the options of the users that
+  `config.app.session` and `config.app.authentication` held: `session.model`
+  replaces `session.modelClass`, `credentials: true` with a model that uses
+  `CredentialMixin` replaces `authentication.credentials.modelClass`, and
+  `passwordReset` and `reconfirmAfter` replace those of `authentication`, see
+  [Middleware and configuration](docs/upgrading-to-8.x.md#middleware-and-configuration).
 - **admin:** `api.users` is only the path of the users controller, `'users'`
   by default, under which the admin requests the actions of
   `users.defineActions()` by their names; the resources of `login`, `logout`,
-  `capabilities` and `self` are gone. See
+  `session` and `self` are gone. The admin loads the user from `users/self` and
+  authentication features from `users/capabilities` instead of
+  `api.users.session` and `dito.authentication`, and `session.logout()`
+  resolves to `true` on any successful request. See
   [Admin](docs/upgrading-to-8.x.md#admin).
-- **admin:** The admin loads the user from `api.users.self` and authentication
-  features from `api.users.capabilities` instead of `api.users.session` and
-  `dito.authentication`; `session.logout()` resolves to `true` on any
-  successful request. See [Admin](docs/upgrading-to-8.x.md#admin).
 - **admin:** Times of day in `properties` of forms have `format: 'time'`
   instead of `format: 'iso-time'`, without a zone.
 - **admin:** List scopes no longer send a `scope` query parameter; scopes with
   `filter` send their filters.
 - **router:** `@ditojs/router` is no longer released, as `@ditojs/server`
   routes requests with Hono.
-- **schema:** `discriminator: 'kind'` replaces `by: 'kind'` as the tag of
-  `variants`.
 - **schema:** The format `date-time` is `datetime`, and `format: 'password'`
   is `type: 'password'`, also in the admin's `properties`. `iso-time`, `empty`
   and `decimals: '*'` are gone, see
@@ -167,8 +164,7 @@ version, see the upgrade guides in `docs/`.
   `fetchRecord()` and `fetchRecords()`, see
   [Shapes](docs/guide/server/queries.md#shapes).
 - **objection:** Export `ModelDefinition`, `Relation`, `UserModelClass`,
-  `Shape`, `ModelShapes`, `Where`, `ListOptions`, `RecordOptions` and
-  `ValidateResult`.
+  `Shape`, `ModelShapes`, `Where`, `ListOptions` and `RecordOptions`.
 - **objection:** `validate()` can return a list of errors (`string` or
   `{ message, path }`) to report issues at nested paths.
 - **auth, objection:** `users.defineActions()` resolves `self` to the
@@ -181,20 +177,22 @@ version, see the upgrade guides in `docs/`.
   [Users](docs/guide/server/users.md).
 - **auth:** Export `SessionValue`, `PasskeysOptions`, `TotpOptions` and
   `PasswordResetOptions`.
-- **admin:** `createAdmin()` returns its normalized `base` as `admin.base`, to
-  mount it with `hono.route(admin.base, admin)`. In development, it sets
-  `base` on the Vite config itself, so only `vite build` reads the `base` of
-  `defineAdminViteConfig()`.
 - **admin:** `createAdmin()` from `@ditojs/admin/server` serves the admin as a
-  Hono app (`dist` or `vite`), and `defineAdminViteConfig()` from
-  `@ditojs/admin/vite` defines its Vite config without loading the app.
+  Hono app (`dist` or `vite`) and returns its normalized `base` as
+  `admin.base`, to mount it with `hono.route(admin.base, admin)`.
+  `defineAdminViteConfig()` from `@ditojs/admin/vite` defines its Vite config
+  without loading the app. In development, `createAdmin()` sets `base` on the
+  Vite config itself, so only `vite build` reads the `base` of
+  `defineAdminViteConfig()`.
 - **schema:** `@ditojs/schema` holds the keywords of model schemas, their types
-  and `convertSchema()`, which converts them to Zod schemas, also outside of
-  models, see [`convertSchema()`](docs/api/server/validation.md#convertschema).
+  (also the new `ValidateResult`) and `convertSchema()`, which converts them to
+  Zod schemas, also outside of models, see
+  [`convertSchema()`](docs/api/server/validation.md#convertschema).
   `getImpliedType()` returns the type that the keywords of a schema imply.
 - **schema:** `pattern` and the pattern of `keys` take `RegExp` objects with
   their flags, also in the admin's `pattern`.
-- **utils:** `hasMixin(target, mixin)` tells whether a class uses a mixin of `mixin()`.
+- **utils:** `hasMixin(target, mixin)` tells whether a class uses a mixin of
+  `mixin()`.
 - **utils:** `parseDuration()` parses durations such as `'24h'`, `'1h30m'` or
   `'2 days'` into milliseconds.
 

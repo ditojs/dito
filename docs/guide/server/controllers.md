@@ -112,7 +112,8 @@ await serve(hono, { port: 8080, services: [app] })
   [Users and sessions](#users-and-sessions). Without them, `user` is always
   `null`, and `authorize` can't name roles.
 - `onError` gets every error that responds with 500 or above, and those of
-  other libraries. By default, it logs them with `console.error()`.
+  other libraries. By default, it logs them with `error()` of the request's
+  `logger`, and without one with `console.error()`.
 
 `createHono()` creates a Hono app with Dito.js' JSON errors, also for unknown
 paths, and with Hono's standard middleware: secure headers, a CSRF check and a
@@ -868,8 +869,8 @@ holds in the `Dito-Record-Graph` header, and forms patch a delta, a body with
   `{ id, '#removed': true }`, which the `removed` setting in the
   `graphOptions` of their relation deletes or unrelates. Rows that a delta
   leaves out stay as they are, unlike in `patchGraph()` without
-  `{ delta: true }`, which therefore takes no `removed` settings in its
-  `relations` option.
+  `{ delta: true }`. So `patchGraph()` with `{ delta: true }` takes no
+  `removed` settings in its `relations` option.
 - To-one records with the same id, by their id and with only the values that
   changed. Other records come whole, and `null` removes them. The to-many
   relations of records that come whole keep the rows that they leave out too.
@@ -1124,6 +1125,9 @@ Each upload can set its own `authorize`. The `maxSize` of the asset limits the
 size of its files, and `maxFiles` their number in one request, by default 100:
 uploads over these limits answer 413. Uploads take files only: other fields
 answer 400.
+
+`uploads` reads the adapter of the model, so define such controllers once
+`createObjectionAdapter()` has registered the model.
 
 Controllers without a model add uploads with `defineUploads()` in `mixins`:
 

@@ -233,7 +233,7 @@ through another client.
 | ----------------- | -------------------------------------------- | ------------------------------------------------ |
 | `options.url`     | `string`                                     | The URL, relative to `api.url` or absolute.      |
 | `options.method`  | [`HttpMethod`](./types.md)                   | Default `'get'`.                                 |
-| `options.data`    | `unknown`                                    | The body, sent as JSON.                          |
+| `options.data`    | `unknown`                                    | The body, sent as JSON, or `FormData` as it is.  |
 | `options.query`   | `Record<string, …> \| [string, …][] \| null` | Query parameters.                                |
 | `options.headers` | `Record<string, string> \| null`             | Headers, merged over `api.headers` for API URLs. |
 | `options.signal`  | `AbortSignal \| null`                        | Aborts the request.                              |
@@ -253,7 +253,7 @@ const { data } = await admin.api.request({
 ```
 
 Schema callbacks use [`context.request()`](./context.md) instead, which
-resolves resources and tracks loading.
+resolves resources, can cache responses, and resolves with their data.
 
 ## AdminContext
 
@@ -318,7 +318,7 @@ The resolved top-level views and menus, keyed by name. Empty while logged out.
 #### flattenedViews
 
 ```ts
-admin.context.flattenedViews: Record<string, ViewSchema>
+admin.context.flattenedViews: Record<string, ViewSchema | PageSchema>
 ```
 
 All views, with the items of menus flattened into one record, keyed by name.

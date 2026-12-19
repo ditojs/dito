@@ -8,9 +8,9 @@ you can add your own keys for your app, and read them through `app.config`.
 the API reference lists every key with its type and default. This page
 explains what the keys are for.
 
-The database, the models, the sessions and credentials of users and the
-cleanup of assets are options of the [adapter](application.md#the-adapter)
-instead, which the app creates with `createObjectionAdapter(app, options)`, see
+The database, the models and the cleanup of assets are options of the
+[adapter](application.md#the-adapter) instead, which the app creates with
+`createObjectionAdapter(app, options)`, see
 [`Adapter`](../../api/server/adapter.md#options).
 
 ## Example

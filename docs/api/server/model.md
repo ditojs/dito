@@ -275,6 +275,7 @@ the inherited one.
 | `datetimeAttributes`       | `string[]`            | `datetime` and `timestamp` properties.                                                            |
 | `computedAttributes`       | `string[]`            | Computed properties. `virtualAttributes` returns the same.                                        |
 | `hiddenAttributes`         | `string[]`            | Hidden properties.                                                                                |
+| `versionProperty`          | `string \| null`      | The property with `version: true`, or `null`.                                                     |
 | `cloneObjectAttributes`    | `boolean`             | Objection.js option, `false`.                                                                     |
 | `pickJsonSchemaProperties` | `boolean`             | Objection.js option, `true`: only schema properties are written to the database.                  |
 | `useLimitInFirst`          | `boolean`             | Objection.js option, `true`.                                                                      |
@@ -565,7 +566,7 @@ Creates the [`NotFoundError`](errors.md) of `findById()`, `…ById()` and
 ### `static` createValidationError()
 
 ```js
-static createValidationError({ type, message, errors, options, json })
+static createValidationError({ type, message, errors, issues, options, json })
 ```
 
 Creates the errors of relation expressions (`RelationError`) and invalid
