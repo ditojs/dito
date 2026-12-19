@@ -1967,4 +1967,15 @@ describe('attributes of files that are not uploaded', () => {
       expect(file).not.toHaveProperty('profile')
     }
   })
+
+  it('stores the size of replaced files without the options', async () => {
+    const plain = AssetFile.create({ name: 'notes.txt', data: 'Chapter one' })
+    const { id } = await Photo.query().insert({ plain })
+    const replaced = AssetFile.create({ name: 'notes.txt', data: 'Two' })
+    replaced.key = plain.key
+    await Photo.query().patchById(id, { plain: replaced })
+    for (const file of await getStoredFiles(id, 'plain')) {
+      expect(file.size).toBe(3)
+    }
+  })
 })
