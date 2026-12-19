@@ -661,11 +661,11 @@ describe('relations of model controllers', () => {
   })
 
   it('finds its records through its own `find`', async () => {
-    const titles: Find = { columns: { id: true, title: true } }
+    const titles: Find = { properties: { id: true, title: true } }
     const getKeys = async (relation: Partial<RelationDefinition> = {}) => {
       const request = createOrdersRequest(
         { lines: { actions, ...relation } },
-        { find: { columns: { id: true, name: true } } }
+        { find: { properties: { id: true, name: true } } }
       )
       const { data } = await request('GET', `orders/${first.id}/lines`)
       return Object.keys(data[0]).sort()
@@ -684,7 +684,7 @@ describe('relations of model controllers', () => {
   it('gives custom actions queries of the records of the parent', async () => {
     const request = createOrdersRequest({
       lines: {
-        find: { columns: { id: true, title: true } },
+        find: { properties: { id: true, title: true } },
         actions: { 'get all': ({ createQuery }) => createQuery() }
       }
     })

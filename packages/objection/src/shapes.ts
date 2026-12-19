@@ -31,11 +31,11 @@ export interface Where {
   [property: string]: Operand | Operators | Where | Where[] | undefined
 }
 
-// What a query finds and loads, as plain data in the form of the relational
-// queries of Drizzle:
+// What a query finds and loads, as plain data close to the relational queries
+// of Drizzle:
 export interface Shape {
   // The properties to load, or all without it:
-  columns?: Record<string, true>
+  properties?: Record<string, true>
   // The relations to load, each with its own shape, the name of one of the
   // shapes of its model, or `true` for all of it:
   with?: Record<string, Shape | string | true>
@@ -112,7 +112,7 @@ export function applyShape<Q extends QueryBuilder<any>>(
   shape: Shape | string
 ): Q {
   const {
-    columns,
+    properties,
     with: relations = {},
     where,
     orderBy = {},
@@ -126,15 +126,15 @@ export function applyShape<Q extends QueryBuilder<any>>(
   // Name the table, as joins of `query` can have columns of the same names:
   const table = query.tableRefFor(query.modelClass())
   const getColumn = (property: string) => `${table}.${property}`
-  if (columns) {
-    for (const [property, value] of Object.entries(columns)) {
+  if (properties) {
+    for (const [property, value] of Object.entries(properties)) {
       if (value !== true) {
         throw new Error(
-          `Unsupported value of the column '${property}': only \`true\`.`
+          `Unsupported value of the property '${property}': only \`true\`.`
         )
       }
     }
-    query.select(Object.keys(columns).map(getColumn))
+    query.select(Object.keys(properties).map(getColumn))
   }
   if (where) {
     applyWhere(query, where, getColumn)
@@ -262,7 +262,7 @@ function checkOperand(property: string, operand: unknown) {
 // decide that, not what it selects and loads.
 export function getCheckShape(model: typeof Model, shape: Shape = {}): Shape {
   return {
-    columns: Object.fromEntries(
+    properties: Object.fromEntries(
       model.getIdPropertyArray().map(name => [name, true])
     ),
     where: shape.where

@@ -63,7 +63,7 @@ call adds to the query, which chains on, also on related queries and writes:
 
 ```js
 const book = await Book.query()
-  .find({ columns: { id: true, title: true }, with: { author: true } })
+  .find({ properties: { id: true, title: true }, with: { author: true } })
   .findById(1)
 
 await Book.query()
@@ -84,14 +84,14 @@ for a relation in `with`, where it names a shape of the related model:
 ```js
 class Author extends Model {
   static shapes = {
-    choose: { columns: { id: true, name: true } }
+    choose: { properties: { id: true, name: true } }
   }
 }
 
 class Book extends Model {
   static shapes = {
     listed: {
-      columns: { id: true, title: true },
+      properties: { id: true, title: true },
       with: { author: 'choose' },
       orderBy: { title: 'asc' }
     },

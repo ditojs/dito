@@ -23,7 +23,7 @@ export const test = defineScenario({
         with: {
           tracks: {
             orderBy: { order: 'asc', id: 'asc' },
-            with: { nextTrack: { columns: { id: true } } }
+            with: { nextTrack: { properties: { id: true } } }
           }
         }
       },

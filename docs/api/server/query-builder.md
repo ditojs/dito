@@ -44,7 +44,7 @@ and values that shapes don't support, and for unknown names.
 
 ```js
 const book = await Book.query()
-  .find({ columns: { id: true, title: true }, with: { author: true } })
+  .find({ properties: { id: true, title: true }, with: { author: true } })
   .findById(1)
 
 await Book.query()

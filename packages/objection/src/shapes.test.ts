@@ -23,7 +23,7 @@ class Author extends Model {
   }
 
   static override shapes: ModelShapes = {
-    names: { columns: { name: true } }
+    names: { properties: { name: true } }
   }
 }
 
@@ -47,14 +47,14 @@ class Book extends Model {
   }
 
   static override shapes: ModelShapes = {
-    titles: { columns: { title: true }, orderBy: { title: 'asc' } },
+    titles: { properties: { title: true }, orderBy: { title: 'asc' } },
     withAuthor: {
-      columns: { title: true },
+      properties: { title: true },
       with: { author: 'names' },
       where: { year: 1843 }
     },
     recent: () => ({
-      columns: { title: true },
+      properties: { title: true },
       where: { year: { gte: earliestYear } }
     })
   }
@@ -101,17 +101,17 @@ describe('shapes', () => {
     return books.map((book: any) => book.title)
   }
 
-  it('loads all columns without `columns`, except the hidden ones', async () => {
+  it('loads all properties without `properties`, except the hidden ones', async () => {
     expect(await find(Author, {})).toEqual([{ id: 1, name: 'Ada' }])
   })
 
-  it('only loads the named columns and relations', async () => {
+  it('only loads the named properties and relations', async () => {
     expect(
       await find(Book, {
-        columns: { title: true },
+        properties: { title: true },
         with: {
-          author: { columns: { name: true } },
-          tags: { columns: { name: true } }
+          author: { properties: { name: true } },
+          tags: { properties: { name: true } }
         },
         where: { year: 1843 }
       })
@@ -120,10 +120,10 @@ describe('shapes', () => {
     ])
   })
 
-  it('loads all columns of relations with `true`', async () => {
+  it('loads all properties of relations with `true`', async () => {
     expect(
       await find(Book, {
-        columns: { title: true },
+        properties: { title: true },
         with: { author: true },
         where: { year: 1843 }
       })
@@ -133,12 +133,12 @@ describe('shapes', () => {
   it('applies the shapes of relations, also nested ones', async () => {
     expect(
       await find(Author, {
-        columns: { name: true },
+        properties: { name: true },
         with: {
           books: {
-            columns: { title: true },
+            properties: { title: true },
             where: { year: { lt: 1843 } },
-            with: { tags: { columns: { color: true } } }
+            with: { tags: { properties: { color: true } } }
           }
         }
       })
@@ -149,7 +149,7 @@ describe('shapes', () => {
 
   it('orders records and those of relations', async () => {
     const [author] = await find(Author, {
-      with: { books: { columns: { title: true }, orderBy: { year: 'asc' } } }
+      with: { books: { properties: { title: true }, orderBy: { year: 'asc' } } }
     })
     expect(author.books).toEqual([{ title: 'Notes' }, { title: 'Engines' }])
     expect(await findTitles({})).toEqual(['Anonymous', 'Engines', 'Notes'])
@@ -188,7 +188,7 @@ describe('shapes', () => {
   it('hands over the query for the rest, after the data', async () => {
     expect(
       await find(Book, {
-        columns: { title: true },
+        properties: { title: true },
         where: { year: { isNull: true } },
         query: query => query.select(Book.raw('upper(title) as loud'))
       })
@@ -198,8 +198,12 @@ describe('shapes', () => {
   it.each<[any, string]>([
     [{ limit: 1 }, `Unsupported key in the shape of a query: 'limit'.`],
     [
-      { columns: { title: false } },
-      "Unsupported value of the column 'title': only `true`."
+      { columns: { title: true } },
+      `Unsupported key in the shape of a query: 'columns'.`
+    ],
+    [
+      { properties: { title: false } },
+      "Unsupported value of the property 'title': only `true`."
     ],
     [{ with: { author: false } }, `Invalid shape of the relation 'author'.`],
     [
@@ -237,7 +241,7 @@ describe('shapes', () => {
       expect(
         await toJson(
           Book.query()
-            .find({ columns: { title: true } })
+            .find({ properties: { title: true } })
             .findById(id)
         )
       ).toEqual({ title: 'Engines' })
@@ -253,7 +257,7 @@ describe('shapes', () => {
       expect(
         await toJson(
           author.$relatedQuery('books').find({
-            columns: { title: true },
+            properties: { title: true },
             orderBy: { year: 'asc' }
           })
         )
@@ -277,9 +281,12 @@ describe('shapes', () => {
       expect(
         await toJson(
           Book.query()
-            .find({ columns: { title: true }, where: { year: { gt: 1800 } } })
+            .find({
+              properties: { title: true },
+              where: { year: { gt: 1800 } }
+            })
             .find({ where: { year: { lt: 1843 } } })
-            .find({ with: { author: { columns: { name: true } } } })
+            .find({ with: { author: { properties: { name: true } } } })
         )
       ).toEqual([{ title: 'Notes', author: { name: 'Ada' } }])
     })
@@ -288,7 +295,7 @@ describe('shapes', () => {
       expect(
         await toJson(
           Book.find({
-            columns: { title: true },
+            properties: { title: true },
             where: { year: { isNotNull: true } },
             orderBy: { year: 'asc' }
           })
@@ -336,8 +343,8 @@ describe('shapes', () => {
 
   describe('mergeShapes()', () => {
     const first: Shape = {
-      columns: { id: true, title: true },
-      with: { author: { columns: { name: true } } },
+      properties: { id: true, title: true },
+      with: { author: { properties: { name: true } } },
       where: { year: { isNotNull: true } },
       orderBy: { year: 'asc' },
       query: query => query.where('title', 'Notes')
@@ -345,13 +352,13 @@ describe('shapes', () => {
 
     it('takes the second shape within the conditions of the first', async () => {
       const shape = mergeShapes(first, {
-        columns: { title: true },
-        with: { tags: { columns: { name: true } } },
+        properties: { title: true },
+        with: { tags: { properties: { name: true } } },
         where: { year: { gt: 1842 } }
       })
       expect(shape).toEqual({
-        columns: { title: true },
-        with: { tags: { columns: { name: true } } },
+        properties: { title: true },
+        with: { tags: { properties: { name: true } } },
         where: { AND: [{ year: { isNotNull: true } }, { year: { gt: 1842 } }] }
       })
       expect(await find(Book, shape)).toEqual([
@@ -360,8 +367,8 @@ describe('shapes', () => {
     })
 
     it('keeps the conditions of the first without ones in the second', () => {
-      expect(mergeShapes(first, { columns: { title: true } })).toEqual({
-        columns: { title: true },
+      expect(mergeShapes(first, { properties: { title: true } })).toEqual({
+        properties: { title: true },
         where: { year: { isNotNull: true } }
       })
     })
@@ -371,7 +378,7 @@ describe('shapes', () => {
     })
 
     it('takes the second shape without conditions in the first', () => {
-      const second: Shape = { columns: { title: true } }
+      const second: Shape = { properties: { title: true } }
       expect(mergeShapes({ orderBy: { year: 'asc' } }, second)).toBe(second)
     })
   })

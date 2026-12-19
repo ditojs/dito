@@ -630,7 +630,7 @@ export const books = defineModelController({
 `find` says which records every action of the controller finds, and what it
 loads of them. It is a shape, plain data with these keys, all optional:
 
-- `columns` names the properties to load: `{ id: true, title: true }`.
+- `properties` names the properties to load: `{ id: true, title: true }`.
   Without it, all are loaded. [Hidden](models.md) properties are never sent,
   whatever it names.
 - `with` names the relations to load, each with a shape of its own, which can
@@ -692,7 +692,7 @@ stays with `authorize`, see [Authorization](#authorization).
 A controller often has more than one list: the one of its `get`, and others
 for the options of a select, or for a part of its records.
 `defineListAction()` declares such a list. It takes a `find` of its own,
-which is used as it is: the list doesn't take over the `columns`, `with`,
+which is used as it is: the list doesn't take over the `properties`, `with`,
 `orderBy` or `query` of the controller. Only the `where` of the controller
 stays, so the list can only narrow down which records the controller finds:
 
@@ -714,7 +714,7 @@ export const books = defineModelController({
 
     // GET /api/books/options, all of them for a select:
     'get options': defineListAction({
-      find: { columns: { id: true, title: true } },
+      find: { properties: { id: true, title: true } },
       maxRows: Infinity
     })
   }
