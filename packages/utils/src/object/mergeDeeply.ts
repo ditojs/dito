@@ -91,6 +91,7 @@ function mergeIteratively(
     ? target
     : clone(target, { shallow: true })
   for (const key of Object.keys(source)) {
+    if (key === '__proto__') continue
     const to = target[key]
     const from = source[key]
     const value = mergeValues(to, from, false, concat)

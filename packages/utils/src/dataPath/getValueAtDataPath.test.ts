@@ -170,4 +170,11 @@ describe('getValueAtDataPath()', () => {
     const data = [{ a: 1 }, 2]
     expect(getValueAtDataPath(data, '**')).toEqual([{ a: 1 }, 1, 2])
   })
+
+  it('should reject __proto__ segments', () => {
+    expect(() => getValueAtDataPath({}, '__proto__')).toThrow(
+      'Invalid path: __proto__'
+    )
+    expect(getValueAtDataPath({}, '__proto__/toString', () => null)).toBe(null)
+  })
 })

@@ -19,6 +19,9 @@ export function setValueAtDataPath<O>(
   value: any
 ): O {
   const parts = parseDataPath(path)
+  if (parts.length === 0 || parts.includes('__proto__')) {
+    throw new Error(`Invalid data path: '${path}'.`)
+  }
   const last = parts.pop()!
   const dest = getValueAtDataPath(obj, parts, () => null)
   if (!(dest && typeof dest === 'object')) {
