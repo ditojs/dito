@@ -44,7 +44,6 @@ export function createTestApp({
 }: TestAppOptions = {}): TestApp {
   const app = new Application({
     config: {
-      app: { normalizePaths: true },
       log: { silent: true },
       env: 'development',
       ...config
@@ -142,7 +141,7 @@ async function createTestAdmin({
   const workerId = process.env.TEST_PARALLEL_INDEX ?? '0'
   return createAdmin({
     base: '/admin',
-    api: { url: '/api/', normalizePaths: true, ...api },
+    api: { url: '/api/', ...api },
     authorize: true,
     vite: defineAdminViteConfig({
       // All scenarios share one admin entry, which imports `#views`.

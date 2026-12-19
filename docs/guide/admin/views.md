@@ -67,7 +67,8 @@ export const orders = {
 ```
 
 The forms of such lists are routed under the view's path and the list's name,
-e.g. `/admin/orders/open-orders/12` with `app.normalizePaths`.
+e.g. `/admin/orders/open-orders/12` (or `/admin/orders/openOrders/12` with
+`api.normalizePaths: false`).
 
 A view's fields edit the view's own data, which it doesn't load or save
 itself: lists with a `resource` load and save their items, and

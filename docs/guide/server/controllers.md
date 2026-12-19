@@ -169,9 +169,11 @@ actions, and paths that no action matches go on to the routes that follow.
 
 ## Paths
 
-`path` is the path of a controller below the API, used as written:
-`path: 'order-lines'` serves `/api/order-lines`. It has no leading, trailing
-or double slashes. In the app of `createHono()`, requests may end in a slash.
+`path` is the path of a controller below the API. By default, `createApi()`
+hyphenates static path segments (`orderLines` → `order-lines`) while keeping
+parameters such as `:orderId` unchanged; pass `normalizePaths: false` to
+`createApi()` to keep paths as written. Paths have no leading, trailing or
+double slashes. In the app of `createHono()`, requests may end in a slash.
 
 The key of an action is its method, `get`, `post`, `put`, `patch` or
 `delete`, alone or followed by a space and a path: `'get'`,
@@ -1038,8 +1040,8 @@ export const authors = defineModelController({
 This serves `GET /api/authors/:parentId/books`,
 `POST /api/authors/:parentId/books`,
 `GET /api/authors/:parentId/books/:id` and so on. The name of the relation
-gives the path, hyphenated when `app.normalizePaths` is set in the
-[configuration](configuration.md#keys).
+gives the path, hyphenated by `createApi()` unless `normalizePaths: false` is
+set.
 
 - Relations that are [owners](relations.md#owners) create and delete their
   records. The others link existing records with `post`, by their `id` in the
@@ -1113,9 +1115,9 @@ export const books = defineModelController({
 ```
 
 For the assets `cover` and `samplePages`, this adds
-`POST /api/books/upload/cover` and `POST /api/books/upload/sample-pages` (with
-`app.normalizePaths`). See [Uploads](storages.md#uploads) for what they take
-and respond with.
+`POST /api/books/upload/cover` and `POST /api/books/upload/sample-pages`
+(or `samplePages` with `normalizePaths: false` on `createApi()`). See
+[Uploads](storages.md#uploads) for what they take and respond with.
 
 Each upload can set its own `authorize`. The `maxSize` of the asset limits the
 size of its files, and `maxFiles` their number in one request, by default 100:

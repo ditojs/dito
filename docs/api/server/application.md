@@ -73,10 +73,9 @@ The [adapter](adapter.md#log) takes its own `log` option, for what it logs.
 
 ### config.app
 
-| Key              | Type       | Default | Description                                                                                                                                                                       |
-| ---------------- | ---------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `normalizePaths` | `boolean`  | `false` | Hyphenates the camelCase names in paths (`relatedBooks` → `related-books`), see [`normalizePath()`](#normalizepath).                                                              |
-| `keys`           | `string[]` |         | The secrets that sign uploaded files, of which the first is used, see [Signatures](../../guide/server/storages.md#signatures). Removed from `app.config`, and kept as `app.keys`. |
+| Key    | Type       | Default | Description                                                                                                                                                                       |
+| ------ | ---------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keys` | `string[]` |         | The secrets that sign uploaded files, of which the first is used, see [Signatures](../../guide/server/storages.md#signatures). Removed from `app.config`, and kept as `app.keys`. |
 
 ## Properties
 
@@ -364,18 +363,6 @@ const service = app.findService(service => service instanceof MailService)
 
 Returns the first service the callback returns truthy for. Returns
 [`Service`](service.md) `| null`.
-
-## Paths
-
-### normalizePath()
-
-```js
-app.normalizePath('relatedBooks') // 'related-books' with `app.normalizePaths`
-```
-
-Hyphenates a camelCase path when `config.app.normalizePaths` is set, else
-returns it unchanged. Model controllers name the paths of their relations and
-uploads with it. Returns `string`.
 
 ## Errors and logging
 

@@ -21,13 +21,12 @@ export function startPasskeysApp() {
     models,
     users,
     controllers,
-    config,
     adapter,
     setup,
     beforeEach: seed
   } = scenario
   // Hono serves the requests:
-  const app = createTestApp({ models, config, ...adapter })
+  const app = createTestApp({ models, ...adapter })
   let url: string
   let close: () => Promise<void>
 

@@ -109,7 +109,7 @@ export function createRelationController(
       transacted,
       ...definition,
       model: relatedModel,
-      path: `:parentId/${model.app.normalizePath(name)}`
+      path: `:parentId/${name}`
     },
     {
       middleware: setupParent,

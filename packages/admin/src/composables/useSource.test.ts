@@ -1331,8 +1331,7 @@ describe('useSource()', () => {
     it('opens the forms of items of lists with normalized paths', async () => {
       const { admin } = await mountView(
         { fields: { tableOfURLs: createChaptersSchema() } },
-        { tableOfURLs: chapters },
-        { api: { normalizePaths: true } }
+        { tableOfURLs: chapters }
       )
       expect(await getFormData(admin, '/test/table-of-urls/1')).toEqual({
         title: 'Epilogue'

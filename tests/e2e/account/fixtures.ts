@@ -38,7 +38,6 @@ export const test = defineScenario({
       }
     })
   ],
-  config: { app: { normalizePaths: true } },
   adapter: {
     session: { modelClass: 'Session' },
     authentication: { credentials: { modelClass: 'Credential' } }
