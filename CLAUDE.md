@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Architecture Overview
 
-Dito.js is a declarative web framework with two main components: **Dito.js Server** (API-driven development with Hono/Objection.js) and **Dito.js Admin** (Vue.js admin interface). This is a monorepo managed by Lerna and pnpm workspaces.
+Dito.js is a declarative web framework with two main components: **Dito.js Server** (API-driven development with Hono/Objection.js) and **Dito.js Admin** (Vue.js admin interface). This is a monorepo managed by pnpm workspaces.
 
 ## Package Structure
 
