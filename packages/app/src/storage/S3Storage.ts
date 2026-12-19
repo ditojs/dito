@@ -248,59 +248,82 @@ async function* getParts(stream: Readable, partSize: number) {
   }
 }
 
+const maxSniffLength = 8 * 1024 * 1024
+
 async function getContentType({ mimetype, stream }: StorageFile) {
   if (mimetype) {
     // 1. Trust file.mimetype if provided.
     return { type: mimetype, stream }
   } else {
-    return new Promise<{ type: string; stream: Readable }>(resolve => {
-      let data: Buffer | null = null
-      let firstChunkTypePromise: Promise<string | null> | null = null
+    return new Promise<{ type: string; stream: Readable }>(
+      (resolve, reject) => {
+        let data: Buffer | null = null
+        let firstChunkTypePromise: Promise<string | null> | null = null
+        let settled = false
 
-      const done = (type: string, hasUploadEnded = false) => {
-        stream.off('data', onData).off('end', onEnd)
-        const outStream = new PassThrough()
-        if (hasUploadEnded) {
-          // Nothing is left to pipe. `data` is still `null` if the upload
-          // is empty, which `end()` accepts.
-          outStream.end(data)
-        } else {
-          outStream.write(data)
-          stream.pipe(outStream)
+        const cleanup = () => {
+          stream.off('data', onData).off('end', onEnd).off('error', onError)
         }
-        resolve({ type, stream: outStream })
-      }
 
-      const onData = (chunk: Buffer) => {
-        data = data ? Buffer.concat([data, chunk]) : chunk
-        if (!firstChunkTypePromise) {
-          // 2. Try reading the mimetype from the first chunk. Pause the
-          //    stream while the type is detected asynchronously, so no
-          //    chunks pass by in the meantime.
-          stream.pause()
-          firstChunkTypePromise = getFileTypeFromBuffer(chunk).then(type => {
-            if (type) {
-              done(type)
-            } else {
-              stream.resume()
-            }
-            return type
-          })
+        const done = (type: string, hasUploadEnded = false) => {
+          settled = true
+          cleanup()
+          const outStream = new PassThrough()
+          if (hasUploadEnded) {
+            // Nothing is left to pipe. `data` is still `null` if the upload
+            // is empty, which `end()` accepts.
+            outStream.end(data)
+          } else {
+            stream.on('error', error => outStream.destroy(error))
+            outStream.write(data)
+            stream.pipe(outStream)
+          }
+          resolve({ type, stream: outStream })
         }
-      }
 
-      const onEnd = async () => {
-        // The stream may end while the first chunk is still examined.
-        const firstChunkType = await firstChunkTypePromise
-        if (!firstChunkType) {
-          // 3. If that fails, determine the mimetype using the full data.
-          const type = data && (await getFileTypeFromBuffer(data))
-          done(type || 'application/octet-stream', true)
+        const onError = (error: Error) => {
+          settled = true
+          cleanup()
+          reject(error)
         }
-      }
 
-      stream.on('data', onData).on('end', onEnd)
-    })
+        const onData = (chunk: Buffer) => {
+          data = data ? Buffer.concat([data, chunk]) : chunk
+          if (!firstChunkTypePromise) {
+            // 2. Try reading the mimetype from the first chunk. Pause the
+            //    stream while the type is detected asynchronously, so no
+            //    chunks pass by in the meantime.
+            stream.pause()
+            firstChunkTypePromise = getFileTypeFromBuffer(chunk).then(type => {
+              if (!settled) {
+                if (type) {
+                  done(type)
+                } else if (chunk.length >= maxSniffLength) {
+                  done('application/octet-stream')
+                } else {
+                  stream.resume()
+                }
+              }
+              return type
+            })
+          } else if (data.length >= maxSniffLength) {
+            done('application/octet-stream')
+          }
+        }
+
+        const onEnd = async () => {
+          // The stream may end while the first chunk is still examined.
+          const firstChunkType = await firstChunkTypePromise
+          if (!firstChunkType && !settled) {
+            // 3. If that fails, determine the mimetype using the full data.
+            const type = data && (await getFileTypeFromBuffer(data))
+            done(type || 'application/octet-stream', true)
+          }
+        }
+
+        stream.on('data', onData).on('end', onEnd).on('error', onError)
+      }
+    )
   }
 }
 
