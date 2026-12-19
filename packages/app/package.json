@@ -39,7 +39,7 @@
     "@types/multer": "^2.3.0",
     "data-uri-to-buffer": "^8.0.0",
     "eventemitter2": "^6.4.9",
-    "file-type": "^22.3.0",
+    "file-type": "^22.4.0",
     "leather": "^3.0.3",
     "mime-types": "^3.0.2",
     "multer": "^2.5.0",
@@ -62,10 +62,10 @@
     }
   },
   "devDependencies": {
-    "@aws-lite/client": "^0.24.1",
+    "@aws-lite/client": "^0.24.3",
     "@aws-lite/s3": "^0.2.7",
     "@types/mime-types": "^3.0.1",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/picomatch": "^4.0.3",
     "typescript": "^6.0.3"
   },
