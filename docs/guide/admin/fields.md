@@ -87,7 +87,7 @@ can load it from `authors/options`:
 // src/server/models/Author.js
 static shapes = {
   options: {
-    columns: { id: true, name: true },
+    properties: { id: true, name: true },
     orderBy: { name: 'asc' }
   }
 }

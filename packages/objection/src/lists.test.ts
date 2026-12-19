@@ -492,7 +492,7 @@ describe('lists of model controllers', () => {
             return books.map(({ title }) => ({ title: title.toUpperCase() }))
           },
           'get :id/title': async ({ fetchRecord }) => [
-            await fetchRecord({ columns: { title: true } }),
+            await fetchRecord({ properties: { title: true } }),
             await fetchRecord({ find: { where: { year: 0 } } }).catch(
               ({ status }) => ({ title: status })
             )

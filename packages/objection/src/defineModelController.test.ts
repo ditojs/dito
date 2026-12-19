@@ -30,7 +30,7 @@ class Author extends Model {
 
   static override shapes: ModelShapes = {
     startingWithA: { where: { name: { like: 'A%' } } },
-    names: { columns: { name: true } }
+    names: { properties: { name: true } }
   }
 }
 
@@ -317,14 +317,14 @@ describe('defineModelController()', () => {
   it('uses the `find` of actions as it is, within `where` of the controller', async () => {
     const request = createAuthorsRequest({
       find: {
-        columns: { id: true },
+        properties: { id: true },
         where: { name: { like: 'A%' } },
         // Not a restriction for actions with their own `find`:
         query: query => query.where('id', 0)
       },
       actions: {
         'get': true,
-        'get names': defineListAction({ columns: { name: true } })
+        'get names': defineListAction({ properties: { name: true } })
       }
     })
     expect((await request('GET', 'authors')).data).toEqual([])
@@ -447,7 +447,7 @@ describe('defineModelController()', () => {
     it('deletes the records that `find` finds', async () => {
       const request = createAuthorsRequest({
         find: {
-          columns: { name: true },
+          properties: { name: true },
           where: { name: 'Grace' },
           orderBy: { name: 'asc' }
         },

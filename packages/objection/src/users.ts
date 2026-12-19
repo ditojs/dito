@@ -71,12 +71,12 @@ export function createUserSource(
   // them out:
   const getShape = (): Shape => {
     const shape = resolveShape(model, find)
-    return shape.columns
+    return shape.properties
       ? {
           ...shape,
-          columns: {
-            ...shape.columns,
-            ...getCheckShape(model).columns,
+          properties: {
+            ...shape.properties,
+            ...getCheckShape(model).properties,
             [usernameProperty]: true,
             hash: true,
             lastLogin: true

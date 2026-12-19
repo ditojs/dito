@@ -126,7 +126,7 @@ a duration.
 
 `find` says which users log in and have sessions, and what is loaded of them,
 as a [shape](./controllers.md#finding-records). Users outside its `where` can't
-log in, and their sessions end. With `columns`, handlers and responses only
+log in, and their sessions end. With `properties`, handlers and responses only
 receive these of the user, along with the id and the username:
 
 ```js
@@ -135,7 +135,7 @@ const users = createUsers(User, {
   secrets: [process.env.SESSION_SECRET],
   session: { expiresAfter: '24h' },
   find: {
-    columns: { email: true, roles: true },
+    properties: { email: true, roles: true },
     where: { active: true }
   }
 })

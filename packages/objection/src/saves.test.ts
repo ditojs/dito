@@ -107,7 +107,7 @@ describe('saves of model controllers', () => {
         actions: { ...actions, 'patch :id': { delta: false } }
       }),
       define('plain-plans', { find: withSteps, delta: true }),
-      define('named-plans', { find: { columns: { id: true, name: true } } }),
+      define('named-plans', { find: { properties: { id: true, name: true } } }),
       define('cheap-plans', {
         find: { ...withSteps, where: { name: 'Cheap' } },
         graph: true

@@ -395,7 +395,7 @@ member = {
   `published: { label: 'Published', filter: { published: true } }`. Buttons
   without `filter` send nothing and list all records. A scope that options
   sent, such as `query: { scope: 'options' }`, becomes a list of its own:
-  `'get options': defineListAction({ columns: { id: true, name: true } })`,
+  `'get options': defineListAction({ properties: { id: true, name: true } })`,
   see [List actions](guide/server/controllers.md#list-actions).
 - Requests only use the filters that a controller declares in `filters`,
   where all filters of the model were allowed, and `allowFilter` is removed.
@@ -424,7 +424,7 @@ member = {
   is otherwise used as it is. So restrictions of a controller belong in
   `where` or `authorize`, not in `query`.
   The scopes that a controller applied become its shape: their selects
-  `columns`, their relations `with`, their conditions `where`, and the rest a
+  `properties`, their relations `with`, their conditions `where`, and the rest a
   `query` function.
 - Record actions of a controller with `find` respond with 404 for the
   records that it leaves out, and also
@@ -482,7 +482,7 @@ const books = await Book.query().find('published')
 | `modify` and `filter` of a relation as an object                                              | A function                                                                     |
 | The modifier prefixes `^`, `!`, `~` and `*`                                                   | Removed                                                                        |
 | `QueryParameters`, `QueryParameterOptions`, `QueryParameterOptionKey`, `allowParam`           | Removed: model controllers take `filter`, `order` and `range` of requests      |
-| The scope `timestamped` of `TimestampedMixin`                                                 | `find({ columns: { createdAt: true, updatedAt: true } })`                      |
+| The scope `timestamped` of `TimestampedMixin`                                                 | `find({ properties: { createdAt: true, updatedAt: true } })`                   |
 | `sessionScope` of `UserMixin`                                                                 | `find` of `createUsers()`                                                      |
 | `getScope()`, `hasScope()`, `getModifiers()`                                                  | Removed, with `scopes` and `modifiers` of `Model.definition`                   |
 | `ModelScope`, `ModelScopes`, `ModelModifier`, `ModelModifiers`                                | Removed                                                                        |

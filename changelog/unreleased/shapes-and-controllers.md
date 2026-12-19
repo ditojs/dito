@@ -22,7 +22,7 @@
 
 ### New
 
-- **objection:** Plain-data shapes (`columns`, `with` including `true`,
+- **objection:** Plain-data shapes (`properties`, `with` including `true`,
   `where`, `orderBy`, `query`) work in `query.find()`, `Model.find()`,
   `static shapes` (named shapes, including functions),
   `defineModelController()`, `defineListAction()`, `createQuery()`,

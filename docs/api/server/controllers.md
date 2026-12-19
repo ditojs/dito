@@ -657,13 +657,13 @@ name of one of the [`shapes`](model.md#static-shapes) of the model, or a
 function of the [handler context](#handler-context) that returns either. Their
 types are `Shape` and `Find`, and `Where` for the conditions:
 
-| Key       | Type                                      | Description                                                                                                                     |
-| --------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `columns` | `Record<string, true>`                    | The properties to load. All without it.                                                                                         |
-| `with`    | `Record<string, Shape \| string \| true>` | The relations to load, each with its own shape, or the name of a shape of its model. `true` loads all properties, as `{}` does. |
-| `where`   | `object`                                  | The conditions by property, see below.                                                                                          |
-| `orderBy` | `Record<string, 'asc' \| 'desc'>`         | The properties to sort by, in their order.                                                                                      |
-| `query`   | `(query: QueryBuilder) => void`           | Changes the query of Objection after the rest is applied, for what the data can't say.                                          |
+| Key          | Type                                      | Description                                                                                                                     |
+| ------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `properties` | `Record<string, true>`                    | The properties to load. All without it.                                                                                         |
+| `with`       | `Record<string, Shape \| string \| true>` | The relations to load, each with its own shape, or the name of a shape of its model. `true` loads all properties, as `{}` does. |
+| `where`      | `object`                                  | The conditions by property, see below.                                                                                          |
+| `orderBy`    | `Record<string, 'asc' \| 'desc'>`         | The properties to sort by, in their order.                                                                                      |
+| `query`      | `(query: QueryBuilder) => void`           | Changes the query of Objection after the rest is applied, for what the data can't say.                                          |
 
 Other keys throw. In `where`, a value compares for equality, and an object
 by its operators, which all have to hold:
@@ -680,8 +680,8 @@ or `undefined` throw.
 
 An action's `find` is used as it is, within the `where` of the controller's:
 the conditions of both hold, and the action doesn't take over the controller's
-`columns`, `with`, `orderBy` or `query`. Without a `find`, an action takes the
-controller's. So restrict which records a controller finds in `where`, or in
+`properties`, `with`, `orderBy` or `query`. Without a `find`, an action takes
+the controller's. So restrict which records a controller finds in `where`, or in
 `authorize`, and use `query` for what the records select and load.
 
 ### Lists

@@ -41,7 +41,7 @@ class Member extends UserModel {
   }
 
   static override shapes: ModelShapes = {
-    withRoles: { columns: { roles: true } }
+    withRoles: { properties: { roles: true } }
   }
 }
 
@@ -571,8 +571,8 @@ describe('users of Objection models', () => {
       expect(user).toMatchObject({ id: ada.id })
     })
 
-    it.each([[{ columns: { roles: true as const } }], ['withRoles']])(
-      'loads the columns of %j, and those that logins need',
+    it.each([[{ properties: { roles: true as const } }], ['withRoles']])(
+      'loads the properties of %j, and those that logins need',
       async find => {
         const members = createMembers(find)
         const user = await members.verifyLogin('ada', 'open sesame')
@@ -586,17 +586,17 @@ describe('users of Objection models', () => {
     )
   })
 
-  it('ends reset links with a login, also with `find` columns', async () => {
+  it('ends reset links with a login, also with `find` properties', async () => {
     let url = ''
     const client = createTestClient({
-      find: { columns: { roles: true } },
+      find: { properties: { roles: true } },
       sendResetLink: context => {
         url = context.url
       }
     })
     await client.post('/account/password-reset', { username: 'ada' })
     const token = url.slice('https://example.com/#'.length)
-    await login(createTestClient({ find: { columns: { roles: true } } }))
+    await login(createTestClient({ find: { properties: { roles: true } } }))
     expect(
       await client.post('/account/password-reset-confirm', {
         token,
