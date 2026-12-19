@@ -500,6 +500,15 @@ describe('lists of model controllers', () => {
     expect(await getStatus('range=0,1000')).toBe(400)
   })
 
+  it('keeps the limit that `find` sets, whatever `maxRows` is', async () => {
+    const find: Find = { query: query => query.orderBy('year').limit(3) }
+    expect(await getTitles('', { find, maxRows: 2 })).toEqual([
+      'Emma',
+      'Ulysses',
+      'Dune'
+    ])
+  })
+
   it.each([
     'range=-5,3',
     'range=3,1',

@@ -59,7 +59,8 @@ export async function listRecords(
       })
     }
     return query
-  } else if (maxRows === Infinity) {
+  } else if (maxRows === Infinity || query.has('limit')) {
+    // Shapes can set a limit, as in a list of the top 10:
     return query
   } else {
     // Read one row more, to tell lists that are too long from full ones:
