@@ -80,17 +80,17 @@ The [adapter](adapter.md#log) takes its own `log` option, for what it logs.
 
 ## Properties
 
-| Name             | Type                      | Description                                                                                                                              |
-| ---------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `basePath`       | `string`                  | The project directory, see the [constructor](#constructor).                                                                              |
-| `config`         | `ApplicationConfig`       | The configuration, with the defaults of `logger` merged in and `app.keys` removed.                                                       |
-| `keys`           | `string[] \| undefined`   | The `app.keys` of the configuration.                                                                                                     |
-| `isRunning`      | `boolean`                 | Whether the application is started.                                                                                                      |
-| `storages`       | `Record<string, Storage>` | Storages by name. Augment `ApplicationStorages` for typed access.                                                                        |
-| `services`       | `Record<string, Service>` | Services by name. Augment `ApplicationServices` for typed access.                                                                        |
-| `logger`         | `pino.Logger`             | The application's logger.                                                                                                                |
-| `requestStorage` | `AsyncLocalStorage`       | The async local storage that carries the request locals through transacted actions.                                                      |
-| `requestLocals`  | `{ transaction? }`        | The locals of the current request: the `transaction` of a transacted action that runs through the [adapter](adapter.md). `{}` elsewhere. |
+| Name             | Type                        | Description                                                                                                                                                                                    |
+| ---------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `basePath`       | `string`                    | The project directory, see the [constructor](#constructor).                                                                                                                                    |
+| `config`         | `ApplicationConfig`         | The configuration, with the defaults of `logger` merged in and `app.keys` removed.                                                                                                             |
+| `keys`           | `string[] \| undefined`     | The `app.keys` of the configuration.                                                                                                                                                           |
+| `isRunning`      | `boolean`                   | Whether the application is started.                                                                                                                                                            |
+| `storages`       | `Record<string, Storage>`   | Storages by name. Augment `ApplicationStorages` for typed access.                                                                                                                              |
+| `services`       | `Record<string, Service>`   | Services by name. Augment `ApplicationServices` for typed access.                                                                                                                              |
+| `logger`         | `pino.Logger`               | The application's logger.                                                                                                                                                                      |
+| `requestStorage` | `AsyncLocalStorage`         | The async local storage that carries the request locals: through transacted actions, and through requests that the app runs with it, see [Serving](../../guide/server/controllers.md#serving). |
+| `requestLocals`  | `{ logger?, transaction? }` | The locals of the current request: its `logger`, and the `transaction` of a transacted action that runs through the [adapter](adapter.md). `{}` elsewhere.                                     |
 
 #### Example
 
