@@ -51,12 +51,6 @@ interface UserActionsOptions<U extends AuthUser>
 }
 
 const anyData = z.record(z.string(), z.unknown())
-// The ids of credentials.
-const credentialId = z.coerce
-  .number()
-  .int()
-  .min(1)
-  .max(2 ** 31 - 1)
 
 export function defineUserActions<U extends AuthUser>({
   source,
@@ -262,9 +256,11 @@ export function defineUserActions<U extends AuthUser>({
 
       'delete passkeys/:id': async context => {
         const user = await checkConfirmedAccess(context)
-        const { data: id } = credentialId.safeParse(context.params.id)
-        if (!id) throw new HttpError(404)
-        const count = await credentials.delete(user, 'passkey', id)
+        const count = await credentials.delete(
+          user,
+          'passkey',
+          context.params.id
+        )
         if (count === 0) throw new HttpError(404)
       }
     }),

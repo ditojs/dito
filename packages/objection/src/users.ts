@@ -182,11 +182,15 @@ export function createCredentials(
         })
       }),
 
-    delete: async ({ id: userId }, type, id) =>
-      createQuery()
-        .where({ type, userModel, userId: `${userId}` })
-        .where(id === undefined ? {} : { id })
-        .delete()
+    async delete({ id: userId }, type, id) {
+      const recordId = id === undefined ? undefined : parseRecordId(model, id)
+      return recordId === null
+        ? 0
+        : createQuery()
+            .where({ type, userModel, userId: `${userId}` })
+            .where(recordId === undefined ? {} : { id: recordId })
+            .delete()
+    }
   }
 }
 

@@ -129,6 +129,16 @@ describe('passkeys()', () => {
     expect((await client.get('/admins/passkeys')).data).toEqual([])
   })
 
+  it('deletes passkeys with the ids of the credentials model', async () => {
+    await client.post('/admins/login', { username: 'ada', password: 'secret' })
+    await register('key-1')
+    const id = '2f1b6c1e-8a53-4d0e-9b6a-6f3a5f0a7c11'
+    store.credentials[0].id = id
+    expect((await client.delete('/admins/passkeys/abc')).status).toBe(404)
+    expect((await client.delete(`/admins/passkeys/${id}`)).status).toBe(204)
+    expect(store.credentials).toEqual([])
+  })
+
   it('answers failed registrations with 400', async () => {
     await client.post('/admins/login', { username: 'ada', password: 'secret' })
     await client.post('/admins/passkey-options')

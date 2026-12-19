@@ -2,7 +2,8 @@ import type { AuthUser } from './users.ts'
 
 // A passkey or the TOTP secret of a user.
 export interface Credential {
-  id: number
+  // The type of the id depends on the model that stores the credentials.
+  id: number | string
   userId: string
   // A passkey's credential id, unique per source.
   key: string | null
@@ -26,7 +27,7 @@ export interface Credentials {
     type: string,
     values: Pick<Credential, 'data'> & Partial<Pick<Credential, 'key' | 'name'>>
   ): Promise<Credential>
-  update(id: number, values: CredentialUpdate): Promise<void>
+  update(id: Credential['id'], values: CredentialUpdate): Promise<void>
   // Locks the credential until `callback` ends, so that parallel requests don't
   // accept the same code or miss a failure. Resolves to the callback's result.
   lockFirst<T>(
@@ -38,6 +39,7 @@ export interface Credentials {
     ) => Promise<T>
   ): Promise<T>
   // Deletes the user's credentials of `type`, or only the one with `id`, and
-  // resolves to their number.
-  delete(user: AuthUser, type: string, id?: number): Promise<number>
+  // resolves to their number. The `id` may come from a path, so that the
+  // implementation validates it for the type of its model's id.
+  delete(user: AuthUser, type: string, id?: string): Promise<number>
 }

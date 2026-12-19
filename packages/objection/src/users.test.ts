@@ -518,7 +518,10 @@ describe('users of Objection models', () => {
         { key: 'key-2', data, lastUsedAt: null }
       ])
       expect(await credentials.list(bob, 'passkey')).toEqual([])
-      expect(await credentials.delete(ada, 'passkey', id)).toBe(1)
+      // The id of a path fits the type of the model's id, or deletes nothing:
+      expect(await credentials.delete(ada, 'passkey', 'abc')).toBe(0)
+      expect(await credentials.delete(ada, 'passkey', '1.5')).toBe(0)
+      expect(await credentials.delete(ada, 'passkey', `${id}`)).toBe(1)
       expect(await credentials.list(ada, 'passkey')).toMatchObject([
         { key: 'key-2' }
       ])
