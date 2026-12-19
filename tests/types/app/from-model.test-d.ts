@@ -5,6 +5,16 @@ import { Model } from '@ditojs/objection'
 import type * as models from './from-model-models'
 import type { Author, Book, Chapter, Novel, Tag } from './from-model-models'
 
+const address = {
+  type: 'object',
+  properties: { city: { type: 'string', required: true } }
+} as const
+
+const section = {
+  type: 'object',
+  properties: { title: { type: 'string', required: true } }
+} as const
+
 class Sample extends Model {
   static override properties = {
     string: { type: 'string' },
@@ -28,31 +38,52 @@ class Sample extends Model {
     tags: { type: 'array', items: { type: 'string' } },
     point: {
       type: 'array',
-      prefixItems: [{ type: 'number' }, { type: 'string' }],
-      items: false
+      tuple: [{ type: 'number' }, { type: 'string' }]
     },
+    version: { tuple: [{ type: 'integer' }, { type: 'integer' }] },
+    row: { tuple: [{ type: 'string' }], items: { type: 'number' } },
     list: { type: 'array' },
     role: { type: 'string', enum: ['admin', 'user'] },
-    kind: { type: 'string', const: 'sample' },
-    shipping: {
-      $ref: '#Address',
-      nullable: true,
-      definitions: {
-        '#Address': {
-          type: 'object',
-          properties: { city: { type: 'string', required: true } }
-        }
-      }
-    },
+    kind: { type: 'string', enum: ['sample'] },
+    shipping: { ...address, nullable: true },
     billing: {
       type: 'object',
-      allOf: [
-        { $ref: '#Address' },
-        { properties: { vatNumber: { type: 'string' } } }
-      ]
+      properties: { ...address.properties, vatNumber: { type: 'string' } }
     },
-    either: { anyOf: [{ type: 'string' }, { type: 'number' }] },
-    one: { oneOf: [{ type: 'boolean' }, { type: 'integer' }] },
+    either: { union: [{ type: 'string' }, { type: 'number' }] },
+    height: { union: [{ type: 'number' }, { enum: ['auto'] }] },
+    several: { type: ['string', 'number'] },
+    colors: { type: 'object', values: { type: 'color' } },
+    layout: { keys: ['all', 'mobile'], values: { type: 'number' } },
+    sizes: { keys: ['all', 'mobile'] },
+    effect: {
+      type: 'object',
+      properties: { type: { type: 'string', required: true } },
+      values: true
+    },
+    block: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      variants: {
+        heading: { properties: { text: { type: 'string' } } },
+        image: { properties: { url: { type: 'string', required: true } } }
+      }
+    },
+    figure: {
+      properties: { id: { type: 'string' } },
+      values: true,
+      variants: {
+        image: () => ({ properties: { url: { type: 'string' } } }) as const
+      }
+    },
+    cover: {
+      by: 'kind',
+      nullable: true,
+      variants: { color: { properties: { color: { type: 'color' } } } }
+    },
+    sections: { type: 'array', items: () => section },
+    scan: { type: 'buffer' },
+    outline: () => ({ ...section, required: true }) as const,
     nullable: { type: 'string', nullable: true },
     required: { type: 'string', required: true },
     asset: { type: 'asset' },
@@ -97,29 +128,80 @@ describe('FromModel — properties', () => {
     expectTypeOf<Sample['point']>().toEqualTypeOf<
       [number, string] | undefined
     >()
+    expectTypeOf<Sample['version']>().toEqualTypeOf<
+      [number, number] | undefined
+    >()
+    expectTypeOf<Sample['row']>().toEqualTypeOf<
+      [string, ...number[]] | undefined
+    >()
     expectTypeOf<Sample['list']>().toEqualTypeOf<unknown[] | undefined>()
   })
 
-  it('maps enum and const to literals', () => {
+  it('maps enum to literals', () => {
     expectTypeOf<Sample['role']>().toEqualTypeOf<'admin' | 'user' | undefined>()
     expectTypeOf<Sample['kind']>().toEqualTypeOf<'sample' | undefined>()
   })
 
-  it('resolves $ref from the definitions of all properties', () => {
+  it('maps reused schemas', () => {
     expectTypeOf<Sample['shipping']>().toEqualTypeOf<
       { city: string } | null | undefined
     >()
-    expectTypeOf<NonNullable<Sample['billing']>>().toMatchTypeOf<{
-      city: string
-      vatNumber?: string
-    }>()
+    expectTypeOf<Sample['billing']>().toEqualTypeOf<
+      { city: string; vatNumber?: string } | undefined
+    >()
   })
 
-  it('maps anyOf and oneOf to unions', () => {
+  it('maps union and lists of types to unions', () => {
     expectTypeOf<Sample['either']>().toEqualTypeOf<
       string | number | undefined
     >()
-    expectTypeOf<Sample['one']>().toEqualTypeOf<boolean | number | undefined>()
+    expectTypeOf<Sample['height']>().toEqualTypeOf<
+      number | 'auto' | undefined
+    >()
+    expectTypeOf<Sample['several']>().toEqualTypeOf<
+      string | number | undefined
+    >()
+  })
+
+  it('maps maps and the values next to properties', () => {
+    expectTypeOf<Sample['colors']>().toEqualTypeOf<
+      Record<string, string> | undefined
+    >()
+    expectTypeOf<Sample['layout']>().toEqualTypeOf<
+      { all?: number; mobile?: number } | undefined
+    >()
+    expectTypeOf<Sample['sizes']>().toEqualTypeOf<
+      { all?: unknown; mobile?: unknown } | undefined
+    >()
+    expectTypeOf<NonNullable<Sample['effect']>['type']>().toBeString()
+    expectTypeOf<NonNullable<Sample['effect']>['wet']>().toBeUnknown()
+  })
+
+  it('maps variants to unions with their shared properties and tags', () => {
+    expectTypeOf<Sample['block']>().toEqualTypeOf<
+      | { id?: string; text?: string; type: 'heading' }
+      | { id?: string; url: string; type: 'image' }
+      | undefined
+    >()
+    expectTypeOf<Sample['cover']>().toEqualTypeOf<
+      { color?: string; kind: 'color' } | null | undefined
+    >()
+    // Variants that functions return, and other keys with `values`:
+    type Figure = NonNullable<Sample['figure']>
+    expectTypeOf<Figure['type']>().toEqualTypeOf<'image'>()
+    expectTypeOf<Figure['url']>().toEqualTypeOf<string | undefined>()
+    expectTypeOf<Figure['caption']>().toBeUnknown()
+  })
+
+  it('maps the schemas that functions return', () => {
+    expectTypeOf<Sample['sections']>().toEqualTypeOf<
+      { title: string }[] | undefined
+    >()
+    expectTypeOf<Sample['outline']>().toEqualTypeOf<{ title: string }>()
+  })
+
+  it('maps buffers', () => {
+    expectTypeOf<Sample['scan']>().toEqualTypeOf<Buffer | undefined>()
   })
 
   it('maps nullable and required', () => {

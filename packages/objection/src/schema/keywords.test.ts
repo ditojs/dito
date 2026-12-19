@@ -246,88 +246,6 @@ describe('validate keyword', () => {
   })
 })
 
-describe('instanceof keyword', () => {
-  class Ingredient extends Model {
-    static properties: ModelProperties = {
-      name: { type: 'string' }
-    }
-  }
-
-  class Pantry extends Model {
-    static properties: SchemaObject = {
-      label: {
-        instanceof: 'Buffer'
-      },
-      stockedAt: {
-        instanceof: ['Date', 'String']
-      },
-      favorite: {
-        instanceof: 'Ingredient'
-      },
-      restockedAt: {
-        instanceof: [Date]
-      }
-    }
-  }
-
-  createAdapter({ Ingredient, Pantry })
-
-  it('accepts instances of built-in constructors', () => {
-    const label = Buffer.from('flour')
-    const pantry = Pantry.fromJson({ label, stockedAt: new Date() })
-    expect(pantry.label).toBe(label)
-  })
-
-  it('accepts instances of any of the listed constructors', () => {
-    // Only String objects are instances of `String`, not string primitives.
-    expect(() =>
-      Pantry.fromJson({ stockedAt: new String('today') })
-    ).not.toThrow()
-    const errors = getValidationErrors(() =>
-      Pantry.fromJson({ stockedAt: 'today' })
-    )
-    expect(errors).toEqual({
-      stockedAt: [
-        { keyword: 'custom', message: 'must be an instance of Date, String' }
-      ]
-    })
-  })
-
-  it('accepts instances of models registered with the app', () => {
-    const favorite = Ingredient.fromJson({ name: 'Salt' })
-    expect(Pantry.fromJson({ favorite }).favorite).toBe(favorite)
-  })
-
-  it('rejects plain objects in place of model instances', () => {
-    const errors = getValidationErrors(() =>
-      Pantry.fromJson({ favorite: { name: 'Salt' } })
-    )
-    expect(errors).toEqual({
-      favorite: [
-        { keyword: 'custom', message: 'must be an instance of Ingredient' }
-      ]
-    })
-  })
-
-  it('accepts constructor functions as types', () => {
-    const restockedAt = new Date()
-    expect(Pantry.fromJson({ restockedAt }).restockedAt).toBe(restockedAt)
-  })
-
-  it('rejects unknown constructor names on setup', async () => {
-    class Crate extends Model {
-      static properties: SchemaObject = {
-        packedAt: {
-          instanceof: ['Date', 'Box']
-        }
-      }
-    }
-    await expect(createAdapter({ Crate }).setupModels()).rejects.toThrow(
-      'Invalid instanceof: Date,Box.'
-    )
-  })
-})
-
 describe('relate keyword', () => {
   class Author extends Model {
     static properties: ModelProperties = {
@@ -438,11 +356,23 @@ describe('built-in types', () => {
       image: {
         type: 'asset',
         nullable: true
+      },
+      scan: {
+        type: 'buffer'
       }
     }
   }
 
   createAdapter({ Swatch })
+
+  it('accepts buffers for the buffer type', () => {
+    const scan = Buffer.from('%PDF')
+    expect(Swatch.fromJson({ scan }).scan).toBe(scan)
+    expect(getValidationErrors(() => Swatch.fromJson({ scan: '%PDF' })))
+      .toEqual({
+        scan: [{ keyword: 'invalid_type', message: 'must be a buffer' }]
+      })
+  })
 
   it('accepts the colors that the admin stores for the color type', () => {
     expect(Swatch.fromJson({ color: '#ff8800' }).color).toBe('#ff8800')
@@ -487,7 +417,7 @@ describe('built-in types', () => {
       'image': [
         {
           keyword: 'unrecognized_keys',
-          message: 'must NOT have unevaluated properties'
+          message: 'must not contain the key "extra"'
         }
       ]
     })

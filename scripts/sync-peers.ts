@@ -13,6 +13,8 @@
 //   for the packages whose instances they have to share with the app, `knex`
 //   and `objection`, and the ones only some apps need, e.g. the S3 client of
 //   the S3 storage.
+// - `@ditojs/schema` takes `zod` as a peer, as apps pass their own Zod schemas
+//   to it as formats.
 // - Peers are mirrored in `devDependencies` for building and testing here,
 //   except optional peers, which keep the range their code needs, so apps that
 //   don't use them aren't pushed to the versions tested here.
@@ -35,7 +37,8 @@ const packages = [
   'packages/app',
   'packages/server',
   'packages/auth',
-  'packages/objection'
+  'packages/objection',
+  'packages/schema'
 ]
 
 const check = process.argv.includes('--check')

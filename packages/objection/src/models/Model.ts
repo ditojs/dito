@@ -24,13 +24,8 @@ import { formatDatabaseFile } from '../utils/asset.ts'
 import { formatJson } from '../utils/json.ts'
 import { KnexHelper } from '../lib/KnexHelper.ts'
 import { convertRelations } from '../schema/index.ts'
-import {
-  convertSchema,
-  convertModel,
-  collectDefinitions,
-  getIssueMessage,
-  type ConvertOptions
-} from '../schema/schema.ts'
+import { convertModel, type ConvertOptions } from '../schema/schema.ts'
+import { convertSchema, getImpliedType, getIssueMessage } from '@ditojs/schema'
 import { populateGraph, filterGraph, ensureModel } from '../graph/index.ts'
 import { NotFoundError, ResponseError } from '@ditojs/app'
 import { createValidationError, type ValidationIssue } from '@ditojs/server'
@@ -468,7 +463,7 @@ const Implementation = class Model extends ObjectionModel {
     const { properties } = this
     const ids: string[] = []
     for (const [name, property] of Object.entries(properties || {})) {
-      if (property?.primary) {
+      if ((isFunction(property) ? property() : property)?.primary) {
         ids.push(name)
       }
     }
@@ -520,31 +515,28 @@ const Implementation = class Model extends ObjectionModel {
     return this._getCached('jsonSchema:referenceSchema', () =>
       // For `data` to be considered a reference, it needs to hold only one
       // value that is either the target's id, or an Objection.js #ref value:
-      convertSchema(
-        {
-          oneOf: [
-            {
-              type: 'object',
-              // Support composite keys and add a property for each key:
-              properties: Object.fromEntries(
-                this.getIdPropertyArray().map(idProperty => [
-                  idProperty,
-                  { type: this.getProperty(idProperty)!.type }
-                ])
-              )
-            },
-            {
-              type: 'object',
-              properties: {
-                [this.uidRefProp]: {
-                  type: 'string'
-                }
+      convertSchema({
+        union: [
+          {
+            type: 'object',
+            // Support composite keys and add a property for each key:
+            properties: Object.fromEntries(
+              this.getIdPropertyArray().map(idProperty => [
+                idProperty,
+                { type: this.getProperty(idProperty)!.type }
+              ])
+            )
+          },
+          {
+            type: 'object',
+            properties: {
+              [this.uidRefProp]: {
+                type: 'string'
               }
             }
-          ]
-        },
-        this.adapter
-      )
+          }
+        ]
+      })
     ).safeParse(obj).success
   }
 
@@ -560,18 +552,12 @@ const Implementation = class Model extends ObjectionModel {
   static get jsonSchema() {
     return this._getCached(
       'jsonSchema',
-      () => {
-        // Merge in root-level schema additions:
-        const schema = assignDeeply(
+      // Merge in root-level schema additions:
+      () =>
+        assignDeeply(
           { type: 'object', properties: { ...this.definition.properties } },
           this.definition.schema
-        )
-        return {
-          $id: this.name,
-          ...schema,
-          definitions: collectDefinitions(schema)
-        }
-      },
+        ),
       {}
     )
   }
@@ -643,7 +629,7 @@ const Implementation = class Model extends ObjectionModel {
       () =>
         this.getAttributes(
           ({ type, computed }) => (
-            !computed && ['datetime', 'timestamp'].includes(type)
+            !computed && (type === 'datetime' || type === 'timestamp')
           )
         ),
       []
@@ -681,7 +667,7 @@ const Implementation = class Model extends ObjectionModel {
         }
         const [name = null] = names
         const type = name && this.getProperty(name)!.type
-        if (name && !['timestamp', 'integer'].includes(type)) {
+        if (name && type !== 'timestamp' && type !== 'integer') {
           throw new ModelError(
             this,
             `Invalid version property '${name}' of type '${type}'. ` +
@@ -697,35 +683,13 @@ const Implementation = class Model extends ObjectionModel {
   static getProperty(name: string): ModelProperty | null {
     const { properties } = this.definition
     let property = Object.hasOwn(properties, name) ? properties[name] : null
-    // Expand $refs so we can even find properties that uses definitions:
-    if (property?.$ref) {
-      const { $ref, ...schema } = property
-      const definition = this.jsonSchema.definitions?.[$ref]
-      if (definition) {
-        property = {
-          ...schema,
-          ...definition
-        }
-      }
-    }
-    // `discriminator`/`oneOf`/`anyOf`/`allOf` schemas don't always carry an
-    // explicit top-level `type`, so callers checking `property.type` (e.g.
-    // `loadDataPath()`, which gates traversal of nested data paths on the
-    // root being object/array) reject them. Fill in the type when it can be
-    // inferred unambiguously: a `discriminator` implies an object, and a
-    // homogeneous `oneOf`/`anyOf`/`allOf` adopts its branches' shared type.
-    if (property && !property.type) {
-      if (property.discriminator) {
-        property = { ...property, type: 'object' }
-      } else {
-        const branches = property.oneOf || property.anyOf || property.allOf
-        const types = new Set(
-          branches?.map((branch: SchemaObject) => branch?.type).filter(Boolean)
-        )
-        if (types.size === 1) {
-          property = { ...property, type: [...types][0] }
-        }
-      }
+    // Schemas don't always carry an explicit top-level `type`, so callers
+    // checking `property.type` (e.g. `loadDataPath()`, which gates traversal of
+    // nested data paths on the root being object/array, or `jsonAttributes`)
+    // reject them. Fill in the type that their keywords imply:
+    const type = property && !property.type && getImpliedType(property)
+    if (type) {
+      property = { ...property, type }
     }
     return property ?? null
   }

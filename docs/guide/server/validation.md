@@ -36,56 +36,46 @@ lists the messages.
 
 ## Schemas
 
-Schemas are [JSON schemas](https://json-schema.org/understanding-json-schema/)
-with some additions, described in [Models: properties](models.md#properties):
-`required: true` rejects `null` and `''` too, `nullable: true` accepts `null`,
-`type` can name a model, and objects with `properties` reject properties that
-aren't listed. Shared pieces of schemas are described in
+Schemas are plain objects of Dito.js keywords, described in
+[Models: properties](models.md#properties): `type` names the type of the
+value, `required: true` rejects `null` and `''` too, `nullable: true` accepts
+`null`, and objects with `properties` reject properties that aren't listed.
+Shared pieces of schemas are plain constants, see
 [Reusable schemas](models.md#reusable-schemas).
 [Model validation](../../api/server/validation.md) lists the keywords, formats
-and types, and how combined schemas are closed.
+and types.
 
 ## Variants
 
-Data that comes in several shapes is described with a `oneOf` of variants and
-a `discriminator`, whose tag property selects the variant. A book's `edition`
-is either a print edition with `pages` or an audio edition with `minutes`, and
-both share the properties of a base:
+Data that comes in several shapes is described with `variants`, by the values
+of a tag property, `type` unless `by` names another one. A book's `edition` is
+either a print edition with `pages` or an audio edition with `minutes`, and
+both share the properties next to `variants`:
 
 ```js
 const narration = {
-  properties: {
-    narrator: { type: 'string', required: true }
-  }
+  narrator: { type: 'string', required: true }
 }
 
 export class Book extends Model {
   static properties = {
     edition: {
-      $ref: '#EditionBase',
+      type: 'object',
       nullable: true,
-      discriminator: { propertyName: 'format' },
-      oneOf: [
-        {
+      by: 'format',
+      properties: {
+        publisher: { type: 'string' }
+      },
+      variants: {
+        print: {
           properties: {
-            format: { const: 'print' },
             pages: { type: 'integer', minimum: 1 }
           }
         },
-        {
+        audio: {
           properties: {
-            format: { const: 'audio' },
+            ...narration,
             minutes: { type: 'integer', minimum: 1 }
-          },
-          allOf: [narration]
-        }
-      ],
-      definitions: {
-        '#EditionBase': {
-          type: 'object',
-          properties: {
-            format: { type: 'string', required: true },
-            publisher: { type: 'string' }
           }
         }
       }
@@ -94,17 +84,20 @@ export class Book extends Model {
 }
 ```
 
-- The base marks the tag as `format: { type: 'string', required: true }`, and
-  the outer schema extends it with `$ref`, next to `discriminator` and `oneOf`.
-- Each variant fixes the tag with `const` or `enum`, in its own `properties` or
-  in those of its `allOf` parts. A variant can add shared pieces through
-  `allOf`, like `narration` here.
-- The outer schema rejects unknown properties, and properties of the other
+- Each key of `variants` is a value of the tag. Variants that share their
+  properties use the same constant under several keys.
+- The tag is required, also in patches. A missing tag, or one that no variant
+  has, fails.
+- Each variant rejects unknown properties, and properties of the other
   variants: `{ format: 'print', minutes: 300 }` fails.
-- A missing tag, or one that no variant has, fails, also in patches.
 
-Without a `discriminator`, `oneOf` tries each variant, and data that no variant
-accepts fails with one error, `must match exactly one schema in oneOf`.
+Values of several types that aren't objects with a tag are a `union`, which
+accepts the values of any of its schemas, and fails with
+`must be one of the allowed values`:
+
+```js
+height: { union: [{ type: 'number' }, { enum: ['auto'] }] }
+```
 
 ## Custom validation
 

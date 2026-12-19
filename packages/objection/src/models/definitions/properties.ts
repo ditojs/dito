@@ -1,3 +1,4 @@
+import { isFunction } from '@ditojs/utils'
 import { mergeReversed } from '../../utils/object.ts'
 import type { ModelClass, Relation } from '../Model.ts'
 import type { SchemaObject } from '../../types.ts'
@@ -58,7 +59,9 @@ export default function properties(this: ModelClass, values: SchemaObject[]) {
   // - `name: [...items]` to `name: { type: 'array', items }
   const ids: [string, SchemaObject][] = []
   const rest: [string, SchemaObject][] = []
-  for (const [name, property] of Object.entries(properties)) {
+  for (const [name, value] of Object.entries(properties)) {
+    // Functions return the schemas of properties, as inside schemas:
+    const property: SchemaObject = isFunction(value) ? value() : value
     // Also sort properties by kind: primary id > foreign id > rest:
     const entry: [string, SchemaObject] = [name, property]
     if (property.primary) {

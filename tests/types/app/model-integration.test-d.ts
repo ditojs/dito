@@ -11,9 +11,9 @@ import type {
   ModelRelations,
   ModelRelation,
   ObjectionAdapter,
-  ObjectionAdapterOptions,
-  Schema
+  ObjectionAdapterOptions
 } from '@ditojs/objection'
+import type { Schema } from '@ditojs/schema'
 import { Service } from '@ditojs/app'
 import { Model, UserModel } from '@ditojs/objection'
 import type { RelationMapping } from 'objection'
@@ -153,17 +153,65 @@ describe('ModelProperties<T> — typed property keys', () => {
     }
   })
 
-  it('accepts prefixItems for tuple fields', () => {
+  it('accepts tuple for tuple fields', () => {
     class _Good extends Model {
       declare version: [number, number]
 
       static override properties: ModelProperties<_Good> = {
         version: {
           type: 'array',
-          prefixItems: [{ type: 'integer' }, { type: 'integer' }],
-          minItems: 2,
-          items: false
+          tuple: [{ type: 'integer' }, { type: 'integer' }]
         }
+      }
+    }
+  })
+
+  it('accepts variants, maps and unions for their fields', () => {
+    class _Good extends Model {
+      declare axes: Record<string, number>
+      declare height: number | 'auto'
+
+      static override properties: ModelProperties<_Good> = {
+        axes: { keys: '^\\w{4}$', values: { type: 'number' } },
+        height: { union: [{ type: 'number' }, { enum: ['auto'] }] }
+      }
+    }
+  })
+
+  it('accepts optional fields without nullable', () => {
+    class _Good extends Model {
+      declare name?: string
+      declare nickname: string | null
+
+      static override properties: ModelProperties<_Good> = {
+        name: { type: 'string' },
+        nickname: { type: 'string', nullable: true }
+      }
+    }
+    class _Bad extends Model {
+      declare nickname: string | null
+
+      static override properties: ModelProperties<_Bad> = {
+        // @ts-expect-error - null values need `nullable: true`
+        nickname: { type: 'string' }
+      }
+    }
+  })
+
+  it('accepts functions that return the schemas of fields', () => {
+    class _Good extends Model {
+      declare name: string
+
+      static override properties: ModelProperties<_Good> = {
+        name: () => ({ type: 'string', required: true })
+      }
+    }
+    class _Bad extends Model {
+      declare name: string
+
+      static override properties: ModelProperties<_Bad> = {
+        // @ts-expect-error - name is a string, not a number
+        name: () => ({ type: 'number' })
       }
     }
   })
@@ -255,8 +303,7 @@ describe('Model properties — shared', () => {
       },
       point: {
         type: 'array',
-        prefixItems: [{ type: 'number' }, { type: 'number' }],
-        items: false
+        tuple: [{ type: 'number' }, { type: 'number' }]
       }
     })
   })
@@ -273,18 +320,34 @@ describe('Model properties — shared', () => {
     }
   })
 
-  it('accepts references to definitions', () => {
+  it('accepts variants, maps, unions and functions', () => {
+    const section = { type: 'object', properties: {} }
     assertType<ModelProperties>({
-      shippingAddress: {
-        $ref: '#Address',
-        nullable: true,
-        definitions: {
-          '#Address': {
-            type: 'object',
-            properties: { street: { type: 'string', required: true } }
+      blocks: {
+        type: 'array',
+        items: {
+          type: 'object',
+          by: 'kind',
+          properties: { id: { type: 'string' } },
+          variants: {
+            text: () => ({ properties: { text: { type: 'string' } } }),
+            image: { properties: { url: { type: 'string' } }, values: true }
           }
         }
-      }
+      },
+      axes: { type: 'object', keys: '^\\w{4}$', values: { type: 'number' } },
+      height: { union: [{ type: 'number' }, { enum: ['auto'] }] },
+      sections: { type: 'array', items: () => section },
+      scan: { type: 'buffer' }
+    })
+  })
+
+  it('rejects the keywords of JSON Schema', () => {
+    assertType<ModelProperties>({
+      // @ts-expect-error - `$ref` is not a keyword
+      address: { $ref: '#Address' },
+      // @ts-expect-error - `anyOf` is not a keyword
+      either: { anyOf: [{ type: 'string' }, { type: 'number' }] }
     })
   })
 

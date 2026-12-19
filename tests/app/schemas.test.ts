@@ -6,77 +6,55 @@ import {
   destroyTestApp
 } from './setup.js'
 
+const text = { properties: { text: { type: 'string' } } }
+
+// Variants share the properties next to them, and nest themselves through a
+// function, as their own initializer can't reference them yet:
+const block = {
+  type: 'object',
+  properties: { id: { type: 'string' } },
+  variants: {
+    heading: text,
+    text,
+    image: { properties: { url: { type: 'string' } } },
+    group: { properties: { blocks: { type: 'array', items: () => block } } }
+  }
+}
+
 class Book extends Model {
   declare id: number
   declare title: string
   declare blocks: Record<string, unknown>[]
   declare cover: Record<string, unknown> | null
   declare spine: Record<string, unknown> | null
-  declare caption: Record<string, unknown> | null
+  declare axes: Record<string, number> | null
+  declare effect: Record<string, unknown> | null
+  declare height: number | 'auto' | null
 
-  // `ModelProperty` doesn't accept `{ $ref }` as `items`:
   static override properties: ModelProperties = {
     title: { type: 'string' },
-    // Variants that extend a shared base through `$ref`:
-    blocks: {
-      type: 'array',
-      items: { $ref: '#Block' },
-      definitions: {
-        '#BlockBase': {
-          type: 'object',
-          properties: {
-            id: { type: 'string' },
-            type: { type: 'string', required: true }
-          }
-        },
-        '#Block': {
-          $ref: '#BlockBase',
-          discriminator: { propertyName: 'type' },
-          oneOf: [
-            {
-              properties: {
-                type: { enum: ['heading', 'text'] },
-                text: { type: 'string' }
-              }
-            },
-            {
-              properties: {
-                type: { const: 'image' },
-                url: { type: 'string' }
-              }
-            }
-          ]
-        }
+    blocks: { type: 'array', items: block },
+    spine: { ...block, nullable: true },
+    // Variants by another tag:
+    cover: {
+      by: 'kind',
+      variants: {
+        image: { properties: { url: { type: 'string' } } },
+        color: { properties: { color: { type: 'string' } } }
       }
     },
-    spine: { $ref: '#Block' },
-    // The base on its own, closed where it's used:
-    caption: { $ref: '#BlockBase' },
-    // Variants that list all their properties, with a JSON Schema `required`
-    // array that doesn't make the property itself required:
-    cover: {
+    // A map, and an object with keys of any name next to its properties:
+    axes: { keys: '^\\w{4}$', values: { type: 'number' } },
+    effect: {
       type: 'object',
-      required: ['type'],
-      discriminator: { propertyName: 'type' },
-      oneOf: [
-        {
-          properties: {
-            type: { const: 'image' },
-            url: { type: 'string' }
-          }
-        },
-        {
-          properties: {
-            type: { const: 'color' },
-            color: { type: 'string' }
-          }
-        }
-      ]
-    }
-  } as any
+      properties: { type: { type: 'string', required: true } },
+      values: true
+    },
+    height: { union: [{ type: 'number' }, { enum: ['auto'] }] }
+  }
 }
 
-describe('Discriminator in model properties', () => {
+describe('Schemas in model properties', () => {
   const app = createTestApp({ models: { Book } })
 
   beforeAll(async () => {
@@ -90,7 +68,7 @@ describe('Discriminator in model properties', () => {
 
   const blocks = [
     { id: 'a', type: 'heading', text: 'Chapter One' },
-    { type: 'image', url: 'cover.png' }
+    { type: 'group', blocks: [{ type: 'image', url: 'cover.png' }] }
   ]
 
   async function getErrors(promise: PromiseLike<unknown>) {
@@ -105,17 +83,23 @@ describe('Discriminator in model properties', () => {
     return Book.query().insertAndFetch({ title: 'Book' } as any)
   }
 
-  it('inserts and patches valid variants', async () => {
+  it('inserts and patches valid variants, maps and unions', async () => {
     const book = await Book.query().insertAndFetch({
       title: 'Book',
       blocks,
-      cover: { type: 'color', color: 'red' },
+      cover: { kind: 'color', color: 'red' },
       spine: blocks[0],
-      caption: { id: 'b', type: 'caption' }
+      axes: { wght: 400 },
+      effect: { type: 'reverb', decay: 2 },
+      height: 'auto'
     } as any)
-    expect(book.blocks).toEqual(blocks)
-    expect(book.spine).toEqual(blocks[0])
-    expect(book.caption).toEqual({ id: 'b', type: 'caption' })
+    expect(book).toMatchObject({
+      blocks,
+      spine: blocks[0],
+      axes: { wght: 400 },
+      effect: { type: 'reverb', decay: 2 },
+      height: 'auto'
+    })
     await Book.query()
       .findById(book.id)
       .patch({ blocks: [{ type: 'text', text: 'The End' }] } as any)
@@ -123,18 +107,18 @@ describe('Discriminator in model properties', () => {
     expect(patched!.blocks).toEqual([{ type: 'text', text: 'The End' }])
   })
 
-  it("doesn't require properties with a `required` array", async () => {
+  it(`doesn't require variants that aren't required`, async () => {
     const book = await insertBook()
     expect(book.cover).toBe(null)
   })
 
-  it('rejects unknown properties', async () => {
+  it('rejects unknown properties, also in nested variants', async () => {
     const unknown = [{ type: 'heading', text: 'Title', subtitle: 'Sub' }]
     const errors = {
       'blocks/0': [
         {
           keyword: 'unrecognized_keys',
-          message: 'must NOT have unevaluated properties'
+          message: 'must not contain the key "subtitle"'
         }
       ]
     }
@@ -151,13 +135,15 @@ describe('Discriminator in model properties', () => {
     ).toEqual(errors)
     expect(
       await getErrors(
-        Book.query().insert({ caption: { type: 'caption', text: 'x' } } as any)
+        Book.query().insert({
+          blocks: [{ type: 'group', blocks: unknown }]
+        } as any)
       )
     ).toEqual({
-      caption: [
+      'blocks/0/blocks/0': [
         {
           keyword: 'unrecognized_keys',
-          message: 'must NOT have unevaluated properties'
+          message: 'must not contain the key "subtitle"'
         }
       ]
     })
@@ -166,13 +152,13 @@ describe('Discriminator in model properties', () => {
   it('rejects properties of other variants than the selected one', async () => {
     expect(
       await getErrors(
-        Book.query().insert({ cover: { type: 'image', color: 'red' } } as any)
+        Book.query().insert({ cover: { kind: 'image', color: 'red' } } as any)
       )
     ).toEqual({
       cover: [
         {
           keyword: 'unrecognized_keys',
-          message: 'must NOT have unevaluated properties'
+          message: 'must not contain the key "color"'
         }
       ]
     })
@@ -199,7 +185,25 @@ describe('Discriminator in model properties', () => {
           .patch({ cover: { url: 'cover.png' } } as any)
       )
     ).toEqual({
-      'cover/type': [{ keyword: 'invalid_union', message: 'is required' }]
+      'cover/kind': [{ keyword: 'invalid_union', message: 'is required' }]
+    })
+  })
+
+  it('rejects keys and values outside maps and unions', async () => {
+    expect(
+      await getErrors(
+        Book.query().insert({ axes: { weight: 400 }, height: 'none' } as any)
+      )
+    ).toEqual({
+      'axes/weight': [
+        { keyword: 'invalid_key', message: 'is not an allowed key' }
+      ],
+      'height': [
+        {
+          keyword: 'invalid_union',
+          message: 'must be one of the allowed values'
+        }
+      ]
     })
   })
 })

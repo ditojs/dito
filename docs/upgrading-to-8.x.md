@@ -765,14 +765,11 @@ Invalid data throws the error of `createValidationError()` of
   `invalid_union` at the alternative's path instead of the errors inside it.
   [Model validation](api/server/validation.md#errors) lists the messages.
 - `required: true` rejects `null` also for `nullable` values.
-- Unknown keywords, formats, types and `instanceof` names, and `$ref`s to URLs,
-  throw when the adapter sets up the models. `not`, `if`, `uniqueItems`,
-  `exclusiveMinimum` and `exclusiveMaximum` aren't supported.
-- `jsonSchema` of models doesn't hold their relations.
+- Unknown keywords, formats and types throw when the adapter sets up the
+  models, among them those of JSON Schema in [Keywords](#keywords).
+- `jsonSchema` of models doesn't hold their relations, and has no `$id`.
 - `$beforeValidate(jsonSchema, json, options)` can still change `json`, but a
   schema that it returns is ignored.
-- `prefixItems` tuples accept fewer items unless `minItems` requires them, as
-  in JSON Schema.
 - The built-in formats are those of [Formats](api/server/validation.md#formats),
   where 7.x had all of `ajv-formats`. `time` takes no zone, and `iso-time`
   takes an optional one.
@@ -812,7 +809,7 @@ Their messages, like those of formats, complete the sentence
 
 Formats of apps are Zod schemas, in the `formats` option of
 `createObjectionAdapter()`. Keywords and types of apps are gone: use
-`validate()` or definitions instead.
+`validate()` or shared schemas instead.
 
 ```js
 // 7.x
@@ -831,10 +828,46 @@ createObjectionAdapter(app, {
 
 These are removed: `Validator`, `app.validator`, `app.compileJsonSchema()`,
 `app.compileDitoSchema()`, `app.createValidationError()`,
-`Model.createValidator()`, `Model.getValidator()`, `convertSchema()`,
-`addRelationSchemas()`, the exports `keywords` and `formats`, and the
-dependency of `@ditojs/objection` on `@ditojs/schema`. The package
-`@ditojs/schema` is gone: its definitions are part of the admin.
+`Model.createValidator()`, `Model.getValidator()`, `addRelationSchemas()`,
+and the exports `keywords` and `formats`. The package `@ditojs/schema` holds
+the keywords of model schemas, their types and `convertSchema()`, which
+converts them to Zod, see
+[`convertSchema()`](api/server/validation.md#convertschema). The admin's
+formats and keywords that it held in 7.x are part of the admin. The types
+`Schema`, `SchemaType` and `ValidateResult` are exports of `@ditojs/schema`
+instead of `@ditojs/objection`.
+
+### Keywords
+
+Model schemas are no JSON schemas any more: they use Dito.js' own keywords,
+which describe objects, maps, variants and unions more directly. `type`,
+`nullable`, `required: true`, `default`, `enum`, `validate`, the checks of
+strings, numbers and arrays, `items` and `properties` stay. The others change:
+
+| 7.x                                                         | 8.x                                                                                                                                    |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `definitions`, `$ref: '#Address'`                           | A constant, `address`, spread where it's extended: `{ ...address, nullable: true }`                                                    |
+| `$ref` to the schema that contains it                       | A function: `items: () => section`                                                                                                     |
+| `allOf: [base, { properties }]`                             | `properties: { ...base.properties, ... }`                                                                                              |
+| `anyOf`, `oneOf`                                            | `union: [...]`                                                                                                                         |
+| `discriminator` and `oneOf` with `const` tags               | `variants: { print: { properties }, audio: { properties } }`, with `by` for other tags than `type`, and shared `properties` next to it |
+| `const: 'a'`                                                | `enum: ['a']`                                                                                                                          |
+| `prefixItems`, `items: false`                               | `tuple: [...]`, exactly these items; `items` next to it for further ones                                                               |
+| `additionalProperties: true`, `unevaluatedProperties: true` | `values: true`                                                                                                                         |
+| `additionalProperties: schema`                              | `values: schema`                                                                                                                       |
+| `patternProperties: { '^[a-z]+$': schema }`                 | `keys: '^[a-z]+$', values: schema`, without `properties`                                                                               |
+| `propertyNames: { enum: [...] }`                            | `keys: [...]`                                                                                                                          |
+| `required: ['title']`                                       | `required: true` on `title`                                                                                                            |
+| `instanceof: 'Buffer'`                                      | `type: 'buffer'`                                                                                                                       |
+| `multipleOf: 0.01`                                          | `decimals: 2`, or `validate`                                                                                                           |
+| `title`, `description`, `$comment`, `examples`, `$id`       | Comments in the code. `description` no longer becomes a comment in migrations.                                                         |
+
+The messages of the keywords of JSON Schema change to plain words: union
+failures report `must be one of the allowed values` instead of
+`must match exactly one schema in oneOf` or `must match a schema in anyOf`,
+unknown keys `must not contain the key "subtitle"` instead of
+`must NOT have additional properties`, and an `enum` of one value
+`must be "draft"` instead of `must be equal to constant`.
 
 ## Errors
 

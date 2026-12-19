@@ -19,8 +19,7 @@ class Author extends Model {
   static properties: ModelProperties = {
     name: {
       type: 'string',
-      required: true,
-      description: 'The  full\n    name of the author'
+      required: true
     },
     awards: {
       type: 'array',
@@ -143,14 +142,16 @@ class Cover extends Model {
       type: 'Author'
     },
     caption: {
-      $ref: '#Caption',
-      definitions: {
-        '#Caption': { type: 'text' },
-        '#Credit': { properties: { name: { type: 'string' } } }
-      }
+      union: [
+        { type: 'text', maxLength: 100 },
+        { type: 'text', format: 'empty' }
+      ]
     },
     credit: {
-      $ref: '#Credit'
+      variants: { person: { properties: { name: { type: 'string' } } } }
+    },
+    scan: {
+      type: 'buffer'
     }
   }
 }
@@ -265,7 +266,7 @@ describe('createMigration()', () => {
     expect(code).not.toContain('excerpt')
   })
 
-  it('maps asset, color, model and referenced types and non-integer primary keys', async () => {
+  it('maps asset, color, model, buffer and inferred types and non-integer primary keys', async () => {
     await createMigration(adapter, 'create_covers', 'Cover')
     const code = await fs.readFile(
       getMigrationPath('20260304050607_create_covers.js'),
@@ -277,21 +278,8 @@ describe('createMigration()', () => {
       `table.string('tint')`,
       `table.json('author')`,
       `table.text('caption')`,
-      `table.json('credit')`
-    ])
-  })
-
-  it('adds normalized descriptions as comments', async () => {
-    await createMigration(adapter, 'create_authors', 'Author')
-    const code = await fs.readFile(
-      getMigrationPath('20260304050607_create_authors.js'),
-      'utf8'
-    )
-    expect(getTableLines(code, 'author')).toEqual([
-      `table.increments('id').primary()`,
-      '// The full name of the author',
-      `table.string('name').notNullable()`,
-      `table.json('awards').defaultTo('[]')`
+      `table.json('credit')`,
+      `table.binary('scan')`
     ])
   })
 

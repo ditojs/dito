@@ -9,6 +9,7 @@ introductions and examples, see the guides in the [docs](../index.md).
 | [@ditojs/server](./server/controllers.md)    | Controllers, actions and the HTTP server, on Hono.                                                           |
 | [@ditojs/objection](./server/controllers.md) | Models, queries, validation, model controllers, uploads and the `dito` command, on Objection.js and Knex.js. |
 | [@ditojs/auth](./server/auth.md)             | Users, sessions and logins.                                                                                  |
+| [@ditojs/schema](./server/validation.md)     | The keywords of model schemas, their types and their conversion to Zod schemas.                              |
 | [@ditojs/admin](./admin/index.md)            | The admin interface: `DitoAdmin`, view and form schemas, contexts, events and custom types.                  |
 | [@ditojs/ui](./ui.md)                        | The public Vue 3 components, helpers and styles that the admin is built with.                                |
 | [@ditojs/utils](./utils.md)                  | Helpers for type checks, objects, strings, dates, data paths, timers and promises, for Node.js and browsers. |

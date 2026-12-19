@@ -506,9 +506,9 @@ creating the models' tables and the join tables of their many-to-many relations
 `normalizeDbNames`), and `down()` dropping them. It always writes to
 `migrations`, also when `knex.migrations.directory` names another folder.
 Columns are created from the [properties](model.md#static-properties) and their
-`type` (or that of the definition a `$ref` names), `specificType`, `primary`,
-`foreign`, `unique`, `index`, `unsigned`, `nullable`, `required`, `default` and
-`description`; computed properties are left out. Review the generated migration before running it.
+`type` (or the one [`getProperty()`](model.md#static-getproperty) infers),
+`specificType`, `primary`, `foreign`, `unique`, `index`, `unsigned`,
+`nullable`, `required` and `default`; computed properties are left out. Review the generated migration before running it.
 
 #### db:list_asset_config
 

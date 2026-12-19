@@ -22,10 +22,7 @@ import type {
   PartialDitoModelGraph,
   QueryBuilder
 } from '../query/QueryBuilder.types.ts'
-import type {
-  Schema,
-  UnionToIntersection
-} from '../schema/Schema.types.ts'
+import type { Schema } from '@ditojs/schema'
 import type {
   Id,
   ModelAsset,
@@ -204,7 +201,14 @@ export interface ModelRelation<
   graphOptions?: objection.GraphRelationSettings
 }
 
-export type ModelProperty<T = any> = Schema<T> & {
+// What the `validate()` functions of models receive next to `data`:
+interface ModelValidateContext {
+  app: Application
+  adapter: ObjectionAdapter
+  options: { patch: boolean; async: boolean; graph: boolean }
+}
+
+export type ModelProperty<T = any> = Schema<T, ModelValidateContext> & {
   /** Marks the column as the primary key in the database. */
   primary?: boolean
   /**
@@ -247,6 +251,12 @@ export type ModelProperty<T = any> = Schema<T> & {
    * method.
    */
   unsigned?: boolean
+  /**
+   * The database type of the column in the migrations, e.g. `'integer[]'`,
+   * by calling the .specificType() method. Columns of a specific type don't
+   * hold JSON.
+   */
+  specificType?: string
   /**
    * Marks the property as computed.
    *
@@ -369,7 +379,7 @@ export declare class Model extends ObjectionModel {
   static shapes?: ModelShapes
 
   /**
-   * Additional JSON Schema properties that are deep-merged
+   * Additional schema keywords that are deep-merged
    * into the model's schema (built from
    * {@link Model.properties}). Used for example to add
    * a custom `validate` function for cross-field validation.
@@ -386,7 +396,7 @@ export declare class Model extends ObjectionModel {
    * }
    * ```
    */
-  static schema: Partial<Schema>
+  static schema: Partial<Schema<any, ModelValidateContext>>
 
   static hooks: ModelHooks<Model>
 
@@ -415,8 +425,8 @@ export declare class Model extends ObjectionModel {
   >
 
   /**
-   * Returns the cached JSON schema of the model's properties, with
-   * {@link Model.schema} merged in and the nested definitions collected.
+   * Returns the cached schema of the model's properties, with
+   * {@link Model.schema} merged in.
    */
   static get jsonSchema(): Record<string, any>
   /** Aliases `computedAttributes`. */
@@ -1054,12 +1064,15 @@ export type ModelRelations<$Model extends Model = Model, $Models = unknown> = [
         | objection.RelationMapping<Model>
     }
 
+// Properties are schemas, or functions that return them, as inside schemas:
 export type ModelProperties<$Model extends Model = Model> = [
   keyof SerializedModel<$Model>
 ] extends [never]
-  ? Record<string, ModelProperty>
+  ? Record<string, ModelProperty | (() => ModelProperty)>
   : {
-      [K in keyof $Model as ModelDataKey<$Model, K>]?: ModelProperty<$Model[K]>
+      [K in keyof $Model as ModelDataKey<$Model, K>]?:
+        | ModelProperty<$Model[K]>
+        | (() => ModelProperty<$Model[K]>)
     }
 
 /**
@@ -1109,12 +1122,7 @@ type DerivedProperties<$Properties, $Relations, $IdColumn, $Models> =
   string extends keyof $Properties
     ? {}
     : DerivedFields<
-        PropertyFields<
-          $Properties,
-          $Models,
-          PropertyDefinitions<$Properties>,
-          true
-        > &
+        PropertyFields<$Properties, $Models, true> &
           AddedProperties<$Properties, $Relations, $IdColumn>,
         KeysMatching<$Properties, { computed: true }>,
         KeysMatching<$Properties, { hidden: true }>
@@ -1202,23 +1210,17 @@ type ModelTypeForName<$Name, $Models> =
       : unknown
     : unknown
 
-type KeysMatching<$Object, $Match> = {
-  [K in keyof $Object]: $Object[K] extends $Match ? K : never
-}[keyof $Object]
-
-// Dito.js collects the `definitions` of all root properties for `$ref`.
-type PropertyDefinitions<$Properties> = UnionToIntersection<
-  $Properties[keyof $Properties] extends infer S
-    ? S extends { definitions: infer D }
-      ? D
-      : never
+// The keys of the properties whose schemas match, also those that functions
+// return:
+type KeysMatching<$Properties, $Match> = {
+  [K in keyof $Properties]: ResolveSchema<$Properties[K]> extends $Match
+    ? K
     : never
->
+}[keyof $Properties]
 
 type PropertyFields<
   $Properties,
   $Models,
-  $Definitions,
   $IsRoot extends boolean,
   $Required extends keyof $Properties = KeysMatching<
     $Properties,
@@ -1226,91 +1228,131 @@ type PropertyFields<
   >
 > = Simplify<
   {
-    -readonly [K in $Required]: PropertyType<
-      $Properties[K],
-      $Models,
-      $Definitions,
-      $IsRoot
-    >
+    -readonly [K in $Required]: PropertyType<$Properties[K], $Models, $IsRoot>
   } & {
     -readonly [K in Exclude<keyof $Properties, $Required>]?: PropertyType<
       $Properties[K],
       $Models,
-      $Definitions,
       $IsRoot
     >
   }
 >
 
-// Inferred, so that hovers show the type instead of the alias.
+// Inferred, so that hovers show the type instead of the alias. Functions return
+// the schemas of recursive values:
 type PropertyType<
   $Schema,
   $Models,
-  $Definitions,
   $IsRoot extends boolean
-> = ValueTypeForSchema<$Schema, $Models, $Definitions, $IsRoot> &
-  CombinedTypeForSchema<$Schema, $Models, $Definitions> extends infer T
-  ? T | ($Schema extends { nullable: true } ? null : never)
-  : never
+> = $Schema extends () => infer S
+  ? PropertyType<S, $Models, $IsRoot>
+  : ValueTypeForSchema<$Schema, $Models, $IsRoot> extends infer T
+    ? T | ($Schema extends { nullable: true } ? null : never)
+    : never
 
-type ValueTypeForSchema<$Schema, $Models, $Definitions, $IsRoot> =
-  $Schema extends { const: infer C }
-    ? C
-    : $Schema extends { enum: readonly (infer E)[] }
-      ? E
-      : $Schema extends { $ref: infer N }
-        ? N extends keyof $Definitions
-          ? PropertyType<$Definitions[N], $Models, $Definitions, false>
-          : unknown
-        : $Schema extends { type: infer N }
-          ? ValueTypeForSchemaType<N, $Schema, $Models, $Definitions, $IsRoot>
-          : $Schema extends { properties: infer P }
-            ? PropertyFields<P, $Models, $Definitions, false>
-            : unknown
-
-type CombinedTypeForSchema<$Schema, $Models, $Definitions> = $Schema extends {
-  allOf: readonly (infer A)[]
+type ValueTypeForSchema<$Schema, $Models, $IsRoot> = $Schema extends {
+  enum: readonly (infer E)[]
 }
-  ? UnionToIntersection<
-      A extends unknown ? PropertyType<A, $Models, $Definitions, false> : never
-    >
-  : $Schema extends
-        { anyOf: readonly (infer A)[] } | { oneOf: readonly (infer A)[] }
-    ? PropertyType<A, $Models, $Definitions, false>
-    : unknown
+  ? E
+  : $Schema extends { union: readonly (infer U)[] }
+    ? PropertyType<U, $Models, false>
+    : $Schema extends { type: infer N }
+      ? N extends readonly (infer M)[]
+        ? ValueTypeForSchemaType<M, $Schema, $Models, $IsRoot>
+        : ValueTypeForSchemaType<N, $Schema, $Models, $IsRoot>
+      : $Schema extends
+            | { properties: unknown }
+            | { values: unknown }
+            | { keys: unknown }
+            | { variants: unknown }
+        ? ObjectTypeForSchema<$Schema, $Models>
+        : $Schema extends { items: unknown } | { tuple: unknown }
+          ? ArrayTypeForSchema<$Schema, $Models>
+          : unknown
 
-type ValueTypeForSchemaType<$Name, $Schema, $Models, $Definitions, $IsRoot> =
-  $Name extends 'string' | 'text' | 'color'
-    ? string
-    : $Name extends 'number' | 'integer'
-      ? number
-      : $Name extends 'boolean'
-        ? boolean
-        : $Name extends 'date' | 'datetime' | 'timestamp'
-          ? // `$parseJson()` only converts the dates of root properties.
-            $IsRoot extends true
-            ? $Schema extends { computed: true }
-              ? string
-              : Date
-            : string
-          : $Name extends 'asset'
-            ? AssetFileObject
-            : $Name extends 'object'
-              ? $Schema extends { properties: infer P }
-                ? PropertyFields<P, $Models, $Definitions, false>
-                : Record<string, unknown>
-              : $Name extends 'array'
-                ? ArrayTypeForSchema<$Schema, $Models, $Definitions>
-                : ModelTypeForName<$Name, $Models>
+type ValueTypeForSchemaType<$Name, $Schema, $Models, $IsRoot> = $Name extends
+  'string' | 'text' | 'color'
+  ? string
+  : $Name extends 'number' | 'integer'
+    ? number
+    : $Name extends 'boolean'
+      ? boolean
+      : $Name extends 'date' | 'datetime' | 'timestamp'
+        ? // `$parseJson()` only converts the dates of root properties.
+          $IsRoot extends true
+          ? $Schema extends { computed: true }
+            ? string
+            : Date
+          : string
+        : $Name extends 'asset'
+          ? AssetFileObject
+          : $Name extends 'buffer'
+            ? Buffer
+            : $Name extends 'null'
+              ? null
+              : $Name extends 'object'
+                ? ObjectTypeForSchema<$Schema, $Models>
+                : $Name extends 'array'
+                  ? ArrayTypeForSchema<$Schema, $Models>
+                  : ModelTypeForName<$Name, $Models>
 
-type ArrayTypeForSchema<$Schema, $Models, $Definitions> = $Schema extends {
-  prefixItems: infer I extends readonly unknown[]
+// Variants hold the shared properties, their own and their tag. Maps hold the
+// values by their keys, objects with properties also others with `values`:
+type ObjectTypeForSchema<$Schema, $Models> = $Schema extends {
+  variants: infer V
 }
   ? {
-      -readonly [K in keyof I]: PropertyType<I[K], $Models, $Definitions, false>
-    }
+      [K in keyof V]: Simplify<
+        PropertyFields<
+          Omit<
+            $Schema extends { properties: infer P } ? P : {},
+            keyof VariantProperties<V[K]> | VariantTag<$Schema>
+          > &
+            VariantProperties<V[K]>,
+          $Models,
+          false
+        > & { [T in VariantTag<$Schema>]: K }
+      > &
+        (true extends HasValues<$Schema> | HasValues<ResolveSchema<V[K]>>
+          ? Record<string, unknown>
+          : {})
+    }[keyof V]
+  : $Schema extends { properties: infer P }
+    ? PropertyFields<P, $Models, false> &
+        (true extends HasValues<$Schema> ? Record<string, unknown> : {})
+    : $Schema extends { keys: readonly (infer K extends string)[] }
+      ? { [_ in K]?: ValuesType<$Schema, $Models> }
+      : Record<string, ValuesType<$Schema, $Models>>
+
+type VariantTag<$Schema> = $Schema extends { by: infer B extends string }
+  ? B
+  : 'type'
+
+type HasValues<$Schema> = $Schema extends { values: unknown } ? true : false
+
+type ResolveSchema<$Schema> = $Schema extends () => infer S ? S : $Schema
+
+type VariantProperties<$Variant> =
+  ResolveSchema<$Variant> extends { properties: infer P } ? P : {}
+
+// The type of the values of maps, of any type without `values` or with `true`:
+type ValuesType<$Schema, $Models> = $Schema extends { values: infer V }
+  ? V extends true
+    ? unknown
+    : PropertyType<V, $Models, false>
+  : unknown
+
+type ArrayTypeForSchema<$Schema, $Models> = $Schema extends {
+  tuple: infer T extends readonly unknown[]
+}
+  ? [
+      ...{ -readonly [K in keyof T]: PropertyType<T[K], $Models, false> },
+      ...($Schema extends { items: infer I extends object }
+        ? PropertyType<I, $Models, false>[]
+        : [])
+    ]
   : $Schema extends { items: infer I extends object }
-    ? PropertyType<I, $Models, $Definitions, false>[]
+    ? PropertyType<I, $Models, false>[]
     : unknown[]
 
 // The type-only members of objection's models, which aren't data:

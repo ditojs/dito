@@ -16,7 +16,6 @@ import {
   type ModelRelations
 } from './index.ts'
 import { CredentialMixin, type UserModelClass } from '../mixins/index.ts'
-import type { Schema } from '../schema/index.ts'
 import RelationAccessor from './RelationAccessor.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import type { PlainObject, SchemaObject } from '../types.ts'
@@ -36,106 +35,62 @@ function toSQL(query: QueryBuilder) {
   return query.toKnexQuery().toSQL().toNative().sql
 }
 
-describe('Model.getProperty: type inference for $ref/discriminator schemas', () => {
-  function getProperty({
-    name,
-    properties,
-    definitions = {}
-  }: {
-    name: string
-    properties: SchemaObject
-    definitions?: SchemaObject
-  }) {
-    return Model.getProperty.call(
-      { definition: { properties }, jsonSchema: { definitions } },
-      name
-    )
+describe('Model.getProperty: type inference for variants and unions', () => {
+  function getProperty(name: string, properties: SchemaObject) {
+    return Model.getProperty.call({ definition: { properties } }, name)
   }
 
   it('returns the property unchanged when it has an explicit type', () => {
-    expect(
-      getProperty({
-        name: 'name',
-        properties: { name: { type: 'string' } }
-      })
-    ).toEqual({ type: 'string' })
-  })
-
-  it('infers type: object from a discriminator on a $ref schema', () => {
-    const property = getProperty({
-      name: 'content',
-      properties: { content: { $ref: '#SectionContent' } },
-      definitions: {
-        '#SectionContent': {
-          discriminator: { propertyName: 'type' },
-          oneOf: [
-            { type: 'object', properties: { type: { const: 'a' } } },
-            { type: 'object', properties: { type: { const: 'b' } } }
-          ]
-        }
-      }
+    expect(getProperty('name', { name: { type: 'string' } })).toEqual({
+      type: 'string'
     })
-    expect(property!.type).toBe('object')
-    expect(property!.discriminator).toEqual({ propertyName: 'type' })
   })
 
-  it('infers a shared type from a homogeneous oneOf', () => {
-    const property = getProperty({
-      name: 'content',
-      properties: {
-        content: { oneOf: [{ type: 'object' }, { type: 'object' }] }
-      }
+  it('infers type: object from variants', () => {
+    const variants = {
+      a: { properties: { size: { type: 'integer' } } },
+      b: {}
+    }
+    expect(getProperty('content', { content: { variants } })).toEqual({
+      type: 'object',
+      variants
     })
-    expect(property!.type).toBe('object')
   })
 
-  it('infers a shared type from a homogeneous anyOf', () => {
-    const property = getProperty({
-      name: 'content',
-      properties: {
-        content: { anyOf: [{ type: 'array' }, { type: 'array' }] }
-      }
-    })
-    expect(property!.type).toBe('array')
+  it('infers object and array types from their keywords', () => {
+    const getType = (property: SchemaObject) =>
+      getProperty('content', { content: property })!.type
+    expect(getType({ values: { type: 'number' } })).toBe('object')
+    expect(getType({ keys: ['all'], values: true })).toBe('object')
+    expect(getType({ properties: {} })).toBe('object')
+    expect(getType({ items: { type: 'string' } })).toBe('array')
+    expect(getType({ tuple: [{ type: 'integer' }] })).toBe('array')
   })
 
-  it('leaves type undefined when oneOf branches disagree', () => {
-    const property = getProperty({
-      name: 'content',
-      properties: {
-        content: { oneOf: [{ type: 'object' }, { type: 'string' }] }
-      }
-    })
-    expect(property!.type).toBeUndefined()
+  it('infers the type that all members of a union share', () => {
+    const getType = (union: SchemaObject[]) =>
+      getProperty('content', { content: { union } })!.type
+    expect(getType([{ type: 'array' }, { type: 'array' }])).toBe('array')
+    // Members without `type` imply theirs:
+    expect(getType([{ properties: {} }, { values: true }])).toBe('object')
   })
 
-  it('keeps $ref properties with unknown definitions unchanged', () => {
-    expect(
-      getProperty({
-        name: 'content',
-        properties: { content: { $ref: '#Missing', nullable: true } }
-      })
-    ).toEqual({ $ref: '#Missing', nullable: true })
+  it('leaves type undefined when the members of a union disagree', () => {
+    const getType = (union: SchemaObject[]) =>
+      getProperty('content', { content: { union } })!.type
+    expect(getType([{ type: 'object' }, { type: 'string' }])).toBeUndefined()
+    expect(getType([{ type: 'string' }, { properties: {} }])).toBeUndefined()
   })
 
   it('returns null for an unknown property', () => {
-    expect(getProperty({ name: 'missing', properties: {} })).toBeNull()
+    expect(getProperty('missing', {})).toBeNull()
   })
 })
 
 describe('Model.getPropertyOrRelationAtDataPath: traversal through inferred types', () => {
-  function lookup({
-    dataPath,
-    properties,
-    definitions = {}
-  }: {
-    dataPath: string
-    properties: SchemaObject
-    definitions?: SchemaObject
-  }) {
+  function lookup(dataPath: string, properties: SchemaObject) {
     const host = {
       definition: { properties },
-      jsonSchema: { definitions },
       getRelations: () => ({}),
       getProperty(name: string) {
         return Model.getProperty.call(this, name)
@@ -144,19 +99,12 @@ describe('Model.getPropertyOrRelationAtDataPath: traversal through inferred type
     return Model.getPropertyOrRelationAtDataPath.call(host, dataPath)
   }
 
-  it('exposes object type for a discriminator-rooted nested wildcard path', () => {
+  it('exposes object type for a nested wildcard path in variants', () => {
     // Reproduces the original loadDataPath() crash on
     // `content.gallery.images[**].file`: before the fix, `content` had
     // no resolved `type`, so loadDataPath rejected the nested path.
-    const result = lookup({
-      dataPath: 'content.gallery.images[**].file',
-      properties: { content: { $ref: '#SectionContent' } },
-      definitions: {
-        '#SectionContent': {
-          discriminator: { propertyName: 'type' },
-          oneOf: [{ type: 'object' }]
-        }
-      }
+    const result = lookup('content.gallery.images[**].file', {
+      content: { variants: { gallery: {} } }
     })
     expect(result.property!.type).toBe('object')
     expect(result.nestedDataPath).toBe('gallery/images/**/file')
@@ -164,10 +112,7 @@ describe('Model.getPropertyOrRelationAtDataPath: traversal through inferred type
   })
 
   it('returns no nestedDataPath for a leaf property lookup', () => {
-    const result = lookup({
-      dataPath: 'name',
-      properties: { name: { type: 'string' } }
-    })
+    const result = lookup('name', { name: { type: 'string' } })
     expect(result.property).toEqual({ type: 'string' })
     expect(result.nestedDataPath).toBe('')
   })
@@ -408,23 +353,20 @@ describe('Model attribute lists', () => {
       secret: { type: 'string', hidden: true },
       isFull: { type: 'boolean', computed: true },
       summary: { type: 'object', computed: true },
-      venue: { $ref: '#venue' }
-    }
-
-    static schema: Partial<Schema> = {
-      definitions: {
-        '#venue': {
-          type: 'object',
-          properties: { name: { type: 'string' } }
-        }
-      }
+      venue: { variants: { hall: {}, park: {} } },
+      // Functions return the schemas of properties, as inside schemas:
+      notes: () => ({ type: 'array', hidden: true })
     }
   }
 
   createAdapter({ Event })
 
+  it('resolves properties that functions return', () => {
+    expect(Event.getProperty('notes')).toEqual({ type: 'array', hidden: true })
+  })
+
   it('lists JSON attributes, excluding computed and specific types', () => {
-    expect(Event.jsonAttributes).toEqual(['tags', 'details', 'venue'])
+    expect(Event.jsonAttributes).toEqual(['tags', 'details', 'venue', 'notes'])
   })
 
   it('lists boolean attributes, excluding computed ones', () => {
@@ -442,15 +384,7 @@ describe('Model attribute lists', () => {
   })
 
   it('lists hidden attributes', () => {
-    expect(Event.hiddenAttributes).toEqual(['secret'])
-  })
-
-  it('resolves properties that reference nested definitions', () => {
-    // Root-level schema additions are merged in without conversion.
-    expect(Event.getProperty('venue')).toEqual({
-      type: 'object',
-      properties: { name: { type: 'string' } }
-    })
+    expect(Event.hiddenAttributes).toEqual(['secret', 'notes'])
   })
 })
 
@@ -483,10 +417,6 @@ describe('Model.jsonSchema', () => {
   }
 
   createAdapter({ Author, Book })
-
-  it('uses the model name as $id', () => {
-    expect(Author.jsonSchema.$id).toBe('Author')
-  })
 
   it('includes the properties and the merged root-level schema', () => {
     expect(Author.jsonSchema.properties.name).toEqual({
@@ -813,7 +743,7 @@ describe('Model#$validate()', () => {
     class Menu extends Model {
       static properties = {
         options: {
-          anyOf: [
+          union: [
             {
               type: 'object',
               properties: { size: { type: 'integer', default: 1 } }
@@ -947,6 +877,14 @@ describe('Model#$validate()', () => {
 })
 
 describe('Model validation of relations and nullable references', () => {
+  const cover = {
+    type: 'object',
+    properties: {
+      color: { type: 'string' },
+      size: { type: 'integer', default: 1 }
+    }
+  }
+
   class Author extends Model {
     static properties = {
       name: { type: 'string', required: true },
@@ -959,19 +897,7 @@ describe('Model validation of relations and nullable references', () => {
       authorId: { type: 'integer' },
       editor: { type: 'Author', nullable: true },
       tint: { type: 'color', nullable: true, default: '#ffffff' },
-      cover: {
-        $ref: '#Cover',
-        nullable: true,
-        definitions: {
-          '#Cover': {
-            type: 'object',
-            properties: {
-              color: { type: 'string' },
-              size: { type: 'integer', default: 1 }
-            }
-          }
-        }
-      }
+      cover: { ...cover, nullable: true }
     }
 
     static relations: ModelRelations = {

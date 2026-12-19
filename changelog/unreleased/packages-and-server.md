@@ -29,8 +29,8 @@
   [Packages](../../docs/upgrading-to-8.x.md#packages).
 - **router:** `@ditojs/router` is no longer released, as `@ditojs/server`
   routes requests with Hono.
-- **schema:** `@ditojs/schema` is removed; its formats and keywords are part of
-  `@ditojs/admin` and no longer exported for apps.
+- **schema:** The formats and keywords of the admin that `@ditojs/schema` held
+  are part of `@ditojs/admin` and no longer exported for apps.
 
 ### New
 
