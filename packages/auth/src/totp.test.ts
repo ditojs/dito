@@ -287,13 +287,18 @@ describe('totp()', () => {
     }
     // The failures are stored, outside of any request transaction:
     expect(getTotpData().failures).toBe(9)
-    expect(
-      await client.post('/admins/login-code', { code: '000000' })
-    ).toMatchObject({ status: 400, data: { message: 'Too many attempts' } })
+    const locked = await client.post('/admins/login-code', { code: '000000' })
+    expect(locked).toMatchObject({
+      status: 429,
+      data: { message: 'Too many attempts' }
+    })
+    expect(locked.headers.get('Retry-After')).toBe('900')
     vi.advanceTimersByTime(30_000)
-    expect(
-      (await client.post('/admins/login-code', { code: generate() })).status
-    ).toBe(400)
+    const stillLocked = await client.post('/admins/login-code', {
+      code: generate()
+    })
+    expect(stillLocked.status).toBe(429)
+    expect(stillLocked.headers.get('Retry-After')).toBe('870')
     vi.advanceTimersByTime(15 * 60 * 1000)
     // The pending login expired meanwhile:
     await login()
