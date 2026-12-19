@@ -101,7 +101,7 @@ export function createCredentials(
       )
       if (isTaken) throw new Error('The key is taken.')
       const credential = {
-        id: (store.credentials.at(-1)?.id ?? 0) + 1,
+        id: Number(store.credentials.at(-1)?.id ?? 0) + 1,
         source,
         type,
         userId: `${user.id}`,
@@ -131,7 +131,7 @@ export function createCredentials(
 
     async delete(user, type, id) {
       const credentials = (await list(user, type)).filter(
-        credential => id === undefined || credential.id === id
+        credential => id === undefined || `${credential.id}` === id
       )
       store.credentials = store.credentials.filter(
         credential => !credentials.includes(credential)
