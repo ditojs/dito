@@ -35,7 +35,11 @@ describe('parseDuration()', () => {
     '1h30',
     '1h-30m',
     '1 toString',
-    '1 constructor'
+    '1 constructor',
+    `${'1'.repeat(30)}!`,
+    NaN,
+    Infinity,
+    -5
   ])('throws for %o', input => {
     expect(() => parseDuration(input)).toThrow(`Invalid duration: '${input}'.`)
   })

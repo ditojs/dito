@@ -149,4 +149,13 @@ describe('assignDeeply()', () => {
     const result2 = assignDeeply([4, 5, 6], [1, , 3])
     expect(result2).toStrictEqual([1, 5, 3])
   })
+
+  it('should ignore __proto__ keys', () => {
+    const source = JSON.parse('{"__proto__":{"polluted":true},"a":1}')
+    const merged = mergeDeeply({}, source)
+    const assigned = assignDeeply({}, source)
+    expect(merged).toStrictEqual({ a: 1 })
+    expect(assigned).toStrictEqual({ a: 1 })
+    expect(Object.prototype).not.toHaveProperty('polluted')
+  })
 })

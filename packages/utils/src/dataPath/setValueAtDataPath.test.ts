@@ -34,4 +34,21 @@ describe('setValueAtDataPath()', () => {
     expect(() => setValueAtDataPath(data, 'object/number/invalid', add))
       .toThrow('Invalid path: object/number/invalid')
   })
+
+  it('should reject empty paths and __proto__ segments', () => {
+    expect(() => setValueAtDataPath({}, '', 1)).toThrow(
+      `Invalid data path: ''.`
+    )
+    expect(() => setValueAtDataPath({}, [], 1)).toThrow(
+      `Invalid data path: ''.`
+    )
+    expect(() => setValueAtDataPath({}, '__proto__/polluted', 1)).toThrow(
+      `Invalid data path: '__proto__/polluted'.`
+    )
+    expect(Object.prototype).not.toHaveProperty('polluted')
+    // Other property names such as `constructor` remain writable:
+    const target: Record<string, unknown> = {}
+    setValueAtDataPath(target, 'constructor', 'custom')
+    expect(target.constructor).toBe('custom')
+  })
 })

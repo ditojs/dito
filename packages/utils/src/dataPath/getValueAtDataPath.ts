@@ -26,6 +26,9 @@ export function getValueAtDataPath(
   const parsedPath = parseDataPath(path)
   let index = 0
   for (const part of parsedPath) {
+    if (part === '__proto__') {
+      return handleError?.(obj, part, index)
+    }
     const isObject = obj && typeof obj === 'object'
     if (isObject && part in obj) {
       obj = obj[part]
