@@ -838,6 +838,64 @@ describe('Model#$validate()', () => {
     expect(json).toEqual({ options: {} })
   })
 
+  it('applies defaults of related models without changing the json of graphs', () => {
+    class Course extends Model {
+      static properties = {
+        name: { type: 'string' },
+        vegetarian: { type: 'boolean', default: false }
+      }
+
+      static relations: ModelRelations = {
+        menu: {
+          relation: 'belongsTo',
+          from: 'Course.menuId',
+          to: 'Menu.id'
+        }
+      }
+    }
+    class Menu extends Model {
+      static properties = {
+        title: { type: 'string' }
+      }
+
+      static relations: ModelRelations = {
+        courses: {
+          relation: 'hasMany',
+          from: 'Menu.id',
+          to: 'Course.menuId',
+          owner: true
+        }
+      }
+    }
+    createAdapter({ Menu, Course })
+    const json = { title: 'Lunch', courses: [{ name: 'Soup' }] }
+    expect(new Menu().$validate(json, { graph: true })).toEqual({
+      title: 'Lunch',
+      courses: [{ name: 'Soup', vegetarian: false }]
+    })
+    expect(json).toEqual({ title: 'Lunch', courses: [{ name: 'Soup' }] })
+  })
+
+  it('applies defaults from static schema without changing the json of graphs', () => {
+    class Menu extends Model {
+      static properties = {
+        title: { type: 'string' }
+      }
+
+      static schema = {
+        properties: {
+          title: { default: 'Daily' }
+        }
+      }
+    }
+    createAdapter({ Menu })
+    const json = {}
+    expect(new Menu().$validate(json, { graph: true })).toEqual({
+      title: 'Daily'
+    })
+    expect(json).toEqual({})
+  })
+
   describe('with computed properties', () => {
     class Guest extends Model {
       declare firstName: string | null

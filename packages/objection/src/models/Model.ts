@@ -347,11 +347,7 @@ const Implementation = class Model extends ObjectionModel {
       }
     }
     // We need to clone the input json if we are about to set default values.
-    if (
-      !options.mutable &&
-      !options.patch &&
-      hasDefaults(constructor.definition.properties)
-    ) {
+    if (!options.mutable && !options.patch) {
       json = clone(json)
     }
 
@@ -1565,15 +1561,6 @@ function loadAssetDataPaths(query: QueryBuilder, dataPaths: string[]) {
 }
 
 const noop = () => {}
-
-function hasDefaults(schema: unknown): boolean {
-  return isArray(schema)
-    ? schema.some(hasDefaults)
-    : isObject(schema) &&
-      Object.entries(schema).some(
-        ([key, value]) => key === 'default' || hasDefaults(value)
-      )
-}
 
 function assignDefaults(data: unknown, parsed: unknown) {
   if (
