@@ -19,14 +19,17 @@ export interface User {
   roles?: string[] | null
 }
 
-// The handle of the database, which adapters type by augmenting
-// `DitoVariables`, such as `@ditojs/objection`. A property of `DitoVariables`
-// itself couldn't change its type.
-interface DatabaseVariables {
+// The handles of the database and the logger, which adapters type by
+// augmenting `DitoVariables`, such as `@ditojs/objection`. Properties of
+// `DitoVariables` itself couldn't change their types.
+interface DefaultVariables {
   // The database handle of the request, from `connect()` of the API's
   // adapter, such as the knex instance. During a transaction, the
   // transaction's handle.
   database: any
+  // The logger of the request, which adds the id of the request to what it
+  // logs. Undefined without the `logger` of `createHono()`.
+  logger: Logger | undefined
 }
 
 type Log = {
@@ -47,15 +50,12 @@ export interface Logger {
 
 // The variables of each request on Hono's context. Dito sets these, and its
 // packages add their own by augmenting this interface.
-export interface DitoVariables extends DatabaseVariables {
+export interface DitoVariables extends DefaultVariables {
   // The signed-in user, or null.
   user: User | null
   // The `onError` of the API, for errors that no response reports, such as
   // those of work that outlives the request.
   onError: ReportError
-  // The logger of the request, which adds the id of the request to what it
-  // logs. Undefined without the `logger` of `createHono()`.
-  logger: Logger | undefined
   // The key of the action that runs, such as `get` or `post :id/publish`.
   action: string
   // The result of the `data` schema, else the JSON body of a write: `{}` when
@@ -213,7 +213,7 @@ export interface Service {
 }
 
 // The context of an error. Errors outside of an API have no variables of it.
-type ErrorContext = DitoContext &
+export type ErrorContext = DitoContext &
   Partial<ContextVariableMap & DitoVariables> & {
     error: Error
     params: Record<string, string>

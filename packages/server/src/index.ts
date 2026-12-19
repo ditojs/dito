@@ -9,6 +9,7 @@ export type {
   DitoContext,
   DitoEnv,
   DitoVariables,
+  ErrorContext,
   Handler,
   HandlerContext,
   Logger,
@@ -28,5 +29,7 @@ export {
   HttpError,
   createValidationError,
   type CreateValidationErrorOptions,
+  type HttpErrorBody,
+  type HttpErrorOptions,
   type ValidationIssue
 } from './errors.ts'

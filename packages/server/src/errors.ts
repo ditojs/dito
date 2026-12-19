@@ -36,7 +36,7 @@ const dataHeaders = /^(content-(?!security-)|etag$|cache-control$|location$)/
 
 // The JSON of an error. `errors` holds validation errors by the path of the
 // invalid value, such as `chapters/8/title`. Other keys are the error's data.
-interface HttpErrorBody {
+export interface HttpErrorBody {
   [key: string]: unknown
   type?: string
   message: string
@@ -45,7 +45,7 @@ interface HttpErrorBody {
   errors?: Record<string, { message: string; keyword?: string }[]>
 }
 
-interface HttpErrorOptions {
+export interface HttpErrorOptions {
   // Default: the title of the status, such as `Not Found`.
   message?: string
   // The kind of error, such as `ModelValidation`.

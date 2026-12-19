@@ -11,7 +11,7 @@ import {
   notFound,
   wrapThrownValues
 } from './errors.ts'
-import type { DitoEnv, Logger, ReportError } from './types.ts'
+import type { DitoEnv, DitoVariables, ReportError } from './types.ts'
 
 // `false`, `true` for the defaults of the middleware, or its options:
 type Option<T extends (...args: any[]) => unknown> =
@@ -148,8 +148,8 @@ export interface CreateHonoOptions extends HonoMiddlewareOptions {
   // Logs the requests of APIs, and gives the handlers of each request a
   // `logger` that adds the id of the request, such as the logger of the
   // application.
-  logger?: Logger
-  // Runs before all other middleware.
+  logger?: NonNullable<DitoVariables['logger']>
+  // Runs after forwarded headers are read, before standard middleware.
   middleware?: MiddlewareHandler[]
 }
 
@@ -170,14 +170,16 @@ export function createHono({
   hono.use(
     wrapThrownValues,
     ...(logger ? [createLoggerMiddleware(logger)] : []),
-    ...middleware,
     createForwardedMiddleware(proxy),
+    ...middleware,
     ...createHonoMiddleware(options)
   )
   return hono
 }
 
-function createLoggerMiddleware(logger: Logger): MiddlewareHandler<DitoEnv> {
+function createLoggerMiddleware(
+  logger: NonNullable<DitoVariables['logger']>
+): MiddlewareHandler<DitoEnv> {
   return async (c, next) => {
     const start = performance.now()
     const requestId = crypto.randomUUID()

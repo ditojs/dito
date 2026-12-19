@@ -30,8 +30,8 @@ export function sendFile(
   }
   return c.body(body as never, 200, {
     'Content-Type': (
-      type ??
-      (filename && getMimeType(filename)) ??
+      type ||
+      (filename && getMimeType(filename)) ||
       'application/octet-stream'
     ),
     'Content-Disposition': getDisposition(inline, filename)

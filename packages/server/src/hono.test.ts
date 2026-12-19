@@ -207,6 +207,27 @@ describe('createHono()', () => {
     expect(await response.text()).toBe('https://shop.test/url {}')
   })
 
+  it('reads forwarded headers before custom middleware', async () => {
+    let seenUrl = ''
+    const hono = createHono({
+      proxy: true,
+      middleware: [
+        async (c, next) => {
+          seenUrl = c.req.url
+          await next()
+        }
+      ]
+    })
+    hono.get('/check', c => c.text('ok'))
+    await hono.request('http://internal:3000/check', {
+      headers: {
+        'X-Forwarded-Proto': 'https',
+        'X-Forwarded-Host': 'shop.test'
+      }
+    })
+    expect(seenUrl).toBe('https://shop.test/check')
+  })
+
   it('reports and answers thrown values that are no errors', async () => {
     const reported: unknown[] = []
     const onError = ({ error }: { error: unknown }) => {

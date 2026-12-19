@@ -26,6 +26,7 @@ describe('sendFile()', () => {
         sendFile(context, 'data', { filename: `Font's (Bold)*.otf` }),
       'get unknown': context =>
         sendFile(context, 'data', { filename: 'data.unknown' }),
+      'get empty-name': context => sendFile(context, 'data', { filename: '' }),
       'get plain': context => sendFile(context, 'data'),
       'get image': context =>
         sendFile(context, 'data', { type: 'image/png', inline: true }),
@@ -107,6 +108,14 @@ describe('sendFile()', () => {
     expect(response.headers.get('Content-Type')).toBe(
       'application/octet-stream'
     )
+  })
+
+  it('falls back to binary data for an empty file name', async () => {
+    const response = await app.request('/api/files/empty-name')
+    expect(response.headers.get('Content-Type')).toBe(
+      'application/octet-stream'
+    )
+    expect(response.headers.get('Content-Disposition')).toBe('attachment')
   })
 
   it('answers without a file name', async () => {
