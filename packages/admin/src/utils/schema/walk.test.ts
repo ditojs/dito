@@ -1665,7 +1665,7 @@ describe('written properties', () => {
   const catalogueProperties = {
     title: { ...text, required: true },
     showPrices: { type: 'boolean' },
-    secret: { ...text, format: 'password' },
+    secret: { type: 'password', nullable: true },
     collections: {
       type: 'array',
       items: {

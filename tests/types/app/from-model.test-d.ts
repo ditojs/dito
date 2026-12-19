@@ -77,7 +77,7 @@ class Sample extends Model {
       }
     },
     cover: {
-      by: 'kind',
+      discriminator: 'kind',
       nullable: true,
       variants: { color: { properties: { color: { type: 'color' } } } }
     },

@@ -65,6 +65,7 @@ const removedFormKeys: Record<string, string> = {
 // The types that written properties support:
 const supportedTypes = new Set([
   'string',
+  'password',
   'number',
   'integer',
   'boolean',

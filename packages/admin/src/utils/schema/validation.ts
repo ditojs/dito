@@ -33,11 +33,10 @@ export type DataPathMatch =
 
 // The validators of the server's formats, `uri` with the scheme it requires:
 export const validatorsByFormat: Record<string, string> = {
-  'email': 'email',
-  'hostname': 'hostname',
-  'password': 'password',
-  'uri': 'url',
-  'iso-time': 'isoTime'
+  email: 'email',
+  hostname: 'hostname',
+  uri: 'url',
+  time: 'time'
 }
 
 // Return errors in the format of server errors, `[{ message }]`:

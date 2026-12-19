@@ -200,10 +200,10 @@ export interface FieldSchemaBase<$Item> extends SchemaBase<$Item> {
   maxLength?: SchemaValue<$Item, {}, number>
 
   /**
-   * A regular expression that text values need to match, as a string like
-   * the `pattern` of the server's model properties, e.g. `'^[A-Z]{2}$'`.
+   * A regular expression that text values need to match, like the `pattern`
+   * of the server's model properties, e.g. `/^[A-Z]{2}$/` or `'^[A-Z]{2}$'`.
    */
-  pattern?: SchemaValue<$Item, {}, string>
+  pattern?: SchemaValue<$Item, {}, string | RegExp>
 
   /**
    * The minimum number of items of lists and fields with multiple values.

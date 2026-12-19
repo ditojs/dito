@@ -20,13 +20,13 @@ These keywords validate:
 | `enum`                              | One of the values. Objects and arrays are compared by their contents.                                                                            |
 | `minimum`, `maximum`                | Numbers, as Zod's `min()` and `max()`.                                                                                                           |
 | `range: [min, max]`                 | Numbers between `min` and `max`, both included.                                                                                                  |
-| `decimals`                          | Numbers with at most that many decimal places, any with `'*'`.                                                                                   |
-| `minLength`, `maxLength`, `pattern` | Strings. Lengths count UTF-16 code units, as `string.length` does. Patterns are Unicode regular expressions.                                     |
+| `decimals`                          | Numbers with at most that many decimal places.                                                                                                   |
+| `minLength`, `maxLength`, `pattern` | Strings. Lengths count UTF-16 code units, as `string.length` does. Patterns are strings of Unicode regular expressions, or `RegExp` objects.     |
 | `format`                            | Strings, see [Formats](#formats).                                                                                                                |
 | `items`, `minItems`, `maxItems`     | Arrays, whose items all match `items`.                                                                                                           |
 | `tuple`                             | Arrays with exactly these items, in this order, followed by any number of `items`.                                                               |
 | `properties`, `values`, `keys`      | Objects, see [Objects](#objects).                                                                                                                |
-| `variants`, `by`                    | Objects of several shapes, by the value of their tag, see [Variants](../../guide/server/validation.md#variants).                                 |
+| `variants`, `discriminator`         | Objects of several shapes, by the value of their tag, see [Variants](../../guide/server/validation.md#variants).                                 |
 | `union`                             | Values that match any of the schemas.                                                                                                            |
 | `validate`                          | A function, see [validate](#validate).                                                                                                           |
 
@@ -42,20 +42,22 @@ them, see [`Model`](model.md).
 Other keywords throw when the adapter sets up the models, among them the
 keywords of JSON Schema that Dito.js doesn't use, see
 [Upgrading to 8.x](../../upgrading-to-8.x.md#validation). So do unknown
-formats and types, and `required` with other values than booleans.
+formats and types, `required` with other values than booleans, `decimals`
+with other values than numbers, and `RegExp` objects with the flags `g` or
+`y`.
 
 ### Objects
 
-| Schema                                 | Accepts                                                                  |
-| -------------------------------------- | ------------------------------------------------------------------------ |
-| `{ type: 'object' }`                   | Any object.                                                              |
-| `{ properties }`                       | The listed properties, and no others.                                    |
-| `{ properties, values: true }`         | The listed properties, and others of any value.                          |
-| `{ properties, values: schema }`       | The listed properties, and others that match `values`.                   |
-| `{ values: schema }`                   | Maps of any keys to values that match `values`.                          |
-| `{ keys: '^[a-z]+$', values }`         | Maps of keys that match the pattern.                                     |
-| `{ keys: ['small', 'large'], values }` | Maps of the listed keys, each optional.                                  |
-| `{ variants, by, properties, values }` | Objects whose tag `by`, `'type'` by default, names a variant, see below. |
+| Schema                                            | Accepts                                                                             |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `{ type: 'object' }`                              | Any object.                                                                         |
+| `{ properties }`                                  | The listed properties, and no others.                                               |
+| `{ properties, values: true }`                    | The listed properties, and others of any value.                                     |
+| `{ properties, values: schema }`                  | The listed properties, and others that match `values`.                              |
+| `{ values: schema }`                              | Maps of any keys to values that match `values`.                                     |
+| `{ keys: '^[a-z]+$', values }`                    | Maps of keys that match the pattern, also a `RegExp`.                               |
+| `{ keys: ['small', 'large'], values }`            | Maps of the listed keys, each optional.                                             |
+| `{ variants, discriminator, properties, values }` | Objects whose tag `discriminator`, `'type'` by default, names a variant, see below. |
 
 `keys` can't be combined with `properties`.
 
@@ -107,8 +109,7 @@ functions only run in asynchronous validation, see
 | ----------- | ------------------------------------------------------ |
 | `date`      | Dates, `2026-10-21`.                                   |
 | `time`      | Times without a zone, `14:30:00`.                      |
-| `iso-time`  | Times with an optional zone, `14:30:00+02:00`.         |
-| `date-time` | Dates and times with a zone, `2026-10-21T14:30:00Z`.   |
+| `datetime`  | Dates and times with a zone, `2026-10-21T14:30:00Z`.   |
 | `email`     | Email addresses.                                       |
 | `uri`/`url` | URLs.                                                  |
 | `uuid`      | UUIDs.                                                 |
@@ -116,8 +117,6 @@ functions only run in asynchronous validation, see
 | `ipv4`      | IPv4 addresses.                                        |
 | `ipv6`      | IPv6 addresses.                                        |
 | `color`     | Hex colors: `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`. |
-| `empty`     | The empty string.                                      |
-| `password`  | Any string. Only a hint for the inputs of the admin.   |
 
 Apps add their own as Zod schemas, with the option `formats` of
 `createObjectionAdapter()`. A property with `format: 'slug'` is validated by
@@ -136,11 +135,12 @@ createObjectionAdapter(app, {
 
 ## Built-in types
 
-| Type     | Schema                                                                                                                                    |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `color`  | `{ type: 'string', format: 'color' }`: hex colors only, no color names. Colors in object formats (`rgb`, `hsl`, …) need `type: 'object'`. |
-| `asset`  | An asset file object: `key`, `name`, `type`, `size` (required), `url`, `width`, `height`, `profile`.                                      |
-| `buffer` | Node.js `Buffer`s, stored as binary columns.                                                                                              |
+| Type       | Schema                                                                                                                                    |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `color`    | `{ type: 'string', format: 'color' }`: hex colors only, no color names. Colors in object formats (`rgb`, `hsl`, …) need `type: 'object'`. |
+| `password` | Strings, stored as string columns. The admin leaves them out of the data until they change.                                               |
+| `asset`    | An asset file object: `key`, `name`, `type`, `size` (required), `url`, `width`, `height`, `profile`.                                      |
+| `buffer`   | Node.js `Buffer`s, stored as binary columns.                                                                                              |
 
 ## Errors
 

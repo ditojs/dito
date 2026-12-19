@@ -2,6 +2,7 @@ import {
   assignDeeply,
   isArray,
   isFunction,
+  isNumber,
   isObject,
   isString,
   pickBy
@@ -145,10 +146,12 @@ export const optionsTraits = {
 } satisfies Partial<TypeDescriptor>
 
 export const numberTraits = {
-  // The limits as written, without rounding them for integers:
+  // The limits as written, without rounding them for integers, and `decimals`
+  // without the admin's `'*'`:
   getProperty: ({ type, minimum, maximum, range, decimals }: Schema) => ({
     type: type === 'integer' ? 'integer' : 'number',
-    ...pickBy({ minimum, maximum, range, decimals }, value => value != null)
+    ...pickBy({ minimum, maximum, range }, value => value != null),
+    ...(isNumber(decimals) && { decimals })
   }),
 
   // Number inputs edit strings, and an empty one means no value:

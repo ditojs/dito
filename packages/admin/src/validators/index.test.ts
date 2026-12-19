@@ -36,7 +36,6 @@ describe('validators', () => {
       'enum',
       'hostname',
       'integer',
-      'isoTime',
       'maxItems',
       'maxLength',
       'maximum',
@@ -47,6 +46,7 @@ describe('validators', () => {
       'pattern',
       'range',
       'required',
+      'time',
       'url',
       'validate'
     ])
@@ -138,7 +138,7 @@ describe('validators', () => {
       ],
       ['domain', 'example.com', 'example', 'is not a domain'],
       ['creditcard', '4111111111111111', '4111111111111112', 'is invalid'],
-      ['isoTime', '14:30:00', '14:30', 'must be a valid time']
+      ['time', '14:30:00', '14:30:00Z', 'must be a valid time']
     ])('%s accepts %o and rejects %o', (name, valid, invalid, message) => {
       expect(validate(name, valid)).toBe(true)
       expect(validate(name, invalid)).toBe(false)
@@ -146,8 +146,18 @@ describe('validators', () => {
     })
 
     it('accepts the dates that time fields edit as times', () => {
-      expect(validate('isoTime', new Date(1970, 0, 1, 14, 30))).toBe(true)
-      expect(validate('isoTime', new Date(NaN))).toBe(false)
+      expect(validate('time', new Date(1970, 0, 1, 14, 30))).toBe(true)
+      expect(validate('time', new Date(NaN))).toBe(false)
+    })
+
+    it('rejects patterns with the flags `g` and `y`, as the server does', () => {
+      expect(validate('pattern', 'a', /a/i)).toBe(true)
+      expect(() => validate('pattern', 'a', /a/g)).toThrow(
+        `Invalid pattern: '/a/g'.`
+      )
+      expect(() => validate('pattern', 'a', /a/y)).toThrow(
+        `Invalid pattern: '/a/y'.`
+      )
     })
 
     it('requires a scheme in URLs, as the server does', () => {

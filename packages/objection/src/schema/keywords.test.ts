@@ -325,16 +325,12 @@ describe('relate keyword', () => {
   })
 })
 
-describe('required and empty formats', () => {
+describe('required values', () => {
   class Checklist extends Model {
     static properties: ModelProperties = {
       title: {
         type: 'string',
         required: true
-      },
-      notes: {
-        type: 'string',
-        format: 'empty'
       }
     }
   }
@@ -345,21 +341,6 @@ describe('required and empty formats', () => {
     const errors = getValidationErrors(() => Checklist.fromJson({ title: '' }))
     expect(errors).toEqual({
       title: [{ keyword: 'custom', message: 'is required' }]
-    })
-  })
-
-  it('accepts empty values for the empty format', () => {
-    expect(() =>
-      Checklist.fromJson({ title: 'Groceries', notes: '' })
-    ).not.toThrow()
-  })
-
-  it('rejects non-empty values for the empty format', () => {
-    const errors = getValidationErrors(() =>
-      Checklist.fromJson({ title: 'Groceries', notes: 'milk' })
-    )
-    expect(errors).toEqual({
-      notes: [{ keyword: 'too_big', message: 'must be empty' }]
     })
   })
 

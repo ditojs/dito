@@ -138,13 +138,16 @@ class Cover extends Model {
     tint: {
       type: 'color'
     },
+    secret: {
+      type: 'password'
+    },
     author: {
       type: 'Author'
     },
     caption: {
       union: [
         { type: 'text', maxLength: 100 },
-        { type: 'text', format: 'empty' }
+        { type: 'text', maxLength: 0 }
       ]
     },
     credit: {
@@ -266,7 +269,7 @@ describe('createMigration()', () => {
     expect(code).not.toContain('excerpt')
   })
 
-  it('maps asset, color, model, buffer and inferred types and non-integer primary keys', async () => {
+  it('maps asset, color, password, model, buffer and inferred types and non-integer primary keys', async () => {
     await createMigration(adapter, 'create_covers', 'Cover')
     const code = await fs.readFile(
       getMigrationPath('20260304050607_create_covers.js'),
@@ -276,6 +279,7 @@ describe('createMigration()', () => {
       `table.string('id').primary()`,
       `table.json('image')`,
       `table.string('tint')`,
+      `table.string('secret')`,
       `table.json('author')`,
       `table.text('caption')`,
       `table.json('credit')`,

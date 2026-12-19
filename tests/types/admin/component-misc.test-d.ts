@@ -84,6 +84,7 @@ describe('TextareaSchema', () => {
       maxLength: 1000,
       pattern: '^\\S'
     })
+    assertType<TextareaSchema<Entry>>({ type: 'textarea', pattern: /^\S/u })
   })
 })
 

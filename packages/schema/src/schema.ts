@@ -4,6 +4,7 @@ import {
   isArray,
   isFunction,
   isString,
+  isRegExp,
   isAsync,
   isPromise,
   asArray,
@@ -104,10 +105,21 @@ function convertValue(schema: AnySchema, state: State): z.ZodType {
     nullable,
     enum: values,
     union,
-    validate
+    validate,
+    discriminator
   }: SchemaObject = schema
   if (required !== undefined && typeof required !== 'boolean') {
     throw new Error(`Invalid required: '${JSON.stringify(required)}'.`)
+  }
+  // Reject empty names and the objects of JSON Schema's `discriminator`:
+  if (
+    discriminator !== undefined &&
+    !(isString(discriminator) && discriminator)
+  ) {
+    throw new Error(
+      `Invalid discriminator: '${JSON.stringify(discriminator)}', name the ` +
+      'tag property with a string.'
+    )
   }
   // Unions check the types of their schemas themselves:
   const typeNames: string[] = asArray(
@@ -202,14 +214,15 @@ function convertTypeValue(
   switch (type) {
     case 'string':
     case 'text':
-    case 'color': {
+    case 'color':
+    case 'password': {
       const { minLength, maxLength, pattern, format } = schema
       let string = z.string()
       if (minLength != null) string = string.min(minLength)
       if (maxLength != null) string = string.max(maxLength)
       if (pattern) {
         string = string.regex(
-          new RegExp(pattern, 'u'),
+          getPattern(pattern),
           `must match pattern "${pattern}"`
         )
       }
@@ -243,7 +256,7 @@ function convertTypeValue(
       for (const max of [maximum, range?.[1]]) {
         if (max != null) number = number.max(max)
       }
-      return decimals != null && decimals !== '*'
+      return decimals != null
         ? number.refine(...getDecimalsCheck(decimals))
         : number
     }
@@ -302,9 +315,15 @@ function convertArray(schema: AnySchema, state: State): z.ZodType {
 }
 
 function convertObject(schema: AnySchema, state: State): z.ZodType {
-  const { properties, values, keys, variants, by = 'type' } = schema
+  const {
+    properties,
+    values,
+    keys,
+    variants,
+    discriminator = 'type'
+  } = schema
   if (variants) {
-    return convertVariants(schema, by, state)
+    return convertVariants(schema, discriminator, state)
   }
   const nestedState = getNestedState(state)
   if (values === false) {
@@ -318,8 +337,8 @@ function convertObject(schema: AnySchema, state: State): z.ZodType {
         : null
   if (keys) {
     const keySchema =
-      typeof keys === 'string'
-        ? z.string().regex(new RegExp(keys, 'u'))
+      typeof keys === 'string' || isRegExp(keys)
+        ? z.string().regex(getPattern(keys))
         : isArray(keys) && keys.length > 0
           ? z.enum(keys)
           : null
@@ -353,7 +372,11 @@ function convertObject(schema: AnySchema, state: State): z.ZodType {
 // Variants share the `properties` and `values` next to them, and Zod picks the
 // variant by the value of its tag, as the key of `variants`, which it can only
 // read from plain objects:
-function convertVariants(schema: AnySchema, by: string, state: State) {
+function convertVariants(
+  schema: AnySchema,
+  discriminator: string,
+  state: State
+) {
   const { properties, values, variants } = schema
   const [first, ...rest] = Object.entries<AnySchema>(variants).map(
     ([tag, value]) => {
@@ -369,24 +392,24 @@ function convertVariants(schema: AnySchema, by: string, state: State) {
           properties: {
             ...properties,
             ...own,
-            [by]: { enum: [tag], required: true }
+            [discriminator]: { enum: [tag], required: true }
           }
         },
         state
       )
-      return z.looseObject({ [by]: z.literal(tag) }).pipe(schema)
+      return z.looseObject({ [discriminator]: z.literal(tag) }).pipe(schema)
     }
   )
   if (!first) {
     throw new Error(`Invalid variants: '${JSON.stringify(variants)}'.`)
   }
-  return z.discriminatedUnion(by, [first, ...rest], {
+  return z.discriminatedUnion(discriminator, [first, ...rest], {
     // Only the tag's own issue, the other ones get the messages of
     // `getIssueMessage()`:
     error: issue =>
       issue.code !== 'invalid_union'
         ? undefined
-        : isObject(issue.input) && issue.input[by] != null
+        : isObject(issue.input) && issue.input[discriminator] != null
           ? 'must be one of the allowed values'
           : 'is required'
   })
@@ -407,6 +430,15 @@ function getFormat(name: string, state: State) {
     throw new Error(`Unknown format '${name}'.`)
   }
   return format
+}
+
+// Strings are compiled with `u`, regular expressions keep their flags, except
+// `g` and `y`, with which `test()` starts where the last match ended:
+function getPattern(pattern: string | RegExp) {
+  if (isRegExp(pattern) && /[gy]/.test(pattern.flags)) {
+    throw new Error(`Invalid pattern: '${pattern}'.`)
+  }
+  return isRegExp(pattern) ? pattern : new RegExp(pattern, 'u')
 }
 
 function getDecimalsCheck(decimals: number) {
@@ -476,7 +508,7 @@ const keywords = new Set([
   'values',
   'keys',
   'variants',
-  'by',
+  'discriminator',
   'items',
   'tuple',
   'union',
@@ -573,6 +605,7 @@ const typeNames: Record<string, string> = {
   string: 'a string',
   text: 'a string',
   color: 'a string',
+  password: 'a string',
   number: 'a number',
   integer: 'a whole number',
   int: 'a whole number',
