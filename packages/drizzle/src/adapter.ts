@@ -1,0 +1,292 @@
+import type { z } from 'zod'
+import { eq, sql } from 'drizzle-orm'
+import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
+import { getColumns, getTableName } from 'drizzle-orm'
+import { groupBy } from '@ditojs/utils'
+import { HttpError, type Adapter } from '@ditojs/server'
+import {
+  AssetError,
+  type Application,
+  type AssetFile
+} from '@ditojs/app'
+import { registerAdapter, type AppAdapter } from '@ditojs/app/internal'
+import type { UsersAdapter } from '@ditojs/auth'
+import {
+  createAssetMaintenance,
+  validateAssetOptions,
+  type AssetMaintenance,
+  type AssetOptions
+} from './assets.ts'
+import {
+  createExpiredRecordsCleanup,
+  validateExpiryOption,
+  type ExpiredRecordsCleanup
+} from './expiry.ts'
+import { setupModels, type ModelsRelations } from './relations.ts'
+import { seedModel } from './seed.ts'
+import type {
+  AnyModel,
+  AssetsStore,
+  DrizzleDb,
+  Shape
+} from './types.ts'
+import {
+  createCredentials,
+  createSessionStore,
+  createUserSource
+} from './users.ts'
+import { getValidators } from './validation.ts'
+
+export interface DrizzleAdapterOptions<
+  TModels extends Record<string, AnyModel>,
+  TDb extends { transaction: DrizzleDb }
+> {
+  models: TModels
+  // Creates the database with the relations of the models, so that
+  // `db.query` knows them:
+  createDatabase: (relations: ModelsRelations<TModels>) => TDb
+  // The model that stores the assets (by default the model named `Asset`), and
+  // when to delete unused ones:
+  assets?: AssetOptions & { model?: AnyModel }
+  deleteExpiredRecordsEvery?: string | number | false
+  // The formats that the rules of columns can name, next to the built-in ones,
+  // as Zod schemas of strings:
+  formats?: Record<string, z.ZodType>
+}
+
+export interface DrizzleAdapter<
+  TDb extends { transaction: DrizzleDb } = DrizzleDb
+>
+  extends Adapter,
+    UsersAdapter<Shape | string>,
+    AssetMaintenance,
+    ExpiredRecordsCleanup {
+  app: Application
+  db: TDb
+  models: Record<string, AnyModel>
+  formats: Record<string, z.ZodType>
+  assets: AssetsStore | null
+}
+
+// Creates a `@ditojs/server`-compatible `Adapter` backed by Drizzle (pg or
+// PGlite).
+export function createDrizzleAdapter<
+  TModels extends Record<string, AnyModel>,
+  TDb extends { transaction: DrizzleDb }
+>(
+  app: Application,
+  {
+    models,
+    createDatabase,
+    assets: assetsOptions,
+    deleteExpiredRecordsEvery = '1h',
+    formats = {}
+  }: DrizzleAdapterOptions<TModels, TDb>
+): DrizzleAdapter<TDb> {
+  const { model: explicitAssetModel, ...assetConfig } = assetsOptions ?? {}
+  const assetOptions = validateAssetOptions(assetConfig)
+  const assetModel = explicitAssetModel ?? models.Asset ?? null
+  if (assetsOptions && !assetModel) {
+    throw new Error(
+      "No model 'Asset': add one, or set `assets.model` in " +
+      '`createDrizzleAdapter()`.'
+    )
+  }
+  const assetsTable = assetModel?.table
+  const expiryInterval = validateExpiryOption(deleteExpiredRecordsEvery)
+  const db = createDatabase(setupModels(models))
+  const assets: AssetsStore | null = assetsTable
+    ? createAssetsStore(assetsTable)
+    : null
+  // The models of the sessions of all users, whose expired ones are deleted:
+  const sessionModels = new Set<AnyModel>()
+
+  const adapter: DrizzleAdapter<TDb> = {
+    app,
+    db,
+    models,
+    formats,
+    assets,
+    ...createAssetMaintenance(app, () => adapter, {
+      assetsTable,
+      assetOptions,
+      getAppAdapter: () => appAdapter
+    }),
+    ...createExpiredRecordsCleanup(app, () => adapter, {
+      sessionModels,
+      assetsTable,
+      interval: expiryInterval
+    }),
+
+    createSessionStore: model => {
+      const sessionModel = model ?? models.Session
+      if (!sessionModel) {
+        throw new Error(
+          "No model 'Session': add one, or set `session.model` in " +
+          '`createUsers()`.'
+        )
+      }
+      const store = createSessionStore(adapter, sessionModel)
+      sessionModels.add(sessionModel)
+      return store
+    },
+    createUserSource: (model, find, columns) =>
+      createUserSource(adapter, model, find, columns),
+    createCredentials: (model, credentialModel) =>
+      createCredentials(adapter, model, credentialModel),
+
+    connect: () => db,
+
+    transact: async (c, fn) => {
+      const previous = c.var.database
+      try {
+        return await db.transaction(async (tx: DrizzleDb) => {
+          c.set('database', tx)
+          return fn()
+        })
+      } finally {
+        c.set('database', previous)
+      }
+    },
+
+    // The server answers all other errors, such as the `ResponseError`s of
+    // `@ditojs/app`, by their status:
+    toHttpError: ({ error }) => {
+      // Drizzle wraps the errors of the driver, which hold their code:
+      const { code, message } = ((error as any)?.cause ?? error) as {
+        code?: string
+        message?: string
+      }
+      const [status, type] = (code && databaseErrors[code]) || []
+      // Postgres' message, as Objection sends it, names the constraint but
+      // not the stored values of the conflict, unlike its `detail`:
+      return status
+        ? new HttpError(status, { type, message, cause: error })
+        : undefined
+    }
+  }
+  // Attach the adapter, convert the rules, and find the storages of assets on
+  // setup, to throw on invalid ones early:
+  for (const model of Object.values(models)) {
+    model.adapter = adapter
+    getValidators(adapter, model, { patch: false, graph: false })
+    for (const [path, { storage }] of Object.entries(model.assets)) {
+      if (!app.getStorage(storage)) {
+        throw new Error(
+          `Unknown storage of the assets '${path}' of the model ` +
+          `'${model.name}': '${storage}'.`
+        )
+      }
+    }
+  }
+  const appAdapter: AppAdapter = {
+    name: 'drizzle',
+    adapter,
+    models,
+    getTableName: modelName =>
+      Object.hasOwn(models, modelName)
+        ? getTableName(models[modelName].table)
+        : modelName,
+    getAssetConfig: options => adapter.getAssetConfig(options),
+    getAssetReferences: options => adapter.getAssetReferences(options),
+    recountAssets: options => adapter.recountAssets(options),
+    deleteExpiredRecords: () => adapter.deleteExpiredRecords(),
+    async getAssetKeys() {
+      if (!assetsTable) return null
+      const keyCol = (getColumns(assetsTable) as Record<string, PgColumn>).key
+      const rows: { key: string }[] = await (adapter.db as DrizzleDb)
+        .select({ key: keyCol })
+        .from(assetsTable)
+      return rows.map(row => row.key)
+    },
+    seedModel: (modelName, data) => seedModel(adapter, modelName, data),
+    getConsoleContext: () => ({
+      globals: { db: adapter.db },
+      examples: [
+        ' db.select().from(User.table)',
+        ' db.query.users.findMany()'
+      ]
+    })
+  }
+  registerAdapter(app, appAdapter)
+  return adapter
+}
+
+function createAssetsStore(table: PgTable): AssetsStore {
+  const columns = getColumns(table) as Record<string, PgColumn>
+  return {
+    async findByKey(tx, key) {
+      const [row] = await tx
+        .select()
+        .from(table)
+        .where(eq(columns.key, key))
+      return row ?? null
+    },
+
+    async createAssets(tx, storage, files, count = 0) {
+      if (files.length === 0) return
+      const now = new Date()
+      await tx.insert(table).values(
+        files.map(({ signature: _signature, ...file }: AssetFile) => ({
+          key: file.key,
+          storage,
+          file,
+          count,
+          createdAt: now,
+          updatedAt: now
+        }))
+      )
+    },
+
+    async incrementCounts(tx, files) {
+      const now = new Date()
+      for (const [key, entries] of Object.entries(groupBy(files, 'key'))) {
+        const updated: { key: string }[] = await tx
+          .update(table)
+          .set({
+            count: sql`${columns.count} + ${entries.length}`,
+            updatedAt: now
+          })
+          .where(eq(columns.key, key))
+          .returning({ key: columns.key })
+        if (updated.length === 0) {
+          throw new AssetError(
+            `Unable to reference released asset: '${entries[0].name}' ('${
+              key
+            }')`
+          )
+        }
+      }
+    },
+
+    async decrementCounts(tx, keys) {
+      const now = new Date()
+      for (const [key, entries] of Object.entries(groupBy(keys, key => key))) {
+        await tx
+          .update(table)
+          .set({
+            count: sql`greatest(${columns.count} - ${entries.length}, 0)`,
+            updatedAt: now
+          })
+          .where(eq(columns.key, key))
+      }
+    },
+
+    async getCount(tx, key) {
+      const [row] = await tx
+        .select({ count: columns.count })
+        .from(table)
+        .where(eq(columns.key, key))
+      return row ? Number(row.count) : null
+    }
+  }
+}
+
+// The statuses and types of Objection's database errors, by Postgres' codes:
+const databaseErrors: Record<string, [number, string]> = {
+  '23505': [409, 'UniqueViolationError'],
+  '23503': [409, 'ForeignKeyViolationError'],
+  '23502': [400, 'NotNullViolationError'],
+  '23514': [400, 'CheckViolationError'],
+  '22P02': [400, 'DataError']
+}

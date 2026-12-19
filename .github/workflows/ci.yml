@@ -50,6 +50,7 @@ jobs:
           'tsc -p packages/build'
           'tsc -p packages/app' 'tsc -p packages/server'
           'tsc -p packages/auth' 'tsc -p packages/objection'
+          'tsc -p packages/drizzle'
           'vue-tsc -p packages/admin' 'vue-tsc -p packages/ui'
           'pnpm -C tests exec vitest --run --typecheck'
           'pnpm -C tests exec tsc -p e2e'

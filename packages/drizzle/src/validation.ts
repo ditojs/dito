@@ -1,0 +1,476 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { z } from 'zod'
+import { convertSchema, getIssueMessage } from '@ditojs/schema'
+import {
+  clone,
+  getValueAtDataPath,
+  isPlainObject,
+  mapValues
+} from '@ditojs/utils'
+import { AssetFile, type Storage } from '@ditojs/app'
+import { createValidationError } from '@ditojs/server'
+import type { DrizzleAdapter } from './adapter.ts'
+import { getAssetFiles } from './assets.ts'
+import { removedProp } from './delta.ts'
+import type { DrizzleDb, Model, Row } from './types.ts'
+import { getUserColumns, passwordSchema } from './users.ts'
+
+interface ValidateOptions {
+  patch: boolean
+  graph: boolean
+  validateGraph?: boolean
+  insertRelated?: boolean
+  trustedAssets?: boolean
+}
+
+interface Issue {
+  message: string
+  code: string
+  path: PropertyKey[]
+}
+
+interface Validators {
+  columns: z.ZodType
+  record: z.ZodType | null
+}
+
+// The database of the validation that runs, which the `validate()` functions
+// of its cached validators receive:
+const databases = new AsyncLocalStorage<DrizzleDb>()
+
+// The validators of the models of each adapter, which their `validate()`
+// functions receive, by the kind of validation:
+const validatorsByAdapter = new WeakMap<
+  DrizzleAdapter,
+  WeakMap<Model, Map<string, Validators>>
+>()
+
+// Converts the rules of the columns and the `validate()` of the model to Zod.
+// Inserts apply `required`, except to the `filledKeys`, which the save fills
+// in. Patches only validate the given properties.
+export function getValidators(
+  adapter: DrizzleAdapter,
+  model: Model,
+  { patch, validateGraph = false }: ValidateOptions,
+  filledKeys: string[] = []
+): Validators {
+  const isUser = !!getUserColumns(adapter, model)
+  const kind = [
+    patch ? 'patch' : 'insert',
+    validateGraph,
+    isUser,
+    ...filledKeys
+  ].join()
+  let validatorsByModel = validatorsByAdapter.get(adapter)
+  if (!validatorsByModel) {
+    validatorsByModel = new WeakMap()
+    validatorsByAdapter.set(adapter, validatorsByModel)
+  }
+  let kinds = validatorsByModel.get(model)
+  if (!kinds) {
+    kinds = new Map()
+    validatorsByModel.set(model, kinds)
+  }
+  if (!kinds.has(kind)) {
+    const options = {
+      patch,
+      async: true,
+      formats: adapter.formats,
+      // The properties of models hold data of other models, by their names:
+      types: mapValues(adapter.models, other =>
+        createModelType(adapter, other)
+      ),
+      context: {
+        app: adapter.app,
+        adapter,
+        // `@ditojs/schema` spreads the context for each call, which reads this:
+        get database() {
+          return databases.getStore()
+        },
+        options: { patch, async: true, graph: validateGraph }
+      }
+    }
+    kinds.set(kind, {
+      columns: convertSchema(
+        {
+          type: 'object',
+          properties: {
+            ...mapValues(model.columnSchemas, (schema, key) =>
+              filledKeys.includes(key) ? { ...schema, required: false } : schema
+            ),
+            ...(
+              isUser && !('password' in model.columnSchemas)
+                ? { password: passwordSchema }
+                : {}
+            )
+          }
+        },
+        options
+      ),
+      record: model.validate
+        ? convertSchema({ validate: model.validate }, options)
+        : null
+    })
+  }
+  return kinds.get(kind)!
+}
+
+// Data of models in properties holds its relations, as in graphs. Its issues
+// are reported at their paths within the property, with their codes:
+function createModelType(adapter: DrizzleAdapter, model: Model) {
+  return z.looseObject({}).transform(async (data, payload) => {
+    const issues: Issue[] = []
+    const validated = await validateNode(
+      adapter,
+      model,
+      data,
+      { patch: false, graph: true, validateGraph: true },
+      [],
+      issues
+    )
+    for (const { message, code, path } of issues) {
+      payload.addIssue({ code: 'custom', message, path, params: { code } })
+    }
+    return validated
+  })
+}
+
+// Validates the data for the `database` that saves it, which is a transaction
+// or the database of the adapter:
+export async function validateGraphData(
+  adapter: DrizzleAdapter,
+  database: DrizzleDb,
+  model: Model,
+  data: Row,
+  options: ValidateOptions
+): Promise<Row> {
+  const issues: Issue[] = []
+  const validated = await databases.run(database, () =>
+    validateNode(adapter, model, data, options, [], issues)
+  )
+  if (issues.length > 0) {
+    throw createValidationError(issues, {
+      type: 'ModelValidation',
+      message: `The provided data for the ${model.name} model is not valid`
+    })
+  }
+  return validated
+}
+
+async function validateNode(
+  adapter: DrizzleAdapter,
+  model: Model,
+  data: Row,
+  options: ValidateOptions,
+  path: PropertyKey[],
+  issues: Issue[],
+  // The key of owned records that refers to their owner:
+  ownerKey?: string
+): Promise<Row> {
+  // Add the issues of a Zod error, at their path within the node. Those of
+  // models in properties keep their codes in `params`:
+  const addIssues = (error: z.ZodError) => {
+    for (const issue of error.issues) {
+      issues.push({
+        message: issue.message,
+        code: (issue.code === 'custom' && issue.params?.code) || issue.code,
+        path: [...path, ...issue.path]
+      })
+    }
+  }
+  // The issues of other records don't concern the `validate()` of this one:
+  const issueCount = issues.length
+
+  // Strip relation keys, read-only computed properties, and graph metadata
+  // (`#id`, `#ref`) before column schema validation.
+  const relationNames = new Set(Object.keys(model.relations))
+  const columnData: Row = {}
+  for (const [key, value] of Object.entries(data)) {
+    if (
+      !relationNames.has(key) &&
+      !Object.hasOwn(model.sqlProperties, key) &&
+      !Object.hasOwn(model.getProperties, key) &&
+      key !== '#id' &&
+      key !== '#ref'
+    ) {
+      columnData[key] = value
+    }
+  }
+  const { columnInput, assetFiles } = convertAssetFiles(
+    adapter,
+    model,
+    columnData,
+    options.trustedAssets ?? false
+  )
+
+  // Inserts don't need the keys that the save fills in: the one of the owner,
+  // and in graphs those of the records that the data relates.
+  const filledKeys = options.patch
+    ? []
+    : [
+        ...(ownerKey ? [ownerKey] : []),
+        ...(options.graph ? Object.values(model.relations) : [])
+          .filter(
+            ({ name, hasForeignKey }) => (
+              hasForeignKey && isPlainObject(data[name])
+            )
+          )
+          .map(relation => relation.from)
+      ]
+  const { columns, record } = getValidators(
+    adapter,
+    model,
+    options,
+    filledKeys
+  )
+  const result = await columns.safeParseAsync(columnInput, {
+    error: getIssueMessage
+  })
+  const parsed: Row = result.success
+    ? { ...(result.data as Row) }
+    : { ...columnInput }
+  if (!result.success) {
+    addIssues(result.error)
+  }
+  if (assetFiles) {
+    // Zod object schemas return plain objects, stripping the `AssetFile`
+    // prototype and its hidden `data` buffer; restore the `AssetFile`
+    // instance with the parsed fields:
+    for (const { path: assetPath, file, storage } of assetFiles) {
+      const parsedFile = getValueAtDataPath(parsed, assetPath)
+      if (parsedFile && typeof parsedFile === 'object' && parsedFile !== file) {
+        AssetFile.convert(parsedFile, storage)
+        if (file.data) {
+          parsedFile.data = file.data
+        }
+      }
+    }
+  }
+  const parsedColumns: Row = { ...parsed }
+  if ('#id' in data) parsed['#id'] = data['#id']
+  if ('#ref' in data) parsed['#ref'] = data['#ref']
+
+  // Validate nested relations when in graph mode.
+  if (options.graph) {
+    for (const [name, relation] of Object.entries(model.relations)) {
+      if (!(name in data)) continue
+      const val = data[name]
+      if (relation.many && !relation.through) {
+        if (!Array.isArray(val)) {
+          issues.push({
+            message: 'must be a list',
+            code: 'invalid_type',
+            path: [...path, name]
+          })
+          continue
+        }
+        const childModel = relation.model
+        const out: Row[] = []
+        for (let i = 0; i < val.length; i++) {
+          const item = val[i]
+          if (!item || typeof item !== 'object') {
+            issues.push({
+              message: 'must be an object',
+              code: 'invalid_type',
+              path: [...path, name, i]
+            })
+            continue
+          }
+          // Deltas only name the rows that they remove:
+          if (item[removedProp]) {
+            out.push(item)
+            continue
+          }
+          const isChildPatch = (
+            !options.insertRelated &&
+            item[childModel.idColumn] != null
+          )
+          // Records that aren't owned are related by their id, not changed:
+          if (isChildPatch && !relation.owned) {
+            out.push({ [childModel.idColumn]: item[childModel.idColumn] })
+            continue
+          }
+          out.push(
+            await validateNode(
+              adapter,
+              childModel,
+              item,
+              { ...options, patch: isChildPatch },
+              [...path, name, i],
+              issues,
+              relation.to
+            )
+          )
+        }
+        parsed[name] = out
+      } else if (relation.owned && !relation.many && !relation.through) {
+        if (val === null) {
+          parsed[name] = null
+        } else if (!val || typeof val !== 'object') {
+          issues.push({
+            message: 'must be an object',
+            code: 'invalid_type',
+            path: [...path, name]
+          })
+        } else {
+          const childModel = relation.model
+          const isChildPatch = (
+            !options.insertRelated &&
+            val[childModel.idColumn] != null
+          )
+          parsed[name] = await validateNode(
+            adapter,
+            childModel,
+            val,
+            { ...options, patch: isChildPatch },
+            [...path, name],
+            issues,
+            relation.hasForeignKey ? undefined : relation.to
+          )
+        }
+      } else if (!relation.owned && relation.hasForeignKey) {
+        if (val === null) {
+          parsed[name] = null
+        } else if (
+          isPlainObject(val) &&
+          typeof val['#ref'] === 'string'
+        ) {
+          parsed[name] = val
+        } else if (
+          options.insertRelated &&
+          isPlainObject(val) &&
+          !isBareReference(val, relation.to)
+        ) {
+          parsed[name] = await validateNode(
+            adapter,
+            relation.model,
+            val,
+            { ...options, patch: false },
+            [...path, name],
+            issues
+          )
+        } else if (typeof val === 'object' && val[relation.to] != null) {
+          parsed[name] = val
+        } else {
+          issues.push({
+            message: 'must be a reference object',
+            code: 'invalid_type',
+            path: [...path, name]
+          })
+        }
+      } else if (relation.through) {
+        if (!Array.isArray(val)) {
+          issues.push({
+            message: 'must be a list',
+            code: 'invalid_type',
+            path: [...path, name]
+          })
+        } else {
+          const { extras } = relation.through
+          const out: Row[] = []
+          for (let i = 0; i < val.length; i++) {
+            const item = val[i]
+            if (!item || typeof item !== 'object') {
+              issues.push({
+                message: 'must be a reference object',
+                code: 'invalid_type',
+                path: [...path, name, i]
+              })
+              continue
+            }
+            if (item[removedProp] || typeof item['#ref'] === 'string') {
+              out.push(item)
+              continue
+            }
+            if (options.insertRelated) {
+              const targetData = Object.fromEntries(
+                Object.entries(item).filter(([key]) => !extras.includes(key))
+              )
+              if (!isBareReference(targetData, relation.to)) {
+                const validatedTarget = await validateNode(
+                  adapter,
+                  relation.model,
+                  targetData,
+                  { ...options, patch: false },
+                  [...path, name, i],
+                  issues
+                )
+                const extraValues = Object.fromEntries(
+                  extras.filter(key => key in item).map(key => [key, item[key]])
+                )
+                out.push({ ...validatedTarget, ...extraValues })
+                continue
+              }
+            }
+            if (item[relation.to] == null) {
+              issues.push({
+                message: 'must be a reference object',
+                code: 'invalid_type',
+                path: [...path, name, i]
+              })
+              continue
+            }
+            out.push(item)
+          }
+          parsed[name] = out
+        }
+      }
+    }
+  }
+
+  // During saves each node's `validate()` sees only its own columns with
+  // `options.graph: false`; whole-graph callers (`validateRecord()` and
+  // model-typed JSON properties) pass `parsed` with its relations and
+  // `options.graph: true`:
+  if (record && issues.length === issueCount) {
+    const result = await record.safeParseAsync(
+      options.validateGraph ? parsed : parsedColumns,
+      { error: getIssueMessage }
+    )
+    if (!result.success) {
+      addIssues(result.error)
+    }
+  }
+
+  return parsed
+}
+
+// Delegate incoming asset file checks, `signature` / untrusted `data`
+// stripping, and `AssetFile` conversion to `Storage.convertAssetFile()`:
+function convertAssetFiles(
+  adapter: DrizzleAdapter,
+  model: Model,
+  data: Row,
+  trusted: boolean
+) {
+  if (Object.keys(model.assets).length === 0) {
+    return { columnInput: data, assetFiles: null }
+  }
+  // Hand `AssetFile` instances through `clone()` untouched so their prototype
+  // and hidden `data` buffer survive for `Storage.convertAssetFile()`:
+  const transferables = getAssetFiles(model, data)
+    .map(entry => entry.file)
+    .filter(file => file instanceof AssetFile)
+  const converted = clone(data, { transferables })
+  const assetFiles: { path: string; file: AssetFile; storage: Storage }[] = []
+  for (const { file, path, dataPath } of getAssetFiles(model, converted)) {
+    // The adapter checked on setup that the app has the storage:
+    const storage = adapter.app.getStorage(model.assets[dataPath].storage)!
+    // Foreign URLs still go through signature/allowForeign checks even for
+    // server-side saves, so only trust stored assets whose URL isn't foreign:
+    const isTrusted = (
+      trusted &&
+      (!file.url || file.url === storage.getFileUrl(file))
+    )
+    storage.convertAssetFile(file, { trusted: isTrusted })
+    assetFiles.push({ path, file, storage })
+  }
+  return { columnInput: converted, assetFiles }
+}
+
+// Objects holding only the referenced key refer to an existing row; objects
+// with other properties are inline records to insert under `insertRelated`:
+function isBareReference(value: Row, key: string) {
+  const keys = Object.keys(value)
+  return keys.length === 1 && keys[0] === key && value[key] != null
+}

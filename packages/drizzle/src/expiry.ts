@@ -1,0 +1,86 @@
+import { lt } from 'drizzle-orm'
+import type { PgTable } from 'drizzle-orm/pg-core'
+import type { Application } from '@ditojs/app'
+import type { DrizzleAdapter } from './adapter.ts'
+import { checkDuration, getDuration } from './duration.ts'
+import type { AnyModel } from './types.ts'
+
+export interface ExpiredRecordsCleanup {
+  deleteExpiredRecords(): Promise<void>
+}
+
+export function validateExpiryOption(
+  deleteExpiredRecordsEvery: string | number | false = '1h'
+): number | false {
+  return checkDuration(
+    'deleteExpiredRecordsEvery',
+    deleteExpiredRecordsEvery,
+    {
+      min: 1,
+      // Node fires intervals above about 24.8 days every millisecond:
+      max: getDuration('24d')!,
+      allowFalse: true,
+      usage: 'Use a duration up to 24 days, or `false` to turn it off.'
+    }
+  )
+}
+
+export function createExpiredRecordsCleanup(
+  app: Application,
+  getAdapter: () => DrizzleAdapter,
+  {
+    sessionModels,
+    assetsTable,
+    interval
+  }: {
+    sessionModels: Set<AnyModel>
+    assetsTable?: PgTable
+    interval: number | false
+  }
+): ExpiredRecordsCleanup {
+  let timer: NodeJS.Timeout | undefined
+  app.on('after:start', () => {
+    if (interval !== false) {
+      // Nobody awaits the timer, so we emit its errors:
+      timer = setInterval(
+        () =>
+          getAdapter()
+            .deleteExpiredRecords()
+            .catch(error => app.emit('error', error)),
+        interval
+      ).unref()
+    }
+  })
+  app.on('before:stop', () => {
+    clearInterval(timer)
+    timer = undefined
+  })
+
+  async function deleteExpiredRecords() {
+    // Delete the records of each source on its own, so that one failing
+    // doesn't stop the others, and throw their errors together:
+    const adapter = getAdapter()
+    const errors: unknown[] = []
+    for (const sessionModel of sessionModels) {
+      try {
+        await adapter.db
+          .delete(sessionModel.table)
+          .where(lt(sessionModel.getColumn('expiresAt'), new Date()))
+      } catch (error) {
+        errors.push(error)
+      }
+    }
+    if (assetsTable) {
+      try {
+        await adapter.releaseUnusedAssets()
+      } catch (error) {
+        errors.push(error)
+      }
+    }
+    if (errors.length > 0) {
+      throw new AggregateError(errors, 'Unable to delete all expired records.')
+    }
+  }
+
+  return { deleteExpiredRecords }
+}

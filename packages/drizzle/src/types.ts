@@ -1,0 +1,315 @@
+import type {
+  ExtractTablesFromSchema,
+  InferSelectModel,
+  RelationsBuilder,
+  SQL
+} from 'drizzle-orm'
+import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
+import type { AnyRelation, Schema } from 'drizzle-orm/relations'
+import type { Application, AssetFile } from '@ditojs/app'
+import type { RequestContext } from '@ditojs/server'
+import type {
+  Schema as PropertySchema,
+  ValidateResult
+} from '@ditojs/schema'
+import type { DrizzleAdapter } from './adapter.ts'
+
+export type Row = Record<string, any>
+
+// A Drizzle database or transaction handle (works identically on pg and
+// PGlite).
+export type DrizzleDb = any
+
+export type Operand = string | number | boolean | Date
+
+export interface WhereOperators {
+  eq?: Operand
+  ne?: Operand
+  gt?: Operand
+  gte?: Operand
+  lt?: Operand
+  lte?: Operand
+  like?: string
+  notLike?: string
+  ilike?: string
+  notIlike?: string
+  in?: Operand[]
+  notIn?: Operand[]
+  isNull?: true
+  isNotNull?: true
+}
+
+export interface Where {
+  AND?: Where[]
+  OR?: Where[]
+  NOT?: Where
+  // SQL, as Drizzle's relational queries take it, for what the operators can't
+  // say:
+  RAW?: SQL | ((table: any) => SQL)
+  [property: string]:
+    | Operand
+    | WhereOperators
+    | Where
+    | Where[]
+    | SQL
+    | ((table: any) => SQL)
+    | undefined
+}
+
+// What a query finds and loads, as plain data in the form of the relational
+// queries of Drizzle:
+export interface Shape {
+  // What to load of a record, by name: columns of its table, `properties` of
+  // its model, and in relations through a join table, the other columns of
+  // that table. Without it, the columns of the table that aren't hidden.
+  properties?: Record<string, true>
+  // The relations to load, each with its own shape, the name of one of the
+  // shapes of its model, or `true` for all of it:
+  with?: Record<string, Shape | string | true>
+  where?: Where
+  orderBy?: Record<string, 'asc' | 'desc'>
+  // Loads the records with a query of its own, for what the data can't say,
+  // such as joins and `DISTINCT ON`. The relations in `with` are then loaded
+  // for them.
+  query?: (db: DrizzleDb, context?: RequestContext) => Promise<Row[]>
+}
+
+// Says what the queries of a model controller find and load, such as only
+// the records of the user, with their relations:
+export type Find =
+  | Shape
+  | string
+  | ((context: RequestContext) => Shape | string)
+
+// The shapes that a model names in its `shapes`, as functions where they
+// depend on when they are used:
+export type ModelShapes = Record<string, Shape | (() => Shape)>
+
+export interface AssetFieldConfig {
+  storage: string
+  maxSize?: number | string
+  // Whether the files of images store their width and height, and the color
+  // space of their embedded profile, like `'gray'`, `'rgb'` or `'cmyk'`:
+  readDimensions?: boolean
+  readColorProfile?: boolean
+}
+
+export type RelationsRecord = Record<string, AnyRelation>
+
+// A relation of a model as the loader and the saves read it, from the
+// relational config of Drizzle and `ownedRelations` of the model:
+export interface ModelRelation {
+  name: string
+  // The related model:
+  model: Model
+  many: boolean
+  // Whether the records belong to their parent, which creates and deletes
+  // them. Others are linked and unlinked.
+  owned: boolean
+  // Whether this model holds the key that refers to the related record, as
+  // `Order.billingAddressId`. Otherwise the related record refers to it, as
+  // `Address.customerId`. Only to-one relations hold keys.
+  hasForeignKey: boolean
+  // The properties that relate the records: `from` of this model, `to` of the
+  // related one.
+  from: string
+  to: string
+  // The join table of many-to-many relations, with the properties that hold
+  // the values of `from` and `to`, and `extras`, its other columns:
+  through?: {
+    table: PgTable
+    from: string
+    to: string
+    extras: string[]
+  }
+  // The condition that the related records meet:
+  where?: Where
+}
+
+export interface HookContext {
+  items: Row[]
+  inputs?: Row[]
+  stored?: Row[]
+  tx: DrizzleDb
+  app: Application
+}
+
+export interface ModelHooks {
+  'before:insert'?: (ctx: HookContext) => void | Promise<void>
+  'after:insert'?: (ctx: HookContext) => void | Promise<void>
+  'before:update'?: (ctx: HookContext) => void | Promise<void>
+  'after:update'?: (ctx: HookContext) => void | Promise<void>
+  'before:delete'?: (ctx: HookContext) => void | Promise<void>
+  'after:delete'?: (ctx: HookContext) => void | Promise<void>
+}
+
+// What the `validate()` functions of properties and models receive next to
+// their `data`:
+export interface ValidateContext {
+  app: Application
+  adapter: DrizzleAdapter
+  // The database that the save runs on: the transaction of its request, one
+  // of its own, or the database of the adapter.
+  database: DrizzleDb
+  options: { patch: boolean; async: boolean; graph: boolean }
+}
+
+// Checks the whole data of a record, after its properties and, in graphs, its
+// relations passed their own checks:
+export type ModelValidate = (
+  params: { data: Row } & ValidateContext
+) => ValidateResult | Promise<ValidateResult>
+
+// The rule that checks the values of a column, in the keywords of
+// `@ditojs/schema`. The type, `nullable` and `required` come from the column,
+// unless the rule sets them:
+export type ColumnRule<TColumn extends PgColumn = PgColumn> = PropertySchema<
+  unknown extends TColumn['_']['data'] ? any : TColumn['_']['data'],
+  ValidateContext
+> & {
+  hidden?: boolean
+  version?: boolean
+}
+
+// A property that the database computes from the table of the model, or one
+// that JavaScript computes from its `depends`, which are loaded for it:
+// columns, other properties and relations of the model, or paths through its
+// relations such as `edition.book.name`. Both are only read, never written.
+export type PropertyDefinition<TTable extends PgTable = PgTable> =
+  | {
+      sql: (table: TTable) => SQL
+      hidden?: boolean
+      get?: never
+      depends?: never
+      version?: never
+    }
+  | {
+      get: (row: InferSelectModel<TTable> & Record<string, any>) => unknown
+      depends?: readonly string[]
+      hidden?: boolean
+      sql?: never
+      version?: never
+    }
+
+// What the loader reads of a property that JavaScript computes:
+export interface GetProperty {
+  depends: readonly string[]
+  get(row: Row): unknown
+}
+
+// The shapes of a model, whose `properties` and `with` only take names that
+// the model knows. Shapes that also select columns of a join table are written
+// where a relation loads them, not here.
+export type ModelShape<
+  TProperties extends string,
+  TRelations extends string
+> = Omit<Shape, 'properties' | 'with'> & {
+  properties?: { [K in TProperties]?: true }
+  with?: { [K in TRelations]?: Shape | string | true }
+}
+
+// The keys of the tables in a schema. Without a schema any key, so that the
+// missing `schema` is reported, not the key.
+export type TableKeyOf<TSchema extends Record<string, unknown>> =
+  string extends keyof TSchema
+    ? string
+    : keyof ExtractTablesFromSchema<TSchema> & string
+
+export type TableOf<
+  TSchema extends Record<string, unknown>,
+  TTableName extends TableKeyOf<TSchema>
+> = TTableName extends keyof ExtractTablesFromSchema<TSchema>
+  ? Extract<ExtractTablesFromSchema<TSchema>[TTableName], PgTable>
+  : PgTable
+
+export interface ModelDefinition<
+  TSchema extends Record<string, unknown> = Record<string, unknown>,
+  TTableName extends TableKeyOf<TSchema> = TableKeyOf<TSchema>,
+  TRelations extends RelationsRecord = RelationsRecord,
+  TProperties = Record<string, PropertyDefinition>,
+  TTable extends PgTable = TableOf<TSchema, TTableName>
+> {
+  // The schema of the app, and the key of the table of the model in it:
+  schema: TSchema
+  table: TTableName
+  // The relations of the model, with the builder of Drizzle:
+  relations?: (
+    r: RelationsBuilder<ExtractTablesFromSchema<TSchema>>
+  ) => TRelations
+  // The relations whose records belong to the records of the model:
+  ownedRelations?: (keyof TRelations & string)[]
+  timestamps?: boolean
+  assets?: Record<string, AssetFieldConfig>
+  // The rules that check the values of columns, by their names, and the
+  // values that the database or JavaScript computes, loaded where the
+  // `properties` of shapes name them, by their own names:
+  properties?: {
+    [K in keyof TProperties]: K extends keyof TTable['_']['columns']
+      ? ColumnRule<TTable['_']['columns'][K]>
+      : PropertyDefinition<TTable>
+  }
+  shapes?: Record<
+    string,
+    | ModelShape<
+        NoInfer<
+          | (keyof TTable['_']['columns'] & string)
+          | (keyof TProperties & string)
+        >,
+        NoInfer<keyof TRelations & string>
+      >
+    | (() => Shape)
+  >
+  validate?: ModelValidate
+  hooks?: ModelHooks
+}
+
+// Without type arguments, any model, whatever its table and relations:
+export interface Model<
+  TTable extends PgTable = any,
+  TRelations extends RelationsRecord = any,
+  TTables extends Schema = any,
+  TTableName extends string = any
+> {
+  // The schema that the model was defined for, the key of its table in it,
+  // and what defines its relations:
+  readonly schema: Record<string, unknown>
+  readonly tableName: TTableName
+  readonly defineRelations?: (r: RelationsBuilder<TTables>) => TRelations
+  readonly ownedRelations: readonly string[]
+  readonly table: TTable
+  readonly idColumn: string
+  readonly columns: Record<string, PgColumn>
+  readonly timestamps: boolean
+  readonly versionProperty: string | undefined
+  readonly hidden: readonly string[]
+  readonly dates: readonly string[]
+  readonly assets: Record<string, AssetFieldConfig>
+  readonly sqlProperties: Record<string, SQL>
+  readonly getProperties: Record<string, GetProperty>
+  readonly shapes: ModelShapes
+  // The schemas of the columns, with what their rules and columns imply:
+  readonly columnSchemas: Record<string, PropertySchema<any, ValidateContext>>
+  readonly validate?: ModelValidate
+  readonly hooks: ModelHooks
+  // The adapter names the model after its key in `models`, attaches itself,
+  // and resolves its relations with those of the other models:
+  adapter: DrizzleAdapter
+  name: string
+  relations: Record<string, ModelRelation>
+  getColumn(name: string): PgColumn
+}
+
+export type AnyModel = Model
+
+export interface AssetsStore {
+  findByKey(tx: DrizzleDb, key: string): Promise<Row | null>
+  createAssets(
+    tx: DrizzleDb,
+    storage: string,
+    files: AssetFile[],
+    count?: number
+  ): Promise<void>
+  incrementCounts(tx: DrizzleDb, files: AssetFile[]): Promise<void>
+  decrementCounts(tx: DrizzleDb, keys: string[]): Promise<void>
+  getCount(tx: DrizzleDb, key: string): Promise<number | null>
+}

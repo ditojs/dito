@@ -38,7 +38,8 @@ const packages = [
   'packages/server',
   'packages/auth',
   'packages/objection',
-  'packages/schema'
+  'packages/schema',
+  'packages/drizzle'
 ]
 
 const check = process.argv.includes('--check')

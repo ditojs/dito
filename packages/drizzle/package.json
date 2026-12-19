@@ -1,0 +1,68 @@
+{
+  "name": "@ditojs/drizzle",
+  "version": "8.0.0",
+  "type": "module",
+  "description": "Dito.js Drizzle – Drizzle ORM models, controllers and users for the Dito.js Server",
+  "repository": "https://github.com/ditojs/dito/tree/main/packages/drizzle",
+  "author": "Jürg Lehni <juerg@scratchdisk.com> (http://scratchdisk.com)",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "@ditojs/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "watch": "tsc -p tsconfig.build.json --watch --preserveWatchOutput"
+  },
+  "engines": {
+    "node": ">= 24.0.0"
+  },
+  "dependencies": {
+    "@ditojs/schema": "workspace:^",
+    "@ditojs/utils": "workspace:^",
+    "bcryptjs": "^3.0.3",
+    "multer": "^2.5.0",
+    "parse-duration": "^2.1.11",
+    "picocolors": "^1.1.1"
+  },
+  "peerDependencies": {
+    "@ditojs/app": "workspace:^",
+    "@ditojs/auth": "workspace:^",
+    "@ditojs/server": "workspace:^",
+    "drizzle-orm": "1.0.0-rc.6",
+    "hono": "^5.0.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@ditojs/app": "workspace:^",
+    "@ditojs/auth": "workspace:^",
+    "@ditojs/server": "workspace:^",
+    "@electric-sql/pglite": "^0.6.3",
+    "@types/multer": "^2.3.0",
+    "drizzle-kit": "1.0.0-rc.6",
+    "drizzle-orm": "1.0.0-rc.6",
+    "hono": "^5.0.3",
+    "otpauth": "^9.6.0",
+    "typescript": "^6.0.3",
+    "zod": "^4.6.7"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  }
+}
