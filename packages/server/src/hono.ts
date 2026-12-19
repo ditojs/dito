@@ -69,6 +69,12 @@ export function createHonoMiddleware({
       allowHeaders,
       ...options
     } = getOptions(corsOptions) ?? {}
+    // Browsers reject credentials with `Access-Control-Allow-Origin: *`:
+    if (options.credentials && (options.origin ?? '*') === '*') {
+      throw new Error(
+        `Unable to allow credentials for any origin: set 'cors.origin' to the allowed origins.`
+      )
+    }
     // Admins on other origins read the versions and graphs of records, and
     // send the versions back. Without a list of allowed headers, all
     // requested headers are allowed:
