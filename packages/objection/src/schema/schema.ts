@@ -539,23 +539,44 @@ function convertObject(sources: SchemaObject[], context: Context) {
           ? schema
           : schema.optional()
   }
+  const patterns = Object.entries(patternProperties).map(
+    ([pattern, properties]) => ({
+      regex: new RegExp(pattern, 'u'),
+      schema: convertAll(properties, context)
+    })
+  )
+  const hasPatterns = patterns.length > 0
   const object: z.ZodType = additionalProperties
-    ? z.object(shape).catchall(convert(additionalProperties, context))
+    ? hasPatterns
+      ? z.looseObject(shape)
+      : z.object(shape).catchall(convert(additionalProperties, context))
     : !isClosed && (isOpen || !sources.some(hasObjectKeywords))
       ? z.looseObject(shape)
       : z.strictObject(shape)
   // Zod's intersections only reject the keys that both sides reject, so the
   // properties and the patterns see each other's keys:
-  return Object.entries(patternProperties).reduce<z.ZodType>(
-    (schema, [pattern, properties]) =>
-      schema.and(
-        z.record(
-          z.string().regex(new RegExp(pattern, 'u')),
-          convertAll(properties, context)
-        )
-      ),
+  const schema = patterns.reduce<z.ZodType>(
+    (schema, { regex, schema: value }) =>
+      schema.and(z.record(z.string().regex(regex), value)),
     object
   )
+  // When both `patternProperties` and `additionalProperties` are set, the
+  // latter only applies to keys matching neither `properties` nor any pattern:
+  return additionalProperties && hasPatterns
+    ? schema.and(
+        z.record(
+          z
+            .string()
+            .refine(
+              key => (
+                !Object.hasOwn(shape, key) &&
+                !patterns.some(({ regex }) => regex.test(key))
+              )
+            ),
+          convert(additionalProperties, context)
+        )
+      )
+    : schema
 }
 
 function convertAll(schemas: AnySchema[], context: Context) {
