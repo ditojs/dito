@@ -864,7 +864,12 @@ const formats: Record<string, z.ZodType> = {
       'must be a valid time'
     ),
   'date-time': z.iso.datetime({ offset: true }),
-  'email': z.email(),
+  // The pattern of ajv-formats, as 7.x checked emails, instead of the stricter
+  // one of Zod:
+  'email': z.email({
+    pattern:
+      /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i
+  }),
   'uri': z.url(),
   'url': z.url(),
   'uuid': z.uuid(),
