@@ -198,23 +198,24 @@ them, so a controller can have more actions with an `authorize` of their own:
 import { defineModelController } from '@ditojs/objection'
 
 // Users read and change only themselves, also as `users/self`:
-const isSelf = ({ user, params }) =>
-  !!user && (params.id === 'self' || params.id === `${user.id}`)
-
 const account = defineModelController({
   model: User,
   path: 'users',
-  resolveId: ({ user, id }) => (id === 'self' ? user?.id : id),
   mixins: [users.defineActions()],
   actions: {
-    'get :id': { authorize: isSelf },
-    'patch :id': { authorize: isSelf }
+    'get :id': { authorize: users.isSelf },
+    'patch :id': { authorize: users.isSelf }
   }
 })
 ```
 
+In a model controller of the users' model, the actions resolve `self` to the
+id of the logged-in user in the record actions, and respond with 401 for it
+without a login. `users.isSelf` authorizes the logged-in user for their own
+record, also in a list with roles, and denies in controllers of other models.
 This controller also serves `PATCH /api/users/self`, with which the admin's
 [account settings](../admin/views.md#account-settings) save the user.
+`GET /api/users/self` stays the action of the users above.
 
 Wrong passwords don't lock accounts, so that others can't lock users out:
 limit the rate of the requests of login, `confirm-access` and password resets
@@ -569,12 +570,11 @@ app sends the password resets to:
 const account = defineModelController({
   model: User,
   path: 'users',
-  resolveId: ({ user, id }) => (id === 'self' ? user?.id : id),
   mixins: [users.defineActions()],
   actions: {
-    'get :id': { authorize: isSelf },
+    'get :id': { authorize: users.isSelf },
     'patch :id': {
-      authorize: isSelf,
+      authorize: users.isSelf,
       handler: async ({ data, fetchRecord, next }) => {
         // Compare with the user that is patched:
         const { email } = await fetchRecord()

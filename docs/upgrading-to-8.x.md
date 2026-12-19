@@ -544,17 +544,13 @@ const users = createUsers(User, {
   }
 })
 
-const isSelf = ({ user, params }) =>
-  !!user && (params.id === 'self' || params.id === `${user.id}`)
-
 const usersController = defineModelController({
   model: User,
   path: 'users',
-  resolveId: ({ user, id }) => (id === 'self' ? user?.id : id),
   mixins: [users.defineActions()],
   actions: {
-    'get :id': { authorize: isSelf },
-    'patch :id': { authorize: isSelf }
+    'get :id': { authorize: users.isSelf },
+    'patch :id': { authorize: users.isSelf }
   }
 })
 
@@ -577,8 +573,8 @@ hono.route(
 | `checkConfirmedAccess(ctx)`                         | `await session.checkConfirmedAccess()`, see [Confirmed access](guide/server/users.md#confirmed-access) |
 | `isAuthenticated(ctx)`, `hasConfirmedAccess(ctx)`   | `user` of the context. `hasConfirmedAccess()` is removed                                               |
 | `getAuthenticationFeatures()`                       | The action `'get capabilities'`                                                                        |
-| `self` as the id of member routes                   | `resolveId` of `defineModelController()`                                                               |
-| The default `authorize: ['$self']` of member routes | Removed: set `authorize` on the record actions                                                         |
+| `self` as the id of member routes                   | `users.defineActions()` in a model controller of the users                                             |
+| The default `authorize: ['$self']` of member routes | `authorize: users.isSelf` on the record actions                                                        |
 | `User.authenticate(ctx)`                            | `users.verifyLogin(username, password)`                                                                |
 | `user.$isLoggedIn(ctx)`                             | `user.$is(context.user)`                                                                               |
 | `user.$hasRole('admin')`                            | `user.roles?.includes('admin')`, or a method of the app's user model                                   |

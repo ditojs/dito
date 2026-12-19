@@ -122,6 +122,7 @@ export function createModelController(
   )
 
   const setupVariables: Middleware = async (c, next) => {
+    c.set('model', model)
     // Read the context on each call, for the transaction of the action:
     c.set('createQuery', () => createQuery(createRequestContext(c)))
     c.set('fetchRecords', async options => {
@@ -201,28 +202,32 @@ export function createModelController(
   const getSetting = <K extends keyof ActionSettings>(key: string, name: K) =>
     actions.find(action => action.key === key)?.getSetting(name)
 
-  // The functions that authorize record actions run before `setupVariables`,
-  // and also for the relations of the record, so they get the record of their
-  // own context and action:
+  // The functions of `authorize` run before `setupVariables`, and those of
+  // record actions also for the relations of the record, so they get the model
+  // and the record of their own context and action:
   const authorizations = Object.fromEntries(
     actions.flatMap(({ key, authorize }) =>
-      isRecordAction(key) && asArray(authorize).some(isFunction)
-        ? [[key, createAuthorize(authorize!)]]
+      asArray(authorize).some(isFunction)
+        ? [[key, createAuthorize(key, authorize!)]]
         : []
     )
   )
 
-  function createAuthorize(authorize: Authorize): Authorize {
+  function createAuthorize(key: string, authorize: Authorize): Authorize {
     return async context => {
-      const id = await resolveRecordId(definition, context, context.params.id)
-      return isAuthorized(
-        extendContext(context, {
-          id,
-          fetchRecord: (options?: RecordOptions) =>
-            fetchRecord(context, id, options)
-        }),
-        authorize
-      )
+      if (isRecordAction(key)) {
+        const id = await resolveRecordId(definition, context, context.params.id)
+        return isAuthorized(
+          extendContext(context, {
+            model,
+            id,
+            fetchRecord: (options?: RecordOptions) =>
+              fetchRecord(context, id, options)
+          }),
+          authorize
+        )
+      }
+      return isAuthorized(extendContext(context, { model }), authorize)
     }
   }
 

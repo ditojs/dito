@@ -173,6 +173,10 @@ export type Actions = { [key in ActionKey]?: ActionValue }
 export interface MixinDefinition extends ActionSettings {
   mixins?: MixinDefinition[]
   actions?: Actions
+  // In model controllers: resolves the id of a record action before it is
+  // validated, for aliases such as `self`. It gets the id as sent. The last
+  // layer that has it resolves the ids.
+  resolveId?: (context: RequestContext & { id: string }) => unknown
 }
 
 export interface ControllerDefinition extends MixinDefinition {

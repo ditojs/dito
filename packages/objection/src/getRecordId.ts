@@ -3,7 +3,7 @@ import {
   type RequestContext,
   type ValidationIssue
 } from '@ditojs/server'
-import { extendContext } from '@ditojs/server/internal'
+import { extendContext, getLayers } from '@ditojs/server/internal'
 import type { Id, Model } from './models/index.ts'
 import type { ModelControllerDefinition } from './defineModelController.ts'
 
@@ -36,14 +36,20 @@ export function getRecordId(model: typeof Model, id: Id) {
   return reference.$id()
 }
 
-// Resolve an id of the path with the controller's `resolveId`. Aliases such as
-// `self` stand for no record without a login:
+// Resolve an id of the path with the `resolveId` of the controller's last layer
+// that has one. Aliases such as `self` stand for no record without a login:
 export async function resolveRecordId(
-  { model, resolveId = ({ id }) => id }: ModelControllerDefinition,
+  definition: ModelControllerDefinition,
   context: RequestContext,
   id: string
 ) {
-  const resolvedId = await resolveId(extendContext(context, { id }))
+  const { model } = definition
+  const resolveId = getLayers(definition).findLast(
+    layer => layer.resolveId
+  )?.resolveId
+  const resolvedId = resolveId
+    ? await resolveId(extendContext(context, { id, model }))
+    : id
   if (resolvedId == null) {
     throw new HttpError(context.user ? 404 : 401)
   }

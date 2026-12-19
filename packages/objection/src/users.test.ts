@@ -595,6 +595,113 @@ describe('users of Objection models', () => {
     })
   })
 
+  describe('`self` and `isSelf`', () => {
+    function createSelfClient() {
+      const { adapter } = app
+      const members = createUsers(Member, {
+        adapter,
+        secrets: ['cookie secret'],
+        session: { model: Session, expiresAfter: '1h' }
+      })
+      const actions = {
+        'get :id': { authorize: members.isSelf },
+        'patch :id': { authorize: members.isSelf }
+      }
+      const hono = createHono()
+      hono.route(
+        '/',
+        createApi({
+          adapter,
+          users: members,
+          controllers: [
+            defineController({
+              path: 'account',
+              mixins: [members.defineActions()]
+            }),
+            defineModelController({
+              path: 'members',
+              model: Member,
+              mixins: [members.defineActions()],
+              actions: {
+                ...actions,
+                'get :id/roles': {
+                  authorize: members.isSelf,
+                  handler: async ({ id, fetchRecord }) => ({
+                    id,
+                    roles: (await fetchRecord()).roles
+                  })
+                }
+              }
+            }),
+            defineModelController({
+              path: 'guests',
+              model: Guest,
+              mixins: [members.defineActions()],
+              actions
+            })
+          ]
+        })
+      )
+      return createClient(hono.fetch)
+    }
+
+    it('resolves `self` to the logged-in user in their model controller', async () => {
+      const client = createSelfClient()
+      await login(client)
+      expect(await client.get('/members/self/roles')).toMatchObject({
+        status: 200,
+        data: { id: ada.id, roles: ['editor'] }
+      })
+      expect(
+        await client.request('PATCH', '/members/self', { teamId: null })
+      ).toMatchObject({ status: 200, data: { id: ada.id } })
+    })
+
+    it('responds with 401 for `self` without a login', async () => {
+      const client = createSelfClient()
+      expect(
+        (await client.request('PATCH', '/members/self', { teamId: null }))
+          .status
+      ).toBe(401)
+      expect((await client.get('/members/self/roles')).status).toBe(401)
+    })
+
+    it('authorizes only the own record', async () => {
+      const client = createSelfClient()
+      await login(client)
+      expect((await client.get(`/members/${ada.id}`)).status).toBe(200)
+      expect((await client.get(`/members/${bob.id}`)).status).toBe(403)
+      expect(
+        (
+          await client.request('PATCH', `/members/${bob.id}`, {
+            teamId: null
+          })
+        ).status
+      ).toBe(403)
+    })
+
+    it('leaves `self` and records of other models alone', async () => {
+      const client = createSelfClient()
+      await Guest.query().insert({ id: ada.id, username: 'ada' })
+      await login(client)
+      expect((await client.get(`/guests/${ada.id}`)).status).toBe(403)
+      expect(
+        (await client.request('PATCH', '/guests/self', { username: 'eve' }))
+          .status
+      ).toBe(400)
+    })
+
+    it('keeps `get self` in plain controllers', async () => {
+      const client = createSelfClient()
+      expect((await client.get('/account/self')).status).toBe(204)
+      await login(client)
+      expect(await client.get('/account/self')).toMatchObject({
+        status: 200,
+        data: { id: ada.id }
+      })
+    })
+  })
+
   describe('with `find`', () => {
     const createMembers = (find: Shape | string) =>
       createUsers(Member, {

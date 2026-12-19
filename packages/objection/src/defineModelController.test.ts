@@ -120,6 +120,37 @@ describe('defineModelController()', () => {
     expect((await request('GET', 'authors/other')).status).toBe(400)
   })
 
+  it('resolves ids through `resolveId` of the last layer', async () => {
+    const request = createAuthorsRequest({
+      mixins: [
+        defineMixin({ resolveId: ({ id }) => (id === 'first' ? 1 : id) }),
+        defineMixin({
+          resolveId: ({ id, model }) =>
+            id === 'second' && model === Author
+              ? 2
+              : id
+        })
+      ],
+      actions: { 'get :id': true }
+    })
+    expect((await request('GET', 'authors/second')).data.name).toBe('Grace')
+    expect((await request('GET', 'authors/first')).status).toBe(400)
+  })
+
+  it('passes the model to `authorize` and the actions', async () => {
+    const isAuthor = ({ model }: RequestContext) => model === Author
+    const request = createAuthorsRequest({
+      actions: {
+        'get': { authorize: isAuthor },
+        'get :id': { authorize: isAuthor },
+        'get model': ({ model }) => model.name
+      }
+    })
+    expect((await request('GET', 'authors')).status).toBe(200)
+    expect((await request('GET', 'authors/1')).status).toBe(200)
+    expect((await request('GET', 'authors/model')).data).toBe('Author')
+  })
+
   it('responds with 401 or 404 if `resolveId` finds no id', async () => {
     const getStatus = async (path: string, user: { id: number } | null) =>
       (

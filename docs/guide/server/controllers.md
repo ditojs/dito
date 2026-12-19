@@ -990,26 +990,27 @@ and the author of a note may change it, and others get a 403:
 ```
 
 `resolveId` resolves the id of the path before it is validated, for aliases
-such as `self`. It also resolves the id of the parent in the routes of
-[relations](#relations):
+such as a slug. It gets the `model` of the controller, and also resolves the id
+of the parent in the routes of [relations](#relations). Mixins can set it too,
+and the last layer that has it resolves the ids, as `users.defineActions()`
+does for `self`, see [Users](users.md#actions):
 
 ```js
-export const users = defineModelController({
-  model: User,
-  path: 'users',
-  resolveId: ({ user, id }) => (id === 'self' ? user?.id : id),
-  actions: {
-    'get :id': {
-      authorize: ({ user, params }) =>
-        !!user && ['self', String(user.id)].includes(params.id)
-    }
-  }
+export const posts = defineModelController({
+  model: Post,
+  path: 'posts',
+  authorize: true,
+  resolveId: async ({ model, database, id }) =>
+    /^\d+$/.test(id)
+      ? id
+      : (await model.query(database).findOne({ slug: id }))?.id,
+  actions: { 'get :id': true }
 })
 ```
 
 Functions of `authorize` get the resolved id as `id`, and read it as sent
-from `params.id`. If `resolveId` returns no id, as for `self` without a login,
-the action responds with 401, or with 404 to logged-in users.
+from `params.id`. If `resolveId` returns no id, as for unknown slugs or `self`
+without a login, the action responds with 401, or with 404 to logged-in users.
 
 ## Relations
 

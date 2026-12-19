@@ -162,6 +162,7 @@ export function createRelationController(
             params: { ...params, id: params.parentId },
             // The functions of actions that the parent doesn't route have no
             // wrapper that provides these:
+            model,
             id: parentId,
             fetchRecord: (options?: RecordOptions) =>
               applyShape(
