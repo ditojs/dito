@@ -102,7 +102,7 @@ export function createHonoMiddleware({
       // request. So only bodies of an unknown size go through it. It replaces
       // the request by a copy, which has the internal URL again.
       const { url } = c.req.raw
-      return c.req.header('Content-Type')?.startsWith('multipart/')
+      return /^multipart\//i.test(c.req.header('Content-Type') ?? '')
         ? next()
         : length === undefined
           ? limit(c, () => {

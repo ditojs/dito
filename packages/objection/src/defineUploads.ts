@@ -62,9 +62,8 @@ function createUploadHandler(
   }
 
   return async context => {
-    if (
-      !context.req.header('Content-Type')?.startsWith('multipart/form-data')
-    ) {
+    const type = context.req.header('Content-Type') ?? ''
+    if (!/^multipart\/form-data/i.test(type)) {
       throw new HttpError(415)
     }
     // Storages set up their engines along with the application:
