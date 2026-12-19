@@ -145,9 +145,9 @@ describe('DitoRoot', () => {
           }
         },
         request: ({ method, url, data }) =>
-          method === 'post' && url === '/logout'
+          method === 'post' && url === '/users/logout'
             ? { data: null }
-            : method === 'post' && url === '/login'
+            : method === 'post' && url === '/users/login'
               ? { data: { user: { id: 1, username: (data as Data).username } } }
               : null
       })
@@ -180,15 +180,15 @@ describe('DitoRoot', () => {
       const request = vi.fn(({ method, url, data }) => {
         // Users named 'totp-user' have TOTP:
         const responses = {
-          '/logout': null,
-          '/login':
+          '/users/logout': null,
+          '/users/login':
             data?.username === 'totp-user'
               ? { codeRequired: true }
               : { user: { id: 1, username: data?.username } },
-          '/login-code': { user: { id: 3, username: 'totp-user' } },
-          '/passkey-login-options': { challenge: 'challenge' },
-          '/passkey-login': { user: { id: 2, username: 'passkey-user' } },
-          '/password-reset': { success: true }
+          '/users/login-code': { user: { id: 3, username: 'totp-user' } },
+          '/users/passkey-login-options': { challenge: 'challenge' },
+          '/users/passkey-login': { user: { id: 2, username: 'passkey-user' } },
+          '/users/password-reset': { success: true }
         }
         return method === 'post' && url in responses
           ? { data: responses[url as keyof typeof responses] }
@@ -221,7 +221,7 @@ describe('DitoRoot', () => {
       expect(request).toHaveBeenCalledWith(
         expect.objectContaining({
           method: 'post',
-          url: '/passkey-login',
+          url: '/users/passkey-login',
           data: { id: 'passkey' }
         })
       )
@@ -239,7 +239,7 @@ describe('DitoRoot', () => {
       expect(request).toHaveBeenCalledWith(
         expect.objectContaining({
           method: 'post',
-          url: '/login',
+          url: '/users/login',
           data: { username: 'reader', password: 'secret' }
         })
       )
@@ -275,7 +275,9 @@ describe('DitoRoot', () => {
           await dialog.find('button[type="submit"]').trigger('click')
           await flushPromises()
           const isCodeSent = () =>
-            request.mock.calls.some(([config]) => config.url === '/login-code')
+            request.mock.calls.some(
+              ([config]) => config.url === '/users/login-code'
+            )
           expect(isCodeSent()).toBe(false)
           await vi.advanceTimersByTimeAsync(1000)
         } finally {
@@ -285,7 +287,7 @@ describe('DitoRoot', () => {
         expect(request).toHaveBeenCalledWith(
           expect.objectContaining({
             method: 'post',
-            url: '/login-code',
+            url: '/users/login-code',
             data: { code: '123456' }
           })
         )
@@ -327,7 +329,7 @@ describe('DitoRoot', () => {
       expect(request).toHaveBeenCalledWith(
         expect.objectContaining({
           method: 'post',
-          url: '/password-reset',
+          url: '/users/password-reset',
           data: { username: 'reader' }
         })
       )

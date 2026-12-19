@@ -46,7 +46,7 @@ new DitoAdmin(element, options)
 | `options.login.additionalFields`   | `Fields`                                     | Fields added to the login dialog after `username` and `password`. Their values are sent with the credentials.                                                                                                                                                                                                                                           |
 | `options.login.redirectAfterLogin` | `string`                                     | A URL to load after a successful login, instead of resolving the views in place.                                                                                                                                                                                                                                                                        |
 | `options.spinner`                  | `{ size?: string, color?: string } \| null`  | Size and color of the loading spinner in the header. `null` hides it.                                                                                                                                                                                                                                                                                   |
-| `options.account.settings`         | `Form \| Promise \| () => …`                 | The form of the account settings, which the account menu opens at `/account/settings`, to edit the logged-in user through [`api.users.self`](#users). Also a promise or a function returning it, e.g. a dynamic `import()`. Its `label` is the view's label, default `'Settings'`. See [Account settings](../../guide/admin/views.md#account-settings). |
+| `options.account.settings`         | `Form \| Promise \| () => …`                 | The form of the account settings, which the account menu opens at `/account/settings`, to edit the logged-in user through the [`users/self`](#users). Also a promise or a function returning it, e.g. a dynamic `import()`. Its `label` is the view's label, default `'Settings'`. See [Account settings](../../guide/admin/views.md#account-settings). |
 
 `login`, `spinner` and `account` are kept in [`admin.options`](#options).
 Unknown options log a warning.
@@ -57,7 +57,7 @@ Unknown options log a warning.
 const admin = new DitoAdmin(document.getElementById('dito-admin'), {
   api: {
     url: '/api',
-    users: { path: 'users' },
+    users: 'admins',
     timeout: 30000
   },
   views: () => import('./views/index.js'),
@@ -132,7 +132,7 @@ the function members are set in `options.api`.
 | `normalizePaths`   | `boolean`                                              | `false`                                  | Sets `normalizePath` to `hyphenate()` and `denormalizePath` to `camelize()`.                                                                                                                |
 | `normalizePath`    | `(path: string) => string`                             | identity                                 | Converts a camel-cased path segment to its URL form, for schema routes and upload paths.                                                                                                    |
 | `denormalizePath`  | `(path: string) => string`                             | identity                                 | Converts a URL path segment back to its camel-cased form.                                                                                                                                   |
-| `users`            | `string \| object`                                     |                                          | The authentication resources, see [`users`](#users).                                                                                                                                        |
+| `users`            | `string`                                               | `'users'`                                | The path of the users controller, see [`users`](#users).                                                                                                                                    |
 | `resources`        | `Record<string, (resource) => string>`                 |                                          | Handlers that resolve resource paths, merged over the built-in `any`, `default`, `collection`, `member` and `upload`.                                                                       |
 | `defaults`         | `Record<string, object \| (schema) => object \| void>` | `{}`                                     | Default schema options per schema type, see [`defaults`](#defaults).                                                                                                                        |
 | `request`          | `RequestMethod`                                        | `fetch()` wrapper                        | Performs requests, see [`request()`](#request).                                                                                                                                             |
@@ -143,23 +143,17 @@ the function members are set in `options.api`.
 
 ```js
 api: {
-  users: {
-    path: 'users',
-    login: { path: 'login', method: 'post' },
-    logout: { path: 'logout', method: 'post' },
-    capabilities: { path: 'capabilities', method: 'get' },
-    self: { path: 'self' }
-  }
+  users: 'admins'
 }
 ```
 
-`users.path` is the collection of the user model; `users: 'users'` is short
-for `users: { path: 'users' }`. `login`, `logout`, `capabilities` and `self`
-are resources nested under it, shown here with their defaults, so the admin
-logs in through `POST users/login`. The password changes, password resets,
-passkeys and TOTP, which the admin offers when the server enables them, see
-[capabilities](#capabilities), use the names of the server's
-[actions](../server/auth.md#actions) under it, e.g. `POST users/passkey-login`.
+`users` is the path of the users controller, `'users'` by default. The admin
+requests the server's [actions](../server/auth.md#actions) under it, by their
+names: it logs in through `POST users/login`, loads the user from
+`GET users/self` and the [capabilities](#capabilities) from
+`GET users/capabilities`, and offers the password changes, password resets,
+passkeys and TOTP that the server enables, e.g. through
+`POST users/passkey-login`.
 The admin reads `user` from the response of `login`, and the logged-in user
 from `self`, which answers without one when nobody is logged in. The [account settings](#parameters) load the user from `self` too and patch it
 there, after which the admin fetches the user again. When a request answers
@@ -293,7 +287,7 @@ The resolved [API configuration](#apiconfig). Read-only.
 admin.context.user: AdminUser | null
 ```
 
-The logged-in user as the session endpoint or the login returned it, or `null`
+The logged-in user as `self` or the login returned it, or `null`
 when logged out. Read-only; it changes through the [session](#session).
 
 #### settings
@@ -385,8 +379,8 @@ responses cached with `request({ cache: 'global' })`.
 session.login(): Promise<AdminUser | null>
 ```
 
-Shows the login dialog and posts the credentials to `api.users.login`, or
-logs in with a passkey through `passkey-login` under [`api.users`](#users),
+Shows the login dialog and posts the credentials to `login` under
+[`api.users`](#users), or logs in with a passkey through `passkey-login`,
 asking again after each failure, until it succeeds or the user cancels. When
 the response has `codeRequired`, for users with TOTP, it asks for the code of
 their authenticator app or a backup code, and posts it to `login-code`, asking
@@ -406,7 +400,7 @@ A promise of the logged-in user, or `null` if the user cancels.
 session.logout(): Promise<boolean>
 ```
 
-Logs out through `api.users.logout`.
+Logs out through `logout` under [`api.users`](#users).
 
 ##### Return value
 
@@ -427,8 +421,8 @@ if (await admin.context.session.logout()) {
 session.fetchUser(): Promise<AdminUser | null>
 ```
 
-Fetches the user of the server's session through `api.users.self`, and
-sets it as the admin's user.
+Fetches the user of the server's session through `self` under
+[`api.users`](#users), and sets it as the admin's user.
 
 ##### Return value
 

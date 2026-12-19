@@ -595,8 +595,8 @@ to admins, or check the confirmed access in them too.
 
 ## The admin
 
-The admin logs in through these actions, at the path of its `api.users`, e.g.
-`api: { users: 'users' }` for the controller above, see
+The admin logs in through these actions, at the path of its `api.users`,
+`'users'` by default as for the controller above, see
 [`ApiConfig`](../../api/admin/admin.md#users). It asks
 `capabilities` what to offer: its login dialog takes passkeys, TOTP codes and
 requests for password resets, and the Security dialog of its account menu

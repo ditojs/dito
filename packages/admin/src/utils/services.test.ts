@@ -492,13 +492,13 @@ describe('services', () => {
         })
       const request = vi.fn(async ({ method = 'get', url, data }) => {
         const user = { id: 1, username: state.username }
-        if (url === '/users/capabilities') {
+        if (url === '/admins/capabilities') {
           return { data: {} }
         }
-        if (url === '/users/self') {
+        if (url === '/admins/self') {
           return { data: state.loggedIn ? user : null }
         }
-        if (url === '/users/login') {
+        if (url === '/admins/login') {
           state.loggedIn = true
           return { data: { user } }
         }
@@ -520,12 +520,12 @@ describe('services', () => {
       })
       const result = await mountSchema({
         schema: { fields: { title: { type: 'text' } } },
-        api: { users: { path: 'users' } },
+        api: { users: 'admins' },
         request
       })
       const { context } = result.admin
       const getSessionRequestCount = () =>
-        request.mock.calls.filter(([{ url }]) => url === '/users/self').length
+        request.mock.calls.filter(([{ url }]) => url === '/admins/self').length
       vi.spyOn(context, 'showDialog').mockImplementation(
         async () => state.credentials
       )
@@ -614,7 +614,7 @@ describe('services', () => {
         { adminContext: admin.context } as RequestServices,
         {
           method: 'patch',
-          resource: { type: 'member', path: 'users', id: '1' },
+          resource: { type: 'member', path: 'admins', id: '1' },
           data: { username: 'editor' }
         }
       )
@@ -629,7 +629,7 @@ describe('services', () => {
         { adminContext: admin.context } as RequestServices,
         {
           method: 'patch',
-          resource: { type: 'member', path: 'users', id: '2' },
+          resource: { type: 'member', path: 'admins', id: '2' },
           data: { username: 'editor' }
         }
       )

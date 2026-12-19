@@ -32,9 +32,9 @@ describe('AdminContext', () => {
     const admin = await mountAdmin({
       views,
       request: ({ method, url, data }) =>
-        method === 'post' && url === '/logout'
+        method === 'post' && url === '/users/logout'
           ? { data: { success: true } }
-          : method === 'post' && url === '/login'
+          : method === 'post' && url === '/users/login'
             ? { data: { user: { id: 2, username: (data as Data).username } } }
             : null
     })
@@ -63,7 +63,7 @@ describe('AdminContext', () => {
         return views
       },
       request: ({ method, url, data }) =>
-        method === 'post' && url === '/login'
+        method === 'post' && url === '/users/login'
           ? { data: { user: { id: 2, username: (data as Data).username } } }
           : null
     })

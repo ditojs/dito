@@ -10,6 +10,7 @@ import {
   createInvalidPasswordNotification,
   isPasskeyPromptCancelled
 } from '../dialogs/authentication.ts'
+import { getUserResources } from './resource.ts'
 import type { ViewRegistry } from './ViewRegistry.ts'
 import type { AdminContext } from './AdminContext.ts'
 import type { Api } from './types.ts'
@@ -36,6 +37,7 @@ export interface LoginOptions {
 export class Session {
   readonly #adminContext: AdminContext
   readonly #api: Api
+  readonly #users: ReturnType<typeof getUserResources>
   readonly #viewRegistry: ViewRegistry
   readonly #login: LoginOptions
   readonly #user: ShallowRef<AdminUser | null>
@@ -61,6 +63,7 @@ export class Session {
   }) {
     this.#adminContext = adminContext
     this.#api = adminContext.api
+    this.#users = getUserResources(adminContext.api)
     this.#viewRegistry = viewRegistry
     this.#user = user
     this.#login = login
@@ -114,7 +117,7 @@ export class Session {
     }
     let user
     try {
-      const { users } = this.#api
+      const users = this.#users
       let response
       if (loginData === 'passkey') {
         response = await this.#request(
@@ -192,7 +195,7 @@ export class Session {
     )
     if (data) {
       try {
-        const { users } = this.#api
+        const users = this.#users
         const body =
           data === 'passkey'
             ? { passkey: await this.#getPasskey() }
@@ -220,7 +223,7 @@ export class Session {
     )
     if (data) {
       try {
-        await this.#request(this.#api.users.passwordReset, data)
+        await this.#request(this.#users.passwordReset, data)
         // The server doesn't tell whether the account exists:
         this.#adminContext.notify({
           type: 'info',
@@ -238,7 +241,7 @@ export class Session {
     )
     if (data) {
       try {
-        await this.#request(this.#api.users.passwordResetConfirm, {
+        await this.#request(this.#users.passwordResetConfirm, {
           token,
           password: data.password
         })
@@ -262,7 +265,7 @@ export class Session {
   /** Logs out, and resolves to whether it worked. */
   async logout(): Promise<boolean> {
     try {
-      await this.#request(this.#api.users.logout)
+      await this.#request(this.#users.logout)
       this.#setUser(null)
       return true
     } catch (error) {
@@ -280,7 +283,7 @@ export class Session {
 
   async #loadUser(): Promise<AdminUser | null> {
     try {
-      const response = await this.#request(this.#api.users.self)
+      const response = await this.#request(this.#users.self)
       return response.data || null
     } catch (error) {
       this.#notifyError(error)
@@ -290,7 +293,7 @@ export class Session {
 
   async #fetchCapabilities() {
     try {
-      const response = await this.#request(this.#api.users.capabilities)
+      const response = await this.#request(this.#users.capabilities)
       this.capabilities = response.data
     } catch (error) {
       this.#notifyError(error)
@@ -376,7 +379,7 @@ export class Session {
 
   // Answer a challenge of the server with a passkey of the browser:
   async #getPasskey() {
-    const options = await this.#request(this.#api.users.passkeyLoginOptions)
+    const options = await this.#request(this.#users.passkeyLoginOptions)
     return startAuthentication({ optionsJSON: options.data })
   }
 

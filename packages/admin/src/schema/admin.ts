@@ -62,7 +62,7 @@ export interface AdminOptions {
   account?: {
     /**
      * The form of the account settings, which edit the logged-in user through
-     * `api.users.self` in a view that the account menu opens.
+     * `self` of `api.users` in a view that the account menu opens.
      */
     settings?: ResolvableForm
   }

@@ -51,7 +51,7 @@ async function openSecurity({
   const admin = await mountAdmin({
     views,
     server: getUrl(),
-    api: { url: '/api/', users: 'users' },
+    api: { url: '/api/' },
     capabilities: features
   })
   const request = vi.spyOn(admin.context.api, 'request')

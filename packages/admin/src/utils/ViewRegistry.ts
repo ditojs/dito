@@ -2,6 +2,7 @@ import { shallowRef } from 'vue'
 import { mapConcurrently } from '@ditojs/utils'
 import { resolveSchema, resolveViews, setupView } from './schema/setup.ts'
 import { RouteTree, type RouteComponents } from './RouteTree.ts'
+import { getUserResources } from './resource.ts'
 import type { RouteRecordRaw, Router } from 'vue-router'
 import type { Api, Schema } from './types.ts'
 import type { AdminOptions } from '../schema/admin.ts'
@@ -100,7 +101,7 @@ async function resolveAccountViews(
           type: 'view',
           label: form.label ?? 'Settings',
           path: 'account/settings',
-          field: { type: 'object', resource: api.users.self, form }
+          field: { type: 'object', resource: getUserResources(api).self, form }
         }
       }
     : {}

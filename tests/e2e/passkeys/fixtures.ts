@@ -11,6 +11,5 @@ export const getLocalUrl = (url: string) =>
 
 export const test = defineScenario({
   dirname: import.meta.dirname,
-  ...scenario,
-  api: { users: 'users' }
+  ...scenario
 })

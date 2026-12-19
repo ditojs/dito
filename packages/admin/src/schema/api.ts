@@ -217,74 +217,12 @@ export interface ApiConfig {
    */
   denormalizePath?: (path: string) => string
   /**
-   * Authentication resource configuration. The `path` defines the
-   * user collection endpoint, and `login`, `logout`, `capabilities` and
-   * `self` are nested as child resources under it (e.g. `users/login`). The
-   * password changes, password resets, passkeys and TOTP use the action
-   * names of `defineActions()` under it (e.g. `users/passkey-login`). A
-   * string is short for `{ path }`.
+   * The path of the users controller, under which the admin requests the
+   * actions of `users.defineActions()` by their names, e.g. `users/login`.
+   *
+   * @defaultValue `'users'`
    */
-  users?:
-    | string
-    | {
-        /**
-         * The collection path for the user model.
-         *
-         * @defaultValue None: the endpoints are at the root of the API.
-         */
-        path?: string
-        /** Login endpoint. */
-        login?: {
-          /**
-           * @defaultValue `'login'`
-           */
-          path?: string
-          /**
-           * @defaultValue `'post'`
-           */
-          method?: HttpMethod
-        }
-        /** Logout endpoint. */
-        logout?: {
-          /**
-           * @defaultValue `'logout'`
-           */
-          path?: string
-          /**
-           * @defaultValue `'post'`
-           */
-          method?: HttpMethod
-        }
-        /**
-         * The endpoint of the authentication features that the users API
-         * offers: `hasPasskeys` adds a passkey login to the login dialog, and
-         * with `hasTotp` and `hasPasswordChange` the Security dialog to the
-         * account menu. `hasPasswordReset` adds a "Forgot?" button to the
-         * password field of the login dialog, which asks the server to email
-         * a link that opens the admin with `#password-reset=` and the token,
-         * to set a new password.
-         */
-        capabilities?: {
-          /**
-           * @defaultValue `'capabilities'`
-           */
-          path?: string
-          /**
-           * @defaultValue `'get'`
-           */
-          method?: HttpMethod
-        }
-        /**
-         * The endpoint of the logged-in user, which the account settings load
-         * and patch.
-         */
-        self?: {
-          /**
-           * @defaultValue `'self'`
-           */
-          path?: string
-        }
-      }
+  users?: string
   /**
    * Custom resource path handlers, keyed by resource type. Merged
    * with the built-in handlers (`any`, `default`, `collection`,

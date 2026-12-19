@@ -47,7 +47,7 @@ export class AdminContext implements Pick<
   readonly router: Router
   /** The settings of the `dito` object, e.g. `rootClass`. */
   readonly settings: Settings
-  /** Logs users in and out through the `api.users` resources. */
+  /** Logs users in and out through the users controller at `api.users`. */
   readonly session: Session
   readonly #user = shallowRef<AdminUser | null>(null)
   /** @internal */

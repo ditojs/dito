@@ -97,7 +97,8 @@ describe('DitoAdmin', () => {
     expect(await clickButton(context.alert('Sold.'), 'button')).toBe(undefined)
   })
 
-  it('requests the API with `fetch()` by default', async () => {
+  // Mounts the admin with `fetch()` answering every request with a user:
+  async function mountWithFetch(api: DitoAdminOptions['api']) {
     const fetch = vi.fn<typeof window.fetch>(
       async () =>
         new Response(JSON.stringify({ id: 1, username: 'ada' }), {
@@ -109,19 +110,40 @@ describe('DitoAdmin', () => {
     document.body.appendChild(element)
     const admin = new DitoAdmin(element, {
       dito: { base: '/', settings: {} },
-      api: { url: 'https://library.example/api/' },
+      api: { url: 'https://library.example/api/', ...api },
       views: {}
     })
     createdAdmins.push(admin)
     await vi.waitFor(() => {
       expect(element.querySelector('.dito-account')?.textContent).toBe('ada')
     })
+    return fetch
+  }
+
+  it('requests the API with `fetch()` by default', async () => {
+    const fetch = await mountWithFetch({})
     const [url, options] = fetch.mock.calls[1]
-    expect(url).toBe('https://library.example/api/self')
+    expect(url).toBe('https://library.example/api/users/self')
     expect(options).toMatchObject({
       method: 'GET',
       headers: { 'Content-Type': 'application/json' }
     })
+  })
+
+  it('requests the actions of the users controller at `api.users`', async () => {
+    const fetch = await mountWithFetch({ users: 'admins' })
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://library.example/api/admins/capabilities',
+      'https://library.example/api/admins/self'
+    ])
+  })
+
+  it('requests the actions at the root of the API without a path', async () => {
+    const fetch = await mountWithFetch({ users: '' })
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://library.example/api/capabilities',
+      'https://library.example/api/self'
+    ])
   })
 
   it('warns about each unknown option', () => {

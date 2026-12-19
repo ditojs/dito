@@ -1,7 +1,11 @@
 import { nextTick } from 'vue'
 import { format as formatValue, isString } from '@ditojs/utils'
 import defaultVerbs from '../verbs.ts'
-import { getResource, getMemberResource } from './resource.ts'
+import {
+  getResource,
+  getMemberResource,
+  getUserResources
+} from './resource.ts'
 import { getRequestCacheKey } from './request.ts'
 import type { AdminContext } from './AdminContext.ts'
 import type { DataContext } from './DataContext.ts'
@@ -112,10 +116,10 @@ export async function sendRequest(
   const response = checkUser ? await session.send(send) : await send()
   // Fetch the own user again when it changed, through its member or `self`:
   if (checkUser && method === 'patch' && adminContext.user) {
-    const { users } = api
+    const users = getUserResources(api)
     const userUrls = [
       getMemberResource(adminContext.user.id, users)!,
-      users.self!
+      users.self
     ].map(resource =>
       getResourceUrl({ adminContext, resourceContext: null }, resource)
     )

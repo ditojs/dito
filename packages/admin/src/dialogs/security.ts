@@ -4,6 +4,7 @@ import {
 } from '@simplewebauthn/browser'
 import DitoQrCode from '../components/DitoQrCode.vue'
 import { confirm } from '../utils/dialogs.ts'
+import { getUserResources } from '../utils/resource.ts'
 import {
   codeWidth,
   minDialogWidth,
@@ -20,7 +21,7 @@ import type { SchemaContext } from '../schema/index.ts'
 export function showSecurityDialog(adminContext: AdminContext) {
   const { api, session } = adminContext
   const { capabilities } = session
-  const { users } = api
+  const users = getUserResources(api)
   const formatDate = ({ value, format }: SchemaContext) =>
     value ? format(value, { date: true }) : 'Never'
 
