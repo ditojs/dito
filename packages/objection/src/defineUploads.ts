@@ -32,11 +32,11 @@ export function defineUploads(
   uploads: Record<string, UploadDefinition>
 ) {
   return defineMixin({
-    // Don't hold a connection of the database while files are uploading:
-    transacted: false,
     actions: mapKeys(
       mapValues(uploads, (definition, dataPath) => ({
         authorize: definition.authorize,
+        // Don't hold a connection of the database while files are uploading:
+        transacted: false,
         handler: createUploadHandler(adapter, dataPath, definition)
       })),
       dataPath => `post upload/${getRoutePath(adapter, dataPath)}`
