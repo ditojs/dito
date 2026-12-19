@@ -747,4 +747,28 @@ describe('sessions', () => {
     )
     vi.useRealTimers()
   })
+
+  it('rolls back newly granted login and confirmedAccess on errors', async () => {
+    const { api } = setup({
+      store,
+      source: admins,
+      controllers: [
+        defineController({
+          path: 'custom',
+          authorize: true,
+          actions: {
+            'post login-fail': context => {
+              const session = getSession(context)
+              session.login(ada)
+              session.confirmAccess(ada, 60_000)
+              throw new HttpError(500)
+            }
+          }
+        })
+      ]
+    })
+    const client = createClient(api.fetch)
+    expect((await client.post('/custom/login-fail')).status).toBe(500)
+    expect((await client.get('/admins/self')).data).toBe(undefined)
+  })
 })

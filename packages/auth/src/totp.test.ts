@@ -359,4 +359,28 @@ describe('totp()', () => {
     )
     log.mockRestore()
   })
+
+  it('rejects non-coercible codes with 401 instead of 500', async () => {
+    await setUpTotp()
+    await client.post('/admins/logout')
+    await login()
+    expect(
+      (
+        await client.post('/admins/login-code', {
+          code: { toString: null, valueOf: null }
+        })
+      ).status
+    ).toBe(401)
+  })
+
+  it('clears pendingTotp when another user logs in', async () => {
+    const bob = await createUser(2, 'bob', 'secret')
+    users.push(bob)
+    await login()
+    secret = (await client.post('/admins/totp')).data.secret
+    await client.post('/admins/login', { username: 'bob', password: 'secret' })
+    expect(
+      (await client.post('/admins/totp-confirm', { code: generate() })).status
+    ).toBe(400)
+  })
 })

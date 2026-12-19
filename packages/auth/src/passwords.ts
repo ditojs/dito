@@ -21,7 +21,10 @@ export async function verifyLogin<U extends AuthUser>(
     return (await source.verifyPassword(user, password)) ? user : null
   } else {
     dummyHash ??= bcrypt.hash('', 10)
-    await bcrypt.compare(String(password), await dummyHash)
+    await bcrypt.compare(
+      typeof password === 'string' ? password : '',
+      await dummyHash
+    )
     return null
   }
 }

@@ -128,6 +128,7 @@ export class RequestSession {
       user: getUserIdentifier(this.source, user),
       passwordFingerprint: getPasswordFingerprint(user.hash)
     }
+    delete this.value.confirmedAccess
     this.#regenerating = true
     this.#destroying = false
     this.#user = Promise.resolve(user)
@@ -205,13 +206,23 @@ export class RequestSession {
   // Save the session and set the cookie, if anything changed.
   async commit() {
     const { store, secrets, cookieName, expiresAfter, secure } = this.#options
-    const { passport } = this.value
     const c = this.#c
     let id = this.#id
-    // A failed request rolls back a new hash, so keep the old fingerprint:
-    const { passport: loadedPassport } = JSON.parse(this.#loadedJson)
-    if (c.error && passport && passport.user === loadedPassport?.user) {
-      passport.passwordFingerprint = loadedPassport.passwordFingerprint
+    if (c.error) {
+      // Roll back new logins, confirmed access and password fingerprints on
+      // failed requests, while keeping invalidated passports removed:
+      const loaded: SessionValue = JSON.parse(this.#loadedJson)
+      if (this.value.passport) {
+        if (loaded.passport) this.value.passport = loaded.passport
+        else delete this.value.passport
+      }
+      if (this.value.confirmedAccess) {
+        if (loaded.confirmedAccess) {
+          this.value.confirmedAccess = loaded.confirmedAccess
+        } else {
+          delete this.value.confirmedAccess
+        }
+      }
     }
     if (this.#destroying) {
       if (id) await store.delete(id)
