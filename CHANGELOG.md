@@ -7,11 +7,10 @@ version, see the upgrade guides in `docs/`.
 
 ### Behaviour changes
 
-- **server, auth, objection:** The peer dependency `hono` is `^4.13.27`, and
-  `objection` is `^4.4.6`.
 - **server, auth, objection:** The peer dependency `hono` is `^5.0.3`, so apps
   update `hono` to 5. Apps that import from `hono` themselves check its
   [migration guide](https://github.com/honojs/hono/blob/main/docs/MIGRATION.md).
+- **objection:** The peer dependency `objection` is `^4.4.6`.
 - **admin:** The peers require their latest versions, e.g. `vue-router`
   `^5.7.6`, `vue` `^3.5.48` and the `@tiptap` packages `^3.35.3`.
 - **admin:** Its optional peer `hono` takes `^4.13.14 || ^5.0.3`.
