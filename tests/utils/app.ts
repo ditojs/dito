@@ -9,6 +9,7 @@ import type { Users } from '@ditojs/auth'
 import {
   createApi,
   createHono,
+  type Adapter,
   type ControllerDefinition
 } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
@@ -17,7 +18,10 @@ import {
   type ObjectionAdapter,
   type ObjectionAdapterOptions
 } from '@ditojs/objection'
+import { createDrizzleAdapter, type Model } from '@ditojs/drizzle'
 import { Application } from '@ditojs/app'
+import { PGlite } from '@electric-sql/pglite'
+import { drizzle } from 'drizzle-orm/pglite'
 import { createTestKnex } from './test-knex.js'
 
 // The application, along with the adapter of its models:
@@ -58,16 +62,42 @@ export function createTestApp({
   return Object.assign(app, { adapter })
 }
 
-interface ServeTestAppOptions {
+export type DrizzleTestApp = Awaited<ReturnType<typeof createDrizzleTestApp>>
+
+/**
+ * Creates an application with the Drizzle adapter of `models`, on a PGlite
+ * database with the tables that `ddl` creates.
+ */
+export async function createDrizzleTestApp(
+  models: Record<string, Model>,
+  ddl: string
+) {
+  const app = new Application({
+    config: { log: { silent: true }, env: 'development' }
+  })
+  const client = await PGlite.create()
+  await client.exec(ddl)
+  const adapter = createDrizzleAdapter(app, {
+    models,
+    createDatabase: relations => drizzle({ client, relations })
+  })
+  return Object.assign(app, { adapter })
+}
+
+// The application, along with the adapter of its models, Objection's or
+// Drizzle's:
+type ServedApp = Application & { adapter: Adapter }
+
+interface ServeTestAppOptions<TApp extends ServedApp = TestApp> {
   host?: string
   port?: number
   /** The users of the API, who log in through one of the controllers. Without
    * them, the admin gets a stubbed user. */
-  users?: (adapter: ObjectionAdapter) => Users
+  users?: (adapter: TApp['adapter']) => Users
   /** The controllers of `/api`, defined once the app is set up, as they read
    * its models. */
   controllers?: (context: {
-    app: TestApp
+    app: TApp
     users?: Users
   }) => ControllerDefinition[]
   /** Routes of the test itself, before the API and the admin. */
@@ -88,9 +118,9 @@ const stubbedUser = { id: 1, username: 'test', name: 'Test' }
 /**
  * Sets up `app` and serves its API and admin until `close()`.
  */
-export async function serveTestApp(
-  app: TestApp,
-  options: ServeTestAppOptions = {}
+export async function serveTestApp<TApp extends ServedApp>(
+  app: TApp,
+  options: ServeTestAppOptions<TApp> = {}
 ) {
   await app.setup()
   const { adapter } = app
