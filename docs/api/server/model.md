@@ -917,13 +917,14 @@ export class Session extends SessionModel {}
 
 A model to store the sessions of users in the database. Adds `id` (`string`,
 primary), `value` (`object`) and `expiresAt` (`timestamp`, nullable, indexed).
-Use it with `session.model` of [`createUsers()`](auth.md#createusersoptions):
+[`createUsers()`](auth.md#createusersoptions) uses the model named `Session` by
+default, or another through `session.model`:
 
 ```js
 const users = createUsers(User, {
   adapter,
   secrets: [process.env.SESSION_SECRET],
-  session: { model: Session, expiresAfter: '24h' }
+  session: { expiresAfter: '24h' }
 })
 ```
 
@@ -940,11 +941,10 @@ export class Credential extends CredentialModel {}
 
 A model to store the credentials of users beyond their password: their
 [passkeys and TOTP](../../guide/server/users.md). One table holds the
-credentials of all user models. Register one such model with the adapter: the
-user models find it there, delete their users' credentials along with them,
-and store them with `credentials: true` of
-[`createUsers()`](auth.md#createusersoptions). The adapter throws on setup if
-more than one model uses `CredentialMixin`.
+credentials of all user models. [`createUsers()`](auth.md#createusersoptions)
+uses the model named `Credential` with `credentials: true`, or another through
+`credentials: { model }`, stores the credentials of the users there, and deletes
+them along with the users.
 
 | Property     | Description                                                                                                                                                                                                 |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

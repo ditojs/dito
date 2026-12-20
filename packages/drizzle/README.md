@@ -1,0 +1,592 @@
+# Dito.js Drizzle
+
+Dito.js is a declarative web framework with a focus on API driven development,
+built on web standards and Vue.js.
+
+Released in 2018 under the MIT license, with support by https://lineto.com/
+
+`@ditojs/drizzle` provides Drizzle ORM models, model controllers, filters,
+uploads, authentication adapters, asset maintenance, seeds, and CLI commands
+for Dito.js apps running on `@ditojs/server` and `@ditojs/auth`.
+
+## Setup
+
+Create a `DrizzleAdapter` with `createDrizzleAdapter()` and pass it to
+`createApi()` (and to your model controllers and `createUsers()`):
+
+```ts
+import { z } from 'zod'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { Application } from '@ditojs/app'
+import { createApi, createHono } from '@ditojs/server'
+import {
+  createDrizzleAdapter,
+  defineModelController
+} from '@ditojs/drizzle'
+import {
+  Asset,
+  Author,
+  Book,
+  Credential,
+  Edition,
+  Session,
+  User
+} from './models.ts'
+
+const app = new Application({
+  config: {
+    app: { keys: [process.env.APP_KEY!] },
+    storages: {
+      covers: {
+        type: 'disk',
+        path: './storage/covers',
+        url: 'https://assets.example.com/covers/'
+      }
+    }
+  }
+})
+await app.setup()
+
+const adapter = createDrizzleAdapter(app, {
+  models: { Author, Book, Edition, Asset, User, Session, Credential },
+  // `setupModels()` compiles the relations of all models and passes them here
+  // so Drizzle's relational queries know them:
+  createDatabase: relations => drizzle(process.env.DATABASE_URL!, { relations }),
+  // The model that stores the assets, and when to delete unused ones:
+  assets: {
+    model: Asset,
+    deleteUnusedAfter: '24h',
+    deleteUnsavedAfter: '24h'
+  },
+  // Interval for cleaning expired sessions and unused assets, or `false`:
+  deleteExpiredRecordsEvery: '1h',
+  // Custom string formats (Zod schemas) available to column rules:
+  formats: {
+    isbn: z.string().regex(/^(97[89])?\d{9}[\dX]$/)
+  }
+})
+
+const books = defineModelController({
+  model: Book,
+  path: 'books',
+  authorize: 'editor',
+  actions: {
+    'get': true,
+    'get :id': true,
+    'post': true,
+    'patch :id': true,
+    'delete :id': true
+  }
+})
+
+const hono = createHono()
+hono.route(
+  '/api',
+  createApi({
+    controllers: [books],
+    adapter
+  })
+)
+```
+
+`createDrizzleAdapter()` implements both `Adapter` (`@ditojs/server`) and
+`UsersAdapter` (`@ditojs/auth`). On setup it validates all model rules, verifies
+that every storage referenced by `model.assets` exists on `app`, and maps
+PostgreSQL error codes (`23505`, `23503`, `23502`, `22P02`) and `ResponseError`
+subclasses (such as `AssetError`) to HTTP errors.
+
+## Defining Models
+
+`defineModel()` wraps a table from your Drizzle schema with relations, shapes,
+validation rules, computed properties, assets, optimistic locking, and hooks:
+
+```ts
+import { sql } from 'drizzle-orm'
+import { defineModel } from '@ditojs/drizzle'
+import * as schema from './schema.ts'
+
+export const Book = defineModel({
+  schema,
+  table: 'books',
+  // Drizzle relational definitions:
+  relations: r => ({
+    author: r.one.authors({
+      from: r.books.authorId,
+      to: r.authors.id
+    }),
+    editions: r.many.editions({
+      from: r.books.id,
+      to: r.editions.bookId
+    }),
+    genres: r.many.genres({
+      from: r.books.id.through(r.bookGenres.bookId),
+      to: r.genres.id.through(r.bookGenres.genreId)
+    })
+  }),
+  // Relations whose rows belong to the parent (created/deleted with it):
+  ownedRelations: ['editions'],
+  // Automatically sets `createdAt` on insert and `updatedAt` on insert/update:
+  timestamps: true,
+  // Asset fields keyed by Dito data path (supports `*` and `**` wildcards):
+  assets: {
+    cover: { storage: 'covers', maxSize: '5MB', readDimensions: true },
+    'documents/*': { storage: 'covers' }
+  },
+  // Column validation rules (`@ditojs/schema` keywords) and computed properties:
+  properties: {
+    name: { minLength: 1 },
+    slug: { pattern: '^[a-z0-9-]+$', required: false },
+    version: { version: true },
+    internalNotes: { hidden: true },
+    publishedOn: { type: 'date' },
+    cover: { type: 'asset', nullable: true },
+    documents: { items: { type: 'asset' } },
+    editionCount: {
+      sql: t => sql<number>`(select count(*)::int from ${schema.editions}
+        where ${schema.editions.bookId} = ${t.id})`
+    },
+    fullTitle: {
+      depends: ['name', 'author.name'],
+      get: row => `${row.name} — ${row.author?.name ?? 'Unknown'}`
+    }
+  },
+  // Named shapes reusable in `find` and nested `with`:
+  shapes: {
+    summary: {
+      properties: { id: true, name: true, editionCount: true },
+      orderBy: { name: 'asc' }
+    },
+    detail: {
+      properties: { id: true, name: true, cover: true, fullTitle: true },
+      with: {
+        author: { properties: { id: true, name: true } },
+        editions: { orderBy: { id: 'asc' } },
+        genres: { properties: { id: true, name: true } }
+      }
+    }
+  },
+  // Whole-record validation (runs after column rules and graph relations pass):
+  validate({ data, database }) {
+    if (data.publishedOn && !data.slug) {
+      return [{ path: ['slug'], message: 'is required once published' }]
+    }
+  },
+  // Transaction-scoped lifecycle hooks (`items`, optional `stored`, `tx`, `app`):
+  hooks: {
+    'before:insert'({ items }) {
+      for (const item of items) {
+        item.slug ??= item.name.toLowerCase().replace(/\s+/g, '-')
+      }
+    }
+  }
+})
+```
+
+All supported `defineModel()` keys:
+
+- `schema`, `table`: the app's Drizzle schema object and the key of the model's
+  `PgTable` in it.
+- `relations`: Drizzle `RelationsBuilder` callback (`r => ({ ... })`).
+- `ownedRelations`: names of relations whose rows belong to the record (created, updated,
+  and deleted with it rather than linked/unlinked by id).
+- `timestamps`: when `true`, saves populate `createdAt` and `updatedAt` and
+  ignore client-supplied values for them.
+- `assets`: map from data path to
+  `{ storage, maxSize?, readDimensions?, readColorProfile? }`.
+- `properties`: column validation rules (`@ditojs/schema` keywords inferred from
+  the Drizzle column's type, nullability, length, enum, and defaults, overridden
+  by the rule) plus read-only computed properties with either `sql: t => SQL` or
+  `get: row => value` and `depends: [...]`. Property keywords also mark:
+  - `version: true`: integer or timestamp column for optimistic locking (at most
+    one per model).
+  - `hidden: true`: columns or computed properties omitted from serialized
+    output and stripped from client writes.
+  - `type: 'date'`: columns whose `Date` values serialize as `YYYY-MM-DD`,
+    such as timestamps that hold days. Columns of `date(…, { mode: 'date' })`
+    do so without it.
+- `shapes`: named `Shape` objects (or `() => Shape` factories) with
+  `properties`, `with`, `where`, `orderBy`, or a custom `query(db, context)`.
+  `where` compares columns with operators such as `eq`, `in` or `ilike`,
+  combined by `AND`, `OR` and `NOT`, and takes SQL for the rest as `RAW`, as
+  Drizzle's relational queries do: ``{ RAW: table => sql`...` }``.
+- `validate`: whole-record validator receiving
+  `{ data, app, adapter, database, options }`. During saves, each node is
+  validated shallowly (`options.graph: false`, without its relations); call
+  `validateRecord()` (or validate a model-typed JSON property) to run with
+  `options.graph: true` and relations attached.
+- `hooks`: `'before:insert'`, `'after:insert'`, `'before:update'`,
+  `'after:update'`, `'before:delete'`, and `'after:delete'`, each receiving
+  `{ items, inputs?, stored?, tx, app }`. For insert and update hooks, `inputs`
+  holds each item's incoming node with its relations while `items` holds the
+  row's columns.
+
+## Reading, Saving, and Validating Records
+
+Outside a controller's default actions, use the record helpers directly on a
+registered model:
+
+```ts
+import {
+  deleteRecord,
+  fetchRecord,
+  fetchRecords,
+  insertRecord,
+  patchRecord,
+  validateRecord
+} from '@ditojs/drizzle'
+
+const book = await fetchRecord(Book, id, 'detail')
+const books = await fetchRecords(Book, 'summary')
+const newId = await insertRecord(Book, { name: 'Dune', editions: [{ name: 'Hardcover' }] })
+await patchRecord(Book, newId, { published: true })
+await validateRecord(Book, await fetchRecord(Book, newId, 'detail'), { patch: true })
+await deleteRecord(Book, newId)
+```
+
+- `fetchRecord(Model, id, find?, { database }?)` loads one record through `find`
+  and throws `404` if not found; `fetchRecords(Model, find?, { database }?)`
+  loads all matching records.
+- `insertRecord(Model, data, { database }?)`,
+  `patchRecord(Model, id, data, { database }?)`, and
+  `deleteRecord(Model, id, { database }?)` run the full graph save pipeline
+  (validation, hooks, timestamps, versions, asset reference counts, and `404` on
+  missing ids) as trusted server writes (`fromClient: false`).
+- `validateRecord(Model, data, { patch, database }?)` validates the whole graph
+  (`options.graph: true`) and throws `ModelValidation` on errors. It trusts
+  the files of assets as read from the database, so pass it records loaded
+  with `fetchRecord()`, not data that clients sent.
+- When `{ database }` is omitted, calls inside a request join the current
+  request's database/transaction automatically and fall back to
+  `Model.adapter.db` outside requests. From another adapter's request, or inside
+  your own `db.transaction()`, pass `{ database }` explicitly.
+
+## Model Controllers
+
+`defineModelController()` exposes CRUD, relation sub-controllers, filtering,
+pagination, uploads, graph/delta saves, and optimistic locking:
+
+```ts
+import { z } from 'zod'
+import {
+  defineListAction,
+  defineModelController,
+  defineTextFilter
+} from '@ditojs/drizzle'
+
+const books = defineModelController({
+  model: Book,
+  path: 'books',
+  authorize: 'editor',
+  find: 'detail',
+  graph: true,
+  delta: true,
+  uploads: true,
+  maxRows: 100,
+  filters: {
+    name: defineTextFilter(),
+    authorId: z.coerce.number().int()
+  },
+  actions: {
+    'get': true,
+    'get :id': true,
+    'get catalog': defineListAction({ find: 'summary', maxRows: 500 }),
+    'post': true,
+    'patch :id': async ({ database, next }) => {
+      const book = await next()
+      return book
+    },
+    'delete :id': true
+  },
+  relations: {
+    editions: {
+      actions: { 'get': true, 'post': true, 'patch :id': true, 'delete :id': true }
+    },
+    genres: {
+      actions: { 'get': true, 'post': true, 'delete :id': true }
+    }
+  }
+})
+```
+
+- `get`, `post`, `get :id`, `patch :id`, and `delete :id` have default handlers.
+- `get` accepts `filter`, `order` (`order=name desc`), and `range`
+  (`range=0,24`) query parameters.
+- `find` sets the default `Shape` (or named shape, or `(context) => Shape |
+string`) applied to all actions.
+- `fetchRecords(options?)` loads the current request's list, and
+  `defineListAction(options?)` declares additional list actions with their own
+  `find` and `maxRows` inside the controller's `find`.
+- On `:id` actions, `id` is parsed to the type of the model's primary key and
+  `fetchRecord()` loads the record through `find` (or throws 404).
+- When a property sets `version: true`, record write actions (`patch :id`,
+  `delete :id`, and custom `:id` writes) reject stale `Dito-Record-Version`
+  headers with `412`; `get :id` also mounts `get :id/record-version` (returning
+  `404` when the model has no version property).
+- `graph: true` enables nested graph writes (including `#id` / `#ref`
+  cross-references); `delta: true` (on the controller or on `patch :id`) accepts
+  delta patches on versioned models.
+- `relations` mounts nested sub-controllers for to-many relations at
+  `:parentId/<relation>` (the parent's `get :id` must define `authorize`).
+  Owned relations create and delete children; non-owned relations link and
+  unlink by id. Relation controllers inherit `graph`, `delta`, and `transacted`
+  (not `find` or `mixins`), and require the parent's `get :id` (and `patch :id`
+  for writes) unless they specify their own `authorize`.
+- Changing an existing user's username requires confirmed access (including
+  within graph saves) when editing users of the logged-in user's model; client
+  writes to `hash` are ignored, and passwords change through `@ditojs/auth`
+  actions.
+
+## Filters
+
+`filters` maps query parameter names (`?filter=name:"Dune"`, negated with
+`?filter=!authorId:3`) to a `Filter`:
+
+- A bare Zod schema matches the column with the same name (`eq` for scalars,
+  `in` for arrays).
+- `defineFilter({ schema, where })` parses the value with `schema` and returns
+  a plain `Where` object (or `undefined` to skip).
+- `defineTextFilter(properties?)` supports `'contains'` (default), `'equals'`,
+  `'starts-with'`, and `'ends-with'` case-insensitive `ilike` matching across
+  one or more columns.
+- `defineDateRangeFilter(property?)` accepts an ISO datetime with offset or a
+  `[from, to]` tuple (either side may be `''` for open-ended bounds) and
+  produces `gte` / `lte` bounds.
+
+```ts
+import { z } from 'zod'
+import {
+  defineDateRangeFilter,
+  defineFilter,
+  defineTextFilter
+} from '@ditojs/drizzle'
+
+const filters = {
+  search: defineTextFilter(['name', 'slug']),
+  publishedOn: defineDateRangeFilter(),
+  status: z.enum(['draft', 'published']),
+  inStock: defineFilter({
+    schema: z.boolean(),
+    where: ({ value }) => (value ? { stock: { gt: 0 } } : { stock: 0 })
+  })
+}
+```
+
+## Uploads and Assets
+
+Model controllers expose multipart upload endpoints for the model's `assets`
+when `uploads` is set:
+
+```ts
+const books = defineModelController({
+  model: Book,
+  path: 'books',
+  authorize: 'editor',
+  uploads: {
+    cover: true,
+    'documents/*': { maxFiles: 10, maxSize: '2MB' }
+  },
+  actions: { 'post': true, 'patch :id': true }
+})
+```
+
+For controllers without a model, attach `defineUploads(adapter, uploads)` to
+`mixins`:
+
+```ts
+import { defineController } from '@ditojs/server'
+import { defineUploads } from '@ditojs/drizzle'
+
+const imports = defineController({
+  path: 'imports',
+  authorize: 'admin',
+  mixins: [
+    defineUploads(adapter, {
+      'batch/*': { storage: 'covers', maxSize: '10MB', maxFiles: 20 }
+    })
+  ]
+})
+```
+
+When an `Asset` model is registered or `assets.model` is set on
+`createDrizzleAdapter()`:
+
+- Uploads are signed with `app.keys`, recorded in the asset model's table with `count: 0`,
+  and verified on save (signatures are stripped before storing JSON).
+- Saving, updating, and deleting records updates asset reference counts inside
+  the transaction and rejects saves referencing already-released assets with
+  `AssetError` (400).
+- Foreign assets arriving without a matching row in the target storage are
+  imported automatically before writing the row:
+  - Assets from another storage in the same app are copied under a new unique
+    key within `maxSize`.
+  - Server code (including JS/TS seeds) can pass inline
+    `AssetFile.create({ name, data })` instances.
+  - Plain file objects with a `file://` or `http(s)://` URL matching the
+    storage's `allowedImports` (and a generated key when unsigned) are fetched
+    without following redirects and stored within `maxSize`.
+  - If a save fails after files have been written to storage, those imported
+    files are removed during rollback cleanup.
+- The adapter exposes `getAssetConfig()`, `getAssetReferences()`,
+  `recountAssets()`, `releaseUnusedAssets()`, `findOrphanedFiles()`, and
+  `deleteExpiredRecords()`.
+
+## Users and Authentication
+
+Pass `adapter` to `createUsers()` from `@ditojs/auth`, with the models that
+store the sessions and credentials of the users:
+
+```ts
+import { createUsers } from '@ditojs/auth'
+import { createApi, createHono, defineController } from '@ditojs/server'
+
+const adapter = createDrizzleAdapter(app, {
+  models: { User, Session, Credential, Book },
+  createDatabase: relations => drizzle(process.env.DATABASE_URL!, { relations })
+})
+
+const users = createUsers(User, {
+  adapter,
+  find: {
+    where: { active: true },
+    properties: { id: true, username: true, roles: true }
+  },
+  secrets: [process.env.SESSION_SECRET!],
+  // `session.model` defaults to `Session`; `credentials: true` defaults to `Credential`
+  // (or pass `{ model }` to name another):
+  session: { cookieName: 'app.sess', expiresAfter: '7d' },
+  credentials: true,
+  // When the columns of users don't have the default names:
+  usernameColumn: 'email'
+})
+
+const authController = defineController({
+  path: 'users',
+  mixins: [users.defineActions()]
+})
+
+const hono = createHono()
+hono.route(
+  '/api',
+  createApi({
+    controllers: [authController, books],
+    users,
+    adapter
+  })
+)
+```
+
+- Mark the password hash column with `properties: { hash: { hidden: true } }` on
+  the user model; client writes to it are always ignored.
+- Models registered with `createUsers()` accept a write-only `password` property
+  (at least 8 characters, matching `setPassword()`) on inserts, patches and graph
+  writes, hashing it into `hashColumn` and never returning it. Changing an
+  existing user's `password` (or `usernameColumn`) requires confirmed access and
+  refreshes the active session fingerprint.
+- The credential table needs an index on `(userModel, userId)` (and a unique
+  index on `(userModel, key)`): deleting a user record removes its credentials
+  by `(userModel, userId)`.
+- `deleteExpiredRecords()` deletes the expired sessions of the models that
+  `createUsers()` uses, and calls `releaseUnusedAssets()` when an asset model is
+  configured; the periodic timer (default `'1h'`, max `'24d'`) runs between
+  `app`'s `after:start` and `before:stop` events.
+
+## Seeds and the CLI
+
+`@ditojs/app` ships the unified `dito` CLI binary, which runs across all
+adapters registered on the application. Every command takes a command name and
+the path to a module whose default export is the `Application` instance (or a
+function returning one). Pass `--adapter=<name>` when an app registers multiple
+adapters and you want to scope a command or `console` session to one adapter:
+
+```sh
+# Interactive REPL with `app`, `adapter` (or `adapters`), `db`, and models:
+dito console ./src/app.ts
+
+# Truncate seeded model tables and load seeds from `<app.basePath>/seeds`:
+dito db:seed ./src/app.ts
+
+# Delete expired sessions and release unused assets:
+dito db:delete_expired_records ./src/app.ts
+
+# Recompute asset reference counts (or preview with --dry-run):
+dito db:recount_assets ./src/app.ts --dry-run
+
+# List or remove files in storage that have no asset row or record reference:
+dito db:find_orphaned_files ./src/app.ts --older-than=24h --remove covers
+
+# Print normalized asset configuration as JSON (optionally for named models):
+dito db:list_asset_config ./src/app.ts Book Edition
+```
+
+Seed files in `<app.basePath>/seeds` can be `.json`, `.js`, or `.ts`:
+
+- Files named after a model (singular or plural, e.g. `authors.json`,
+  `books.ts`) export an object or array of records. They route to the owning
+  adapter, execute in model order, truncate their table
+  (`RESTART IDENTITY CASCADE`), insert through the normal graph save pipeline
+  (with full validation, `#id` / `#ref` scheduling, hooks, and foreign asset
+  imports), and resync serial sequences when explicit ids are provided.
+- Other `.js` / `.ts` files can export a function `(models, adapter) => ...`
+  that runs after model data seeds (with multiple adapters, function seeds not
+  matching a model name require `--adapter=<name>`).
+
+## Migrations with `drizzle-kit`
+
+Schema migrations are handled directly by `drizzle-kit` and Drizzle's
+`migrate()`:
+
+```sh
+npx drizzle-kit generate
+```
+
+```ts
+import { drizzle } from 'drizzle-orm/node-postgres'
+import { migrate } from 'drizzle-orm/node-postgres/migrator'
+
+const db = drizzle(process.env.DATABASE_URL!)
+await migrate(db, { migrationsFolder: './drizzle' })
+```
+
+Use `{ withTimezone: true }` on PostgreSQL `timestamp()` columns (such as
+`createdAt`, `updatedAt`, `expiresAt`, and `lastLogin`) so `TIMESTAMPTZ` values
+round-trip cleanly with JavaScript `Date` instances.
+
+## Differences from `@ditojs/objection`
+
+- **Declarative models and plain rows:** `defineModel()` wraps a Drizzle
+  `pgTable` rather than subclassing a `Model` class. Queries return plain
+  objects and run on Drizzle's `db` / `tx`.
+- **Explicit `adapter` for standalone uploads:** `defineUploads(adapter, ...)`
+  receives `adapter` explicitly because standalone upload controllers have no
+  model (`defineModelController()` reads `model.adapter`, as in Objection).
+- **Owned rows deleted explicitly:** Graph updates and deletes remove owned
+  child rows explicitly inside the transaction so model hooks, asset reference
+  counts, and user credentials run, rather than relying on database
+  `ON DELETE CASCADE`.
+- **`#ref` cycles checked before writing:** Graph writes are topologically
+  scheduled before executing any SQL. Nullable `#ref` cycles are broken with a
+  deferred update (running hooks, timestamps, and versions); unbreakable cycles
+  and unknown `#ref`s fail with HTTP 400 before touching the database.
+- **Saved records as the action finds them:** `post` and `patch :id` answer
+  with the record loaded through the action's `find`, as `get :id` does.
+  Objection's answers to inserts and graph saves also hold the columns that
+  `find` doesn't select, such as foreign keys, from the database's
+  `RETURNING *`.
+- **Computed properties read what they depend on:** a `get` property loads
+  its `depends`, also the related records it reads, so it holds its value
+  wherever it is selected. Objection's getters only see what the query loaded,
+  and return what they fall back to without it.
+- **Shapes select columns, not SQL in their place:** a shape can't select an
+  SQL expression under the name of a column, as Objection's `raw(…).as()` can.
+  Such values are computed properties with names of their own.
+- **Validation errors without the rejected data:** Objection's validation
+  errors also send the rejected record as `$.json`; `@ditojs/drizzle` sends the
+  errors only.
+- **ORM-agnostic shapes and filters:** `Shape` and `FilterWhere` return plain
+  data instead of mutating Knex/Objection query builders, and there is no
+  `createQuery()` helper on request contexts.
+- **Auth models without mixins:** `createUsers()` names the models of the
+  sessions and credentials, and the columns of the users, rather than class
+  mixins (`UserMixin`, `CredentialMixin`).
+- **Migrations through `drizzle-kit`:** Use `drizzle-kit` and Drizzle's
+  `migrate()` instead of Knex migration commands.

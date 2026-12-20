@@ -67,8 +67,8 @@ pnpm db:reset       # Reverts all migrations and runs them again
 pnpm db:unlock      # Frees the migration lock after a crashed migration
 ```
 
-These commands import the configuration and run Knex' migrator with its
-`knex` settings. Knex reads the migrations from `./migrations` in the current
+These commands run Knex' migrator on the Objection adapter registered on the
+application. Knex reads the migrations from `./migrations` in the current
 directory, or from `knex.migrations.directory`. Keep the default:
 `db:create_migration` always writes to the `migrations` folder of the app's
 `basePath`, and ignores `knex.migrations.directory`.
@@ -128,8 +128,8 @@ columns.
 ## Seeds
 
 Seeds fill the database with data, e.g. for development or tests. They are
-`.json` and `.js` files in the `seeds` folder of the application's `basePath`,
-and run with `pnpm db:seed`, which imports the adapter.
+`.json`, `.js` and `.ts` files in the `seeds` folder of the application's
+`basePath`, and run with `pnpm db:seed`, which imports the application.
 
 ### Data files
 
