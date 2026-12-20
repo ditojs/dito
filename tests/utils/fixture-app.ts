@@ -8,13 +8,31 @@ import {
   type ModelControllerDefinition,
   type ObjectionAdapterOptions
 } from '@ditojs/objection'
+import {
+  defineModelController as defineDrizzleModelController,
+  type Model as DrizzleModel,
+  type ModelControllerDefinition as DrizzleModelControllerDefinition
+} from '@ditojs/drizzle'
 import { hyphenate } from '@ditojs/utils'
-import { createTestApp, serveTestApp } from './app.js'
+import {
+  createDrizzleTestApp,
+  createTestApp,
+  serveTestApp,
+  type DrizzleTestApp
+} from './app.js'
 import { createTestDatabase } from './database.js'
 import { waitForUrl } from './net.js'
 
 type TestApp = ReturnType<typeof createTestApp>
-type ServeOptions = NonNullable<Parameters<typeof serveTestApp>[1]>
+type ServeOptions = NonNullable<Parameters<typeof serveTestApp<TestApp>>[1]>
+
+// A started scenario, with the app of its models:
+interface Scenario<TApp> {
+  app: TApp
+  url: string
+  reset: () => Promise<void>
+  stop: () => Promise<void>
+}
 
 /** Visit the admin once to warm its Vite dev server, so the first test
  * doesn't pay the cold-compile cost (avoids timeouts in CI). */
@@ -37,16 +55,31 @@ export function defineScenarioController(
   return defineModelController({
     authorize: true,
     ...definition,
-    actions: {
-      'get': true,
-      'post': true,
-      'get :id': true,
-      'patch :id': true,
-      'delete :id': true,
-      ...definition.actions
-    }
+    actions: { ...crudActions, ...definition.actions }
   })
 }
+
+/**
+ * Defines a model controller of Drizzle models that allows the usual CRUD
+ * actions to everyone, as `defineScenarioController()` does.
+ */
+export function defineDrizzleScenarioController(
+  definition: DrizzleModelControllerDefinition
+) {
+  return defineDrizzleModelController({
+    authorize: true,
+    ...definition,
+    actions: { ...crudActions, ...definition.actions }
+  })
+}
+
+const crudActions = {
+  'get': true,
+  'post': true,
+  'get :id': true,
+  'patch :id': true,
+  'delete :id': true
+} as const
 
 export interface ScenarioOptions {
   /** The scenario's directory, usually `import.meta.dirname`. */
@@ -110,23 +143,14 @@ export async function startScenario({
     host,
     port,
     users,
-    controllers(context) {
-      const definitions: ControllerDefinition[] = controllers?.(context) ?? []
-      const paths = definitions.map(({ path }) => path)
-      return [
-        ...definitions,
-        ...modelClasses
-          .map(model => ({ model, path: `${hyphenate(model.name)}s` }))
-          .filter(({ path }) => !paths.includes(path))
-          .map(defineScenarioController)
-      ]
-    },
+    controllers: context =>
+      addModelControllers(
+        controllers?.(context) ?? [],
+        modelClasses.map(model => [model.name, model]),
+        (model, path) => defineScenarioController({ model, path })
+      ),
     routes,
-    admin: {
-      name: path.basename(dirname),
-      views: path.join(dirname, 'views.ts'),
-      api
-    }
+    admin: getScenarioAdmin(dirname, api)
   })
   await waitForUrl(`${url}/admin/`)
 
@@ -157,15 +181,87 @@ export async function startScenario({
  * through the `url` fixture, with the scenario's models reset before each test.
  */
 export function defineScenario(options: ScenarioOptions) {
-  let scenario: Awaited<ReturnType<typeof startScenario>>
+  const test = defineScenarioTest(() => startScenario(options))
+  // Expose the options to start the scenario by hand, see `scripts/serve.ts`:
+  return Object.assign(test, { options })
+}
 
-  const test = base.extend<
-    { url: string; reset: void },
+export interface DrizzleScenarioOptions {
+  /** The scenario's directory, usually `import.meta.dirname`. */
+  dirname: string
+  /** The Drizzle models to register, by their names. Rows are deleted before
+   * each test, in reverse order, as in `ScenarioOptions`. */
+  models: Record<string, DrizzleModel>
+  /** The SQL that creates the tables of the models. */
+  ddl: string
+  /** Controllers, defined once the app is set up. Models without one get one
+   * from `defineDrizzleScenarioController()`, as in `ScenarioOptions`. */
+  controllers?: (context: { app: DrizzleTestApp }) => ControllerDefinition[]
+  /** Merged into the admin's api config. */
+  api?: Record<string, unknown>
+  /** Runs before each test, after the default reset, e.g. to seed data. */
+  beforeEach?: (app: DrizzleTestApp) => Promise<void>
+}
+
+/**
+ * Starts the embedded Dito app of a scenario with Drizzle models, as
+ * `startScenario()` does with Objection models.
+ */
+export async function startDrizzleScenario({
+  dirname,
+  models,
+  ddl,
+  controllers,
+  api,
+  beforeEach
+}: DrizzleScenarioOptions): Promise<Scenario<DrizzleTestApp>> {
+  const app = await createDrizzleTestApp(models, ddl)
+  const { adapter } = app
+  const { url, close } = await serveTestApp(app, {
+    controllers: context =>
+      addModelControllers(
+        controllers?.(context) ?? [],
+        Object.entries(models),
+        (model, path) => defineDrizzleScenarioController({ model, path })
+      ),
+    admin: getScenarioAdmin(dirname, api)
+  })
+  await waitForUrl(`${url}/admin/`)
+
+  const reset = async () => {
+    for (const model of Object.values(models).toReversed()) {
+      await adapter.db.delete(model.table)
+    }
+    await beforeEach?.(app)
+  }
+
+  const stop = async () => {
+    app.off('error', app.logError)
+    await close()
+    await adapter.db.$client.close()
+  }
+
+  return { app, url, reset, stop }
+}
+
+/**
+ * Returns a Playwright test object for a scenario with Drizzle models, as
+ * `defineScenario()` does with Objection models.
+ */
+export function defineDrizzleScenario(options: DrizzleScenarioOptions) {
+  return defineScenarioTest(() => startDrizzleScenario(options))
+}
+
+function defineScenarioTest<TApp>(start: () => Promise<Scenario<TApp>>) {
+  let scenario: Scenario<TApp>
+
+  return base.extend<
+    { url: string; app: TApp; reset: void },
     { workerUrl: string }
   >({
     workerUrl: [
       async ({ browser }, use) => {
-        scenario = await startScenario(options)
+        scenario = await start()
         await warmAdmin(browser, scenario.url)
         try {
           await use(scenario.url)
@@ -182,6 +278,11 @@ export function defineScenario(options: ScenarioOptions) {
       await use(workerUrl)
     },
 
+    // The app of the scenario, e.g. to seed its database:
+    app: async ({ url: _url }, use) => {
+      await use(scenario.app)
+    },
+
     // Tests share one database per worker, so reset it before each test.
     // Requesting `url` boots the app, which binds the models to its knex.
     reset: [
@@ -192,9 +293,31 @@ export function defineScenario(options: ScenarioOptions) {
       { auto: true }
     ]
   })
+}
 
-  // Expose the options to start the scenario by hand, see `scripts/serve.ts`:
-  return Object.assign(test, { options })
+// Adds the controllers of the models that have none at the path of their
+// plural, e.g. `widgets` for `Widget`:
+function addModelControllers<M>(
+  definitions: ControllerDefinition[],
+  models: [name: string, model: M][],
+  define: (model: M, path: string) => ControllerDefinition
+) {
+  const paths = definitions.map(({ path }) => path)
+  return [
+    ...definitions,
+    ...models
+      .map(([name, model]) => ({ model, path: `${hyphenate(name)}s` }))
+      .filter(({ path }) => !paths.includes(path))
+      .map(({ model, path }) => define(model, path))
+  ]
+}
+
+function getScenarioAdmin(dirname: string, api?: Record<string, unknown>) {
+  return {
+    name: path.basename(dirname),
+    views: path.join(dirname, 'views.ts'),
+    api
+  }
 }
 
 /**
