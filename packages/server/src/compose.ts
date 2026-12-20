@@ -43,7 +43,7 @@ export interface ResolvedAction {
 
 const verbs: Verb[] = ['get', 'post', 'put', 'patch', 'delete']
 
-export function resolveController(controller: ControllerDefinition) {
+export function resolveController(controller: ControllerDefinition<any>) {
   const { path } = controller
   if (!isValidPath(path)) {
     throw new Error(`Invalid path: '${path}'.`)
@@ -58,9 +58,9 @@ export function resolveController(controller: ControllerDefinition) {
 
 // Collect the mixins depth-first, then the definition itself. A mixin listed
 // twice is one layer, where it is first listed.
-export function getLayers(definition: MixinDefinition) {
-  const layers = new Set<MixinDefinition>()
-  const add = (layer: MixinDefinition) => {
+export function getLayers<Variables>(definition: MixinDefinition<Variables>) {
+  const layers = new Set<MixinDefinition<Variables>>()
+  const add = (layer: MixinDefinition<Variables>) => {
     if (!layers.has(layer)) {
       for (const mixin of layer.mixins ?? []) add(mixin)
       layers.add(layer)
@@ -70,7 +70,10 @@ export function getLayers(definition: MixinDefinition) {
   return [...layers]
 }
 
-function resolveActions(controllerPath: string, layers: MixinDefinition[]) {
+function resolveActions(
+  controllerPath: string,
+  layers: MixinDefinition<any>[]
+) {
   const where = `'${controllerPath}'`
   const definitionsByKey = new Map<string, ActionObject[]>()
   for (const layer of layers) {
