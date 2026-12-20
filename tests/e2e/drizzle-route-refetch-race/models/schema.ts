@@ -1,0 +1,43 @@
+import { integer, pgTable, serial, text } from 'drizzle-orm/pg-core'
+import { defineModel } from '@ditojs/drizzle'
+
+export const widgets = pgTable('widgets', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull()
+})
+
+export const items = pgTable('items', {
+  id: serial('id').primaryKey(),
+  // Set by the graph save from the parent relation.
+  widgetId: integer('widget_id').references(() => widgets.id),
+  label: text('label').notNull()
+})
+
+export const ddl = `
+CREATE TABLE widgets (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL
+);
+CREATE TABLE items (
+  id SERIAL PRIMARY KEY,
+  widget_id INTEGER REFERENCES widgets(id),
+  label TEXT NOT NULL
+);
+CREATE INDEX ON items (widget_id);
+`
+
+const schema = { widgets, items }
+
+export const Widget = defineModel({
+  schema,
+  table: 'widgets',
+  relations: r => ({
+    items: r.many.items({
+      from: r.widgets.id,
+      to: r.items.widgetId
+    })
+  }),
+  ownedRelations: ['items']
+})
+
+export const Item = defineModel({ schema, table: 'items' })
