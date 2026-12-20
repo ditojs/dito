@@ -1,10 +1,7 @@
 import { vi, type MockInstance } from 'vitest'
 import { stripVTControlCharacters } from 'util'
 import type { Knex } from 'knex'
-import { Application } from '@ditojs/app'
-import { createObjectionAdapter } from '../../ObjectionAdapter.ts'
-import { Model } from '../../models/index.ts'
-import { listAssetConfig, migrate, reset, rollback, unlock } from './index.ts'
+import { migrate, reset, rollback, unlock } from './index.ts'
 
 type MigrationResult = [number, string[]]
 
@@ -127,71 +124,5 @@ describe('unlock()', () => {
     expect(await unlock(knex)).toBe(true)
     expect(knex.migrate.forceFreeMigrationsLock).toHaveBeenCalledTimes(1)
     expect(getOutput()).toBe('Successfully unlocked the migrations lock table')
-  })
-})
-
-describe('listAssetConfig()', () => {
-  class Book extends Model {
-    static assets = {
-      cover: { storage: 'covers' }
-    }
-
-    static properties = {
-      cover: { type: 'asset' }
-    }
-  }
-
-  class Author extends Model {
-    static assets = {
-      portrait: { storage: 'portraits' }
-    }
-
-    static properties = {
-      portrait: { type: 'asset' }
-    }
-  }
-
-  function createAdapter() {
-    const adapter = createObjectionAdapter(
-      new Application({ config: { log: { silent: true } } }),
-      { knex: { client: 'pg' }, models: { Book, Author } }
-    )
-    vi.spyOn(adapter, 'getAssetConfig')
-    return adapter
-  }
-
-  it('prints the asset config of all models', async () => {
-    const adapter = createAdapter()
-    expect(await listAssetConfig(adapter)).toBe(true)
-    expect(adapter.getAssetConfig).toHaveBeenCalledWith({
-      models: ['Book', 'Author'],
-      normalizeDbNames: true
-    })
-    expect(JSON.parse(getOutput())).toEqual({
-      Book: { cover: { cover: { storage: 'covers' } } },
-      Author: { portrait: { portrait: { storage: 'portraits' } } }
-    })
-  })
-
-  it('prints the asset config of the passed models', async () => {
-    const adapter = createAdapter()
-    await listAssetConfig(adapter, 'Author')
-    expect(adapter.getAssetConfig).toHaveBeenCalledWith({
-      models: ['Author'],
-      normalizeDbNames: true
-    })
-    expect(getOutput()).toBe(
-      [
-        '{',
-        '  "Author": {',
-        '    "portrait": {',
-        '      "portrait": {',
-        '        "storage": "portraits"',
-        '      }',
-        '    }',
-        '  }',
-        '}'
-      ].join('\n')
-    )
   })
 })

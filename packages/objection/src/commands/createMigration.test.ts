@@ -6,13 +6,13 @@ import { Application } from '@ditojs/app'
 import {
   createObjectionAdapter,
   type ObjectionAdapter
-} from '../../ObjectionAdapter.ts'
+} from '../ObjectionAdapter.ts'
 import {
   Model,
   type ModelProperties,
   type ModelRelations
-} from '../../models/Model.ts'
-import type { SchemaObject } from '../../types.ts'
+} from '../models/Model.ts'
+import type { SchemaObject } from '../types.ts'
 import { createMigration } from './createMigration.ts'
 
 class Author extends Model {

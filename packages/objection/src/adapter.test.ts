@@ -1,13 +1,13 @@
 import { vi } from 'vitest'
 import type { DBError } from 'objection'
 import { z } from 'zod'
-import { Application, type ApplicationConfig } from '@ditojs/app'
+import { Application, AssetFile, type ApplicationConfig } from '@ditojs/app'
 import { HttpError } from '@ditojs/server'
 import {
   createObjectionAdapter,
   type ObjectionAdapterOptions
 } from './ObjectionAdapter.ts'
-import { Model, type ModelRelations } from './models/index.ts'
+import { AssetModel, Model, type ModelRelations } from './models/index.ts'
 import { getRecordId } from './getRecordId.ts'
 import * as bundledModels from './test/bundledModels.ts'
 import { createTestKnex, isSQLiteTest } from '../../../tests/utils/test-knex.ts'
@@ -154,6 +154,78 @@ describe('ObjectionAdapter', () => {
     it('accepts deleteExpiredRecordsEvery up to 24 days', () => {
       const deleteExpiredRecordsEvery = '24d'
       expect(() => createAdapter({ deleteExpiredRecordsEvery })).not.toThrow()
+    })
+
+    it('throws with a hint when `assets` is configured without an Asset model', async () => {
+      expect(() =>
+        createAdapter({
+          models: { Recipe },
+          assets: { deleteUnusedAfter: '1h' }
+        })
+      ).toThrow(
+        "No model 'Asset': add one, or set `assets.model` in `createObjectionAdapter()`."
+      )
+      const deferred = createAdapter({ assets: { deleteUnusedAfter: '1h' } })
+      deferred.addModels({ Recipe })
+      await expect(deferred.setupModels()).rejects.toThrow(
+        "No model 'Asset': add one, or set `assets.model` in `createObjectionAdapter()`."
+      )
+    })
+
+    it('uses the default Asset model and lets explicit assets.model win', async () => {
+      class Asset extends AssetModel {}
+      class CustomAsset extends AssetModel {}
+      const createAssetTables = async (
+        adapter: ReturnType<typeof createAdapter>,
+        names: string[]
+      ) => {
+        for (const name of names) {
+          await adapter.knex.schema.createTable(name, table => {
+            table.increments('id').primary()
+            table.string('key').notNullable().unique()
+            table.jsonb('file')
+            table.string('storage').notNullable()
+            table.integer('count').defaultTo(0)
+            table.timestamp('createdAt')
+            table.timestamp('updatedAt')
+          })
+        }
+      }
+
+      const defaultAdapter = createAdapter({
+        knex: createTestKnex(),
+        models: { Asset },
+        assets: { deleteUnusedAfter: '1h' }
+      })
+      try {
+        await createAssetTables(defaultAdapter, ['Asset'])
+        const file = AssetFile.create({ name: 'a.txt', data: 'a' })
+        await defaultAdapter.createAssets(
+          { name: 'files' } as any,
+          [file]
+        )
+        expect(await Asset.query().resultSize()).toBe(1)
+      } finally {
+        await defaultAdapter.knex.destroy()
+      }
+
+      const explicitAdapter = createAdapter({
+        knex: createTestKnex(),
+        models: { Asset, CustomAsset },
+        assets: { model: CustomAsset, deleteUnusedAfter: '1h' }
+      })
+      try {
+        await createAssetTables(explicitAdapter, ['Asset', 'CustomAsset'])
+        const file = AssetFile.create({ name: 'b.txt', data: 'b' })
+        await explicitAdapter.createAssets(
+          { name: 'files' } as any,
+          [file]
+        )
+        expect(await CustomAsset.query().resultSize()).toBe(1)
+        expect(await Asset.query().resultSize()).toBe(0)
+      } finally {
+        await explicitAdapter.knex.destroy()
+      }
     })
   })
 

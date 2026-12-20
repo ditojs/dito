@@ -11,11 +11,11 @@ import {
   getRelationClass,
   getThroughPropertyName,
   isThroughRelationClass
-} from '../../schema/relations.ts'
-import { exists } from '../../utils/fs.ts'
-import type { ObjectionAdapter } from '../../ObjectionAdapter.ts'
-import type { ModelClass } from '../../models/Model.ts'
-import type { PlainObject, SchemaObject } from '../../types.ts'
+} from '../schema/relations.ts'
+import { exists } from '../utils/fs.ts'
+import type { ObjectionAdapter } from '../ObjectionAdapter.ts'
+import type { ModelClass } from '../models/Model.ts'
+import type { PlainObject, SchemaObject } from '../types.ts'
 
 type Table = { tableName: string; statements: string[] }
 
