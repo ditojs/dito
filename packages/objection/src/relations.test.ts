@@ -9,6 +9,7 @@ import {
   defineModelController,
   type Find,
   type ModelControllerDefinition,
+  type ModelVariables,
   type RelationDefinition
 } from './index.ts'
 import { collectSelects } from './test/collectSelects.ts'
@@ -481,7 +482,10 @@ describe('relations of model controllers', () => {
         { lines: { actions: { get: true } } },
         {
           actions: { get: true },
-          async authorize({ id, fetchRecord }: RequestContext) {
+          async authorize({
+            id,
+            fetchRecord
+          }: RequestContext<any, any, ModelVariables>) {
             return id === first.id && (await fetchRecord()).name === 'Open 1'
           }
         },
@@ -501,7 +505,9 @@ describe('relations of model controllers', () => {
           find: ({ params }: RequestContext) => ({
             where: { id: Number(params.id) }
           }),
-          authorize: async ({ fetchRecord }: RequestContext) => (
+          authorize: async ({
+            fetchRecord
+          }: RequestContext<any, any, ModelVariables>) => (
             (await fetchRecord()).name === 'Open 1'
           )
         },
@@ -562,7 +568,7 @@ describe('relations of model controllers', () => {
   it('gives `authorize` the records of the parent and the relation', async () => {
     const hasName =
       (name: string) =>
-      async ({ fetchRecord }: RequestContext) => {
+      async ({ fetchRecord }: RequestContext<any, any, ModelVariables>) => {
         const record = await fetchRecord()
         return (record.name ?? record.title) === name
       }

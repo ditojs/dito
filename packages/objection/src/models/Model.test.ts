@@ -1392,34 +1392,4 @@ describe('bundled models', () => {
     expect(UserModel.name).toBe('UserModel')
     expect(UserModel.tableName).toBe('User')
   })
-
-  describe('credential model of user models', () => {
-    const setupModels = async (models: (typeof Model)[]) => {
-      const adapter = createObjectionAdapter(
-        new Application({ config: { log: { silent: true } } }),
-        { knex: { client: 'pg' }, models }
-      )
-      await adapter.setupModels()
-    }
-
-    it('finds the model with `CredentialMixin`', async () => {
-      class Member extends UserModel {}
-      class Credential extends CredentialMixin(Model) {}
-      await setupModels([Member, Credential])
-      expect((Member as unknown as UserModelClass).credentialClass).toBe(
-        Credential
-      )
-    })
-
-    it('throws with more than one', async () => {
-      class Member extends UserModel {}
-      class Credential extends CredentialModel {}
-      class OtherCredential extends CredentialModel {}
-      await expect(
-        setupModels([Member, Credential, OtherCredential])
-      ).rejects.toThrow(
-        `Unable to find the credential model of 'Member' among 'Credential', 'OtherCredential'.`
-      )
-    })
-  })
 })

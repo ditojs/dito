@@ -40,7 +40,7 @@ export function getRecordId(model: typeof Model, id: Id) {
 // Resolve an id of the path with the `resolveId` of the controller's last layer
 // that has one. Aliases such as `self` stand for no record without a login:
 export async function resolveRecordId(
-  definition: ModelControllerDefinition,
+  definition: ModelControllerDefinition<any>,
   context: RequestContext,
   id: string
 ) {

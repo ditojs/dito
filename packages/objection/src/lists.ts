@@ -12,6 +12,7 @@ import type { QueryBuilder } from './query/index.ts'
 import { applyFilters, type Filter } from './filters.ts'
 import { QueryBuilderError } from './errors/index.ts'
 import type { Find } from './shapes.ts'
+import type { ModelVariables } from './defineModelController.ts'
 
 export type RecordOptions = Find | { find?: Find }
 export type ListOptions = Find | { find?: Find; maxRows?: number }
@@ -31,7 +32,9 @@ function isFind(options: ListOptions): options is Find {
 
 // Declare an action that lists the records of its controller, with its own
 // `find` within what the controller finds, and its own `maxRows`:
-export function defineListAction(options?: ListOptions): Handler {
+export function defineListAction(
+  options?: ListOptions
+): Handler<Record<string, any>, any, ModelVariables> {
   return ({ fetchRecords }) => fetchRecords(options)
 }
 

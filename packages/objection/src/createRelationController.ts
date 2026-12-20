@@ -3,7 +3,6 @@ import {
   type Actions,
   type Authorize,
   type ControllerDefinition,
-  type HandlerContext,
   type Middleware,
   type RequestContext
 } from '@ditojs/server'
@@ -19,7 +18,8 @@ import { pick } from '@ditojs/utils'
 import { createModelController } from './createModelController.ts'
 import type {
   ModelControllerDefinition,
-  RelationDefinition
+  RelationDefinition,
+  RelationVariables
 } from './defineModelController.ts'
 import { getRecordId, resolveRecordId } from './getRecordId.ts'
 import { getListOptions, type RecordOptions } from './lists.ts'
@@ -32,21 +32,19 @@ import {
 
 // What sets the controller of a relation apart from others of its model.
 export interface RelationOptions {
-  middleware: Middleware
-  createQuery: (
-    context: Pick<HandlerContext, 'database' | 'parentId'>
-  ) => QueryBuilder<Model>
+  middleware: Middleware<RelationVariables<{}>>
+  createQuery: (context: RequestContext) => QueryBuilder<Model>
   // Links an existing record. Relations that own their records create and
   // delete them instead of linking and unlinking them.
   relate?: (query: QueryBuilder<Model>, data: any) => Promise<Model>
 }
 
 export function createRelationController(
-  parentDefinition: ModelControllerDefinition,
-  parentController: ControllerDefinition,
+  parentDefinition: ModelControllerDefinition<any>,
+  parentController: ControllerDefinition<any>,
   name: string,
-  definition: RelationDefinition
-): ControllerDefinition {
+  definition: RelationDefinition<any>
+): ControllerDefinition<any> {
   const { model, path, find, graph, delta, transacted } = parentDefinition
   if (!model.isInitialized) {
     throw new Error(
@@ -88,8 +86,14 @@ export function createRelationController(
     )
   }
 
+  // The authorization comes first in each request and resolves the parent's
+  // id, see `createAuthorize()`:
+  const parentIds = new WeakMap<Request, any>()
+
   // Relations are part of their parent, which its controller has to find:
-  const setupParent: Middleware = async (c, next) => {
+  const setupParent: Middleware<RelationVariables<{}>> = async (c, next) => {
+    const parentId = parentIds.get(c.req.raw)
+    c.set('parentId', parentId)
     const context = createRequestContext(c, {
       params: { ...c.req.param(), id: c.req.param('parentId')! }
     })
@@ -97,7 +101,7 @@ export function createRelationController(
       model.query(c.var.database),
       getCheckShape(model, resolveFind(model, find, context))
     )
-      .findById(c.var.parentId)
+      .findById(parentId)
       .throwIfNotFound()
     await next()
   }
@@ -115,10 +119,10 @@ export function createRelationController(
       middleware: setupParent,
       // Shapes name the table of the related model, not the alias of
       // `relatedQuery()`:
-      createQuery: ({ database, parentId }) =>
+      createQuery: ({ database, req }) =>
         model
           .relatedQuery(name, database)
-          .for(parentId)
+          .for(parentIds.get(req.raw))
           .alias(relatedModel.tableName),
       relate: owner
         ? undefined
@@ -151,13 +155,13 @@ export function createRelationController(
   }: ResolvedAction): Authorize | undefined =>
     verb === 'get' || (authorize ?? parentPatch) !== undefined
       ? async context => {
-          const { params, set } = context
+          const { params } = context
           const parentId = await resolveRecordId(
             parentDefinition,
             context,
             params.parentId!
           )
-          set('parentId', parentId)
+          parentIds.set(context.req.raw, parentId)
           const parentContext: RequestContext = extendContext(context, {
             params: { ...params, id: params.parentId },
             // The functions of actions that the parent doesn't route have no
@@ -182,14 +186,14 @@ export function createRelationController(
           return (
             (await isAuthorized(parentContext, parentGet)) && (
               authorize !== undefined
-                ? isAuthorized(context, authorize)
+                ? isAuthorized(extendContext(context, { parentId }), authorize)
                 : verb === 'get' || isAuthorized(parentContext, parentPatch!)
             )
           )
         }
       : undefined
 
-  const actions: Actions = Object.fromEntries(
+  const actions: Actions<any> = Object.fromEntries(
     resolveController(controller).map(action => [
       action.key,
       { authorize: createAuthorize(action) }

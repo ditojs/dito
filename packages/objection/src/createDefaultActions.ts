@@ -7,18 +7,21 @@ import { bodyValidation } from '@ditojs/server/internal'
 import type { Model } from './models/index.ts'
 import type { QueryBuilder } from './query/index.ts'
 import { isArray, isEmpty, isPlainObject, pickBy } from '@ditojs/utils'
-import type { ModelControllerDefinition } from './defineModelController.ts'
+import type {
+  ModelControllerDefinition,
+  ModelVariables
+} from './defineModelController.ts'
 import type { RelationOptions } from './createRelationController.ts'
 import { deltaProp } from './graph/records.ts'
 import { applyShape, resolveFind } from './shapes.ts'
 import { getNextVersion } from './version.ts'
 
 export function createDefaultActions(
-  { model, find, graph = false }: ModelControllerDefinition,
+  { model, find, graph = false }: ModelControllerDefinition<any>,
   createQuery: (context: RequestContext) => QueryBuilder<Model>,
   checkRecord: (context: RequestContext, id: any) => Promise<void>,
   relate?: RelationOptions['relate']
-): Actions {
+): Actions<ModelVariables> {
   // Objection can't save graphs through relations or conditions. The record is
   // known to be one that the action finds, so keep the rest of `find`, such as
   // its relations:

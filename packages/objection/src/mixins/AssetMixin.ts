@@ -76,12 +76,6 @@ export const AssetMixin = mixin<ModelClass>(
       }
 
       // @override
-      static async deleteExpiredRecords() {
-        await super.deleteExpiredRecords()
-        await this.adapter.releaseUnusedAssets()
-      }
-
-      // @override
       $formatDatabaseJson(json: PlainObject) {
         if (json.file) {
           json.file = formatDatabaseFile(json.file)
