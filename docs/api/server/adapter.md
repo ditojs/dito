@@ -46,6 +46,7 @@ See [Application](../../guide/server/application.md) for the whole file.
 | `models`                    | `Record<string, Class<Model>> \| Class<Model>[]` |         | Models to add, see [`addModels()`](#addmodels).                                                                                                                                                                                                       |
 | `formats`                   | `Record<string, ZodType>`                        | `{}`    | [Zod](https://zod.dev/) schemas that validate the string properties with the format of the same name, see [Model validation](validation.md#formats).                                                                                                  |
 | `log`                       | `object`                                         | `{}`    | What the adapter logs, see [`log`](#log). Nothing is logged when the logging of the application is turned off.                                                                                                                                        |
+| `assets.model`              | `Class<Model>`                                   | `Asset` | The model that stores the assets, see [`AssetMixin`](model.md#assetmixin). By default, the model named `Asset` (or `AssetModel`). Throws when `assets` is configured without it.                                                                      |
 | `assets.deleteUnusedAfter`  | `string \| number \| false`                      | `'24h'` | Minimum age of unused assets without changes before they are deleted, at the next run of [`deleteExpiredRecords()`](#deleteexpiredrecords). `false` keeps them. Strings are parsed by [parse-duration](https://www.npmjs.com/package/parse-duration). |
 | `assets.deleteUnsavedAfter` | `string \| number \| false`                      | `'24h'` | Minimum age of uploaded but never saved assets before they are deleted, like `deleteUnusedAfter`. Must not be `0`.                                                                                                                                    |
 | `deleteExpiredRecordsEvery` | `string \| number \| false`                      | `'1h'`  | How often [`deleteExpiredRecords()`](#deleteexpiredrecords) runs while the application is started, first one interval after it, at most 24 days (Node's timers can't wait longer). `false` never runs it. See [Lifecycle](#lifecycle).                |
@@ -189,9 +190,9 @@ directly, e.g. from a script. Returns `Promise<void>`.
 
 ## Assets
 
-Most of these methods do nothing and return an empty result unless a model
-named `Asset` or `AssetModel` is registered, see
-[`AssetMixin`](model.md#assetmixin). Only `getAssetReferences()` and
+Most of these methods do nothing and return an empty result unless an asset
+model is configured via `assets.model` or a model named `Asset` or `AssetModel`
+is registered, see [`AssetMixin`](model.md#assetmixin). Only `getAssetReferences()` and
 `getAssetConfig()` work without it. Models with
 [`static assets`](model.md#static-assets) call them from their hooks, and
 `defineUploads()` of `@ditojs/objection` calls `createAssets()` for uploads.
@@ -209,8 +210,8 @@ const released = await adapter.releaseUnusedAssets({
 Removes the files and records of assets that are no longer referenced
 (`count` 0) and unchanged for `assets.deleteUnusedAfter`, or never saved for
 `assets.deleteUnsavedAfter`. Assets that data still references despite their
-count are kept and get their count corrected, with a warning. The asset model
-calls it from [`deleteExpiredRecords()`](model.md#static-deleteexpiredrecords).
+count are kept and get their count corrected, with a warning. The adapter
+calls it from `deleteExpiredRecords()`.
 
 #### Parameters
 
@@ -400,37 +401,38 @@ the types.
 
 ## CLI
 
-`@ditojs/objection` installs the `dito` command for database tasks and an
-interactive console:
+`@ditojs/app` installs the `dito` command for database tasks and an interactive
+console across all adapters registered on the application:
 
 ```sh
-dito <command> <module> [...args]
+dito <command> <app-module> [--adapter=<name>] [...args]
 ```
 
-`<module>` is the path of a module whose default export the command works
-on: an adapter, or a configuration object with a `knex` entry, from which the
-command creates a Knex instance. The default export may also be a function that
-returns either, or a promise of it. The module is imported with logging
-silenced.
+`<app-module>` is the path of a module whose default export is the
+`Application` instance (or a function returning one, synchronously or as a
+promise). The module is imported with logging silenced. Pass
+`--adapter=<name>` (e.g. `--adapter=objection` or `--adapter=drizzle`) to scope
+any command or console session to one adapter when multiple adapters are
+registered.
 
-The `db:migrate`, `db:rollback`, `db:reset` and `db:unlock` commands need a
-configuration, as they work on the Knex instance; the others need the
-adapter. Projects usually wrap them in `package.json` scripts:
+`@ditojs/objection` registers the Knex migration commands (`db:migrate`,
+`db:rollback`, `db:reset`, `db:unlock`, `db:create_migration`) on the
+application. Projects usually wrap them in `package.json` scripts:
 
 ```json
 {
   "scripts": {
-    "console": "dito console ./src/server/adapter.js",
-    "db:migrate": "dito db:migrate ./config/index.js",
-    "db:rollback": "dito db:rollback ./config/index.js",
-    "db:reset": "dito db:reset ./config/index.js",
-    "db:unlock": "dito db:unlock ./config/index.js",
-    "db:seed": "dito db:seed ./src/server/adapter.js",
-    "db:create_migration": "dito db:create_migration ./src/server/adapter.js",
-    "db:list_asset_config": "dito db:list_asset_config ./src/server/adapter.js",
-    "db:recount_assets": "dito db:recount_assets ./src/server/adapter.js",
-    "db:find_orphaned_files": "dito db:find_orphaned_files ./src/server/adapter.js",
-    "db:delete_expired_records": "dito db:delete_expired_records ./src/server/adapter.js"
+    "console": "dito console ./src/server/app.js",
+    "db:migrate": "dito db:migrate ./src/server/app.js",
+    "db:rollback": "dito db:rollback ./src/server/app.js",
+    "db:reset": "dito db:reset ./src/server/app.js",
+    "db:unlock": "dito db:unlock ./src/server/app.js",
+    "db:seed": "dito db:seed ./src/server/app.js",
+    "db:create_migration": "dito db:create_migration ./src/server/app.js",
+    "db:list_asset_config": "dito db:list_asset_config ./src/server/app.js",
+    "db:recount_assets": "dito db:recount_assets ./src/server/app.js",
+    "db:find_orphaned_files": "dito db:find_orphaned_files ./src/server/app.js",
+    "db:delete_expired_records": "dito db:delete_expired_records ./src/server/app.js"
   }
 }
 ```
@@ -441,19 +443,19 @@ when the command succeeds, and `1` with the error printed otherwise.
 
 ### Commands
 
-| Command                     | Module        | Description                                                                                                                   |
-| --------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `db:migrate`                | configuration | Runs all pending migrations, as Knex's `migrate.latest()`.                                                                    |
-| `db:rollback`               | configuration | Rolls back the last batch of migrations.                                                                                      |
-| `db:reset`                  | configuration | Rolls back all batches, then runs all migrations again.                                                                       |
-| `db:unlock`                 | configuration | Frees the lock of the migrations table after an aborted migration.                                                            |
-| `db:seed`                   | adapter       | Runs the seeds in the `seeds` folder.                                                                                         |
-| `db:create_migration`       | adapter       | Creates a migration for the tables of models.                                                                                 |
-| `db:list_asset_config`      | adapter       | Prints the asset configuration of models.                                                                                     |
-| `db:recount_assets`         | adapter       | Recounts the references of all assets, see [`recountAssets()`](#recountassets). `--dry-run` only prints what it would change. |
-| `db:find_orphaned_files`    | adapter       | Lists orphaned files, see [`findOrphanedFiles()`](#findorphanedfiles). Takes storages, `--older-than=`, `--remove`.           |
-| `db:delete_expired_records` | adapter       | Sets up the application and runs [`deleteExpiredRecords()`](#deleteexpiredrecords) once. Fails when a model's deletion fails. |
-| `console`                   | adapter       | Starts the application with an interactive console.                                                                           |
+| Command                     | Description                                                                                                                             |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `db:migrate`                | Runs all pending Knex migrations, as `knex.migrate.latest()` (`@ditojs/objection`).                                                     |
+| `db:rollback`               | Rolls back the last batch of Knex migrations (`@ditojs/objection`).                                                                     |
+| `db:reset`                  | Rolls back all batches, then runs all migrations again (`@ditojs/objection`).                                                           |
+| `db:unlock`                 | Frees the lock of the migrations table after an aborted migration (`@ditojs/objection`).                                                |
+| `db:seed`                   | Runs the seeds in the `seeds` folder across the application's adapters.                                                                 |
+| `db:create_migration`       | Creates a migration for the tables of Objection models (`@ditojs/objection`).                                                           |
+| `db:list_asset_config`      | Prints the merged asset configuration of models across adapters.                                                                        |
+| `db:recount_assets`         | Recounts the references of all assets, see [`recountAssets()`](#recountassets). `--dry-run` only prints what it would change.           |
+| `db:find_orphaned_files`    | Lists orphaned files across all adapters, see [`findOrphanedFiles()`](#findorphanedfiles). Takes storages, `--older-than=`, `--remove`. |
+| `db:delete_expired_records` | Sets up the application and runs [`deleteExpiredRecords()`](#deleteexpiredrecords) on every adapter. Fails when any deletion fails.     |
+| `console`                   | Starts the application with an interactive console.                                                                                     |
 
 Migrations are read from the directory set in the `knex.migrations`
 configuration, see [Knex](https://knexjs.org/guide/migrations.html).
@@ -461,21 +463,21 @@ configuration, see [Knex](https://knexjs.org/guide/migrations.html).
 #### db:seed
 
 ```sh
-dito db:seed ./src/server/adapter.js
+dito db:seed ./src/server/app.js
 ```
 
-Runs the `.js` and `.json` files in the `seeds` folder of the application's
+Runs the `.js`, `.ts` and `.json` files in the `seeds` folder of the application's
 `basePath`, see [Seeds](../../guide/server/database.md). A file named after a
 model, by its class name (`Book.js`) or by its name in plural or singular,
 camel, snake or kebab case (`books.json`, `order_lines.js`,
-`order-lines.json`), provides that model's data as an array of graphs: the
-model's table is truncated (with `cascade`, so on PostgreSQL also the tables
-that reference it), and the data inserted with `insertGraph()`, related
-models with ids too. A `.js` file
-can instead export a function, which receives `adapter.models`, returns the
-created records, and truncates nothing. Seeds run in the order of their models
-in `adapter.models`, seeds without a model last. A failing seed is logged, the
-next one runs, and the command exits with `1` at the end:
+`order-lines.json`), routes to the owning adapter: the model's table is
+truncated (with `cascade`, so on PostgreSQL also the tables that reference it),
+and the data inserted as graphs, related models with ids too. A `.js` or `.ts`
+file can instead export a function `(models, adapter) => ...`, which returns
+the created records and truncates nothing; with multiple adapters, function
+seeds that don't match a model name require `--adapter=<name>`. Seeds run in
+the order of their models, seeds without a model last. A failing seed is
+logged, the next one runs, and the command exits with `1` at the end:
 
 ```js
 // seeds/authors.js
@@ -495,7 +497,7 @@ export default async ({ Order, Customer }) => {
 #### db:create_migration
 
 ```sh
-dito db:create_migration ./src/server/adapter.js create_books Author Book
+dito db:create_migration ./src/server/app.js create_books Author Book
 ```
 
 Arguments: the migration name, then the names of the models. Writes
@@ -513,30 +515,36 @@ Columns are created from the [properties](model.md#static-properties) and their
 #### db:list_asset_config
 
 ```sh
-dito db:list_asset_config ./src/server/adapter.js Book Author
+dito db:list_asset_config ./src/server/app.js Book Author
 ```
 
 Prints [`adapter.getAssetConfig()`](#getassetconfig) for the given
-models, or all models without arguments, with database names.
+models, or all models across all adapters without arguments, with database
+names. Pass `--adapter=<name>` when a model name exists in multiple adapters.
 
 #### db:find_orphaned_files
 
 ```sh
-dito db:find_orphaned_files ./src/server/adapter.js covers --older-than=7d --remove
+dito db:find_orphaned_files ./src/server/app.js covers --older-than=7d --remove
 ```
 
-Prints [`adapter.findOrphanedFiles()`](#findorphanedfiles) for the given storages,
-or all storages without arguments. `--older-than` sets the minimum age,
-default `24h`, and `--remove` removes the files. Fails when a removal fails.
+Lists and optionally removes orphaned files across all adapters registered on
+the application for the given storages, or all storages without arguments.
+`--older-than` sets the minimum age, default `24h`, and `--remove` removes the
+files. Fails when a removal fails.
 
 #### console
 
 ```sh
-dito console ./src/server/adapter.js
+dito console ./src/server/app.js
 ```
 
-Starts the application and a REPL. Its context holds `app`, `adapter`,
-`objection` and every model by name. Promises are awaited, so queries can be
+Starts the application and a REPL. With a single adapter (or when scoped with
+`--adapter=<name>`), its context holds `app`, `adapter`, the adapter's globals
+(`objection` for Objection, `db` for Drizzle) and every model by name. With
+multiple adapters, its context holds `app`, `adapters` (keyed by adapter name),
+and non-colliding globals and models; colliding model names are accessed via
+`adapters.<name>.models.<Model>`. Promises are awaited, so queries can be
 written as expressions:
 
 ```text

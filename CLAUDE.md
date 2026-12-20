@@ -15,6 +15,8 @@ Dito.js is a declarative web framework with two main components: **Dito.js Serve
 - **packages/schema/**: The keywords of model schemas, their types and their
   conversion to Zod
 - **packages/auth/**: Users, sessions, passkeys and TOTP
+- **packages/drizzle/**: Models and their controllers on Drizzle ORM, in
+  development
 - **packages/admin/**: Vue.js admin interface with forms, types, and schema components
 - **packages/ui/**: Shared Vue.js UI components and styles
 - **packages/utils/**: Utility functions for arrays, objects, strings, dates, etc.

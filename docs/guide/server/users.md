@@ -41,11 +41,11 @@ and `CredentialMixin` the passkeys and TOTP secrets of the users. See
 [Mixins API](../../api/server/model.md#mixins).
 
 Add the models to the [adapter](application.md#the-adapter).
-[`createUsers()`](#creating-users) names the model of the sessions. The user
-models find the one model with `CredentialMixin` among those of the adapter,
-and delete the credentials of their users along with them, also outside of the
-API, e.g. in the console. Without passkeys and TOTP, the credential model can
-be left out.
+[`createUsers()`](#creating-users) uses the models named `Session` and
+`Credential` by default (or explicit models via `session.model` and
+`credentials: { model }`), and deletes the credentials of its users along with
+them, also outside of the API, e.g. in the console. Without passkeys and TOTP,
+the credential model can be left out.
 
 Create the tables of the three models with a migration, and run it:
 
@@ -112,8 +112,9 @@ const users = createUsers(User, {
 `secrets` sign the session cookie and the links of
 [password resets](#password-reset). The first one signs, and all of them
 verify, so add a new secret in front and remove the old one later to rotate
-them. `session.model` stores the sessions, and `session.expiresAfter` is their
-lifetime, in milliseconds or as a duration.
+them. `session.model` stores the sessions (defaulting to the model named
+`Session`), and `session.expiresAfter` is their lifetime, in milliseconds or as
+a duration.
 
 `find` says which users log in and have sessions, and what is loaded of them,
 as a [shape](./controllers.md#finding-records). Users outside its `where` can't
@@ -368,7 +369,8 @@ const support = defineController({
 ## Passkeys
 
 Users can also log in with passkeys, without a password. Turn them on in the
-options of `createUsers()`, with `credentials` to store them and the `name`
+options of `createUsers()`, with `credentials: true` (using the model named
+`Credential`, or `credentials: { model }` for another) and the `name`
 that browsers and passkey managers show:
 
 ```js
@@ -430,9 +432,9 @@ without a session stores a new one: limit its rate like that of
 ## Two-factor authentication
 
 Users can protect their password logins with a second factor, the codes of an
-authenticator app (TOTP). Turn it on with `credentials`, the `name` that
-authenticator apps show, and a secret, a long random string that encrypts the
-users' TOTP secrets:
+authenticator app (TOTP). Turn it on with `credentials: true` (or
+`credentials: { model }`), the `name` that authenticator apps show, and a
+secret, a long random string that encrypts the users' TOTP secrets:
 
 ```js
 const users = createUsers(User, {

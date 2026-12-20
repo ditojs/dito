@@ -275,26 +275,25 @@ the API and the server.
 
 ## Command line tool
 
-`@ditojs/objection` installs a `dito` command. Its first argument is the
-command, its second the file to import: the migration commands import the
-configuration, the others the adapter. Add them to the scripts of your
-`package.json`:
+`@ditojs/app` installs a `dito` command. Its first argument is the command, its
+second the file exporting the `Application` instance. Add them to the scripts
+of your `package.json`:
 
 ```json
 {
   "scripts": {
     "start": "node src/server/index.js",
-    "console": "dito console src/server/adapter.js",
-    "db:migrate": "dito db:migrate config/index.js",
-    "db:rollback": "dito db:rollback config/index.js",
-    "db:reset": "dito db:reset config/index.js",
-    "db:unlock": "dito db:unlock config/index.js",
-    "db:seed": "dito db:seed src/server/adapter.js",
-    "db:create_migration": "dito db:create_migration src/server/adapter.js",
-    "db:list_asset_config": "dito db:list_asset_config src/server/adapter.js",
-    "db:recount_assets": "dito db:recount_assets src/server/adapter.js",
-    "db:find_orphaned_files": "dito db:find_orphaned_files src/server/adapter.js",
-    "db:delete_expired_records": "dito db:delete_expired_records src/server/adapter.js"
+    "console": "dito console src/server/app.js",
+    "db:migrate": "dito db:migrate src/server/app.js",
+    "db:rollback": "dito db:rollback src/server/app.js",
+    "db:reset": "dito db:reset src/server/app.js",
+    "db:unlock": "dito db:unlock src/server/app.js",
+    "db:seed": "dito db:seed src/server/app.js",
+    "db:create_migration": "dito db:create_migration src/server/app.js",
+    "db:list_asset_config": "dito db:list_asset_config src/server/app.js",
+    "db:recount_assets": "dito db:recount_assets src/server/app.js",
+    "db:find_orphaned_files": "dito db:find_orphaned_files src/server/app.js",
+    "db:delete_expired_records": "dito db:delete_expired_records src/server/app.js"
   }
 }
 ```
