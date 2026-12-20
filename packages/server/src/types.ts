@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { Context, ContextVariableMap, MiddlewareHandler } from 'hono'
+import type { Context, ContextVariableMap, Next } from 'hono'
 import type { HttpError } from './errors.ts'
 
 // A controller is a plain object with one map of `actions`, keyed
@@ -79,15 +79,25 @@ export type DitoContext<Query = any, Data = any> = Context<
   { out: { query: Query; json: Data } }
 >
 
+// The keys of the controller's variables, which replace global ones of the
+// same name. Variables of any name replace none:
+type VariableKeys<Variables> = string extends keyof Variables
+  ? never
+  : keyof Variables
+
 // What callbacks get for each request: Hono's context, with the variables of
 // the request as its members, also those of the app. Hono's members come
 // before variables of the same name. Callbacks with more arguments extend it.
 // An intersection, as functions for Hono's context take no interface of it.
-export type RequestContext<Query = any, Data = any> = DitoContext<
-  Query,
-  Data
-> &
-  Omit<ContextVariableMap & DitoVariables, 'data'> & {
+// `Variables` are those of the controller's own context, such as the `model`
+// of model controllers.
+export type RequestContext<
+  Query = any,
+  Data = any,
+  Variables = {}
+> = DitoContext<Query, Data> &
+  Omit<ContextVariableMap & DitoVariables, 'data' | VariableKeys<Variables>> &
+  Variables & {
     data: Data
     // The parameters of the path, such as `id`.
     params: Record<string, string>
@@ -96,8 +106,9 @@ export type RequestContext<Query = any, Data = any> = DitoContext<
 // The context of a handler, built for each request and each layer.
 export type HandlerContext<
   Query = Record<string, any>,
-  Data = any
-> = RequestContext<Query, Data> & {
+  Data = any,
+  Variables = {}
+> = RequestContext<Query, Data, Variables> & {
   // The result of the `query` schema, else the first value of each
   // parameter.
   query: Query
@@ -106,28 +117,45 @@ export type HandlerContext<
   next: () => Promise<unknown>
 }
 
+// Hono's context, with the variables of the controller's own context in
+// `c.var`, `c.get()` and `c.set()`, see `RequestContext`:
+type MiddlewareContext<Variables = {}> = DitoContext & {
+  readonly var: Omit<
+    ContextVariableMap & DitoVariables,
+    VariableKeys<Variables>
+  > &
+    Variables
+  get: <Key extends keyof Variables>(key: Key) => Variables[Key]
+  set: <Key extends keyof Variables>(key: Key, value: Variables[Key]) => void
+}
+
 // Hono middleware, the only callback with the arguments `(c, next)`. It reads
 // Dito's variables from `c.var`.
-export type Middleware = MiddlewareHandler<DitoEnv>
+export type Middleware<Variables = {}> = (
+  c: MiddlewareContext<Variables>,
+  next: Next
+) => Promise<Response | void>
 
-type AuthorizeFunction = (
-  context: RequestContext
+type AuthorizeFunction<Variables> = (
+  context: RequestContext<any, any, Variables>
 ) => boolean | Promise<boolean>
 
 // `true` lets anyone in, and `false` nobody. Roles grant access if the user has
 // any of them. A function reads the id of a record action from `params.id`. In
 // a list, any role or function grants access, and the functions only run if no
 // role does.
-export type Authorize =
+export type Authorize<Variables = {}> =
   | boolean
   | string
-  | AuthorizeFunction
-  | (string | AuthorizeFunction)[]
+  | AuthorizeFunction<Variables>
+  | (string | AuthorizeFunction<Variables>)[]
 
 // A handler returns data, which Dito sends as JSON, or a `Response`.
-export type Handler<Query = Record<string, any>, Data = any> = (
-  context: HandlerContext<Query, Data>
-) => unknown
+export type Handler<
+  Query = Record<string, any>,
+  Data = any,
+  Variables = {}
+> = (context: HandlerContext<Query, Data, Variables>) => unknown
 
 type Output<S, Default> = S extends z.ZodType ? z.output<S> : Default
 
@@ -147,45 +175,59 @@ export interface ActionSettings {
 // of the handler's context from them.
 export interface ActionDefinition<
   Q extends z.ZodType | undefined = undefined,
-  D extends z.ZodType | undefined = undefined
-> extends ActionSettings {
+  D extends z.ZodType | undefined = undefined,
+  Variables = {}
+> extends Omit<ActionSettings, 'authorize' | 'middleware'> {
+  authorize?: Authorize<Variables>
+  middleware?: Middleware<Variables> | Middleware<Variables>[]
   query?: Q
   // The schema of the JSON body.
   data?: D
-  handler: Handler<Output<Q, Record<string, string>>, Output<D, any>>
+  handler: Handler<Output<Q, Record<string, string>>, Output<D, any>, Variables>
 }
 
 // `true` routes the handler of the same key in the layer beneath. A function
 // is the handler. An object without `handler` keeps the handler beneath and
 // adds settings.
-type ActionValue =
+type ActionValue<Variables> =
   | true
-  | Handler<Record<string, string>>
-  | (ActionSettings & {
+  | Handler<Record<string, string>, any, Variables>
+  | (Omit<ActionSettings, 'authorize' | 'middleware'> & {
+      authorize?: Authorize<Variables>
+      middleware?: Middleware<Variables> | Middleware<Variables>[]
       query?: z.ZodType
       data?: z.ZodType
-      handler?: Handler<any, any>
+      handler?: Handler<any, any, Variables>
     })
 
-export type Actions = { [key in ActionKey]?: ActionValue }
+export type Actions<Variables = {}> = {
+  [key in ActionKey]?: ActionValue<Variables>
+}
 
-// A reusable part of a controller: a controller without `path`.
-export interface MixinDefinition extends ActionSettings {
-  mixins?: MixinDefinition[]
-  actions?: Actions
+// A reusable part of a controller: a controller without `path`. `Variables`
+// are those of the controller's own context, see `RequestContext`.
+export interface MixinDefinition<Variables = {}>
+  extends Omit<ActionSettings, 'authorize' | 'middleware'> {
+  authorize?: Authorize<Variables>
+  middleware?: Middleware<Variables> | Middleware<Variables>[]
+  mixins?: MixinDefinition<Variables>[]
+  actions?: Actions<Variables>
   // In model controllers: resolves the id of a record action before it is
   // validated, for aliases such as `self`. It gets the id as sent. The last
   // layer that has it resolves the ids.
-  resolveId?: (context: RequestContext & { id: string }) => unknown
+  resolveId?: (
+    context: RequestContext<any, any, Omit<Variables, 'id'> & { id: string }>
+  ) => unknown
 }
 
-export interface ControllerDefinition extends MixinDefinition {
+export interface ControllerDefinition<Variables = {}>
+  extends MixinDefinition<Variables> {
   // The path below the API, such as `book-categories`. It may hold
   // parameters, such as `pages/:pageId/child-pages`, but not `:id`.
   path: string
   // Controllers below this one's path, such as `:orderId/lines`. They share
   // nothing else with it.
-  controllers?: ControllerDefinition[]
+  controllers?: ControllerDefinition<any>[]
 }
 
 // Runs `fn` in a transaction, with the transaction's handle as
@@ -230,7 +272,7 @@ export type ReportError = (context: ErrorContext) => void | Promise<void>
 export interface CreateApiOptions {
   // A list, or an object such as a module namespace, of which only the plain
   // objects with a string `path` count.
-  controllers: ControllerDefinition[] | Record<string, unknown>
+  controllers: ControllerDefinition<any>[] | Record<string, unknown>
   // The users of the API, such as the result of `createUsers()`.
   users?: {
     // Hono middleware that runs first on every action, to load a session.

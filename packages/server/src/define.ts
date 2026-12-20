@@ -11,18 +11,22 @@ export function defineController(definition: ControllerDefinition) {
 }
 
 // Only give the mixin its types.
-export function defineMixin(definition: MixinDefinition) {
+export function defineMixin<Variables = {}>(
+  definition: MixinDefinition<Variables>
+) {
   return definition
 }
 
 // Infer the types of `query` and `data` of the handler's context, and of
 // `req.valid()`, from the schemas. `NoInfer` keeps the type that the result
-// is assigned to from changing the schemas.
+// is assigned to from changing the schemas, while the variables come from it,
+// such as those of model controllers.
 export function defineAction<
   Q extends z.ZodType | undefined = undefined,
-  D extends z.ZodType | undefined = undefined
+  D extends z.ZodType | undefined = undefined,
+  Variables = {}
 >(
-  definition: ActionDefinition<Q, D>
-): ActionDefinition<NoInfer<Q>, NoInfer<D>> {
+  definition: ActionDefinition<Q, D, Variables>
+): ActionDefinition<NoInfer<Q>, NoInfer<D>, Variables> {
   return definition
 }

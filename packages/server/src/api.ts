@@ -301,9 +301,9 @@ async function readBody(c: Context) {
 
 // The controller and those below it, with their whole paths:
 function flattenControllers(
-  { controllers = [], ...definition }: ControllerDefinition,
+  { controllers = [], ...definition }: ControllerDefinition<any>,
   parentPath?: string
-): ControllerDefinition[] {
+): ControllerDefinition<any>[] {
   const path = parentPath ? `${parentPath}/${definition.path}` : definition.path
   return [
     { ...definition, path },
@@ -312,7 +312,7 @@ function flattenControllers(
 }
 
 // Tell controllers from the other exports of a module.
-function hasPath(value: unknown): value is ControllerDefinition {
+function hasPath(value: unknown): value is ControllerDefinition<any> {
   return isPlainObject(value) && isString(value.path)
 }
 
