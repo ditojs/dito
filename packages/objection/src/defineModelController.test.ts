@@ -14,7 +14,8 @@ import {
   defineListAction,
   defineModelController,
   type Find,
-  type ModelControllerDefinition
+  type ModelControllerDefinition,
+  type ModelVariables
 } from './index.ts'
 import { createRequest } from './test/createRequest.ts'
 
@@ -148,7 +149,9 @@ describe('defineModelController()', () => {
   })
 
   it('passes the model to `authorize` and the actions', async () => {
-    const isAuthor = ({ model }: RequestContext) => model === Author
+    const isAuthor = ({ model }: RequestContext<any, any, ModelVariables>) => (
+      model === Author
+    )
     const request = createAuthorsRequest({
       actions: {
         'get': { authorize: isAuthor },
@@ -391,7 +394,9 @@ describe('defineModelController()', () => {
   })
 
   describe('`createQuery()`', () => {
-    const listNames = async ({ createQuery }: HandlerContext) =>
+    const listNames = async ({
+      createQuery
+    }: HandlerContext<any, any, ModelVariables>) =>
       (await createQuery().orderBy('id')).map(({ name }) => name)
 
     it('queries through `find` of the controller', async () => {
@@ -527,7 +532,10 @@ describe('defineModelController()', () => {
   })
 
   it('gives `authorize` the id and the record of record actions', async () => {
-    const isAda = async ({ id, fetchRecord }: RequestContext) => {
+    const isAda = async ({
+      id,
+      fetchRecord
+    }: RequestContext<any, any, ModelVariables>) => {
       const { name } = await fetchRecord()
       return id === 1 && name === 'Ada'
     }
@@ -562,7 +570,9 @@ describe('defineModelController()', () => {
   })
 
   it('gives the functions of `authorize` lists the record', async () => {
-    const isGrace = async ({ fetchRecord }: RequestContext) => (
+    const isGrace = async ({
+      fetchRecord
+    }: RequestContext<any, any, ModelVariables>) => (
       (await fetchRecord()).name === 'Grace'
     )
     const createUserRequest = (roles: string[]) =>

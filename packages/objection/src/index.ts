@@ -28,5 +28,7 @@ export { defineUploads, type UploadDefinition } from './defineUploads.ts'
 export {
   defineModelController,
   type ModelControllerDefinition,
-  type RelationDefinition
+  type ModelVariables,
+  type RelationDefinition,
+  type RelationVariables
 } from './defineModelController.ts'

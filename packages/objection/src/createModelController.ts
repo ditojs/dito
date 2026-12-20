@@ -1,10 +1,10 @@
 import {
   HttpError,
-  defineController,
   isAuthorized,
   type ActionSettings,
   type Actions,
   type Authorize,
+  type ControllerDefinition,
   type Handler,
   type Middleware,
   type RequestContext
@@ -31,7 +31,10 @@ import {
   type Find
 } from './shapes.ts'
 import { createDefaultActions } from './createDefaultActions.ts'
-import type { ModelControllerDefinition } from './defineModelController.ts'
+import type {
+  ModelControllerDefinition,
+  ModelVariables
+} from './defineModelController.ts'
 import { defineUploads, type UploadDefinition } from './defineUploads.ts'
 import { checkDelta, getRelationGraph } from './delta.ts'
 import { recordGraphHeader } from './graph/records.ts'
@@ -51,11 +54,12 @@ const recordVersionKey = 'get :id/record-version'
 // The actions `get`, `post`, `get :id`, `patch :id` and `delete :id` have
 // default handlers, which run for the keys that the controller or its mixins
 // list in `actions`.
-// A relation controls the records of one parent.
+// A relation controls the records of one parent, and its definition has its
+// variables too.
 export function createModelController(
-  definition: ModelControllerDefinition,
+  definition: ModelControllerDefinition<any>,
   relation?: RelationOptions
-) {
+): ControllerDefinition<any> {
   const { model, graph = false, relations, uploads, ...layer } = definition
   const { path, authorize, transacted, delta, filters, maxRows } = layer
   const uploadMixin = createModelUploads(model, uploads)
@@ -135,7 +139,7 @@ export function createModelController(
     return resolvedIds.get(request)
   }
 
-  const setupVariables: Middleware = async (c, next) => {
+  const setupVariables: Middleware<ModelVariables> = async (c, next) => {
     c.set('model', model)
     // Read the context on each call, for the transaction of the action:
     c.set('createQuery', () => createQuery(createRequestContext(c)))
@@ -163,7 +167,7 @@ export function createModelController(
 
   // Runs around the handlers of the controller and its mixins:
   const createHandler =
-    (key: string): Handler =>
+    (key: string): Handler<Record<string, any>, any, ModelVariables> =>
     async context => {
       const { database, id, data, req, header, next } = context
       const hasVersion = !!model.versionProperty
@@ -191,7 +195,7 @@ export function createModelController(
       return result
     }
 
-  const controller = defineController({
+  const controller: ControllerDefinition<any> = {
     path,
     // The settings of `layer` only count for its own actions:
     authorize,
@@ -210,7 +214,7 @@ export function createModelController(
         .filter(key => key in defaultActions || isRecordWrite(key))
         .map(key => [key, createHandler(key)])
     )
-  })
+  }
 
   const actions = resolveController(controller)
   const getSetting = <K extends keyof ActionSettings>(key: string, name: K) =>
@@ -227,7 +231,7 @@ export function createModelController(
     )
   )
 
-  function createAuthorize(key: string, authorize: Authorize): Authorize {
+  function createAuthorize(key: string, authorize: Authorize<any>): Authorize {
     return async context => {
       if (isRecordAction(key)) {
         const id = await getId(context)
@@ -245,7 +249,7 @@ export function createModelController(
     }
   }
 
-  const controllerActions: Actions = {
+  const controllerActions: Actions<any> = {
     ...controller.actions,
     ...mapValues(authorizations, (authorize, key) => {
       const handler = controller.actions?.[key as keyof Actions]
@@ -272,7 +276,7 @@ export function createModelController(
               )
             }
           }
-        } satisfies Actions)
+        } satisfies Actions<ModelVariables>)
       : controllerActions
   }
 }

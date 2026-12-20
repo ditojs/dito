@@ -3,7 +3,8 @@ import type {
   Credential,
   Credentials,
   SessionStore,
-  UserSource
+  UserSource,
+  UsersAdapter
 } from '@ditojs/auth'
 import type { ObjectionAdapter } from './ObjectionAdapter.ts'
 import type {
@@ -13,6 +14,8 @@ import type {
   UserModel
 } from './models/index.ts'
 import type { UserModelClass } from './mixins/UserMixin.ts'
+import { CredentialMixin } from './mixins/CredentialMixin.ts'
+import { hasMixin } from '@ditojs/utils'
 import type { QueryBuilder } from './query/index.ts'
 import type { Knex } from 'knex'
 import { getRecordId } from './getRecordId.ts'
@@ -24,13 +27,35 @@ import {
 } from './shapes.ts'
 
 type UserRecord = InstanceType<typeof UserModel> & AuthUser
+
+// The properties of the usernames of the users that `createUsers()` creates,
+// for the checks of their changes:
+const usernameProperties = new WeakMap<typeof Model, string>()
+
+export function getUsernameProperty(model: typeof Model): string {
+  return (
+    usernameProperties.get(model) ??
+    model.definition.options.usernameProperty
+  )
+}
 type CredentialRecord = InstanceType<typeof CredentialModel> & Credential
 
 // Store sessions with a model that uses `SessionMixin`:
-export function createSessionStore(model: typeof SessionModel): SessionStore {
+export function createSessionStore(
+  adapter: ObjectionAdapter,
+  model?: typeof SessionModel
+): SessionStore {
+  const sessionModel = (model ?? adapter.getModel('Session')) as
+    | typeof SessionModel
+    | null
+  if (!sessionModel) {
+    throw new Error(
+      "No model 'Session': add one, or set `session.model` in `createUsers()`."
+    )
+  }
   return {
     async find(id) {
-      const session = await model
+      const session = await sessionModel
         .query()
         .findById(id)
         .where('expiresAt', '>', new Date())
@@ -38,16 +63,19 @@ export function createSessionStore(model: typeof SessionModel): SessionStore {
     },
 
     async insert(id, value, expiresAt) {
-      await model.query().insert({ id, value, expiresAt })
+      await sessionModel.query().insert({ id, value, expiresAt })
     },
 
     async update(id, value, expiresAt) {
-      const count = await model.query().findById(id).patch({ value, expiresAt })
+      const count = await sessionModel
+        .query()
+        .findById(id)
+        .patch({ value, expiresAt })
       return count > 0
     },
 
     async delete(id) {
-      await model.query().deleteById(id)
+      await sessionModel.query().deleteById(id)
     }
   }
 }
@@ -55,9 +83,27 @@ export function createSessionStore(model: typeof SessionModel): SessionStore {
 export function createUserSource(
   adapter: ObjectionAdapter,
   model: typeof UserModel,
-  find: Shape | string = {}
+  find: Shape | string = {},
+  {
+    usernameColumn,
+    hashColumn,
+    lastLoginColumn
+  }: Parameters<UsersAdapter['createUserSource']>[2] = {}
 ): UserSource<UserRecord> {
-  const { usernameProperty, passwordProperty } = model.definition.options
+  // `UserMixin` stores the hash and the last login under these names:
+  if (
+    hashColumn && hashColumn !== 'hash' ||
+    lastLoginColumn && lastLoginColumn !== 'lastLogin'
+  ) {
+    throw new Error(
+      `The users of '${model.name}' store their hash in 'hash' and their ` +
+      `last login in 'lastLogin'.`
+    )
+  }
+  const { usernameProperty: defaultProperty, passwordProperty } =
+    model.definition.options
+  const usernameProperty = usernameColumn ?? defaultProperty
+  usernameProperties.set(model, usernameProperty)
   // Logins and sessions read these of each user, also where `find` leaves
   // them out:
   const getShape = (): Shape => {
@@ -121,16 +167,27 @@ export function createUserSource(
 // Store credentials with the credential model of the user model:
 export function createCredentials(
   adapter: ObjectionAdapter,
-  { name: userModel, credentialClass: model }: UserModelClass
+  userClass: UserModelClass,
+  model?: typeof Model
 ): Credentials {
-  if (!model) {
+  const { name: userModel } = userClass
+  const credentialModel = model ?? adapter.getModel('Credential')
+  if (!credentialModel) {
+    throw new Error(
+      "No model 'Credential': add one, or set `credentials.model` in " +
+      '`createUsers()`.'
+    )
+  }
+  if (!hasMixin(credentialModel, CredentialMixin)) {
     throw new Error(
       `Unable to store the credentials of '${userModel}' without a model ` +
       'with `CredentialMixin`.'
     )
   }
+  // Deleted users delete their credentials through it:
+  userClass.credentialClass = credentialModel
   const createQuery = (transaction?: Knex.Transaction) =>
-    model.query(transaction) as QueryBuilder<CredentialRecord>
+    credentialModel.query(transaction) as QueryBuilder<CredentialRecord>
   const findByUser = (
     { id }: AuthUser,
     type: string,
@@ -176,7 +233,8 @@ export function createCredentials(
       }),
 
     async delete({ id: userId }, type, id) {
-      const recordId = id === undefined ? undefined : parseRecordId(model, id)
+      const recordId =
+        id === undefined ? undefined : parseRecordId(credentialModel, id)
       return recordId === null
         ? 0
         : createQuery()

@@ -12,7 +12,13 @@ import {
 } from './userActions.ts'
 import type { AuthUser, UserSource } from './users.ts'
 
-type UserClass<U> = new (...args: any[]) => U
+// The model of the users, as the adapter knows it: a class whose instances
+// are the users, or a model of a table whose rows are:
+type UserModel<U extends AuthUser> =
+  | (new (...args: any[]) => U)
+  | { readonly table: { readonly $inferSelect: U } }
+  // Models of tables whose rows TypeScript can't tell, with users as they are:
+  | { readonly table: unknown }
 
 // What `resolveId` and `authorize` of model controllers read:
 interface ModelContext {
@@ -25,9 +31,13 @@ interface ModelContext {
 // `createObjectionAdapter(app)`, with the model classes of the ORM and its
 // way to say which users to find.
 export interface UsersAdapter<Find = any> {
-  createSessionStore(model: any): SessionStore
-  createUserSource(model: any, find?: Find): UserSource<any>
-  createCredentials(model: any): Credentials
+  createSessionStore(model?: any): SessionStore
+  createUserSource(
+    model: any,
+    find?: Find,
+    columns?: UserColumns
+  ): UserSource<any>
+  createCredentials(model: any, credentialModel?: any): Credentials
 }
 
 export interface CreateUsersOptions<U extends AuthUser = any, Find = any>
@@ -39,29 +49,58 @@ export interface CreateUsersOptions<U extends AuthUser = any, Find = any>
     CreateSessionsOptions,
     'cookieName' | 'expiresAfter' | 'secure'
   > & {
-    // The model that stores the sessions.
-    model: any
+    // The model that stores the sessions, by default the model named `Session`.
+    model?: any
   }
-  // Whether the users have credentials, which passkeys and TOTP need.
-  credentials?: boolean
+  // The credentials of the users, which passkeys and TOTP need. `true` uses
+  // the model named `Credential`.
+  credentials?:
+    | boolean
+    | {
+        // The model that stores the credentials.
+        model?: any
+      }
+  // The columns of the users that hold their username, the hash of their
+  // password and the time of their last login, by default `username`, `hash`
+  // and `lastLogin`:
+  usernameColumn?: string
+  hashColumn?: string
+  lastLoginColumn?: string
 }
+
+type UserColumns = Pick<
+  CreateUsersOptions,
+  'usernameColumn' | 'hashColumn' | 'lastLoginColumn'
+>
 
 export type Users<U extends AuthUser = any> = ReturnType<typeof createUsers<U>>
 
 // One kind of users of an app: a model with its sessions and credentials.
-export function createUsers<U extends AuthUser, Find = any>(
-  model: UserClass<U>,
+export function createUsers<U extends AuthUser = AuthUser, Find = any>(
+  model: UserModel<U>,
   {
     adapter,
     find,
     secrets,
     session: { model: sessionModel, ...session },
-    credentials: hasCredentials,
+    credentials: credentialsOptions,
+    usernameColumn,
+    hashColumn,
+    lastLoginColumn,
     ...options
   }: CreateUsersOptions<U, Find>
 ) {
-  const source: UserSource<U> = adapter.createUserSource(model, find)
-  const credentials = hasCredentials ? adapter.createCredentials(model) : null
+  const source: UserSource<U> = adapter.createUserSource(model, find, {
+    usernameColumn,
+    hashColumn,
+    lastLoginColumn
+  })
+  const credentials = credentialsOptions
+    ? adapter.createCredentials(
+        model,
+        credentialsOptions === true ? undefined : credentialsOptions.model
+      )
+    : null
   const sessions = createSessions({
     ...session,
     store: adapter.createSessionStore(sessionModel),

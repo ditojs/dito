@@ -2,6 +2,7 @@ import { HttpError, type HandlerContext } from '@ditojs/server'
 import type { Model } from './models/index.ts'
 import { isDate, isNumber } from '@ditojs/utils'
 import type { Context } from 'hono'
+import type { ModelVariables } from './defineModelController.ts'
 
 // Models mark one property with `version: true`. Responses with a record send
 // its version in this header, and saves that send it back fail with 412 if the
@@ -18,7 +19,7 @@ const checkedVersions = new WeakMap<Request, Version>()
 // same version only one passes:
 export async function checkVersion(
   model: typeof Model,
-  { database, id, req }: HandlerContext
+  { database, id, req }: HandlerContext<any, any, ModelVariables>
 ) {
   const version = await readVersion(model, database, id, { lock: true })
   if (req.header(versionHeader) !== formatVersion(version)) {

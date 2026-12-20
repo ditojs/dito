@@ -2,6 +2,7 @@ import type {} from '@ditojs/auth'
 import { HttpError, type HandlerContext } from '@ditojs/server'
 import type { Model } from './models/index.ts'
 import { asArray, isObject } from '@ditojs/utils'
+import { getUsernameProperty } from './users.ts'
 
 interface UserChange {
   model: typeof Model
@@ -23,7 +24,8 @@ export async function checkUserChanges(
     ({ model }) => !loginModel || model === loginModel
   )
   for (const { model, id, data } of changes) {
-    const { usernameProperty, passwordProperty } = model.definition.options
+    const { passwordProperty } = model.definition.options
+    const usernameProperty = getUsernameProperty(model)
     const username = data[usernameProperty]
     const hasUsername = async () => {
       const stored = await model.query(database).findById(id as any)
