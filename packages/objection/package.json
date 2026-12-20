@@ -23,9 +23,6 @@
     "build": "tsc -p tsconfig.build.json",
     "watch": "tsc -p tsconfig.build.json --watch --preserveWatchOutput"
   },
-  "bin": {
-    "dito": "./src/cli/index.ts"
-  },
   "engines": {
     "node": ">= 24.0.0"
   },
@@ -37,7 +34,6 @@
     "multer": "^2.5.0",
     "parse-duration": "^2.2.0",
     "picocolors": "^1.1.1",
-    "pluralize": "^8.0.0",
     "type-fest": "^6.0.3"
   },
   "peerDependencies": {
@@ -55,7 +51,6 @@
     "@ditojs/server": "workspace:^",
     "@types/multer": "^2.3.0",
     "@types/node": "^26.6.12",
-    "@types/pluralize": "^0.0.33",
     "hono": "^5.0.3",
     "knex": "^3.3.0",
     "objection": "^4.4.6",
@@ -65,9 +60,6 @@
   },
   "publishConfig": {
     "access": "public",
-    "bin": {
-      "dito": "./dist/cli/index.js"
-    },
     "exports": {
       ".": {
         "types": "./dist/index.d.ts",
