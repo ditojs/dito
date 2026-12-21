@@ -821,6 +821,12 @@ export class ObjectionAdapter<$Models extends Models = Models>
           const hasUnverifiedImport = files.some(file =>
             isUnverifiedImport(file)
           )
+          const reuseAsset = (assetFile: AssetFile) => {
+            for (const file of files) {
+              Object.assign(file, assetFile)
+              if (!assetFile.url) delete file.url
+            }
+          }
           if (asset?.storage !== storage.name || hasUnverifiedImport) {
             const [file] = files // Pick the first file
             let importedFile: AssetFile
@@ -897,6 +903,14 @@ export class ObjectionAdapter<$Models extends Models = Models>
                   data = await fetchImport(url, maxBytes)
                 }
               }
+              if (asset) {
+                // Reuse the existing asset when the fetched bytes match:
+                const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data)
+                if (buffer.equals(await storage.readFile(asset.file))) {
+                  reuseAsset(asset.file)
+                  return
+                }
+              }
               const targetFile = asset
                 ? { ...file, key: storage.getUniqueKey(file.name) }
                 : file
@@ -926,10 +940,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
           } else {
             // Asset is from a foreign source, but was already imported and can
             // be reused. See above for an explanation of this merge.
-            for (const file of files) {
-              Object.assign(file, asset.file)
-              if (!asset.file.url) delete file.url
-            }
+            reuseAsset(asset.file)
             // NOTE: No need to add `file` to `importedFiles`, since it's
             // already been imported to the storage before.
           }
