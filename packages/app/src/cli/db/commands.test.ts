@@ -455,7 +455,10 @@ describe('CLI db commands (@ditojs/app)', () => {
       const app = new Application({ basePath, config: { log: false } })
       await writeSeed('orphan-fn.js', 'export default () => [1]')
       await expect(seed(app)).rejects.toThrow(
-        `Seed 'orphan-fn.js' requires a registered adapter.`
+        /No adapters are registered.*--conditions=@ditojs\/source/
+      )
+      await expect(listAssetConfig(app)).rejects.toThrow(
+        /No adapters are registered.*--conditions=@ditojs\/source/
       )
       await fs.rm(path.join(basePath, 'seeds', 'orphan-fn.js'))
 
@@ -536,6 +539,7 @@ describe('CLI db commands (@ditojs/app)', () => {
       await app.setup()
       storage.keys.add('ignored.txt')
       expect(await findAppOrphanedFiles(app)).toEqual([])
+      expect(Symbol.for('@ditojs/app/adapters') in globalThis).toBe(false)
     })
   })
 })

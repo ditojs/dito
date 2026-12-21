@@ -65,10 +65,7 @@ export interface AppAdapter {
   >
 }
 
-const adaptersKey = Symbol.for('@ditojs/app/adapters')
-const adaptersByApp: WeakMap<Application, Map<string, AppAdapter>> = ((
-  globalThis as Record<symbol, any>
-)[adaptersKey] ??= new WeakMap())
+const adaptersByApp = new WeakMap<Application, Map<string, AppAdapter>>()
 
 export function registerAdapter(app: Application, adapter: AppAdapter) {
   let adapters = adaptersByApp.get(app)

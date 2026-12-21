@@ -17,7 +17,6 @@ import { parseId } from './controller.ts'
 import { findMany } from './loader.ts'
 import { serializeRow } from './serialize.ts'
 import { resolveShape } from './shapes.ts'
-import { sharedState } from './shared.ts'
 import type { AnyModel, DrizzleDb, Row, Shape } from './types.ts'
 
 // Cost of password hashes and the constant-time dummy hash:
@@ -78,14 +77,10 @@ export async function verifyPassword(
 
 // The columns of the models that are users, as the sources of each adapter
 // name them:
-const userColumns = sharedState(
-  'users/columns',
-  () =>
-    new WeakMap<
-      DrizzleAdapter,
-      WeakMap<AnyModel, { usernameColumn: string; hashColumn: string }>
-    >()
-)
+const userColumns = new WeakMap<
+  DrizzleAdapter,
+  WeakMap<AnyModel, { usernameColumn: string; hashColumn: string }>
+>()
 
 export function getUserColumns(adapter: DrizzleAdapter, model: AnyModel) {
   return userColumns.get(adapter)?.get(model)
@@ -287,10 +282,10 @@ export function createUserSource<U extends AuthUser = AuthUser>(
 }
 
 // The models that store the credentials of each model of users, by adapter:
-const credentialModels = sharedState(
-  'users/credentialModels',
-  () => new WeakMap<DrizzleAdapter, WeakMap<AnyModel, AnyModel>>()
-)
+const credentialModels = new WeakMap<
+  DrizzleAdapter,
+  WeakMap<AnyModel, AnyModel>
+>()
 
 // Credentials refer to their users without foreign keys, so they are deleted
 // along with their users. Records of other models have none to delete.

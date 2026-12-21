@@ -7,8 +7,3 @@
   `fetchRecords()` (returning `{ results, total }` for `range`), and allow
   `Where` conditions and filters to reference SQL computed properties
   (`sql: t => SQL`).
-
-### Fixes
-
-- **drizzle:** Share module-level `WeakMap` and `AsyncLocalStorage` state via
-  `globalThis` symbols so duplicate package instances stay coherent.

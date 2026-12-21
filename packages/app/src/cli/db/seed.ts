@@ -74,12 +74,10 @@ export async function seed(app: Application, ...args: string[]) {
         )
       }
       const match = matches[0]
-      if (isFunction(data) && !match && adapters.length !== 1) {
+      if (isFunction(data) && !match && adapters.length > 1) {
         throw new Error(
-          adapters.length === 0
-            ? `Seed '${base}' requires a registered adapter.`
-            : `Seed '${base}' does not match a model in any adapter: ` +
-              'pass --adapter=<name>.'
+          `Seed '${base}' does not match a model in any adapter: ` +
+          'pass --adapter=<name>.'
         )
       }
       const index = match

@@ -7,7 +7,6 @@ import {
   parseDataPath
 } from '@ditojs/utils'
 import type { Application, AssetFile, Storage } from '@ditojs/app'
-import { sharedState } from './shared.ts'
 import type { AnyModel, Model, Row } from './types.ts'
 
 // What serializing a model has to do, built once per model. Relations are
@@ -20,11 +19,8 @@ interface Plan {
   hasWork: boolean
 }
 
-const plans = sharedState('serialize/plans', () => new WeakMap<Model, Plan>())
-const records = sharedState(
-  'serialize/records',
-  () => new WeakMap<Row, Model>()
-)
+const plans = new WeakMap<Model, Plan>()
+const records = new WeakMap<Row, Model>()
 const ignoreMissing = () => undefined
 
 // Marks the rows that the loader produces, so `serializeResult()` formats only
