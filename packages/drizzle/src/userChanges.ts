@@ -1,4 +1,4 @@
-import type {} from '@ditojs/auth'
+import type { Session } from '@ditojs/auth'
 import { HttpError, type HandlerContext } from '@ditojs/server'
 import { asArray, isObject } from '@ditojs/utils'
 import type { DrizzleAdapter } from './adapter.ts'
@@ -19,7 +19,12 @@ export async function checkUserChanges(
   adapter: DrizzleAdapter,
   model: Model,
   id: unknown,
-  { database, user, data, session }: HandlerContext
+  {
+    database,
+    user,
+    data,
+    session
+  }: Pick<HandlerContext, 'database' | 'user' | 'data'> & { session?: Session }
 ) {
   // Admins change the users of other models, such as customers, as any other
   // record. Without a login, and with one whose model the loader didn't

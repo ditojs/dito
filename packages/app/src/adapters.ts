@@ -146,7 +146,7 @@ export async function getAllAssetReferences(
         }
         tableByModel.set(ref.model, table)
       }
-      const dedupeKey = `${table}\0${JSON.stringify(ref.id)}\0${
+      const dedupeKey = `${table}\0${normalizeRefId(ref.id)}\0${
         ref.dataPath
       }\0${ref.key}`
       if (!seen.has(dedupeKey)) {
@@ -156,6 +156,12 @@ export async function getAllAssetReferences(
     }
   }
   return references
+}
+
+function normalizeRefId(id: unknown): string {
+  return Array.isArray(id)
+    ? id.map(part => String(part)).join('\x1f')
+    : String(id)
 }
 
 // Unions `getAssetKeys()` across registered adapters (optionally excluding the

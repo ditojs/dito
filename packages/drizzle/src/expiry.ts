@@ -2,7 +2,7 @@ import { lt } from 'drizzle-orm'
 import type { PgTable } from 'drizzle-orm/pg-core'
 import type { Application } from '@ditojs/app'
 import type { DrizzleAdapter } from './adapter.ts'
-import { checkDuration, getDuration } from './duration.ts'
+import { checkDuration, getDuration } from '@ditojs/app/internal'
 import type { AnyModel } from './types.ts'
 
 export interface ExpiredRecordsCleanup {

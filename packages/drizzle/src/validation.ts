@@ -264,7 +264,7 @@ async function validateNode(
   // Validate nested relations when in graph mode.
   if (options.graph) {
     for (const [name, relation] of Object.entries(model.relations)) {
-      if (!(name in data)) continue
+      if (!(name in data) || data[name] === undefined) continue
       const val = data[name]
       if (relation.many && !relation.through) {
         if (!Array.isArray(val)) {
