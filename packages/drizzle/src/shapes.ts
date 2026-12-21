@@ -120,7 +120,7 @@ export function buildWhere(model: Model, where?: Where): SQL | undefined {
         clauses.push(sub ? not(sub) : sql`false`)
       }
     } else if (isPlainObject(value)) {
-      const col = model.getColumn(key)
+      const col = getWhereColumn(model, key)
       for (const [op, operand] of Object.entries<any>(value)) {
         if (operand == null) {
           throw new Error(
@@ -188,10 +188,26 @@ export function buildWhere(model: Model, where?: Where): SQL | undefined {
           `Invalid value to compare '${key}' with: ${value}. Use \`isNull\`.`
         )
       }
-      clauses.push(eq(model.getColumn(key), value))
+      clauses.push(eq(getWhereColumn(model, key), value))
     }
   }
   return clauses.length > 1 ? and(...clauses) : clauses[0]
+}
+
+// Resolves a column or SQL computed property of the model for `WHERE` clauses.
+// SQL properties are wrapped in parentheses so compound expressions (such as
+// `a or b` or `case ... end`) keep their precedence when compared. Drizzle's
+// comparison operators overload `Column` and `SQL` separately rather than as a
+// union, so this widens the return type to `SQL` while preserving `PgColumn`
+// values at runtime.
+function getWhereColumn(model: Model, key: string): SQL {
+  return (
+
+      Object.hasOwn(model.sqlProperties, key)
+        ? sql`(${model.sqlProperties[key]})`
+        : model.getColumn(key)
+
+  ) as SQL
 }
 
 export type { OrderDirection }

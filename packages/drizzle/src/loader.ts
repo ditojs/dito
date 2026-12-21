@@ -35,6 +35,8 @@ export interface FindManyOptions {
   scope?: RecordScope
   orderBy?: Record<string, OrderDirection>
   range?: [number, number]
+  limit?: number
+  offset?: number
   maxRows?: number
   context?: RequestContext
 }
@@ -50,13 +52,48 @@ export async function findMany(
     scope,
     orderBy,
     range,
+    limit,
+    offset,
     maxRows = 1000,
     context
   }: FindManyOptions = {}
 ): Promise<Row[] | { results: Row[]; total: number }> {
   const shape = resolveShape(model, find)
-  if (range && range[1] - range[0] + 1 > maxRows) {
-    throw new HttpError(400, `Unable to list more than ${maxRows} rows.`)
+  if (range && (limit !== undefined || offset !== undefined)) {
+    throw new Error('Unable to combine `range` with `limit` or `offset`.')
+  }
+  if (range) {
+    const [start, end] = range
+    if (
+      !Number.isInteger(start) ||
+      !Number.isInteger(end) ||
+      start < 0 ||
+      end < start
+    ) {
+      throw new Error(
+        `Invalid \`range\`: [${start}, ${
+          end
+        }]. Expected non-negative integers [start, end] with start <= end.`
+      )
+    }
+    if (end - start + 1 > maxRows) {
+      throw new HttpError(400, `Unable to list more than ${maxRows} rows.`)
+    }
+  }
+  if (limit !== undefined) {
+    if (!Number.isInteger(limit) || limit < 0) {
+      throw new Error(
+        `Invalid \`limit\`: ${limit}. Expected a non-negative integer.`
+      )
+    }
+    if (limit > maxRows) {
+      throw new HttpError(400, `Unable to list more than ${maxRows} rows.`)
+    }
+  }
+  if (offset !== undefined && (!Number.isInteger(offset) || offset < 0)) {
+    throw new Error(
+      `Invalid \`offset\`: ${offset}. Expected a non-negative integer.`
+    )
   }
   const checkMaxRows = (rows: Row[]) => {
     if (rows.length > maxRows) {
@@ -110,6 +147,11 @@ export async function findMany(
       total = rows.length
       rows = rows.slice(range[0], range[1] + 1)
     } else {
+      const start = offset ?? 0
+      const end = limit !== undefined ? start + limit : undefined
+      if (start > 0 || end !== undefined) {
+        rows = rows.slice(start, end)
+      }
       checkMaxRows(rows)
     }
   } else {
@@ -136,11 +178,16 @@ export async function findMany(
       ])
       rows = fetched
       total = Number(counted.total)
-    } else if (maxRows !== Infinity) {
-      rows = await query.limit(maxRows + 1)
-      checkMaxRows(rows)
     } else {
-      rows = await query
+      const bounded = offset !== undefined ? query.offset(offset) : query
+      if (limit !== undefined) {
+        rows = await bounded.limit(limit)
+      } else if (maxRows !== Infinity) {
+        rows = await bounded.limit(maxRows + 1)
+        checkMaxRows(rows)
+      } else {
+        rows = await bounded
+      }
     }
   }
 

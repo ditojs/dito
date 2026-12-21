@@ -17,8 +17,10 @@ export {
   fetchRecords,
   insertRecord,
   patchRecord,
-  validateRecord
+  validateRecord,
+  type FetchRecordsOptions
 } from './records.ts'
+export { serializeResult, serializeRow } from './serialize.ts'
 export {
   defineListAction,
   defineModelController,

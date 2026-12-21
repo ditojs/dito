@@ -46,6 +46,7 @@ import { createNotFoundError } from './model.ts'
 import { deleteRecord, insertRecord, patchRecord } from './save.ts'
 import { createRelationController } from './relationController.ts'
 import { isRecord, serializeResult } from './serialize.ts'
+import { sharedState } from './shared.ts'
 import {
   hasFilter,
   mergeShapes,
@@ -491,10 +492,11 @@ function isFind(options: ListOptions): options is Find {
 
 // The ids that the requests resolved, by the definitions that resolved them
 // and by their raw ids:
-const resolvedIds = new WeakMap<
-  Request,
-  Map<MixinDefinition<any>, Map<string, Promise<any>>>
->()
+const resolvedIds = sharedState(
+  'controller/resolvedIds',
+  () =>
+    new WeakMap<Request, Map<MixinDefinition<any>, Map<string, Promise<any>>>>()
+)
 
 // Resolves an id of the path with the `resolveId` of the controller's last
 // layer that has one, to the type of the model's id. Aliases such as `self`

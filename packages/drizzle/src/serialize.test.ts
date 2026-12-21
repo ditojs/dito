@@ -4,11 +4,19 @@ import path from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { Application } from '@ditojs/app'
-import { createApi, createHono } from '@ditojs/server'
-import { createDrizzleAdapter } from './adapter.ts'
-import { defineListAction, defineModelController } from './controller.ts'
-import { defineModel } from './model.ts'
+import { createApi, createHono, defineController } from '@ditojs/server'
+import {
+  createDrizzleAdapter,
+  defineListAction,
+  defineModel,
+  defineModelController,
+  fetchRecord,
+  fetchRecords,
+  serializeResult,
+  serializeRow
+} from './index.ts'
 import { markRecords } from './serialize.ts'
+import { sharedState } from './shared.ts'
 import { books, ddl, schema } from './test/demo-schema.ts'
 
 // Books whose day of publication counts, not its time, and whose documents
@@ -30,6 +38,7 @@ const Book = defineModel({
 describe('Drizzle serialization of records', () => {
   let client: PGlite
   let storageDir: string
+  let app: Application
   let hono: ReturnType<typeof createHono>
   let bookId: number
 
@@ -37,7 +46,7 @@ describe('Drizzle serialization of records', () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
     client = await PGlite.create()
     await client.exec(ddl)
-    const app = new Application({
+    app = new Application({
       config: {
         log: false,
         storages: {
@@ -113,6 +122,19 @@ describe('Drizzle serialization of records', () => {
                 })
               },
               'post :id/archive': () => 0
+            }
+          }),
+          defineController({
+            path: 'custom',
+            authorize: true,
+            actions: {
+              'get books': async () => {
+                const rows = await fetchRecords(Book)
+                return serializeResult(app, {
+                  books: rows,
+                  meta: { count: rows.length }
+                })
+              }
             }
           })
         ]
@@ -196,5 +218,50 @@ describe('Drizzle serialization of records', () => {
     })
     expect(body.items[0]).toBeNull()
     expect(body.items[1]).toStrictEqual(body.attached)
+  })
+
+  it('exports serializeResult and serializeRow for non-model controllers and plain rows', async () => {
+    const { body } = await request('GET', 'custom/books')
+    expect(body.meta).toStrictEqual({ count: 1 })
+    expect(body.books).toHaveLength(1)
+    expect(body.books[0]).not.toHaveProperty('internalNote')
+    expect(body.books[0].createdAt).toBe('1815-12-23')
+    expect(body.books[0].documents[0]).toMatchObject({
+      key: 'emma.pdf',
+      url: 'http://localhost/e/m/emma.pdf',
+      signature: expect.any(String)
+    })
+
+    // `serializeRow` formats plain/unmarked rows directly:
+    const raw = {
+      id: bookId,
+      name: 'Plain',
+      internalNote: 'Secret',
+      createdAt: new Date('1815-12-23T12:00:00Z'),
+      documents: [{ key: 'plain.pdf', name: 'plain.pdf' }]
+    }
+    const serialized = serializeRow(app, Book, raw)
+    expect(serialized).toBe(raw)
+    expect(serialized).not.toHaveProperty('internalNote')
+    expect(serialized.createdAt).toBe('1815-12-23')
+    expect(serialized.documents[0]).toMatchObject({
+      key: 'plain.pdf',
+      url: 'http://localhost/p/l/plain.pdf',
+      signature: expect.any(String)
+    })
+  })
+
+  it('shares module-level state on globalThis across duplicate instances', async () => {
+    let calls = 0
+    const first = sharedState('test/counter', () => ({ id: ++calls }))
+    const second = sharedState('test/counter', () => ({ id: ++calls }))
+    expect(second).toBe(first)
+    expect(calls).toBe(1)
+
+    const loaded = await fetchRecord(Book, bookId)
+    const sharedRecords = (globalThis as Record<symbol, unknown>)[
+      Symbol.for('@ditojs/drizzle/serialize/records')
+    ] as WeakMap<object, unknown>
+    expect(sharedRecords.get(loaded)).toBe(Book)
   })
 })
