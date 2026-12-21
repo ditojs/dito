@@ -1901,5 +1901,215 @@ describe('confirmed access to the users of model controllers', () => {
         await dupClient.close()
       }
     })
+
+    it('enforces createUsers() minPasswordLength on writes, setPassword(), and password action, never at login', async () => {
+      const lenClient = await PGlite.create()
+      await lenClient.exec(`
+        CREATE TABLE desks (id SERIAL PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE editors (
+          id SERIAL PRIMARY KEY,
+          username TEXT NOT NULL UNIQUE,
+          name TEXT,
+          hash TEXT,
+          last_login TIMESTAMPTZ,
+          desk_id INTEGER REFERENCES desks(id)
+        );
+        CREATE TABLE reviewers (
+          id SERIAL PRIMARY KEY,
+          username TEXT NOT NULL UNIQUE,
+          hash TEXT,
+          last_login TIMESTAMPTZ,
+          desk_id INTEGER REFERENCES desks(id)
+        );
+        CREATE TABLE sessions (
+          id TEXT PRIMARY KEY,
+          value JSONB NOT NULL,
+          expires_at TIMESTAMPTZ
+        );
+      `)
+      const lenApp = new Application({ config: { log: false } })
+      await lenApp.setup()
+      const LenEditor = defineModel({
+        schema,
+        table: 'editorsTable',
+        properties: { hash: { hidden: true } }
+      })
+      const LenReviewer = defineModel({
+        schema,
+        table: 'reviewersTable',
+        properties: { hash: { hidden: true } }
+      })
+      const LenDesk = defineModel({
+        schema,
+        table: 'desksTable',
+        relations: r => ({
+          editors: r.many.editorsTable({
+            from: r.desksTable.id,
+            to: r.editorsTable.deskId
+          })
+        }),
+        ownedRelations: ['editors']
+      })
+      const LenSession = defineModel({ schema, table: 'sessionsTable' })
+      const lenAdapter = createDrizzleAdapter(lenApp, {
+        models: {
+          Editor: LenEditor,
+          Reviewer: LenReviewer,
+          Desk: LenDesk,
+          Session: LenSession
+        },
+        deleteExpiredRecordsEvery: false,
+        createDatabase: relations => drizzle({ client: lenClient, relations })
+      })
+      try {
+        // Seed a legacy user with a 6-character password hash:
+        const legacyHash = await hashPassword('secret')
+        const [legacy] = await lenAdapter.db
+          .insert(editorsTable)
+          .values({ username: 'legacy', hash: legacyHash })
+          .returning()
+
+        // 1. Stricter minPasswordLength (12):
+        const strictUsers = createUsers(LenEditor, {
+          adapter: lenAdapter,
+          secrets: ['len-secret'],
+          session: { expiresAfter: '1h' },
+          minPasswordLength: 12
+        })
+        const strictApi = createHono({ csrf: false })
+        strictApi.route(
+          '/api',
+          createApi({
+            adapter: lenAdapter,
+            users: strictUsers,
+            controllers: [
+              defineController({
+                path: 'account',
+                mixins: [strictUsers.defineActions()]
+              }),
+              defineModelController({
+                model: LenEditor,
+                path: 'editors',
+                authorize: true,
+                actions: { 'post': true, 'patch :id': true }
+              })
+            ]
+          })
+        )
+        let cookie = ''
+        const send = async (method: string, url: string, body?: unknown) => {
+          const headers: Record<string, string> = {}
+          if (cookie) headers.cookie = cookie
+          if (body !== undefined) headers['content-type'] = 'application/json'
+          const res = await strictApi.request(url, {
+            method,
+            headers,
+            body: body === undefined ? undefined : JSON.stringify(body)
+          })
+          const setCookie = res.headers.get('set-cookie')
+          if (setCookie) cookie = setCookie.split(';')[0]
+          return {
+            status: res.status,
+            data: res.status === 204 ? undefined : await res.json()
+          }
+        }
+        // Login never checks minPasswordLength:
+        expect(
+          (
+            await send('POST', '/api/account/login', {
+              username: 'legacy',
+              password: 'secret'
+            })
+          ).status
+        ).toBe(200)
+        // Auth password action rejects < 12 chars:
+        expect(
+          (
+            await send('POST', '/api/account/password', {
+              password: 'eleven11111'
+            })
+          ).status
+        ).toBe(400)
+        // Model POST / PATCH / insertRecord / setPassword reject < 12 chars:
+        expect(
+          (
+            await send('POST', '/api/editors', {
+              username: 'short',
+              password: 'eleven11111'
+            })
+          ).status
+        ).toBe(400)
+        expect(
+          (
+            await send('PATCH', `/api/editors/${legacy.id}`, {
+              password: 'eleven11111'
+            })
+          ).status
+        ).toBe(400)
+        await expect(
+          insertRecord(LenEditor, {
+            username: 'short',
+            password: 'eleven11111'
+          })
+        ).rejects.toMatchObject({ status: 400 })
+        const loadedLegacy = await strictUsers.findById(`${legacy.id}`)
+        await expect(
+          strictUsers.setPassword(loadedLegacy!, 'eleven11111')
+        ).rejects.toMatchObject({ status: 400 })
+        await expect(
+          strictUsers.setPassword(loadedLegacy!, 'twelve123456')
+        ).resolves.toBeUndefined()
+
+        // Graph write through another model (`Desk.editors`) enforces length:
+        await expect(
+          insertRecord(LenDesk, {
+            name: 'Editorial',
+            editors: [{ username: 'nested-short', password: 'eleven11111' }]
+          })
+        ).rejects.toMatchObject({ status: 400 })
+        await expect(
+          insertRecord(LenDesk, {
+            name: 'Editorial',
+            editors: [{ username: 'nested-ok', password: 'twelve123456' }]
+          })
+        ).resolves.toEqual(expect.any(Number))
+
+        // 2. Two createUsers() on two user models (8 and 6), each per model:
+        createUsers(LenEditor, {
+          adapter: lenAdapter,
+          secrets: ['len-secret'],
+          session: { expiresAfter: '1h' },
+          minPasswordLength: 8
+        })
+        const reviewerUsers = createUsers(LenReviewer, {
+          adapter: lenAdapter,
+          secrets: ['len-secret'],
+          session: { expiresAfter: '1h' },
+          minPasswordLength: 6
+        })
+        await expect(
+          insertRecord(LenEditor, { username: 'e-short', password: 'six666' })
+        ).rejects.toMatchObject({ status: 400 })
+        await expect(
+          insertRecord(LenEditor, { username: 'e-ok', password: 'eight888' })
+        ).resolves.toEqual(expect.any(Number))
+        await expect(
+          insertRecord(LenReviewer, { username: 'r-short', password: 'five5' })
+        ).rejects.toMatchObject({ status: 400 })
+        const reviewerId = await insertRecord(LenReviewer, {
+          username: 'r-ok',
+          password: 'six666'
+        })
+        const reviewerUser = await reviewerUsers.findById(`${reviewerId}`)
+        await expect(
+          reviewerUsers.setPassword(reviewerUser!, 'five5')
+        ).rejects.toMatchObject({ status: 400 })
+        await expect(
+          reviewerUsers.setPassword(reviewerUser!, 'six666')
+        ).resolves.toBeUndefined()
+      } finally {
+        await lenClient.close()
+      }
+    })
   })
 })

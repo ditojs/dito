@@ -999,10 +999,13 @@ describe('createUsers() default and explicit session and credential models', () 
     }
   })
 
-  it('auto-discovers a single CredentialMixin model when deleting users without createUsers()', async () => {
-    const app = createTestApp({ models: { Account, Credential } })
-    await app.setup()
-    await createTestDatabase(app)
+  it('uses default Credential without auto-discovering custom CredentialMixin models, and drops credentialClass', async () => {
+    expect('credentialClass' in Account).toBe(false)
+
+    // Without createUsers(), default `Credential` is used:
+    const defaultApp = createTestApp({ models: { Account, Credential } })
+    await defaultApp.setup()
+    await createTestDatabase(defaultApp)
     try {
       const account = await Account.query().insertAndFetch({
         username: 'ada',
@@ -1014,11 +1017,327 @@ describe('createUsers() default and explicit session and credential models', () 
         userId: `${account.id}`,
         data: { secret: 'test' }
       })
-      expect(await Credential.query().resultSize()).toBe(1)
       await Account.query().deleteById(account.id)
       expect(await Credential.query().resultSize()).toBe(0)
     } finally {
-      await destroyTestApp(app)
+      await destroyTestApp(defaultApp)
+    }
+
+    // Without createUsers(), a differently named CredentialMixin model is NOT
+    // auto-discovered:
+    const customApp = createTestApp({ models: { Account, CustomCredential } })
+    await customApp.setup()
+    await createTestDatabase(customApp)
+    try {
+      const account = await Account.query().insertAndFetch({
+        username: 'ada',
+        password: 'open sesame'
+      })
+      await CustomCredential.query().insert({
+        type: 'totp',
+        userModel: Account.name,
+        userId: `${account.id}`,
+        data: { secret: 'test' }
+      })
+      await Account.query().deleteById(account.id)
+      expect(await CustomCredential.query().resultSize()).toBe(1)
+    } finally {
+      await destroyTestApp(customApp)
+    }
+  })
+
+  it('enforces createUsers() minPasswordLength on writes, setPassword(), and password action, never at login', async () => {
+    // 0. Without createUsers(), UserMixin keeps its own default minLength of 8:
+    const standaloneApp = createTestApp({ models: { Account } })
+    await standaloneApp.setup()
+    await createTestDatabase(standaloneApp)
+    try {
+      await expect(
+        Account.query().insert({ username: 'short', password: 'x' })
+      ).rejects.toMatchObject({
+        status: 400,
+        errors: { password: expect.any(Array) }
+      })
+    } finally {
+      await destroyTestApp(standaloneApp)
+    }
+
+    // 1. Stricter minPasswordLength (12), including graph writes:
+    class Staff extends UserModel {
+      declare id: number
+
+      static override properties: ModelProperties = {
+        groupId: { type: 'integer', nullable: true }
+      }
+    }
+    class Group extends Model {
+      declare id: number
+
+      static override properties: ModelProperties = {
+        name: { type: 'string' }
+      }
+
+      static override relations: ModelRelations = {
+        staff: {
+          relation: 'hasMany',
+          from: 'Group.id',
+          to: 'Staff.groupId',
+          owner: true
+        }
+      }
+    }
+    const strictApp = createTestApp({
+      models: { Staff, Group, Session }
+    })
+    await strictApp.setup()
+    await createTestDatabase(strictApp)
+    try {
+      // Seed pre-existing user with a 6-character password:
+      createUsers(Staff, {
+        adapter: strictApp.adapter,
+        secrets: ['cookie secret'],
+        session: { expiresAfter: '1h' },
+        minPasswordLength: 6
+      })
+      const legacy = await Staff.query().insertAndFetch({
+        username: 'legacy',
+        password: 'secret'
+      })
+      const users = createUsers(Staff, {
+        adapter: strictApp.adapter,
+        secrets: ['cookie secret'],
+        session: { expiresAfter: '1h' },
+        minPasswordLength: 12
+      })
+      const api = createApi({
+        controllers: [
+          defineController({
+            path: 'account',
+            mixins: [users.defineActions()]
+          }),
+          defineModelController({
+            model: Staff,
+            path: 'staff',
+            authorize: true,
+            actions: { 'post': true, 'patch :id': true }
+          }),
+          defineModelController({
+            model: Group,
+            path: 'groups',
+            graph: true,
+            authorize: true,
+            actions: { post: true }
+          })
+        ],
+        users,
+        adapter: strictApp.adapter
+      })
+      const client = createClient(api.fetch)
+      // Login never checks minPasswordLength:
+      expect(
+        (
+          await client.post('/account/login', {
+            username: 'legacy',
+            password: 'secret'
+          })
+        ).status
+      ).toBe(200)
+      // Auth password action rejects < 12 chars:
+      expect(
+        (await client.post('/account/password', { password: 'eleven11111' }))
+          .status
+      ).toBe(400)
+      // Model POST & PATCH reject < 12 chars:
+      expect(
+        (
+          await client.post('/staff', {
+            username: 'new',
+            password: 'eleven11111'
+          })
+        ).status
+      ).toBe(400)
+      expect(
+        (
+          await client.request('PATCH', `/staff/${legacy.id}`, {
+            password: 'eleven11111'
+          })
+        ).status
+      ).toBe(400)
+      // Graph write through another model (`Group.staff`) enforces length:
+      expect(
+        (
+          await client.post('/groups', {
+            name: 'Editorial',
+            staff: [{ username: 'nested-short', password: 'eleven11111' }]
+          })
+        ).status
+      ).toBe(400)
+      expect(
+        (
+          await client.post('/groups', {
+            name: 'Editorial',
+            staff: [{ username: 'nested-ok', password: 'twelve123456' }]
+          })
+        ).status
+      ).toBe(201)
+      // setPassword() rejects < 12 chars and accepts >= 12 chars:
+      await expect(
+        users.setPassword(legacy, 'eleven11111')
+      ).rejects.toMatchObject({ status: 400 })
+      await expect(
+        users.setPassword(legacy, 'twelve123456')
+      ).resolves.toBeUndefined()
+    } finally {
+      await destroyTestApp(strictApp)
+    }
+
+    // 2. Two createUsers() on two user models (8 and 6), each per model:
+    class Admin extends UserModel {
+      declare id: number
+    }
+    class Customer extends UserModel {
+      declare id: number
+    }
+    const multiApp = createTestApp({ models: { Admin, Customer, Session } })
+    await multiApp.setup()
+    await createTestDatabase(multiApp)
+    try {
+      createUsers(Admin, {
+        adapter: multiApp.adapter,
+        secrets: ['cookie secret'],
+        session: { expiresAfter: '1h' },
+        minPasswordLength: 8
+      })
+      createUsers(Customer, {
+        adapter: multiApp.adapter,
+        secrets: ['cookie secret'],
+        session: { expiresAfter: '1h' },
+        minPasswordLength: 6
+      })
+      await expect(
+        Admin.query().insert({ username: 'a1', password: 'six666' })
+      ).rejects.toMatchObject({ status: 400 })
+      await expect(
+        Admin.query().insert({ username: 'a2', password: 'eight888' })
+      ).resolves.toBeTruthy()
+      await expect(
+        Customer.query().insert({ username: 'c1', password: 'five5' })
+      ).rejects.toMatchObject({ status: 400 })
+      await expect(
+        Customer.query().insert({ username: 'c2', password: 'six666' })
+      ).resolves.toBeTruthy()
+      expect(() =>
+        createUsers(Customer, {
+          adapter: multiApp.adapter,
+          secrets: ['cookie secret'],
+          session: { expiresAfter: '1h' },
+          minPasswordLength: 0
+        })
+      ).toThrow(/Invalid `minPasswordLength`/)
+    } finally {
+      await destroyTestApp(multiApp)
+    }
+
+    // 3. A user model's own stricter `password: { minLength: 12 }` holds when
+    // `createUsers()` is called without `minPasswordLength`:
+    class StrictAccount extends UserModel {
+      declare id: number
+
+      static override properties: ModelProperties = {
+        password: { minLength: 12 }
+      }
+    }
+    const ownMinApp = createTestApp({ models: { StrictAccount, Session } })
+    await ownMinApp.setup()
+    await createTestDatabase(ownMinApp)
+    try {
+      const strictUsers = createUsers(StrictAccount, {
+        adapter: ownMinApp.adapter,
+        secrets: ['cookie secret'],
+        session: { expiresAfter: '1h' }
+      })
+      await expect(
+        StrictAccount.query().insert({
+          username: 'short',
+          password: 'eleven11111'
+        })
+      ).rejects.toMatchObject({ status: 400 })
+      const created = await StrictAccount.query().insertAndFetch({
+        username: 'valid',
+        password: 'twelve123456'
+      })
+      await expect(
+        strictUsers.setPassword(created, 'eleven11111')
+      ).rejects.toMatchObject({ status: 400 })
+      await expect(
+        strictUsers.setPassword(created, 'twelve123456')
+      ).resolves.toBeUndefined()
+    } finally {
+      await destroyTestApp(ownMinApp)
+    }
+
+    // 4. A user model with its own lower `password: { minLength: 6 }` accepts a
+    // 6-character password through the password action when `minPasswordLength`
+    // is omitted, and surfaces its 400 validation error with the field path:
+    class ShortAccount extends UserModel {
+      declare id: number
+
+      static override properties: ModelProperties = {
+        password: { minLength: 6 }
+      }
+    }
+    const shortMinApp = createTestApp({ models: { ShortAccount, Session } })
+    await shortMinApp.setup()
+    await createTestDatabase(shortMinApp)
+    try {
+      const shortUsers = createUsers(ShortAccount, {
+        adapter: shortMinApp.adapter,
+        secrets: ['cookie secret'],
+        session: { expiresAfter: '1h' }
+      })
+      await ShortAccount.query().insert({
+        username: 'ada',
+        password: 'secret'
+      })
+      const api = createApi({
+        controllers: [
+          defineController({
+            path: 'account',
+            mixins: [shortUsers.defineActions()]
+          })
+        ],
+        users: shortUsers,
+        adapter: shortMinApp.adapter
+      })
+      const client = createClient(api.fetch)
+      expect(
+        (
+          await client.post('/account/login', {
+            username: 'ada',
+            password: 'secret'
+          })
+        ).status
+      ).toBe(200)
+      expect(
+        await client.post('/account/password', { password: 'five5' })
+      ).toMatchObject({
+        status: 400,
+        data: {
+          errors: {
+            password: [
+              {
+                message: 'must be at least 6 characters long',
+                keyword: 'too_small'
+              }
+            ]
+          }
+        }
+      })
+      expect(
+        (await client.post('/account/password', { password: 'six666' })).status
+      ).toBe(204)
+    } finally {
+      await destroyTestApp(shortMinApp)
     }
   })
 })

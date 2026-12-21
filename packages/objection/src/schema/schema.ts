@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { isObject } from '@ditojs/utils'
 import { convertSchema, getIssueMessage } from '@ditojs/schema'
 import type { ModelClass, Relation } from '../models/Model.ts'
+import { getMinPasswordLength } from '../users.ts'
 
 // Inserts apply `required` and the defaults, patches only validate the given
 // properties. Async `validate()` functions only run in async validation. Graphs
@@ -19,6 +20,21 @@ export function convertModel(
   { patch = false, async = false, graph = false }: ConvertOptions
 ) {
   const { jsonSchema, adapter } = modelClass
+  const minPasswordLength = getMinPasswordLength(adapter, modelClass)
+  const { passwordProperty } = modelClass.definition.options
+  const schemaInput =
+    minPasswordLength !== undefined && passwordProperty
+      ? {
+          ...jsonSchema,
+          properties: {
+            ...jsonSchema.properties,
+            [passwordProperty]: {
+              ...jsonSchema.properties[passwordProperty],
+              minLength: minPasswordLength
+            }
+          }
+        }
+      : jsonSchema
   const validate = modelClass.validate?.bind(modelClass)
   const options = {
     patch,
@@ -34,7 +50,7 @@ export function convertModel(
     context: { app: adapter.app, adapter, options: { patch, async, graph } }
   }
   const relations = graph ? Object.values(modelClass.getRelations()) : []
-  const schema = convertSchema(jsonSchema, options)
+  const schema = convertSchema(schemaInput, options)
   // Validate what the models hold, not what their getters compute: Zod reads
   // every property of the schema, also those of the prototype.
   return z.preprocess(
