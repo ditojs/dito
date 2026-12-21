@@ -13,7 +13,8 @@ import {
   createRequestContext,
   extendContext,
   getLayers,
-  resolveController
+  resolveController,
+  setControllerAdapter
 } from '@ditojs/server/internal'
 import {
   asArray,
@@ -259,26 +260,29 @@ export function createModelController(
 
   // Forms check through this action whether a save would be refused. It shows
   // when records change, so it needs the authorization of `get :id`:
-  return {
-    ...controller,
-    actions: actions.some(({ key }) => key === 'get :id')
-      ? ({
-          ...controllerActions,
-          [recordVersionKey]: {
-            authorize: (
-              authorizations['get :id'] ?? getSetting('get :id', 'authorize')
-            ),
-            async handler({ database, id, header }) {
-              if (!model.versionProperty) throw new HttpError(404)
-              header(
-                versionHeader,
-                formatVersion(await readVersion(model, database, id))
-              )
+  return setControllerAdapter(
+    {
+      ...controller,
+      actions: actions.some(({ key }) => key === 'get :id')
+        ? ({
+            ...controllerActions,
+            [recordVersionKey]: {
+              authorize: (
+                authorizations['get :id'] ?? getSetting('get :id', 'authorize')
+              ),
+              async handler({ database, id, header }) {
+                if (!model.versionProperty) throw new HttpError(404)
+                header(
+                  versionHeader,
+                  formatVersion(await readVersion(model, database, id))
+                )
+              }
             }
-          }
-        } satisfies Actions<ModelVariables>)
-      : controllerActions
-  }
+          } satisfies Actions<ModelVariables>)
+        : controllerActions
+    },
+    () => model.adapter
+  )
 }
 
 function createModelUploads(

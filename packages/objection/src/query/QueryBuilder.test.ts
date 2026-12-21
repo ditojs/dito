@@ -20,13 +20,15 @@ describe('QueryBuilder: write queries in other databases', () => {
     }
   }
 
-  createObjectionAdapter(
-    new Application({ config: { log: { silent: true } } }),
-    {
-      knex: { client: 'sqlite3', useNullAsDefault: true },
-      models: { Ingredient }
+  new Application({
+    config: { log: { silent: true } },
+    adapters: {
+      main: createObjectionAdapter({
+        knex: { client: 'sqlite3', useNullAsDefault: true },
+        models: { Ingredient }
+      })
     }
-  )
+  })
 
   it('preserves omits across clone() and omits range() results', async () => {
     const query = Ingredient.query().omit('secret')

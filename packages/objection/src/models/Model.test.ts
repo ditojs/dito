@@ -25,10 +25,12 @@ function createAdapter(
   models: Record<string, ModelClass>,
   knex: Knex.Config = { client: 'pg' }
 ) {
-  return createObjectionAdapter(
-    new Application({ config: { log: { silent: true } } }),
-    { knex, models }
-  )
+  const adapter = createObjectionAdapter({ knex, models })
+  new Application({
+    config: { log: { silent: true } },
+    adapters: { main: adapter }
+  })
+  return adapter
 }
 
 function toSQL(query: QueryBuilder) {
@@ -141,12 +143,13 @@ describe('Model#$is()', () => {
     }
   }
 
-  const adapter = createObjectionAdapter(
-    new Application({ config: { log: { silent: true } } }),
-    { models: { Entry, Membership } }
-  )
+  const adapter = createObjectionAdapter({ models: { Entry, Membership } })
+  const app = new Application({
+    config: { log: { silent: true } },
+    adapters: { main: adapter }
+  })
 
-  beforeAll(() => adapter.setupModels())
+  beforeAll(() => app.setup())
 
   it('compares instances by a custom id column', () => {
     const entry = Entry.fromJson({ code: 'a' })

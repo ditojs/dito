@@ -167,6 +167,13 @@ async function createHarness(
     ...allowedHttpOrigins
   ]
 
+  const adapter = createDrizzleAdapter({
+    models: { Book, Asset },
+    assets: { model: Asset },
+    deleteExpiredRecordsEvery: false,
+    database: relations => drizzle({ client, relations })
+  })
+
   const app = new Application({
     config: {
       log: { errors: false, silent: true },
@@ -192,21 +199,15 @@ async function createHarness(
           allowedImports
         }
       }
-    }
+    },
+    adapters: { main: adapter }
   })
-
-  const adapter = createDrizzleAdapter(app, {
-    models: { Book, Asset },
-    assets: { model: Asset },
-    deleteExpiredRecordsEvery: false,
-    createDatabase: relations => drizzle({ client, relations })
-  })
+  await app.setup()
 
   const hono = createHono()
   hono.route(
     '/',
     createApi({
-      adapter,
       onError: () => {},
       controllers: [
         defineModelController({

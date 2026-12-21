@@ -56,12 +56,15 @@ describe('Drizzle shapes', () => {
   beforeAll(async () => {
     client = await PGlite.create()
     await client.exec(ddl)
-    const app = new Application({ config: { log: false } })
-    await app.setup()
-    const adapter = createDrizzleAdapter(app, {
+    const adapter = createDrizzleAdapter({
       models: { Genre, Customer, Address, Order, OrderItem },
-      createDatabase: relations => drizzle({ client, relations })
+      database: relations => drizzle({ client, relations })
     })
+    const app = new Application({
+      config: { log: false },
+      adapters: { main: adapter }
+    })
+    await app.setup()
     db = adapter.db
     await db
       .insert(schema.genres)

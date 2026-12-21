@@ -1,6 +1,5 @@
 import { lt } from 'drizzle-orm'
 import type { PgTable } from 'drizzle-orm/pg-core'
-import type { Application } from '@ditojs/app'
 import type { DrizzleAdapter } from './adapter.ts'
 import { checkDuration, getDuration } from '@ditojs/app/internal'
 import type { AnyModel } from './types.ts'
@@ -26,7 +25,6 @@ export function validateExpiryOption(
 }
 
 export function createExpiredRecordsCleanup(
-  app: Application,
   getAdapter: () => DrizzleAdapter,
   {
     sessionModels,
@@ -37,30 +35,33 @@ export function createExpiredRecordsCleanup(
     assetsTable?: PgTable
     interval: number | false
   }
-): ExpiredRecordsCleanup {
+): ExpiredRecordsCleanup & { start(): void; stop(): Promise<void> } {
   let timer: NodeJS.Timeout | undefined
   let running: Promise<void> | undefined
-  app.on('after:start', () => {
+
+  function start() {
     clearInterval(timer)
     timer = undefined
     if (interval !== false) {
       // Nobody awaits the timer, so we emit its errors:
       timer = setInterval(() => {
         if (running) return
-        running = getAdapter()
+        const adapter = getAdapter()
+        running = adapter
           .deleteExpiredRecords()
-          .catch(error => app.emit('error', error))
+          .catch(error => adapter.app.emit('error', error))
           .finally(() => {
             running = undefined
           })
       }, interval).unref()
     }
-  })
-  app.on('before:stop', async () => {
+  }
+
+  async function stop() {
     clearInterval(timer)
     timer = undefined
     await running
-  })
+  }
 
   async function deleteExpiredRecords() {
     // Delete the records of each source on its own, so that one failing
@@ -88,5 +89,5 @@ export function createExpiredRecordsCleanup(
     }
   }
 
-  return { deleteExpiredRecords }
+  return { deleteExpiredRecords, start, stop }
 }

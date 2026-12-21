@@ -90,7 +90,7 @@ describe('lists of model controllers', () => {
     path: string,
     definition: Partial<ModelControllerDefinition> = {}
   ) {
-    const request = createRequest(app, [
+    const request = createRequest([
       defineModelController({
         model: Book,
         path: 'books',
@@ -239,7 +239,6 @@ describe('lists of model controllers', () => {
 
     it('gives `where` the context of the request', async () => {
       const request = createRequest(
-        app,
         [
           defineModelController({
             model: Book,
@@ -293,7 +292,7 @@ describe('lists of model controllers', () => {
       }
       app.adapter.addModel(Novel)
       let query: QueryBuilder<Novel> | undefined
-      const request = createRequest(app, [
+      const request = createRequest([
         defineModelController({
           model: Novel,
           path: 'novels',
@@ -380,7 +379,6 @@ describe('lists of model controllers', () => {
 
   it('passes the context of the request to `find`', async () => {
     const request = createRequest(
-      app,
       [
         defineModelController({
           model: Book,

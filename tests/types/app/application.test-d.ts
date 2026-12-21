@@ -1,6 +1,6 @@
 import { assertType, expectTypeOf, describe, it } from 'vitest'
 import {
-  type Application,
+  Application,
   type ApplicationConfig,
   type Services,
   type Storage,
@@ -11,10 +11,18 @@ import {
   type CredentialModel,
   type Model,
   type ModelAsset,
+  type ObjectionAdapter,
   type UserModel
 } from '@ditojs/objection'
 import type { Logger } from '@ditojs/server'
 import type { adapter, app } from './fixtures.ts'
+
+declare module '@ditojs/app' {
+  interface ApplicationAdapters {
+    main: typeof adapter
+    legacy: ObjectionAdapter
+  }
+}
 
 describe('Application', () => {
   it('models property exists', () => {
@@ -91,5 +99,33 @@ describe('Application', () => {
 describe('Application logger', () => {
   it('is a logger of `createHono()`', () => {
     expectTypeOf<Application['logger']>().toExtend<Logger>()
+  })
+})
+
+describe('ApplicationAdapters — typed adapter registry', () => {
+  it('types app.adapters via module augmentation and checks constructor adapters', () => {
+    const application = {} as Application
+    expectTypeOf(application.adapters.main).toEqualTypeOf<typeof adapter>()
+    expectTypeOf(application.adapters.main.models).toHaveProperty('Item')
+    expectTypeOf(application.adapters.legacy).toEqualTypeOf<ObjectionAdapter>()
+    // @ts-expect-error: Unknown adapter key.
+    void application.adapters.unknown
+
+    assertType<Application>(
+      new Application({
+        adapters: {
+          main: {} as typeof adapter,
+          legacy: {} as ObjectionAdapter
+        }
+      })
+    )
+    assertType<Application>(
+      new Application({
+        adapters: {
+          // @ts-expect-error: Adapter values must satisfy AppAdapter.
+          bad: 'not-an-adapter'
+        }
+      })
+    )
   })
 })

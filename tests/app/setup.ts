@@ -22,11 +22,14 @@ export function createTestApp({
   config,
   ...options
 }: TestAppOptions = {}): TestApp {
-  const app = new Application({ config: { log: { silent: true }, ...config } })
-  const adapter = createObjectionAdapter(app, {
+  const adapter = createObjectionAdapter({
     knex: createTestKnex(),
     models: models ?? {},
     ...options
+  })
+  const app = new Application({
+    config: { log: { silent: true }, ...config },
+    adapters: { main: adapter }
   })
   return Object.assign(app, { adapter })
 }

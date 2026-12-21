@@ -13,7 +13,7 @@ export async function recountAssets(app: Application, ...args: string[]) {
   const missingByKey = new Map<string, AppRecountResult['missing'][number]>()
   const lostByKey = new Map<string, AppRecountResult['lost'][number]>()
 
-  for (const adapter of adapters) {
+  for (const [, adapter] of adapters) {
     if (!adapter.recountAssets) continue
     const { changed, missing, lost } = await adapter.recountAssets({ dryRun })
     for (const entry of changed) {

@@ -3,7 +3,6 @@
 import type { PGlite } from '@electric-sql/pglite'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
-import type { Application } from '@ditojs/app'
 import { createUsers } from '@ditojs/auth'
 import { createDrizzleAdapter } from '../adapter.ts'
 import { defineModelController } from '../controller.ts'
@@ -218,8 +217,8 @@ defineModel({
   validate: ({ nope }) => nope
 })
 
-export async function checkAdapterDatabase(app: Application, client: PGlite) {
-  const adapter = createDrizzleAdapter(app, {
+export async function checkAdapterDatabase(client: PGlite) {
+  const adapter = createDrizzleAdapter({
     models: {
       Book,
       Edition,
@@ -230,7 +229,7 @@ export async function checkAdapterDatabase(app: Application, client: PGlite) {
       Address,
       Customer
     },
-    createDatabase: relations => drizzle({ client, relations })
+    database: relations => drizzle({ client, relations })
   })
 
   const book = await adapter.db.query.books.findFirst({
@@ -267,13 +266,12 @@ export async function checkAdapterDatabase(app: Application, client: PGlite) {
 }
 
 // `createUsers()` takes Drizzle models, and their users are their rows:
-export function checkUsers(app: Application, client: PGlite) {
-  const adapter = createDrizzleAdapter(app, {
+export function checkUsers(client: PGlite) {
+  createDrizzleAdapter({
     models: { Customer },
-    createDatabase: relations => drizzle({ client, relations })
+    database: relations => drizzle({ client, relations })
   })
   return createUsers(Customer, {
-    adapter,
     secrets: ['secret'],
     session: { model: Customer, expiresAfter: '1h' },
     usernameColumn: 'email',

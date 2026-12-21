@@ -1,7 +1,6 @@
 import { PGlite } from '@electric-sql/pglite'
 import { sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
-import { Application } from '@ditojs/app'
 import { createDrizzleAdapter } from './adapter.ts'
 import { findMany } from './loader.ts'
 import { defineModel } from './model.ts'
@@ -17,17 +16,10 @@ import {
 import type { AnyModel, Row } from './types.ts'
 
 describe('Drizzle models', () => {
-  let app: Application
-
-  beforeAll(async () => {
-    app = new Application({ config: { log: false } })
-    await app.setup()
-  })
-
   const setup = (models: Record<string, AnyModel>, client?: PGlite) =>
-    createDrizzleAdapter(app, {
+    createDrizzleAdapter({
       models,
-      createDatabase: relations => drizzle({ client, relations })
+      database: relations => drizzle({ client, relations })
     })
 
   it('refuses tables without one primary key', () => {

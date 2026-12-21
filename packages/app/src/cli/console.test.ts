@@ -82,17 +82,14 @@ afterEach(async () => {
   await fs.rm(dir, { recursive: true, force: true })
 })
 
-async function createApp(adapters: AppAdapter[]) {
-  const { registerAdapter } = await import('../adapters.ts')
+function createApp(adapters: Record<string, AppAdapter>) {
   app = new Application({
     config: {
       log: { silent: true },
       logger: { prettyPrint: false, level: 'silent' }
-    }
+    },
+    adapters
   })
-  for (const adapter of adapters) {
-    registerAdapter(app, adapter)
-  }
   vi.spyOn(app, 'start')
   vi.spyOn(app, 'stop')
   return app
@@ -129,19 +126,16 @@ const Order = { kind: 'Order' }
 
 describe('startConsole()', () => {
   it('starts a single-adapter REPL with app, adapter, globals, and models', async () => {
-    const fakeAdapter = { name: 'fake-objection' }
     const objectionLib = { Model: {} }
-    const appInstance = await createApp([
-      {
-        name: 'objection',
-        adapter: fakeAdapter,
-        models: { Book, Author },
-        getConsoleContext: () => ({
-          globals: { objection: objectionLib },
-          examples: [` user = User.where({ lastName: 'Doe' }).first()`]
-        })
-      }
-    ])
+    const fakeAdapter = {
+      name: 'fake-objection',
+      models: { Book, Author },
+      getConsoleContext: () => ({
+        globals: { objection: objectionLib },
+        examples: [` user = User.where({ lastName: 'Doe' }).first()`]
+      })
+    }
+    const appInstance = createApp({ objection: fakeAdapter })
     const { server } = await startConsole(appInstance)
     expect(server.context).toEqual({
       app: appInstance,
@@ -164,31 +158,28 @@ describe('startConsole()', () => {
   })
 
   it('starts a multi-adapter REPL with adapters global, omits colliding models, and supports --adapter', async () => {
-    const objAdapter = { id: 'obj' }
-    const drzAdapter = { id: 'drz' }
     const fakeDb = { isDb: true }
     const objectionLib = { isObj: true }
-    const adapters: AppAdapter[] = [
-      {
-        name: 'objection',
-        adapter: objAdapter,
-        models: { Book, Author },
-        getConsoleContext: () => ({
-          globals: { objection: objectionLib },
-          examples: [` Book.query()`]
-        })
-      },
-      {
-        name: 'drizzle',
-        adapter: drzAdapter,
-        models: { Book: DrizzleBook, Order },
-        getConsoleContext: () => ({
-          globals: { db: fakeDb },
-          examples: [` db.select().from(Order.table)`]
-        })
-      }
-    ]
-    const appInstance = await createApp(adapters)
+    const objAdapter = {
+      id: 'obj',
+      models: { Book, Author },
+      getConsoleContext: () => ({
+        globals: { objection: objectionLib },
+        examples: [` Book.query()`]
+      })
+    }
+    const drzAdapter = {
+      id: 'drz',
+      models: { Book: DrizzleBook, Order },
+      getConsoleContext: () => ({
+        globals: { db: fakeDb },
+        examples: [` db.select().from(Order.table)`]
+      })
+    }
+    const appInstance = createApp({
+      objection: objAdapter,
+      drizzle: drzAdapter
+    })
     const { server } = await startConsole(appInstance)
     expect(server.context).toEqual({
       app: appInstance,
@@ -211,22 +202,20 @@ describe('startConsole()', () => {
   })
 
   it('scopes a multi-adapter REPL to one adapter with --adapter=<name>', async () => {
-    const objAdapter = { id: 'obj' }
-    const drzAdapter = { id: 'drz' }
     const fakeDb = { isDb: true }
-    const appInstance = await createApp([
-      {
-        name: 'objection',
-        adapter: objAdapter,
-        models: { Book }
-      },
-      {
-        name: 'drizzle',
-        adapter: drzAdapter,
-        models: { Book: DrizzleBook, Order },
-        getConsoleContext: () => ({ globals: { db: fakeDb } })
-      }
-    ])
+    const objAdapter = {
+      id: 'obj',
+      models: { Book }
+    }
+    const drzAdapter = {
+      id: 'drz',
+      models: { Book: DrizzleBook, Order },
+      getConsoleContext: () => ({ globals: { db: fakeDb } })
+    }
+    const appInstance = createApp({
+      objection: objAdapter,
+      drizzle: drzAdapter
+    })
     const { server } = await startConsole(appInstance, '--adapter=drizzle')
     expect(server.context).toEqual({
       app: appInstance,
@@ -238,7 +227,7 @@ describe('startConsole()', () => {
   })
 
   it('only starts once and returns the existing server', async () => {
-    const appInstance = await createApp([{ name: 'drizzle', models: { Book } }])
+    const appInstance = createApp({ drizzle: { models: { Book } } })
     const { server, startConsole: start } = await startConsole(appInstance)
     expect(await start(appInstance)).toBe(server)
     expect(servers).toHaveLength(1)
@@ -246,7 +235,7 @@ describe('startConsole()', () => {
   })
 
   it('does not display usage when quiet and omits models section without models', async () => {
-    const appInstance = await createApp([{ name: 'drizzle', models: {} }])
+    const appInstance = createApp({ drizzle: { models: {} } })
     const { server } = await startConsole(appInstance, {
       quiet: true,
       prompt: 'library > '
@@ -265,9 +254,7 @@ describe('startConsole()', () => {
         path.join(dir, '.console_history'),
         'one\n\n  \ntwo\nthree'
       )
-      const appInstance = await createApp([
-        { name: 'drizzle', models: { Book } }
-      ])
+      const appInstance = createApp({ drizzle: { models: { Book } } })
       const { server, promise } = await startConsole(appInstance, {
         quiet: true,
         historySize: 2
@@ -283,7 +270,7 @@ describe('startConsole()', () => {
     })
 
     it('reports missing history file, saves empty history if missing, and logs exit errors', async () => {
-      const appInstance = await createApp([{ name: 'drizzle', models: {} }])
+      const appInstance = createApp({ drizzle: { models: {} } })
       vi.mocked(appInstance.stop).mockRejectedValue(new Error('Cannot stop'))
       const { server, promise } = await startConsole(appInstance)
       expect(output[0]).toContain(
@@ -302,9 +289,7 @@ describe('startConsole()', () => {
 
   describe('eval', () => {
     it('handles sync values, errors, resolved promises, context replacement, and rejections', async () => {
-      const appInstance = await createApp([
-        { name: 'drizzle', models: { Book } }
-      ])
+      const appInstance = createApp({ drizzle: { models: { Book } } })
       const { server } = await startConsole(appInstance, { quiet: true })
       expect(await evaluate(server, '1 + 2')).toBe(3)
       await expect(evaluate(server, 'missing.value')).rejects.toThrow(
@@ -328,16 +313,14 @@ describe('startConsole()', () => {
 
     it('falls back to AppAdapter on colliding globals', async () => {
       const first: AppAdapter = {
-        name: 'one',
         models: {},
         getConsoleContext: () => ({ globals: { shared: 1 } })
       }
       const second: AppAdapter = {
-        name: 'two',
         models: {},
         getConsoleContext: () => ({ globals: { shared: 2 } })
       }
-      const appInstance = await createApp([first, second])
+      const appInstance = createApp({ one: first, two: second })
       const { server } = await startConsole(appInstance, { quiet: true })
       expect(server.context).toEqual({
         app: appInstance,
@@ -347,7 +330,7 @@ describe('startConsole()', () => {
     })
 
     it('resets state when app.start() fails', async () => {
-      const failingApp = await createApp([{ name: 'drizzle', models: {} }])
+      const failingApp = createApp({ drizzle: { models: {} } })
       vi.mocked(failingApp.start).mockRejectedValueOnce(
         new Error('Boot failed')
       )

@@ -34,7 +34,6 @@ import {
   getAllAssetReferences,
   getDuration,
   isUnverifiedImport,
-  registerAdapter,
   resolveFileUrl,
   subtractDuration,
   type AppAdapter
@@ -176,25 +175,26 @@ export interface ObjectionAdapterOptions<$Models extends Models = Models> {
   deleteExpiredRecordsEvery?: string | number | false
 }
 
-// The `adapter` of `createApi()` and `createUsers()` for the models of `app`,
-// with their knex, formats and asset records. `database` is its knex, or the
-// transaction in transacted actions, for `Model.query(database)`.
+// The Objection adapter for an application's models, with their knex, formats
+// and asset records. `database` is its knex, or the transaction in transacted
+// actions, for `Model.query(database)`.
 export function createObjectionAdapter<$Models extends Models = Models>(
-  app: Application,
   options?: ObjectionAdapterOptions<$Models>
 ) {
-  return new ObjectionAdapter<$Models>(app, options)
+  return new ObjectionAdapter<$Models>(options)
 }
 
 export class ObjectionAdapter<$Models extends Models = Models>
-  implements Adapter, UsersAdapter
+  implements Adapter, UsersAdapter<Shape | string>, AppAdapter
 {
+  #app?: Application
   #deleteExpiredRecordsInterval?: NodeJS.Timeout
+  #expiryInterval: number | false
   #assetModel?: ModelClass
   #hasAssetsOption = false
-  #appAdapter: AppAdapter
+  #logOption: NonNullable<ObjectionAdapterOptions['log']>
+  #transactions = new WeakSet<object>()
 
-  declare app: Application
   declare knex: Knex.Knex
   declare models: $Models
   // The options of the adapter, those of the assets with their defaults:
@@ -206,25 +206,22 @@ export class ObjectionAdapter<$Models extends Models = Models>
     >
   }
 
-  constructor(
-    app: Application,
-    {
-      knex,
-      models,
-      formats = {},
-      log = {},
-      assets,
-      deleteExpiredRecordsEvery = '1h'
-    }: ObjectionAdapterOptions<$Models> = {}
-  ) {
-    this.app = app
+  constructor({
+    knex,
+    models,
+    formats = {},
+    log = {},
+    assets,
+    deleteExpiredRecordsEvery = '1h'
+  }: ObjectionAdapterOptions<$Models> = {}) {
     const { model: assetModel, ...assetConfig } = assets ?? {}
     this.#assetModel = assetModel
     this.#hasAssetsOption = assets !== undefined
+    this.#logOption = log
     this.config = {
       knex,
       formats,
-      log: app.config.log.silent ? {} : log,
+      log,
       assets: assignDeeply({}, defaultAssetOptions, assetConfig)
     }
     // Fail loudly on unknown or invalid asset options, as falling back to the
@@ -245,7 +242,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
         }, or \`false\` to keep the assets.`
       })
     }
-    const interval = checkDuration(
+    this.#expiryInterval = checkDuration(
       'deleteExpiredRecordsEvery',
       deleteExpiredRecordsEvery,
       {
@@ -268,69 +265,103 @@ export class ObjectionAdapter<$Models extends Models = Models>
         throw missingAssetModelError()
       }
     }
-    // The application sets up and runs its adapter along with itself:
-    app.on('after:setup', () => this.setupModels())
-    app.on('after:start', () => {
-      if (interval !== false) {
-        // Nobody awaits the timer, so we emit its errors:
-        this.#deleteExpiredRecordsInterval = setInterval(
-          () =>
-            this.deleteExpiredRecords().catch(error =>
-              app.emit('error', error)
-            ),
-          interval
-        ).unref()
-      }
-    })
-    app.on('before:stop', () => {
-      clearInterval(this.#deleteExpiredRecordsInterval)
-    })
-    this.#appAdapter = {
-      name: 'objection',
-      adapter: this,
-      get models() {
-        return adapter.models
-      },
-      getTableName: modelName => {
-        const tableName = this.models[modelName]?.tableName ?? modelName
-        return this.config.knex?.normalizeDbNames
-          ? this.normalizeIdentifier(tableName)
-          : tableName
-      },
-      getAssetConfig: options => this.getAssetConfig(options),
-      getAssetReferences: options => this.getAssetReferences(options),
-      recountAssets: options => this.recountAssets(options),
-      deleteExpiredRecords: () => this.deleteExpiredRecords(),
-      getAssetKeys: async () => {
-        const AssetModel = this.#getAssetModel()
-        if (!AssetModel) return null
-        const assets = await AssetModel.query().select('key')
-        return assets.map((asset: DitoModel) => asset.key)
-      },
-      seedModel: async (modelName, data) => {
-        const modelClass = this.models[modelName]
-        await modelClass.truncate({ cascade: true })
-        return modelClass.insertGraph(data as any, seedGraphOptions)
-      },
-      getConsoleContext: () => ({
-        globals: { objection },
-        examples: [
-          ` user = User.where({ lastName: 'Doe' }).first()`,
-          ` user.$patch({ firstName: 'Joe' })`,
-          ` user.$comments.insert({ ... })`
-        ]
-      }),
-      commands: {
-        'db:migrate': () => migrate(this.knex),
-        'db:rollback': () => rollback(this.knex),
-        'db:reset': () => reset(this.knex),
-        'db:unlock': () => unlock(this.knex),
-        'db:create_migration': (_app, name, ...modelNames) =>
-          createMigration(this, name, ...modelNames)
-      }
+  }
+
+  get app(): Application {
+    if (!this.#app) {
+      throw new Error(
+        'Unable to use the adapter before it is passed to an Application.'
+      )
     }
-    const adapter = this
-    registerAdapter(app, this.#appAdapter)
+    return this.#app
+  }
+
+  /** @internal */
+  attach(app: Application) {
+    if (this.#app) {
+      throw new Error(
+        'Unable to attach an adapter to more than one Application.'
+      )
+    }
+    this.#app = app
+    this.config.log = app.config.log.silent ? {} : this.#logOption
+    if (this.config.log.sql && Boolean(this.knex)) {
+      this.setupKnexLogging()
+    }
+    app.fixModuleClassNames(this.models)
+    this.logModels(Object.values(this.models))
+  }
+
+  /** @internal */
+  setup() {
+    return this.setupModels()
+  }
+
+  /** @internal */
+  start() {
+    clearInterval(this.#deleteExpiredRecordsInterval)
+    this.#deleteExpiredRecordsInterval = undefined
+    if (this.#expiryInterval !== false) {
+      // Nobody awaits the timer, so we emit its errors:
+      this.#deleteExpiredRecordsInterval = setInterval(
+        () =>
+          this.deleteExpiredRecords().catch(error =>
+            this.app.emit('error', error)
+          ),
+        this.#expiryInterval
+      ).unref()
+    }
+  }
+
+  /** @internal */
+  stop() {
+    clearInterval(this.#deleteExpiredRecordsInterval)
+    this.#deleteExpiredRecordsInterval = undefined
+  }
+
+  /** @internal */
+  getTableName(modelName: string) {
+    const tableName = this.models[modelName]?.tableName ?? modelName
+    return this.config.knex?.normalizeDbNames
+      ? this.normalizeIdentifier(tableName)
+      : tableName
+  }
+
+  /** @internal */
+  async getAssetKeys() {
+    const AssetModel = this.#getAssetModel()
+    if (!AssetModel) return null
+    const assets = await AssetModel.query().select('key')
+    return assets.map((asset: DitoModel) => asset.key)
+  }
+
+  /** @internal */
+  async seedModel(modelName: string, data: unknown) {
+    const modelClass = this.models[modelName]
+    await modelClass.truncate({ cascade: true })
+    return modelClass.insertGraph(data as any, seedGraphOptions)
+  }
+
+  /** @internal */
+  getConsoleContext() {
+    return {
+      globals: { objection },
+      examples: [
+        ` user = User.where({ lastName: 'Doe' }).first()`,
+        ` user.$patch({ firstName: 'Joe' })`,
+        ` user.$comments.insert({ ... })`
+      ]
+    }
+  }
+
+  /** @internal */
+  commands: AppAdapter['commands'] = {
+    'db:migrate': () => migrate(this.knex),
+    'db:rollback': () => rollback(this.knex),
+    'db:reset': () => reset(this.knex),
+    'db:unlock': () => unlock(this.knex),
+    'db:create_migration': (_app, name, ...modelNames) =>
+      createMigration(this, name, ...modelNames)
   }
 
   connect: Adapter['connect'] = () => this.knex
@@ -340,6 +371,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
     const { database, session, logger } = c.var
     try {
       return await this.knex.transaction(transaction => {
+        this.#transactions.add(transaction)
         c.set('database', transaction)
         // Models and services read `app.requestLocals.transaction`:
         return app.requestStorage.run(
@@ -386,7 +418,13 @@ export class ObjectionAdapter<$Models extends Models = Models>
     model,
     find,
     columns
-  ) => createUserSource(this, model, find, columns)
+  ) =>
+    createUserSource(this, model, find, columns, () => {
+      const transaction = this.#app?.requestLocals.transaction
+      return transaction && this.#transactions.has(transaction)
+        ? transaction
+        : undefined
+    })
 
   createCredentials: UsersAdapter['createCredentials'] = (
     model,
@@ -410,7 +448,9 @@ export class ObjectionAdapter<$Models extends Models = Models>
   }
 
   addModels(models: Models | ModelClass[]) {
-    this.app.fixModuleClassNames(models)
+    if (this.#app) {
+      this.#app.fixModuleClassNames(models)
+    }
     models = Object.values(models)
     const registry: Models = this.models
     // First, add all models to the application, so that they can be referenced
@@ -427,7 +467,9 @@ export class ObjectionAdapter<$Models extends Models = Models>
     for (const modelClass of models) {
       modelClass.configure(this)
     }
-    this.logModels(models)
+    if (this.#app) {
+      this.logModels(models)
+    }
   }
 
   async setupModels() {
@@ -546,7 +588,6 @@ export class ObjectionAdapter<$Models extends Models = Models>
   }
 
   setupKnex() {
-    const { log } = this.config
     let { knex } = this.config
     if (knex?.client) {
       const snakeCaseOptions =
@@ -564,9 +605,6 @@ export class ObjectionAdapter<$Models extends Models = Models>
         // Clients without own drivers fall back to knex's:
         client: drivers[knex.client as keyof typeof drivers] ?? knex.client
       })
-      if (log.sql) {
-        this.setupKnexLogging()
-      }
     }
   }
 
@@ -1014,7 +1052,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
         const referencesByKey = groupBy(
           (await getAllAssetReferences(this.app, {
             transaction: trx,
-            adapter: this.#appAdapter
+            adapter: this
           })) as AssetReference[],
           'key'
         )
@@ -1031,7 +1069,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
         // skipping keys already tracked by another adapter's asset table:
         const assetKeys = new Set(assets.map(asset => asset.key))
         const otherAssetKeys = await getAllAssetKeys(this.app, {
-          exclude: this.#appAdapter
+          exclude: this
         })
         const storedKeysByStorage: Record<string, Set<string>> = {}
         for (const [key, references] of Object.entries(referencesByKey)) {
@@ -1122,7 +1160,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
             (await getAllAssetReferences(this.app, {
               keys: orphanedAssets.map((asset: DitoModel) => asset.key),
               transaction: trx,
-              adapter: this.#appAdapter
+              adapter: this
             })) as AssetReference[],
             'key'
           )

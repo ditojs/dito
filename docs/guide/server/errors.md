@@ -10,7 +10,7 @@ error as JSON:
 The errors of `@ditojs/app` extend `ResponseError`, which carries the status and
 the data to send. The [Errors API](../../api/server/errors.md) lists all error
 classes. `@ditojs/server` turns them into the responses of an API, and the
-adapter of `createObjectionAdapter(app)` the errors of the database. Controllers
+adapter of `createObjectionAdapter()` the errors of the database. Controllers
 can also throw the `HttpError` of `@ditojs/server`, see
 [Controllers](controllers.md#errors).
 
@@ -164,7 +164,6 @@ logger, pass its `logError()`:
 ```js
 createApi({
   controllers,
-  adapter,
   onError: ({ error }) => app.logError(error)
 })
 ```

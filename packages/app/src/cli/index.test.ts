@@ -2,7 +2,6 @@ import { vi, type MockInstance } from 'vitest'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
 import { Application } from '../app/Application.ts'
 import * as db from './db/index.ts'
@@ -22,7 +21,6 @@ vi.mock('./console.ts', () => ({
 }))
 
 const appModuleUrl = JSON.stringify('@ditojs/app')
-const adaptersModuleUrl = JSON.stringify('@ditojs/app/internal')
 
 let dir: string
 let argv: string[]
@@ -52,15 +50,19 @@ async function writeModule(filename: string, code: string) {
   return file
 }
 
-function writeAppModule(filename = 'app.mjs', body = '') {
+function writeAppModule(
+  filename = 'app.mjs',
+  { adapters, setup = '' }: { adapters?: string; setup?: string } = {}
+) {
+  const options = adapters
+    ? `{ config: { log: false }, adapters: ${adapters} }`
+    : '{ config: { log: false } }'
   return writeModule(
     filename,
     `
       import { Application } from ${appModuleUrl}
-      import { registerAdapter } from ${adaptersModuleUrl}
-      const app = new Application({ config: { log: false } })
-      ${body}
-      export default app
+      ${setup}
+      export default new Application(${options})
     `
   )
 }
@@ -130,11 +132,9 @@ describe('dito cli', () => {
     const calls: string[] = []
     ;(globalThis as any).__cliCalls = calls
     try {
-      const file = await writeAppModule(
-        'app-adapter-cmd.mjs',
-        `
-          registerAdapter(app, {
-            name: 'objection',
+      const file = await writeAppModule('app-adapter-cmd.mjs', {
+        adapters: `{
+          objection: {
             models: {},
             commands: {
               'db:migrate': async (_app, ...args) => {
@@ -146,9 +146,8 @@ describe('dito cli', () => {
                 return true
               }
             }
-          })
-          registerAdapter(app, {
-            name: 'drizzle',
+          },
+          drizzle: {
             models: {},
             commands: {
               'db:custom_task': async () => {
@@ -156,9 +155,9 @@ describe('dito cli', () => {
                 return true
               }
             }
-          })
-        `
-      )
+          }
+        }`
+      })
       // Unique adapter command works without --adapter:
       await run('db:migrate', file, 'arg1')
       expect(errors).toEqual([])
@@ -189,10 +188,9 @@ describe('dito cli', () => {
   })
 
   it('silences the app while importing it and restores DITO_SILENT', async () => {
-    const file = await writeAppModule(
-      'app-silent.mjs',
-      `globalThis.__seenSilent = process.env.DITO_SILENT`
-    )
+    const file = await writeAppModule('app-silent.mjs', {
+      setup: 'globalThis.__seenSilent = process.env.DITO_SILENT'
+    })
     const silent = process.env.DITO_SILENT
     process.env.DITO_SILENT = 'false'
     try {
@@ -228,10 +226,9 @@ describe('dito cli', () => {
     expect(exit).toHaveBeenCalledWith(1)
 
     errors.length = 0
-    const file = await writeAppModule(
-      'app-unknown.mjs',
-      `registerAdapter(app, { name: 'objection', models: {} })`
-    )
+    const file = await writeAppModule('app-unknown.mjs', {
+      adapters: '{ objection: { models: {} } }'
+    })
     await run('library:list', file)
     expect(errors[0]).toMatch(/^Error: Unknown command: library:list/)
     expect(exit).toHaveBeenCalledWith(1)
@@ -292,10 +289,9 @@ describe('dito cli', () => {
   })
 
   it('executes when run directly as a script', async () => {
-    const file = await writeAppModule(
-      'app-direct.mjs',
-      `registerAdapter(app, { name: 'objection', models: {} })`
-    )
+    const file = await writeAppModule('app-direct.mjs', {
+      adapters: '{ objection: { models: {} } }'
+    })
     process.argv = [
       'node',
       path.join(import.meta.dirname, 'index.ts'),

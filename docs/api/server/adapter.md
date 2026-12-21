@@ -14,7 +14,7 @@ and the [`UsersAdapter`](auth.md#usersadapter) of `createUsers()`, see
 ## createObjectionAdapter()
 
 ```js
-const adapter = createObjectionAdapter(app, {
+const adapter = createObjectionAdapter({
   knex,
   models,
   formats,
@@ -24,14 +24,15 @@ const adapter = createObjectionAdapter(app, {
 })
 ```
 
-Creates the adapter of `app`, sets up its Knex instance and adds its models.
-Create it before the application is set up: it listens to the events of `app`,
-see [Lifecycle](#lifecycle). Nothing connects to the database until the models
-are set up. All options are optional.
+Creates the adapter, sets up its Knex instance and adds its models. Pass it to
+`new Application({ adapters: { ... } })` to attach it to the application and
+hook into its [lifecycle](#lifecycle). Nothing connects to the database until
+the models are set up. All options are optional.
 
 ```js
 // src/server/app.js
-export const adapter = createObjectionAdapter(app, { knex: config.knex, models })
+export const adapter = createObjectionAdapter({ knex: config.knex, models })
+const app = new Application({ config, adapters: { main: adapter } })
 ```
 
 See [Application](../../guide/server/application.md) for the whole file.
@@ -57,7 +58,7 @@ valid, so that mistakes don't delete files that the app means to keep.
 ### log
 
 ```js
-createObjectionAdapter(app, {
+createObjectionAdapter({
   log: { sql: true, schema: ['Book'], errors: { sql: true } }
 })
 ```
@@ -73,18 +74,19 @@ createObjectionAdapter(app, {
 
 | Name     | Type                           | Description                                                                                                                 |
 | -------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `app`    | `Application`                  | The application.                                                                                                            |
+| `app`    | `Application`                  | The application the adapter is attached to.                                                                                 |
 | `knex`   | `Knex`                         | The Knex instance. Only set when `knex.client` is.                                                                          |
 | `models` | `Record<string, Class<Model>>` | Model classes by class name.                                                                                                |
 | `config` | `object`                       | The option `knex` as passed, and `formats`, `log` and `assets` with their defaults, which `assets` holds both durations of. |
 
 ## Lifecycle
 
-The adapter listens to the events of the application:
+When passed in `new Application({ adapters })`, the adapter attaches to the
+application and participates in its lifecycle:
 
-| Event           | The adapter                                                                                                                                                                                      |
+| Step / Event    | The adapter                                                                                                                                                                                      |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `'after:setup'` | Sets up the models, see [`setupModels()`](#setupmodels). `app.setup()` emits it after the storages and the services.                                                                             |
+| `app.setup()`   | Sets up the models, see [`setupModels()`](#setupmodels), after storages and services and before `'after:setup'` is emitted.                                                                      |
 | `'after:start'` | Starts the timer of [`deleteExpiredRecords()`](#deleteexpiredrecords), unless `deleteExpiredRecordsEvery` is `false`. The errors of its runs are emitted as `'error'` events of the application. |
 | `'before:stop'` | Stops the timer.                                                                                                                                                                                 |
 
@@ -126,7 +128,7 @@ await adapter.setupModels()
 For each model not yet initialized, converts its validation schema, which
 throws for invalid schemas, calls [`setup()`](model.md#static-setup), awaits
 [`initialize()`](model.md#static-initialize) and sets `isInitialized`. Called
-on `'after:setup'`.
+during [`app.setup()`](application.md#setup).
 
 ### getModel()
 
@@ -408,15 +410,15 @@ the types.
 console across all adapters registered on the application:
 
 ```sh
-dito <command> <app-module> [--adapter=<name>] [...args]
+dito <command> <app-module> [--adapter=<key>] [...args]
 ```
 
 `<app-module>` is the path of a module whose default export is the
 `Application` instance (or a function returning one, synchronously or as a
-promise) with its adapter(s) registered when the module is imported. The module
-is imported with logging silenced. Pass `--adapter=<name>` (e.g.
-`--adapter=objection` or `--adapter=drizzle`) to scope any command or console
-session to one adapter when multiple adapters are registered.
+promise) with its `adapters` configured. The module is imported with logging
+silenced. Pass `--adapter=<key>` (matching a key in `app.adapters`, e.g.
+`--adapter=main` or `--adapter=legacy`) to scope any command or console session
+to one adapter when multiple adapters are configured.
 
 `@ditojs/objection` registers the Knex migration commands (`db:migrate`,
 `db:rollback`, `db:reset`, `db:unlock`, `db:create_migration`) on the
@@ -478,7 +480,7 @@ truncated (with `cascade`, so on PostgreSQL also the tables that reference it),
 and the data inserted as graphs, related models with ids too. A `.js` or `.ts`
 file can instead export a function `(models, adapter) => ...`, which returns
 the created records and truncates nothing; with multiple adapters, function
-seeds that don't match a model name require `--adapter=<name>`. Seeds run in
+seeds that don't match a model name require `--adapter=<key>`. Seeds run in
 the order of their models, seeds without a model last. A failing seed is
 logged, the next one runs, and the command exits with `1` at the end:
 
@@ -523,7 +525,7 @@ dito db:list_asset_config ./src/server/app.js Book Author
 
 Prints [`adapter.getAssetConfig()`](#getassetconfig) for the given
 models, or all models across all adapters without arguments, with database
-names. Pass `--adapter=<name>` when a model name exists in multiple adapters.
+names. Pass `--adapter=<key>` when a model name exists in multiple adapters.
 
 #### db:find_orphaned_files
 
@@ -543,12 +545,12 @@ dito console ./src/server/app.js
 ```
 
 Starts the application and a REPL. With a single adapter (or when scoped with
-`--adapter=<name>`), its context holds `app`, `adapter`, the adapter's globals
+`--adapter=<key>`), its context holds `app`, `adapter`, the adapter's globals
 (`objection` for Objection, `db` for Drizzle) and every model by name. With
-multiple adapters, its context holds `app`, `adapters` (keyed by adapter name),
-and non-colliding globals and models; colliding model names are accessed via
-`adapters.<name>.models.<Model>`. Promises are awaited, so queries can be
-written as expressions:
+multiple adapters, its context holds `app`, `adapters` (keyed by the keys of
+`app.adapters`), and non-colliding globals and models; colliding model names are
+accessed via `adapters.<key>.models.<Model>`. Promises are awaited, so queries
+can be written as expressions:
 
 ```text
 dito > book = Book.query().findOne({ title: 'Notes' })

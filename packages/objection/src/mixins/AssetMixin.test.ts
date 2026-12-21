@@ -5,12 +5,13 @@ import { AssetModel } from '../models/AssetModel.ts'
 
 class Asset extends AssetModel {}
 
-const adapter = createObjectionAdapter(
-  new Application({ config: { log: { silent: true } } }),
-  { models: { Asset } }
-)
+const adapter = createObjectionAdapter({ models: { Asset } })
+const app = new Application({
+  config: { log: { silent: true } },
+  adapters: { main: adapter }
+})
 
-beforeAll(() => adapter.setupModels())
+beforeAll(() => app.setup())
 
 describe('AssetMixin#$parseJson()', () => {
   it('parses the time-stamp attributes to dates', () => {

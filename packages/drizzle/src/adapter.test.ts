@@ -1,26 +1,31 @@
 import { PGlite } from '@electric-sql/pglite'
 import { sql } from 'drizzle-orm'
+import { pgTable, serial, text } from 'drizzle-orm/pg-core'
 import { drizzle } from 'drizzle-orm/pglite'
 import { Application, ResponseError } from '@ditojs/app'
+import { createUsers } from '@ditojs/auth'
 import { createApi, createHono, type Handler } from '@ditojs/server'
-import { createDrizzleAdapter, type DrizzleAdapter } from './adapter.ts'
+import { createDrizzleAdapter } from './adapter.ts'
 import { defineModelController } from './controller.ts'
+import { defineModel } from './model.ts'
 import { Address, Customer, ddl, Genre } from './test/demo-schema.ts'
 
 describe('Drizzle adapter errors', () => {
   let client: PGlite
-  let adapter: DrizzleAdapter
   const errors: unknown[] = []
 
   beforeAll(async () => {
     client = await PGlite.create()
     await client.exec(ddl)
-    const app = new Application({ config: { log: false } })
-    await app.setup()
-    adapter = createDrizzleAdapter(app, {
+    const adapter = createDrizzleAdapter({
       models: { Genre, Customer, Address },
-      createDatabase: relations => drizzle({ client, relations })
+      database: relations => drizzle({ client, relations })
     })
+    const app = new Application({
+      config: { log: false },
+      adapters: { main: adapter }
+    })
+    await app.setup()
   })
 
   afterAll(async () => {
@@ -34,7 +39,6 @@ describe('Drizzle adapter errors', () => {
     hono.route(
       '/api',
       createApi({
-        adapter,
         onError: ({ error }) => {
           errors.push(error)
         },
@@ -171,5 +175,120 @@ describe('Drizzle adapter errors', () => {
       message: 'Service Unavailable',
       status: 503
     })
+  })
+})
+
+describe('Drizzle adapters on Application', () => {
+  it('registers two Drizzle adapters under distinct keys on one Application', async () => {
+    const mainClient = await PGlite.create()
+    const analyticsClient = await PGlite.create()
+    try {
+      await mainClient.exec(
+        'CREATE TABLE items (id SERIAL PRIMARY KEY, name TEXT NOT NULL)'
+      )
+      await analyticsClient.exec(
+        'CREATE TABLE events (id SERIAL PRIMARY KEY, name TEXT NOT NULL)'
+      )
+      const items = pgTable('items', {
+        id: serial('id').primaryKey(),
+        name: text('name').notNull()
+      })
+      const events = pgTable('events', {
+        id: serial('id').primaryKey(),
+        name: text('name').notNull()
+      })
+      const Item = defineModel({ schema: { items }, table: 'items' })
+      const Event = defineModel({ schema: { events }, table: 'events' })
+
+      const main = createDrizzleAdapter({
+        models: { Item },
+        database: relations => drizzle({ client: mainClient, relations })
+      })
+      const analytics = createDrizzleAdapter({
+        models: { Event },
+        database: relations => drizzle({ client: analyticsClient, relations })
+      })
+      expect(() => main.app).toThrow(
+        'Unable to use the adapter before it is passed to an Application.'
+      )
+      const app = new Application({
+        config: { log: false },
+        adapters: { main, analytics }
+      })
+      await app.setup()
+
+      expect(() => new Application({ adapters: { other: main } })).toThrow(
+        'Unable to attach an adapter to more than one Application.'
+      )
+
+      expect(app.adapters.main).toBe(main)
+      expect(app.adapters.analytics).toBe(analytics)
+      expect(main.app).toBe(app)
+      expect(analytics.app).toBe(app)
+
+      await main.db.insert(items).values({ name: 'Book' })
+      await analytics.db.insert(events).values({ name: 'purchase' })
+
+      const hono = createHono()
+      hono.route(
+        '/api/main',
+        createApi({
+          controllers: [
+            defineModelController({
+              model: Item,
+              path: 'items',
+              authorize: true,
+              actions: { get: true }
+            })
+          ]
+        })
+      )
+      hono.route(
+        '/api/analytics',
+        createApi({
+          controllers: [
+            defineModelController({
+              model: Event,
+              path: 'events',
+              authorize: true,
+              actions: { get: true }
+            })
+          ]
+        })
+      )
+
+      const mainRes = await hono.fetch(
+        new Request('http://localhost/api/main/items')
+      )
+      const analyticsRes = await hono.fetch(
+        new Request('http://localhost/api/analytics/events')
+      )
+      expect(await mainRes.json()).toMatchObject([{ name: 'Book' }])
+      expect(await analyticsRes.json()).toMatchObject([{ name: 'purchase' }])
+    } finally {
+      await mainClient.close()
+      await analyticsClient.close()
+    }
+  })
+
+  it('throws in createUsers() when a model has no adapter yet', () => {
+    const accounts = pgTable('accounts', {
+      id: serial('id').primaryKey(),
+      username: text('username').notNull(),
+      hash: text('hash'),
+      roles: text('roles').array().notNull()
+    })
+    const UnregisteredUser = defineModel({
+      schema: { accounts },
+      table: 'accounts'
+    })
+    expect(() =>
+      createUsers(UnregisteredUser, {
+        secrets: ['test-secret-0123456789abcdef'],
+        session: { expiresAfter: '1h' }
+      })
+    ).toThrow(
+      `Unable to create users for 'model' before it is registered with an adapter.`
+    )
   })
 })

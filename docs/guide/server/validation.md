@@ -196,7 +196,7 @@ schema, together with its other checks:
 ```js
 import { z } from 'zod'
 
-const adapter = createObjectionAdapter(app, {
+const adapter = createObjectionAdapter({
   models,
   formats: {
     isbn: z.string().regex(/^97[89]\d{10}$/, 'must be an ISBN-13')

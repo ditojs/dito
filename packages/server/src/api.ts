@@ -10,7 +10,11 @@ import {
   isPlainObject,
   isString
 } from '@ditojs/utils'
-import { resolveController, type ResolvedAction } from './compose.ts'
+import {
+  getControllerAdapter,
+  resolveController,
+  type ResolvedAction
+} from './compose.ts'
 import { createRequestContext } from './context.ts'
 import { convertQuery } from './query.ts'
 import {
@@ -24,6 +28,7 @@ import {
   queryValidation
 } from './errors.ts'
 import type {
+  Adapter,
   ControllerDefinition,
   CreateApiOptions,
   Authorize,
@@ -40,11 +45,37 @@ import type {
 export function createApi({
   controllers,
   users,
-  adapter = {},
+  adapter: explicitAdapter,
   normalizePaths = true,
   onError = logError
 }: CreateApiOptions) {
   const app = new Hono<DitoEnv>()
+  const routeShapes = new Set<string>()
+  const definitions = (
+
+      isArray(controllers)
+        ? controllers
+        : Object.values(controllers).filter(hasPath)
+
+  ).flatMap(definition => flattenControllers(definition))
+  // Derive the API's adapter from its model controllers (or `users` when there
+  // are no model controllers), and refuse to mix adapters across controllers:
+  const adapters = new Set<Adapter>()
+  if (explicitAdapter) adapters.add(explicitAdapter)
+  for (const definition of definitions) {
+    const controllerAdapter = getControllerAdapter(definition)
+    if (controllerAdapter) adapters.add(controllerAdapter)
+  }
+  if (adapters.size > 1) {
+    throw new Error(
+      'Unable to mix multiple adapters in one API: mount a separate ' +
+      '`createApi()` for each adapter.'
+    )
+  }
+  const adapter: Adapter = (
+    [...adapters][0] ??
+    (users && getControllerAdapter(users)) ?? {}
+  )
   // Runs on the actions only, so that APIs routed at `/api` and `/api/admin`
   // don't run each other's middleware, in any order.
   const setup: Middleware[] = [
@@ -78,14 +109,6 @@ export function createApi({
       }
     }
   ]
-  const routeShapes = new Set<string>()
-  const definitions = (
-
-      isArray(controllers)
-        ? controllers
-        : Object.values(controllers).filter(hasPath)
-
-  ).flatMap(definition => flattenControllers(definition))
   // Every action needs `authorize`, so that no route is public by omission.
   // Collect the actions without it to name them all in one error:
   const unauthorized: string[] = []

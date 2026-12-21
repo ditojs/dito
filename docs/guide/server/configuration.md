@@ -10,7 +10,8 @@ explains what the keys are for.
 
 The database, the models and the cleanup of assets are options of the
 [adapter](application.md#the-adapter) instead, which the app creates with
-`createObjectionAdapter(app, options)`, see
+`createObjectionAdapter(options)` and passes to
+`new Application({ adapters })`, see
 [`Adapter`](../../api/server/adapter.md#options).
 
 ## Example
@@ -34,7 +35,7 @@ export default {
     keys: [env.APP_KEY]
   },
 
-  // Not read by the application, but passed on by `adapter.js` to the adapter:
+  // Not read by the application, but passed on by `app.js` to the adapter:
   knex: {
     client: 'postgresql',
     connection: {

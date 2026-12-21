@@ -169,14 +169,15 @@ function getMigrationPath(filename: string) {
 }
 
 beforeAll(async () => {
-  adapter = createObjectionAdapter(
-    new Application({ config: { log: { silent: true } } }),
-    {
-      knex: { client: 'pg', normalizeDbNames: true },
-      models: { Author, Book, Tag, Chapter, Cover }
-    }
-  )
-  await adapter.setupModels()
+  adapter = createObjectionAdapter({
+    knex: { client: 'pg', normalizeDbNames: true },
+    models: { Author, Book, Tag, Chapter, Cover }
+  })
+  const app = new Application({
+    config: { log: { silent: true } },
+    adapters: { main: adapter }
+  })
+  await app.setup()
 })
 
 afterAll(async () => {
@@ -334,12 +335,16 @@ describe('createMigration()', () => {
     }
     class Genre extends Model {}
     // Without `normalizeDbNames`, the names aren't converted:
-    const plainAdapter = createObjectionAdapter(
-      new Application({ config: { log: { silent: true } } }),
-      { knex: { client: 'pg' }, models: { Novel, Genre } }
-    )
-    await plainAdapter.setupModels()
-    plainAdapter.app.basePath = basePath
+    const plainAdapter = createObjectionAdapter({
+      knex: { client: 'pg' },
+      models: { Novel, Genre }
+    })
+    const plainApp = new Application({
+      basePath,
+      config: { log: { silent: true } },
+      adapters: { main: plainAdapter }
+    })
+    await plainApp.setup()
     await createMigration(plainAdapter, 'create_novels', 'Novel')
     const code = await fs.readFile(
       getMigrationPath('20260304050607_create_novels.js'),
@@ -390,14 +395,16 @@ describe('createMigration()', () => {
         }
       }
     }
-    const customAdapter = createObjectionAdapter(
-      new Application({ basePath, config: { log: { silent: true } } }),
-      {
-        knex: { client: 'pg' },
-        models: { WriterModel, TopicModel, ArticleModel }
-      }
-    )
-    await customAdapter.setupModels()
+    const customAdapter = createObjectionAdapter({
+      knex: { client: 'pg' },
+      models: { WriterModel, TopicModel, ArticleModel }
+    })
+    const customApp = new Application({
+      basePath,
+      config: { log: { silent: true } },
+      adapters: { main: customAdapter }
+    })
+    await customApp.setup()
     await createMigration(
       customAdapter,
       'create_articles',
@@ -493,10 +500,15 @@ describe('createMigration()', () => {
         }
       }
     }
-    const invalidAdapter = createObjectionAdapter(
-      new Application({ basePath, config: { log: { silent: true } } }),
-      { knex: { client: 'pg' }, models: { Novel, Comment, Review } }
-    )
+    const invalidAdapter = createObjectionAdapter({
+      knex: { client: 'pg' },
+      models: { Novel, Comment, Review }
+    })
+    new Application({
+      basePath,
+      config: { log: { silent: true } },
+      adapters: { main: invalidAdapter }
+    })
     const unhandledRejections: Reasons = []
     await captureUnhandledRejections(unhandledRejections, async () => {
       await expect(

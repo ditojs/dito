@@ -75,6 +75,10 @@ describe('Drizzle lists of model controllers', () => {
     client = await PGlite.create()
     await client.exec(ddl)
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
+    adapter = createDrizzleAdapter({
+      models: { Book, Edition, Printing, Imprint, Genre },
+      database: relations => drizzle({ client, relations })
+    })
     app = new Application({
       config: {
         log: false,
@@ -85,13 +89,10 @@ describe('Drizzle lists of model controllers', () => {
             url: 'http://localhost/uploads'
           }
         }
-      }
+      },
+      adapters: { main: adapter }
     })
     await app.setup()
-    adapter = createDrizzleAdapter(app, {
-      models: { Book, Edition, Printing, Imprint, Genre },
-      createDatabase: relations => drizzle({ client, relations })
-    })
     await adapter.db.insert(books).values(
       [
         ['Emma', 'isbn-emma', 1815, '2026-01-10'],
@@ -122,7 +123,6 @@ describe('Drizzle lists of model controllers', () => {
     hono.route(
       '/api',
       createApi({
-        adapter,
         users: { getUser: () => user },
         controllers: [
           defineModelController({
@@ -321,7 +321,6 @@ describe('Drizzle lists of model controllers', () => {
       hono.route(
         '/api',
         createApi({
-          adapter,
           controllers: [
             defineModelController({
               model: Book,

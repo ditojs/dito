@@ -165,6 +165,12 @@ describe('Record functions', () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-records-'))
     client = await PGlite.create()
     await client.exec(ddl)
+    adapter = createDrizzleAdapter({
+      models: { Book, Edition, Imprint, Asset },
+      assets: { model: Asset },
+      deleteExpiredRecordsEvery: false,
+      database: relations => drizzle({ client, relations })
+    })
     app = new Application({
       config: {
         log: false,
@@ -176,15 +182,10 @@ describe('Record functions', () => {
             url: 'http://localhost/covers/'
           }
         }
-      }
+      },
+      adapters: { main: adapter }
     })
     await app.setup()
-    adapter = createDrizzleAdapter(app, {
-      models: { Book, Edition, Imprint, Asset },
-      assets: { model: Asset },
-      deleteExpiredRecordsEvery: false,
-      createDatabase: relations => drizzle({ client, relations })
-    })
   })
 
   beforeEach(async () => {
@@ -350,7 +351,7 @@ describe('Record functions', () => {
     })
 
     const hono = createHono({ csrf: false })
-    hono.route('/api', createApi({ adapter, controllers: [books] }))
+    hono.route('/api', createApi({ controllers: [books] }))
 
     // Default database joins the action's transaction and rolls back on error:
     const failed = await hono.request(`/api/books/${id}/fail`, {
@@ -392,7 +393,7 @@ describe('Record functions', () => {
       }
     })
     const hono = createHono({ csrf: false })
-    hono.route('/api', createApi({ adapter, controllers: [books] }))
+    hono.route('/api', createApi({ controllers: [books] }))
 
     // Programmatic insertRecord passes relations in `inputs`, keeps `items`
     // column-only, and lets `before:insert` derive columns from `inputs`:
@@ -664,7 +665,7 @@ describe('Record functions', () => {
       }
     })
     const hono = createHono({ csrf: false })
-    hono.route('/api', createApi({ adapter, controllers: [books] }))
+    hono.route('/api', createApi({ controllers: [books] }))
     const res = await hono.request(`/api/books/${id}`)
     expect(res.status).toBe(200)
     expect(directRow).toEqual({ id, name: 'Authorized Book' })

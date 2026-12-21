@@ -11,7 +11,7 @@ The errors of `@ditojs/app` (`ResponseError`, `AssetError`,
 (`DatabaseError`, `GraphError`, `ModelError`, `QueryBuilderError` and
 `RelationError`) extend `ResponseError`. In an API, they respond with their
 `status`, and with their message and data as JSON: `@ditojs/server` converts
-them, and the adapter of `createObjectionAdapter(app)` the errors of the
+them, and the adapter of `createObjectionAdapter()` the errors of the
 database. A model validation error, e.g. for an empty
 `title`:
 

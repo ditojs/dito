@@ -1,11 +1,8 @@
 // For the other Dito.js packages, not for apps.
 export {
   findAppOrphanedFiles,
-  getAdapter,
-  getAdapters,
   getAllAssetKeys,
   getAllAssetReferences,
-  registerAdapter,
   type AppAdapter,
   type AppAssetReference,
   type AppOrphanedFile,

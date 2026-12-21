@@ -11,9 +11,8 @@ export { expect } from '@playwright/test'
 export const test = defineScenario({
   dirname: import.meta.dirname,
   models: { Session, User, Credential },
-  users: adapter =>
+  users: () =>
     createUsers(User, {
-      adapter,
       secrets: ['account-secret'],
       session: { model: Session, expiresAfter: '24h' }
     }),

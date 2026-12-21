@@ -54,8 +54,6 @@ function createUploadHandler(
     ...settings
   }: UploadDefinition
 ): Handler {
-  const storage = adapter.app.getStorage(name)
-  if (!storage) throw new Error(`Unknown storage: '${name}'.`)
   const fieldName = getFieldNamePattern(dataPath)
   // The `maxSize` of the asset also limits its uploads. Other fields aren't
   // read, and multer would keep them in memory:
@@ -67,6 +65,8 @@ function createUploadHandler(
   }
 
   return async context => {
+    const storage = adapter.app.getStorage(name)
+    if (!storage) throw new Error(`Unknown storage: '${name}'.`)
     const type = context.req.header('Content-Type') ?? ''
     if (!/^multipart\/form-data/i.test(type)) {
       throw new HttpError(415)

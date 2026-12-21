@@ -510,8 +510,9 @@ static configure(adapter)
 ```
 
 Called by [`adapter.addModels()`](adapter.md#addmodels): binds the model to
-the adapter, its app and its Knex instance, registers the hooks and asset handling, and the
-relation accessors.
+the adapter and its Knex instance, registers the hooks and asset handling, and
+the relation accessors. `Model.app` is set when the adapter is passed to
+`new Application({ adapters })`.
 
 ### `static` setup()
 
@@ -922,7 +923,6 @@ default, or another through `session.model`:
 
 ```js
 const users = createUsers(User, {
-  adapter,
   secrets: [process.env.SESSION_SECRET],
   session: { expiresAfter: '24h' }
 })

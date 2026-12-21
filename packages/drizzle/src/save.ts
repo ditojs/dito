@@ -500,7 +500,9 @@ async function writeInsert(
     items: [values],
     inputs: [input],
     tx,
-    app: adapter.app
+    get app() {
+      return adapter.app
+    }
   })
   await importForeignAssets(ctx, model, values)
   collectRowAssetDiff(ctx, model, undefined, values)
@@ -509,7 +511,9 @@ async function writeInsert(
     items: [row],
     inputs: [input],
     tx,
-    app: adapter.app
+    get app() {
+      return adapter.app
+    }
   })
   return row
 }
@@ -538,7 +542,9 @@ async function writeUpdate(
     inputs: [input],
     stored: [stored],
     tx,
-    app: adapter.app
+    get app() {
+      return adapter.app
+    }
   })
   const { [model.idColumn]: _id, ...afterHook } = hookItem
   await importForeignAssets(ctx, model, afterHook)
@@ -594,7 +600,9 @@ async function writeUpdate(
     inputs: [input],
     stored: [stored],
     tx,
-    app: adapter.app
+    get app() {
+      return adapter.app
+    }
   })
   return row
 }
@@ -662,7 +670,9 @@ async function deleteRow(ctx: SaveContext, model: Model, stored: Row) {
   await model.hooks['before:delete']?.({
     items: [stored],
     tx,
-    app: adapter.app
+    get app() {
+      return adapter.app
+    }
   })
 
   // Record assets removed by this deletion.
@@ -710,7 +720,9 @@ async function deleteRow(ctx: SaveContext, model: Model, stored: Row) {
   await model.hooks['after:delete']?.({
     items: [stored],
     tx,
-    app: adapter.app
+    get app() {
+      return adapter.app
+    }
   })
 }
 

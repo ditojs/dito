@@ -190,7 +190,6 @@ describe('relations of model controllers', () => {
     roles?: string[]
   ) =>
     createRequest(
-      app,
       [
         defineModelController({
           model: Order,
@@ -798,7 +797,6 @@ describe('relations of model controllers', () => {
 
   it('keeps relation paths unnormalized with `normalizePaths: false`', async () => {
     const request = createRequest(
-      app,
       [
         defineModelController({
           model: Order,

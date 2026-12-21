@@ -7,23 +7,24 @@ Released in 2018 under the MIT license, with support by https://lineto.com/
 
 `@ditojs/auth` adds sessions and users to Dito.js apps.
 
-- `createUsers()` sets up one kind of users on a model, with stored sessions and
-  their ids in signed cookies.
+- [`createUsers()`](https://github.com/ditojs/dito/blob/main/docs/api/server/auth.md#createusers)
+  sets up one kind of users on a model (deriving the adapter from the model),
+  with stored sessions and their ids in signed cookies.
 - Its actions have login, logout, confirmed access, password change and reset,
   passkeys and TOTP.
-- The adapter of the ORM stores the users, sessions and credentials. It
-  implements `UsersAdapter`, as `createObjectionAdapter()` of
-  `@ditojs/objection` does.
+- The ORM adapter implements `UsersAdapter` (such as `createObjectionAdapter()`
+  and `createDrizzleAdapter()`) to store users, sessions and credentials.
 
 ```js
+import { Application } from '@ditojs/app'
 import { createApi, createHono, defineController } from '@ditojs/server'
 import { createObjectionAdapter } from '@ditojs/objection'
 import { createUsers } from '@ditojs/auth'
 
-const adapter = createObjectionAdapter(app)
+const adapter = createObjectionAdapter({ knex, models: { Admin, Session } })
+const app = new Application({ config, adapters: { main: adapter } })
 
 const admins = createUsers(Admin, {
-  adapter,
   secrets,
   session: { model: Session, expiresAfter: '24h' }
 })
@@ -36,6 +37,6 @@ const users = defineController({
 const hono = createHono()
 hono.route(
   '/api/admin',
-  createApi({ controllers: { users, ...controllers }, adapter, users: admins })
+  createApi({ controllers: { users, ...controllers }, users: admins })
 )
 ```

@@ -11,8 +11,7 @@ import {
 } from '../../index.ts'
 import {
   findAppOrphanedFiles,
-  getAllAssetReferences,
-  registerAdapter
+  getAllAssetReferences
 } from '../../adapters.ts'
 import { checkDuration } from '../../utils/duration.ts'
 import {
@@ -57,20 +56,22 @@ afterEach(() => {
 describe('CLI db commands (@ditojs/app)', () => {
   describe('deleteExpiredRecords()', () => {
     it('runs on all adapters, supports --adapter, and aggregates errors', async () => {
-      const app = new Application({ config: { log: false } })
       const ran: string[] = []
-      registerAdapter(app, {
-        name: 'objection',
-        models: {},
-        async deleteExpiredRecords() {
-          ran.push('objection')
-        }
-      })
-      registerAdapter(app, {
-        name: 'drizzle',
-        models: {},
-        async deleteExpiredRecords() {
-          ran.push('drizzle')
+      const app = new Application({
+        config: { log: false },
+        adapters: {
+          objection: {
+            models: {},
+            async deleteExpiredRecords() {
+              ran.push('objection')
+            }
+          },
+          drizzle: {
+            models: {},
+            async deleteExpiredRecords() {
+              ran.push('drizzle')
+            }
+          }
         }
       })
       expect(await deleteExpiredRecords(app)).toBe(true)
@@ -80,19 +81,24 @@ describe('CLI db commands (@ditojs/app)', () => {
       expect(await deleteExpiredRecords(app, '--adapter=drizzle')).toBe(true)
       expect(ran).toEqual(['drizzle'])
 
-      const failingApp = new Application({ config: { log: false } })
-      registerAdapter(failingApp, {
-        name: 'objection',
-        models: {},
-        async deleteExpiredRecords() {
-          throw new AggregateError([new Error('Pantry is locked')], 'failed')
-        }
-      })
-      registerAdapter(failingApp, {
-        name: 'drizzle',
-        models: {},
-        async deleteExpiredRecords() {
-          throw new Error('Fridge is locked')
+      const failingApp = new Application({
+        config: { log: false },
+        adapters: {
+          objection: {
+            models: {},
+            async deleteExpiredRecords() {
+              throw new AggregateError(
+                [new Error('Pantry is locked')],
+                'failed'
+              )
+            }
+          },
+          drizzle: {
+            models: {},
+            async deleteExpiredRecords() {
+              throw new Error('Fridge is locked')
+            }
+          }
         }
       })
       await expect(deleteExpiredRecords(failingApp)).rejects.toMatchObject({
@@ -104,42 +110,46 @@ describe('CLI db commands (@ditojs/app)', () => {
 
   describe('listAssetConfig()', () => {
     it('merges configs across adapters, routes model args, and guards collisions', async () => {
-      const app = new Application({ config: { log: false } })
-      registerAdapter(app, {
-        name: 'objection',
-        models: { Book: {}, Shared: {} },
-        getAssetConfig: ({ models } = {}) => {
-          const all: Record<string, any> = {
-            book: { cover: { cover: { storage: 'covers' } } },
-            shared: {
-              file: { 'file/a': { storage: 'covers' } }
-            }
-          }
-          return Object.fromEntries(
-            Object.entries(all).filter(([k]) =>
-              (models ?? ['Book', 'Shared']).some(m => m.toLowerCase() === k)
-            )
-          )
-        }
-      })
-      registerAdapter(app, {
-        name: 'drizzle',
-        models: { Track: {}, Shared: {} },
-        getAssetConfig: ({ models } = {}) => {
-          const all: Record<string, any> = {
-            tracks: { artwork: { artwork: { storage: 'audio' } } },
-            shared: {
-              file: { 'file/b': { storage: 'audio' } },
-              thumb: { thumb: { storage: 'audio' } }
-            }
-          }
-          return Object.fromEntries(
-            Object.entries(all).filter(([k]) =>
-              (models ?? ['Track', 'Shared']).some(
-                m => m.toLowerCase() === k || `${m.toLowerCase()}s` === k
+      const app = new Application({
+        config: { log: false },
+        adapters: {
+          objection: {
+            models: { Book: {}, Shared: {} },
+            getAssetConfig: ({ models }: { models?: string[] } = {}) => {
+              const all: Record<string, any> = {
+                book: { cover: { cover: { storage: 'covers' } } },
+                shared: {
+                  file: { 'file/a': { storage: 'covers' } }
+                }
+              }
+              return Object.fromEntries(
+                Object.entries(all).filter(([k]) =>
+                  (models ?? ['Book', 'Shared']).some(
+                    m => m.toLowerCase() === k
+                  )
+                )
               )
-            )
-          )
+            }
+          },
+          drizzle: {
+            models: { Track: {}, Shared: {} },
+            getAssetConfig: ({ models }: { models?: string[] } = {}) => {
+              const all: Record<string, any> = {
+                tracks: { artwork: { artwork: { storage: 'audio' } } },
+                shared: {
+                  file: { 'file/b': { storage: 'audio' } },
+                  thumb: { thumb: { storage: 'audio' } }
+                }
+              }
+              return Object.fromEntries(
+                Object.entries(all).filter(([k]) =>
+                  (models ?? ['Track', 'Shared']).some(
+                    m => m.toLowerCase() === k || `${m.toLowerCase()}s` === k
+                  )
+                )
+              )
+            }
+          }
         }
       })
 
@@ -188,7 +198,6 @@ describe('CLI db commands (@ditojs/app)', () => {
 
   describe('recountAssets()', () => {
     it('aggregates and deduplicates recount results across adapters', async () => {
-      const app = new Application({ config: { log: false } })
       const sharedAsset = {
         key: 'k-shared.jpg',
         count: 0,
@@ -214,26 +223,29 @@ describe('CLI db commands (@ditojs/app)', () => {
         storage: 'memory',
         config: {}
       }
-      registerAdapter(app, {
-        name: 'objection',
-        models: {},
-        async recountAssets() {
-          return {
-            changed: [{ asset: sharedAsset, count: 2 }],
-            missing: [{ key: missingFile.key, references: [missingRef] }],
-            lost: [{ key: lostFile.key, references: [lostRef] }]
-          }
-        }
-      })
-      registerAdapter(app, {
-        name: 'drizzle',
-        models: {},
-        async recountAssets() {
-          // Same keys from a shared asset table during --dry-run get deduped:
-          return {
-            changed: [{ asset: sharedAsset, count: 2 }],
-            missing: [{ key: missingFile.key, references: [missingRef] }],
-            lost: [{ key: lostFile.key, references: [lostRef] }]
+      const app = new Application({
+        config: { log: false },
+        adapters: {
+          objection: {
+            models: {},
+            async recountAssets() {
+              return {
+                changed: [{ asset: sharedAsset, count: 2 }],
+                missing: [{ key: missingFile.key, references: [missingRef] }],
+                lost: [{ key: lostFile.key, references: [lostRef] }]
+              }
+            }
+          },
+          drizzle: {
+            models: {},
+            async recountAssets() {
+              // Same keys from a shared table during --dry-run get deduped:
+              return {
+                changed: [{ asset: sharedAsset, count: 2 }],
+                missing: [{ key: missingFile.key, references: [missingRef] }],
+                lost: [{ key: lostFile.key, references: [lostRef] }]
+              }
+            }
           }
         }
       })
@@ -258,15 +270,18 @@ describe('CLI db commands (@ditojs/app)', () => {
 
   describe('findOrphanedFiles()', () => {
     it('sets up storages, prints and removes orphans, and reports removal errors', async () => {
-      const app = new Application({ config: { log: false } })
+      const app = new Application({
+        config: { log: false },
+        adapters: {
+          drizzle: {
+            models: {},
+            getAssetKeys: async () => [],
+            getAssetReferences: async () => []
+          }
+        }
+      })
       const storage = new MemoryStorage(app, 'memory', {} as StorageConfig)
       app.addStorage(storage)
-      registerAdapter(app, {
-        name: 'drizzle',
-        models: {},
-        getAssetKeys: async () => [],
-        getAssetReferences: async () => []
-      })
       await expect(
         findOrphanedFiles(app, '--older-than=')
       ).rejects.toThrow()
@@ -323,29 +338,32 @@ describe('CLI db commands (@ditojs/app)', () => {
       fs.writeFile(path.join(basePath, 'seeds', name), content)
 
     it('routes data and function seeds across adapters and enforces --adapter on ambiguous seeds', async () => {
-      const app = new Application({ basePath, config: { log: false } })
       const seeded: string[] = []
-      const objAdapterInstance = { kind: 'obj' }
-      const drzAdapterInstance = { kind: 'drz' }
-      registerAdapter(app, {
-        name: 'objection',
-        adapter: objAdapterInstance,
+      const objAdapterInstance = {
+        kind: 'obj',
         models: { Author: { name: 'Author' }, Shared: { name: 'Shared' } },
-        async seedModel(modelName, data) {
+        async seedModel(modelName: string, data: unknown) {
           seeded.push(`objection:${modelName}:${JSON.stringify(data)}`)
           return data as unknown[]
         }
-      })
-      registerAdapter(app, {
-        name: 'drizzle',
-        adapter: drzAdapterInstance,
+      }
+      const drzAdapterInstance = {
+        kind: 'drz',
         models: {
           BookReview: { name: 'BookReview' },
           Shared: { name: 'Shared' }
         },
-        async seedModel(modelName, data) {
+        async seedModel(modelName: string, data: unknown) {
           seeded.push(`drizzle:${modelName}:${JSON.stringify(data)}`)
           return data as unknown[]
+        }
+      }
+      const app = new Application({
+        basePath,
+        config: { log: false },
+        adapters: {
+          objection: objAdapterInstance,
+          drizzle: drzAdapterInstance
         }
       })
 
@@ -401,16 +419,18 @@ describe('CLI db commands (@ditojs/app)', () => {
     })
 
     it('runs unmatched function seeds on the sole adapter and continues past failing seeds', async () => {
-      const app = new Application({ basePath, config: { log: false } })
-      const instance = { ok: true }
-      registerAdapter(app, {
-        name: 'drizzle',
-        adapter: instance,
+      const instance = {
+        ok: true,
         models: { Tag: {}, Book: {} },
-        async seedModel(modelName, data) {
+        async seedModel(modelName: string, data: unknown) {
           if (modelName === 'Tag') throw new Error('invalid tag')
           return data as unknown[]
         }
+      }
+      const app = new Application({
+        basePath,
+        config: { log: false },
+        adapters: { drizzle: instance }
       })
       await writeSeed('Tag.json', '[{}]')
       await writeSeed('Book.json', '[{"title":"Dune"}]')
@@ -426,53 +446,56 @@ describe('CLI db commands (@ditojs/app)', () => {
     })
 
     it('skips another adapter function seed when --adapter=<name> filters it out', async () => {
-      const app = new Application({ basePath, config: { log: false } })
-      let ranOn: string | null = null
-      ;(globalThis as any).__ditoSeedSpy = (name: string) => {
-        ranOn = name
+      let ran = false
+      ;(globalThis as any).__ditoSeedSpy = () => {
+        ran = true
       }
-      registerAdapter(app, {
-        name: 'objection',
-        models: { Author: {} }
-      })
-      registerAdapter(app, {
-        name: 'drizzle',
-        models: { Track: {} }
+      const app = new Application({
+        basePath,
+        config: { log: false },
+        adapters: {
+          objection: { models: { Author: {} } },
+          drizzle: { models: { Track: {} } }
+        }
       })
       await writeSeed(
         'Author.js',
-        'export default (_models, adapter) => { globalThis.__ditoSeedSpy(adapter.name); return [1] }'
+        'export default () => { globalThis.__ditoSeedSpy(); return [1] }'
       )
 
       try {
         expect(await seed(app, '--adapter=drizzle')).toBe(true)
-        expect(ranOn).toBeNull()
+        expect(ran).toBe(false)
       } finally {
         delete (globalThis as any).__ditoSeedSpy
       }
     })
 
     it('handles adapters without optional hooks, special filenames, and empty adapters', async () => {
-      const app = new Application({ basePath, config: { log: false } })
+      const emptyApp = new Application({ basePath, config: { log: false } })
       await writeSeed('orphan-fn.js', 'export default () => [1]')
-      await expect(seed(app)).rejects.toThrow(
+      await expect(seed(emptyApp)).rejects.toThrow(
         /No adapters are registered.*--conditions=@ditojs\/source/
       )
-      await expect(listAssetConfig(app)).rejects.toThrow(
+      await expect(listAssetConfig(emptyApp)).rejects.toThrow(
         /No adapters are registered.*--conditions=@ditojs\/source/
       )
       await fs.rm(path.join(basePath, 'seeds', 'orphan-fn.js'))
 
       // Adapter with no optional hooks exercises skip branches in CLI commands:
-      registerAdapter(app, { name: 'bare', models: { Bare: {} } })
+      const app = new Application({
+        basePath,
+        config: { log: false },
+        adapters: { bare: { models: { Bare: {} } } }
+      })
       expect(await deleteExpiredRecords(app)).toBe(true)
       expect(await listAssetConfig(app)).toBe(true)
       expect(await recountAssets(app)).toBe(true)
 
-      // Seed without default export & fallback when adapter.adapter is unset:
+      // Seed without default export & direct AppAdapter object passed to seed:
       await writeSeed(
         '01-init.js',
-        'export default (_models, adapter) => [adapter.name]'
+        'export default (_models, adapter) => (adapter.models.Bare ? [1] : [])'
       )
       await writeSeed('Bare.js', 'export const extra = 1')
       output.length = 0
@@ -482,11 +505,16 @@ describe('CLI db commands (@ditojs/app)', () => {
     })
 
     it('ignores TypeScript declaration (.d.ts) files in seeds directory', async () => {
-      const app = new Application({ basePath, config: { log: false } })
-      registerAdapter(app, {
-        name: 'drizzle',
-        models: { Book: {} },
-        seedModel: async (_model, data) => data as unknown[]
+      const app = new Application({
+        basePath,
+        config: { log: false },
+        adapters: {
+          drizzle: {
+            models: { Book: {} },
+            seedModel: async (_model: string, data: unknown) =>
+              data as unknown[]
+          }
+        }
       })
       await writeSeed('Book.json', '[{ "name": "Dune" }]')
       await writeSeed(
@@ -500,15 +528,9 @@ describe('CLI db commands (@ditojs/app)', () => {
   })
 
   describe('adapter registry and cross-adapter helpers', () => {
-    it('rejects duplicate adapter names and resolves fallback asset references', async () => {
-      const app = new Application({ config: { log: false } })
-      // Unregistered single adapter fallback (with/without getAssetReferences):
-      expect(await getAllAssetReferences(app)).toEqual([])
-      expect(
-        await getAllAssetReferences(app, {
-          adapter: { name: 'unregistered', models: {} }
-        })
-      ).toEqual([])
+    it('resolves asset references and deduplicates across adapters', async () => {
+      const emptyApp = new Application({ config: { log: false } })
+      expect(await getAllAssetReferences(emptyApp)).toEqual([])
       const ref = {
         key: 'k1',
         file: AssetFile.create({ name: 'a.png', data: 'a' }),
@@ -518,35 +540,32 @@ describe('CLI db commands (@ditojs/app)', () => {
         storage: 'memory',
         config: {}
       }
-      expect(
-        await getAllAssetReferences(app, {
-          adapter: {
-            name: 'unregistered',
+      const singleApp = new Application({
+        config: { log: false },
+        adapters: {
+          main: {
             models: {},
             getAssetReferences: async () => [ref]
           }
-        })
-      ).toEqual([ref])
-
-      // Duplicate adapter name throws:
-      registerAdapter(app, { name: 'first', models: {} })
-      expect(() => registerAdapter(app, { name: 'first', models: {} })).toThrow(
-        `An adapter named 'first' is already registered`
-      )
+        }
+      })
+      expect(await getAllAssetReferences(singleApp)).toEqual([ref])
 
       // Multi-adapter dedupe falls back to getAssetConfig and then ref.model:
-      registerAdapter(app, {
-        name: 'second',
-        models: { Photo: {} },
-        getAssetConfig: () => ({ photos: {} }),
-        getAssetReferences: async () => [ref]
-      })
-      registerAdapter(app, {
-        name: 'third',
-        models: { Photo: {} },
-        getAssetReferences: async () => [
-          { ...ref, key: 'k2' }
-        ]
+      const app = new Application({
+        config: { log: false },
+        adapters: {
+          first: { models: {} },
+          second: {
+            models: { Photo: {} },
+            getAssetConfig: () => ({ photos: {} }),
+            getAssetReferences: async () => [ref]
+          },
+          third: {
+            models: { Photo: {} },
+            getAssetReferences: async () => [{ ...ref, key: 'k2' }]
+          }
+        }
       })
       const refs = await getAllAssetReferences(app)
       expect(refs.map(r => r.key)).toEqual(['k1', 'k2'])
@@ -561,7 +580,6 @@ describe('CLI db commands (@ditojs/app)', () => {
     })
 
     it('deduplicates cross-adapter asset references across number, string, bigint, and composite ids', async () => {
-      const app = new Application({ config: { log: false } })
       const file = AssetFile.create({ name: 'a.png', data: 'a' })
       const base = {
         key: 'k1',
@@ -571,24 +589,27 @@ describe('CLI db commands (@ditojs/app)', () => {
         storage: 'memory',
         config: {}
       }
-      registerAdapter(app, {
-        name: 'objection',
-        models: { Photo: {} },
-        getTableName: () => 'photos',
-        getAssetReferences: async () => [
-          { ...base, id: 1 },
-          { ...base, key: 'k2', id: [1, 'a'] }
-        ]
-      })
-      registerAdapter(app, {
-        name: 'drizzle',
-        models: { Photo: {} },
-        getTableName: () => 'photos',
-        getAssetReferences: async () => [
-          { ...base, id: '1' },
-          { ...base, id: 1n },
-          { ...base, key: 'k2', id: ['1', 'a'] }
-        ]
+      const app = new Application({
+        config: { log: false },
+        adapters: {
+          objection: {
+            models: { Photo: {} },
+            getTableName: () => 'photos',
+            getAssetReferences: async () => [
+              { ...base, id: 1 },
+              { ...base, key: 'k2', id: [1, 'a'] }
+            ]
+          },
+          drizzle: {
+            models: { Photo: {} },
+            getTableName: () => 'photos',
+            getAssetReferences: async () => [
+              { ...base, id: '1' },
+              { ...base, id: 1n },
+              { ...base, key: 'k2', id: ['1', 'a'] }
+            ]
+          }
+        }
       })
       const refs = await getAllAssetReferences(app)
       expect(refs.map(r => r.key)).toEqual(['k1', 'k2'])

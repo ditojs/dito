@@ -7,6 +7,7 @@ import {
   clone,
   assignDeeply
 } from '@ditojs/utils'
+import type { AppAdapter } from '../adapters.ts'
 import { EventEmitter } from '../lib/index.ts'
 import { Service, type Services } from '../services/index.ts'
 import { Storage } from '../storage/index.ts'
@@ -50,6 +51,22 @@ export interface ApplicationServices {}
  * ```
  */
 export interface ApplicationStorages {}
+
+/**
+ * Registry of application adapter instances by name.
+ *
+ * Extend via module augmentation for typed `app.adapters` access:
+ *
+ * ```ts
+ * declare module '@ditojs/app' {
+ *   interface ApplicationAdapters {
+ *     main: DrizzleAdapter
+ *     legacy: ObjectionAdapter
+ *   }
+ * }
+ * ```
+ */
+export interface ApplicationAdapters {}
 
 /**
  * Application configuration passed to the Application constructor.
@@ -120,8 +137,13 @@ type ResolvedStorages = keyof ApplicationStorages extends never
   ? Record<string, Storage>
   : ApplicationStorages
 
+type ResolvedAdapters = keyof ApplicationAdapters extends never
+  ? Record<string, AppAdapter>
+  : ApplicationAdapters
+
 export class Application extends EventEmitter {
   #logger!: Logger
+  #initializedAdapters = new WeakSet<AppAdapter>()
 
   declare basePath: string
   // The configuration, which apps extend with their own keys:
@@ -130,6 +152,7 @@ export class Application extends EventEmitter {
   declare keys: string[] | undefined
   declare storages: ResolvedStorages
   declare services: ResolvedServices
+  declare adapters: ResolvedAdapters
   declare isRunning: boolean
   declare requestStorage: AsyncLocalStorage<Partial<RequestLocals>>
 
@@ -137,12 +160,14 @@ export class Application extends EventEmitter {
     basePath = process.cwd(),
     config = {},
     events,
-    services
+    services,
+    adapters
   }: {
     basePath?: string
     config?: ApplicationConfig
     events?: EventCallbacks
     services?: Services
+    adapters?: Record<string, AppAdapter>
   } = {}) {
     super()
     this.basePath = basePath
@@ -172,6 +197,8 @@ export class Application extends EventEmitter {
     this.keys = keys
     this.storages = Object.create(null)
     this.services = Object.create(null)
+    const adapterMap: Record<string, AppAdapter> = Object.create(null)
+    this.adapters = adapterMap as ResolvedAdapters
     this.isRunning = false
     this.requestStorage = new AsyncLocalStorage()
 
@@ -183,6 +210,19 @@ export class Application extends EventEmitter {
     if (services) {
       this.addServices(services)
     }
+    if (adapters) {
+      const seen = new Set<AppAdapter>()
+      for (const [name, adapter] of Object.entries(adapters)) {
+        if (seen.has(adapter)) {
+          throw new Error(
+            `Unable to register the same adapter twice (as '${name}').`
+          )
+        }
+        seen.add(adapter)
+        adapterMap[name] = adapter
+        adapter.attach?.(this)
+      }
+    }
     hasMultipleApps = !!appInstance
     appInstance = this
   }
@@ -190,8 +230,26 @@ export class Application extends EventEmitter {
   async setup() {
     await this.setupStorages()
     await this.setupServices()
-    // Adapters set up their models here:
+    await this.#setupAdapters()
     await this.emit('after:setup')
+  }
+
+  async #setupAdapters() {
+    await Promise.all(
+      Object.values<AppAdapter>(this.adapters)
+        .filter(adapter => !this.#initializedAdapters.has(adapter))
+        .map(async adapter => {
+          await adapter.setup?.()
+          const { start, stop } = adapter
+          if (start) {
+            this.on('after:start', () => start.call(adapter))
+          }
+          if (stop) {
+            this.on('before:stop', () => stop.call(adapter))
+          }
+          this.#initializedAdapters.add(adapter)
+        })
+    )
   }
 
   fixModuleClassNames(modules: object) {

@@ -387,18 +387,19 @@ describe('shapes', () => {
     class Note extends Model {
       static properties = { title: { type: 'string' } }
     }
-    const sqliteAdapter = createObjectionAdapter(
-      new Application({ config: { log: { silent: true } } }),
-      {
-        knex: {
-          client: 'better-sqlite3',
-          connection: { filename: ':memory:' },
-          useNullAsDefault: true
-        },
-        models: { Note }
-      }
-    )
-    await sqliteAdapter.setupModels()
+    const sqliteAdapter = createObjectionAdapter({
+      knex: {
+        client: 'better-sqlite3',
+        connection: { filename: ':memory:' },
+        useNullAsDefault: true
+      },
+      models: { Note }
+    })
+    const sqliteApp = new Application({
+      config: { log: { silent: true } },
+      adapters: { main: sqliteAdapter }
+    })
+    await sqliteApp.setup()
     await sqliteAdapter.knex.schema.createTable('Note', table => {
       table.increments('id')
       table.string('title')

@@ -1,6 +1,5 @@
 import bcrypt from 'bcryptjs'
 import { and, asc, eq, gt, inArray } from 'drizzle-orm'
-import { tryGetContext } from 'hono/context-storage'
 import type {
   AuthUser,
   Credential,
@@ -10,7 +9,7 @@ import type {
   UsersAdapter
 } from '@ditojs/auth'
 import { convertSchema, getIssueMessage } from '@ditojs/schema'
-import { createValidationError, type DitoEnv } from '@ditojs/server'
+import { createValidationError } from '@ditojs/server'
 import type { DrizzleAdapter } from './adapter.ts'
 import { parseId } from './controller.ts'
 import { findMany } from './loader.ts'
@@ -189,11 +188,6 @@ export function createUserSource<U extends AuthUser = AuthUser>(
     minPasswordLength
   })
 
-  // Actions can change users inside the request's transaction:
-  const getDb = (): DrizzleDb => (
-    tryGetContext<DitoEnv>()?.var.database ?? adapter.db
-  )
-
   // The shape adds the columns that authentication reads, as `hash`, which is
   // hidden and so not loaded by default:
   const resolveUserShape = (): { shape: Shape; addedKeys: string[] } => {
@@ -250,7 +244,7 @@ export function createUserSource<U extends AuthUser = AuthUser>(
   const findOneWhere = async (where: Shape['where']): Promise<U | null> => {
     const { shape, addedKeys } = resolveUserShape()
     const combinedWhere = shape.where ? { AND: [shape.where, where!] } : where
-    const [row] = (await findMany(getDb(), userModel, {
+    const [row] = (await findMany(adapter.getRequestDatabase(), userModel, {
       shape: { ...shape, where: combinedWhere },
       limit: 1
     })) as Row[]
@@ -290,7 +284,8 @@ export function createUserSource<U extends AuthUser = AuthUser>(
       if (userModel.timestamps) {
         values.updatedAt = new Date()
       }
-      await getDb()
+      await adapter
+        .getRequestDatabase()
         .update(userModel.table)
         .set(values)
         .where(eq(idCol, user.id))
@@ -298,7 +293,8 @@ export function createUserSource<U extends AuthUser = AuthUser>(
     },
 
     async setLastLogin(user, lastLogin) {
-      await getDb()
+      await adapter
+        .getRequestDatabase()
         .update(userModel.table)
         .set({ [lastLoginColumn]: lastLogin })
         .where(eq(idCol, user.id))

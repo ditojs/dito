@@ -1,10 +1,7 @@
 import { Application, AssetFile, Storage, type StorageConfig } from './index.ts'
 import {
   findAppOrphanedFiles,
-  getAdapter,
-  getAdapters,
   getAllAssetReferences,
-  registerAdapter,
   type AppAdapter
 } from './adapters.ts'
 import {
@@ -29,32 +26,136 @@ class MemoryStorage extends Storage {
   }
 }
 
-describe('adapter registry and cross-adapter helpers', () => {
-  it('registers adapters by name and rejects duplicate names on the same app', () => {
-    const app = new Application({ config: { log: false } })
-    const objection: AppAdapter = { name: 'objection', models: {} }
-    const drizzle: AppAdapter = { name: 'drizzle', models: {} }
+describe('application adapters and cross-adapter helpers', () => {
+  it('exposes adapters on app.adapters by key', () => {
+    const emptyApp = new Application({ config: { log: false } })
+    expect(emptyApp.adapters).toEqual({})
 
-    expect(getAdapters(app)).toEqual([])
-    expect(getAdapter(app, 'objection')).toBeNull()
+    const objection: AppAdapter = { models: { Book: {} } }
+    const drizzle: AppAdapter = { models: { Track: {} } }
+    const app = new Application({
+      config: { log: false },
+      adapters: { objection, drizzle }
+    })
 
-    registerAdapter(app, objection)
-    registerAdapter(app, drizzle)
+    expect(app.adapters.objection).toBe(objection)
+    expect(app.adapters.drizzle).toBe(drizzle)
+    expect(Object.keys(app.adapters)).toEqual(['objection', 'drizzle'])
+  })
 
-    expect(getAdapters(app)).toEqual([objection, drizzle])
-    expect(getAdapter(app, 'objection')).toBe(objection)
-    expect(getAdapter(app, 'drizzle')).toBe(drizzle)
-    expect(getAdapter(app, 'other')).toBeNull()
+  it('supports multiple adapters of the same kind under different keys', () => {
+    const createAdapter = (label: string): AppAdapter & { label: string } => ({
+      label,
+      models: { [label]: {} }
+    })
+    const main = createAdapter('Main')
+    const analytics = createAdapter('Analytics')
+    const app = new Application({
+      config: { log: false },
+      adapters: { main, analytics }
+    })
 
-    expect(() =>
-      registerAdapter(app, { name: 'objection', models: {} })
-    ).toThrow(
-      `An adapter named 'objection' is already registered on this application.`
-    )
+    expect(app.adapters.main).toBe(main)
+    expect(app.adapters.analytics).toBe(analytics)
+    expect(Object.entries(app.adapters)).toEqual([
+      ['main', main],
+      ['analytics', analytics]
+    ])
+    expect(
+      () =>
+        new Application({
+          config: { log: false },
+          adapters: { first: main, second: main }
+        })
+    ).toThrow(`Unable to register the same adapter twice (as 'second').`)
+  })
+
+  it('runs attach, setup, start, and stop hooks and keeps setup() idempotent', async () => {
+    const events: string[] = []
+    let attachedApp: Application | null = null
+    let setupCount = 0
+    let startCount = 0
+    let stopCount = 0
+
+    const main: AppAdapter = {
+      models: {},
+      attach(app) {
+        attachedApp = app
+        events.push('main:attach')
+      },
+      async setup() {
+        setupCount++
+        events.push('main:setup')
+      },
+      start() {
+        startCount++
+        events.push('main:start')
+      },
+      async stop() {
+        stopCount++
+        events.push('main:stop')
+      }
+    }
+    const secondary: AppAdapter = {
+      models: {},
+      attach() {
+        events.push('secondary:attach')
+      },
+      async setup() {
+        events.push('secondary:setup')
+      },
+      start() {
+        events.push('secondary:start')
+      },
+      async stop() {
+        events.push('secondary:stop')
+      }
+    }
+
+    const app = new Application({
+      config: { log: false },
+      adapters: { main, secondary }
+    })
+    expect(attachedApp).toBe(app)
+    expect(events).toEqual(['main:attach', 'secondary:attach'])
+
+    await app.setup()
+    await app.setup()
+    expect(setupCount).toBe(1)
+    expect(events).toEqual([
+      'main:attach',
+      'secondary:attach',
+      'main:setup',
+      'secondary:setup'
+    ])
+
+    await app.start()
+    expect(setupCount).toBe(1)
+    expect(startCount).toBe(1)
+    expect(events).toEqual([
+      'main:attach',
+      'secondary:attach',
+      'main:setup',
+      'secondary:setup',
+      'main:start',
+      'secondary:start'
+    ])
+
+    await app.stop()
+    expect(stopCount).toBe(1)
+    expect(events).toEqual([
+      'main:attach',
+      'secondary:attach',
+      'main:setup',
+      'secondary:setup',
+      'main:start',
+      'secondary:start',
+      'main:stop',
+      'secondary:stop'
+    ])
   })
 
   it('deduplicates references to the same table, id, dataPath, and key across adapters', async () => {
-    const app = new Application({ config: { log: false } })
     const file = AssetFile.create({ name: 'a.jpg', data: 'a' })
     const refA = {
       key: file.key,
@@ -77,7 +178,6 @@ describe('adapter registry and cross-adapter helpers', () => {
     let receivedTx1: unknown
     let receivedTx2: unknown
     const a1: AppAdapter = {
-      name: 'objection',
       models: { Track: {}, Photo: {} },
       getAssetConfig: ({ models } = {}) =>
         Object.fromEntries(
@@ -89,7 +189,6 @@ describe('adapter registry and cross-adapter helpers', () => {
       }
     }
     const a2: AppAdapter = {
-      name: 'drizzle',
       models: { Track: {} },
       getAssetConfig: () => ({ track: {} }),
       async getAssetReferences({ transaction } = {}) {
@@ -97,8 +196,10 @@ describe('adapter registry and cross-adapter helpers', () => {
         return [refA]
       }
     }
-    registerAdapter(app, a1)
-    registerAdapter(app, a2)
+    const app = new Application({
+      config: { log: false },
+      adapters: { objection: a1, drizzle: a2 }
+    })
 
     const tx = { isTx: true }
     const refs = await getAllAssetReferences(app, {
@@ -111,42 +212,43 @@ describe('adapter registry and cross-adapter helpers', () => {
   })
 
   it('unions asset keys and references in findAppOrphanedFiles()', async () => {
-    const app = new Application({ config: { log: false } })
-    const storage = new MemoryStorage(app, 'files', {} as StorageConfig)
-    app.addStorage(storage)
-    await app.setupStorages()
-
     const old = new Date('2025-01-01T00:00:00Z')
     const keptByA1 = AssetFile.create({ name: 'a1.txt', data: '1' }).key
     const keptByA2Ref = AssetFile.create({ name: 'a2.txt', data: '2' }).key
     const orphan = AssetFile.create({ name: 'orphan.txt', data: '3' }).key
     const nonGenerated = 'subfolder/manual file.txt'
+
+    const app = new Application({
+      config: { log: false },
+      adapters: {
+        objection: {
+          models: {},
+          getAssetKeys: async () => [keptByA1],
+          getAssetReferences: async () => []
+        },
+        drizzle: {
+          models: {},
+          getAssetKeys: async () => null,
+          getAssetReferences: async () => [
+            {
+              key: keptByA2Ref,
+              file: AssetFile.create({ name: 'a2.txt', data: '2' }),
+              model: 'Track',
+              id: 1,
+              dataPath: 'artwork',
+              storage: 'files',
+              config: { storage: 'files' }
+            }
+          ]
+        }
+      }
+    })
+    const storage = new MemoryStorage(app, 'files', {} as StorageConfig)
+    app.addStorage(storage)
+    await app.setupStorages()
     for (const key of [keptByA1, keptByA2Ref, orphan, nonGenerated]) {
       storage.files.set(key, old)
     }
-
-    registerAdapter(app, {
-      name: 'objection',
-      models: {},
-      getAssetKeys: async () => [keptByA1],
-      getAssetReferences: async () => []
-    })
-    registerAdapter(app, {
-      name: 'drizzle',
-      models: {},
-      getAssetKeys: async () => null,
-      getAssetReferences: async () => [
-        {
-          key: keptByA2Ref,
-          file: AssetFile.create({ name: 'a2.txt', data: '2' }),
-          model: 'Track',
-          id: 1,
-          dataPath: 'artwork',
-          storage: 'files',
-          config: { storage: 'files' }
-        }
-      ]
-    })
 
     const found = await findAppOrphanedFiles(app, {
       olderThan: 0,
@@ -160,7 +262,15 @@ describe('adapter registry and cross-adapter helpers', () => {
   })
 
   it('returns empty from findAppOrphanedFiles() when no adapter has an asset model', async () => {
-    const app = new Application({ config: { log: false } })
+    const app = new Application({
+      config: { log: false },
+      adapters: {
+        drizzle: {
+          models: {},
+          getAssetKeys: async () => null
+        }
+      }
+    })
     const storage = new MemoryStorage(app, 'files', {} as StorageConfig)
     app.addStorage(storage)
     await app.setupStorages()
@@ -168,11 +278,6 @@ describe('adapter registry and cross-adapter helpers', () => {
       AssetFile.create({ name: 'a.txt', data: '1' }).key,
       new Date('2025-01-01T00:00:00Z')
     )
-    registerAdapter(app, {
-      name: 'drizzle',
-      models: {},
-      getAssetKeys: async () => null
-    })
     expect(await findAppOrphanedFiles(app, { olderThan: 0 })).toEqual([])
   })
 

@@ -130,7 +130,6 @@ describe('Drizzle controller variables', () => {
       await next()
     }
     const users = createUsers(adminModel, {
-      adapter,
       secrets: ['secret'],
       session: { model: sessionModel, expiresAfter: '1h' },
       credentials: { model: credentialModel },
@@ -146,7 +145,7 @@ describe('Drizzle controller variables', () => {
       mixins: [defineMixin({ authorize: true }), users.defineActions()],
       authorize: ['superuser', users.isSelf]
     })
-    createApi({ adapter, controllers: [ctrl] })
+    createApi({ controllers: [ctrl] })
   })
 
   it('keeps model and relation variables out of incompatible controllers', () => {

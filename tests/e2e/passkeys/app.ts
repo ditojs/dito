@@ -12,9 +12,8 @@ export const sentPasswordResets: string[] = []
 export const scenario = {
   models: { Session, User, Credential },
   // Passkeys and TOTP need the credentials of the users:
-  users: adapter =>
+  users: () =>
     createUsers(User, {
-      adapter,
       secrets: ['passkeys-secret'],
       session: { model: Session, expiresAfter: '24h' },
       credentials: { model: Credential },

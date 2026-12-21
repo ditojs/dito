@@ -8,7 +8,7 @@ export async function listAssetConfig(app: Application, ...args: string[]) {
   const merged: Record<string, Record<string, Record<string, any>>> = {}
 
   if (modelNames.length === 0) {
-    for (const adapter of adapters) {
+    for (const [, adapter] of adapters) {
       if (!adapter.getAssetConfig) continue
       const config = adapter.getAssetConfig({
         models: Object.keys(adapter.models),
@@ -25,7 +25,7 @@ export async function listAssetConfig(app: Application, ...args: string[]) {
     const modelsByAdapter = new Map<AppAdapter, string[]>()
     for (const modelName of modelNames) {
       const owners = adapters.filter(
-        adapter => (
+        ([, adapter]) => (
           adapter.getAssetConfig && Object.hasOwn(adapter.models, modelName)
         )
       )
@@ -36,12 +36,12 @@ export async function listAssetConfig(app: Application, ...args: string[]) {
         throw new Error(
           `Model '${modelName}' exists in multiple adapters (${
             owners
-              .map(a => a.name)
+              .map(([name]) => name)
               .join(', ')
           }): pass --adapter=<name>.`
         )
       }
-      const [owner] = owners
+      const [[, owner]] = owners
       const list = modelsByAdapter.get(owner) ?? []
       list.push(modelName)
       modelsByAdapter.set(owner, list)

@@ -169,19 +169,18 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
     client = await PGlite.create()
     await client.exec(ddl)
 
+    adapter = createDrizzleAdapter({
+      models: { AdminUser, Session, Credential, Guest },
+      database: relations => drizzle({ client, relations })
+    })
     app = new Application({
-      config: { log: false, app: { keys: ['test-signing-key'] } }
+      config: { log: false, app: { keys: ['test-signing-key'] } },
+      adapters: { main: adapter }
     })
     await app.setup()
-
-    adapter = createDrizzleAdapter(app, {
-      models: { AdminUser, Session, Credential, Guest },
-      createDatabase: relations => drizzle({ client, relations })
-    })
     db = adapter.db
 
     users = createUsers(AdminUser, {
-      adapter,
       find: {
         where: { active: true },
         properties: { id: true, username: true, displayName: true, roles: true }
@@ -279,7 +278,6 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
     hono.route(
       '/api',
       createApi({
-        adapter,
         users,
         controllers: [
           usersController,
@@ -303,16 +301,12 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
       table: 'usersTable',
       properties: { hash: { hidden: true } }
     })
-    const bareAdapter = createDrizzleAdapter(
-      new Application({ config: { log: false } }),
-      {
-        models: { BareUser },
-        createDatabase: () => adapter.db
-      }
-    )
+    createDrizzleAdapter({
+      models: { BareUser },
+      database: () => adapter.db
+    })
     expect(() =>
       createUsers(BareUser, {
-        adapter: bareAdapter,
         secrets: ['session-secret-0123456789abcdef'],
         session: { expiresAfter: '1h' }
       })
@@ -321,7 +315,6 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
     )
     expect(() =>
       createUsers(BareUser, {
-        adapter: bareAdapter,
         secrets: ['session-secret-0123456789abcdef'],
         session: { model: Session, expiresAfter: '1h' },
         credentials: true
@@ -332,7 +325,6 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
 
     // Defaults found on an adapter registering `Session` and `Credential`:
     const defaultUsers = createUsers(AdminUser, {
-      adapter,
       secrets: ['session-secret-0123456789abcdef'],
       session: { expiresAfter: '1h', secure: false },
       credentials: true,
@@ -423,9 +415,7 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
         schema: altSchema,
         table: 'altCredentialsTable'
       })
-      const altApp = new Application({ config: { log: false } })
-      await altApp.setup()
-      const altAdapter = createDrizzleAdapter(altApp, {
+      const altAdapter = createDrizzleAdapter({
         models: {
           AltAdmin,
           Session: DefaultSession,
@@ -433,8 +423,13 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
           Credential: DefaultCredential,
           AltCredential
         },
-        createDatabase: relations => drizzle({ client: altClient, relations })
+        database: relations => drizzle({ client: altClient, relations })
       })
+      const altApp = new Application({
+        config: { log: false },
+        adapters: { main: altAdapter }
+      })
+      await altApp.setup()
       const [row] = await altAdapter.db
         .insert(usersTable)
         .values({
@@ -445,7 +440,6 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
         })
         .returning({ id: usersTable.id })
       const explicitUsers = createUsers(AltAdmin, {
-        adapter: altAdapter,
         secrets: ['session-secret-0123456789abcdef'],
         session: { model: AltSession, expiresAfter: '1h', secure: false },
         credentials: { model: AltCredential },
@@ -986,6 +980,95 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
 
     await deleteRecord(adapter, db, AdminUser, carolId)
   })
+
+  it('ignores c.var.database from another adapter in createUserSource()', async () => {
+    const [dana] = await db
+      .insert(usersTable)
+      .values({
+        username: 'dana',
+        displayName: 'Dana',
+        roles: ['admin'],
+        active: true,
+        hash: await hashPassword('dana-cross-adapter')
+      })
+      .returning()
+    const otherClient = await PGlite.create()
+    let otherApp: Application | undefined
+    try {
+      await otherClient.exec(
+        'CREATE TABLE notes (id SERIAL PRIMARY KEY, title TEXT NOT NULL)'
+      )
+      const notesTable = pgTable('notes', {
+        id: serial('id').primaryKey(),
+        title: text('title').notNull()
+      })
+      const Note = defineModel({ schema: { notesTable }, table: 'notesTable' })
+      const otherAdapter = createDrizzleAdapter({
+        models: { Note },
+        database: relations => drizzle({ client: otherClient, relations }),
+        deleteExpiredRecordsEvery: false
+      })
+      otherApp = new Application({
+        config: { log: false },
+        adapters: { other: otherAdapter }
+      })
+      await otherApp.start()
+
+      const loginRes = await send('POST', '/api/users/login', {
+        body: { username: 'dana', password: 'dana-cross-adapter' }
+      })
+      expect(loginRes.status).toBe(200)
+
+      const otherHono = createHono({ csrf: false })
+      otherHono.route(
+        '/other',
+        createApi({
+          users,
+          controllers: [
+            defineModelController({
+              model: Note,
+              path: 'notes',
+              authorize: 'admin',
+              actions: {
+                'get': ({ user }) => ({ id: user!.id, user }),
+                'post check': async () => {
+                  const verified = await users.verifyLogin(
+                    'dana',
+                    'dana-cross-adapter'
+                  )
+                  return { id: verified?.id }
+                }
+              }
+            })
+          ]
+        })
+      )
+
+      const getRes = await otherHono.fetch(
+        new Request('http://localhost/other/notes', {
+          headers: { Cookie: loginRes.cookie! }
+        })
+      )
+      expect(getRes.status).toBe(200)
+      expect(await getRes.json()).toMatchObject({
+        id: dana.id,
+        user: { username: 'dana' }
+      })
+
+      const postRes = await otherHono.fetch(
+        new Request('http://localhost/other/notes/check', {
+          method: 'POST',
+          headers: { Cookie: loginRes.cookie! }
+        })
+      )
+      expect(postRes.status).toBe(200)
+      expect(await postRes.json()).toEqual({ id: dana.id })
+    } finally {
+      if (otherApp?.isRunning) await otherApp.stop()
+      await otherClient.close()
+      await deleteRecord(adapter, db, AdminUser, dana.id)
+    }
+  })
 })
 
 describe('Drizzle models of users without createUsers()', () => {
@@ -1002,12 +1085,15 @@ describe('Drizzle models of users without createUsers()', () => {
   beforeAll(async () => {
     client = await PGlite.create()
     await client.exec(ddl)
-    const app = new Application({ config: { log: false } })
-    await app.setup()
-    adapter = createDrizzleAdapter(app, {
+    adapter = createDrizzleAdapter({
       models: { Member, Credential },
-      createDatabase: relations => drizzle({ client, relations })
+      database: relations => drizzle({ client, relations })
     })
+    const app = new Application({
+      config: { log: false },
+      adapters: { main: adapter }
+    })
+    await app.setup()
   })
 
   afterAll(async () => {
@@ -1015,15 +1101,13 @@ describe('Drizzle models of users without createUsers()', () => {
   })
 
   it('refuses a credential model without the columns of its users', () => {
+    const LocalMember = defineModel({ schema, table: 'usersTable' })
     const Credential = defineModel({ schema, table: 'sessionsTable' })
-    const other = createDrizzleAdapter(
-      new Application({ config: { log: false } }),
-      {
-        models: { Member, Credential },
-        createDatabase: relations => drizzle({ client, relations })
-      }
-    )
-    expect(() => other.createCredentials(Member, Credential)).toThrow(
+    const other = createDrizzleAdapter({
+      models: { Member: LocalMember, Credential },
+      database: relations => drizzle({ client, relations })
+    })
+    expect(() => other.createCredentials(LocalMember, Credential)).toThrow(
       `The credential model 'Credential' needs the columns 'userModel' ` +
       `and 'userId'.`
     )
@@ -1045,15 +1129,13 @@ describe('Drizzle models of users without createUsers()', () => {
 
   it('refuses to store credentials without a credential model', () => {
     const { db } = adapter
-    const withoutCredentials = createDrizzleAdapter(
-      new Application({ config: { log: false } }),
-      {
-        models: { Member },
-        createDatabase: () => db
-      }
-    )
+    const LocalMember = defineModel({ schema, table: 'usersTable' })
+    const withoutCredentials = createDrizzleAdapter({
+      models: { Member: LocalMember },
+      database: () => db
+    })
     expect(() =>
-      withoutCredentials.createCredentials(Member, undefined)
+      withoutCredentials.createCredentials(LocalMember, undefined)
     ).toThrow(
       "No model 'Credential': add one, or set `credentials.model` in `createUsers()`."
     )
@@ -1148,14 +1230,15 @@ describe('confirmed access to the users of model controllers', () => {
         expires_at TIMESTAMPTZ
       );
     `)
+    adapter = createDrizzleAdapter({
+      models: { Editor, Reviewer, Session, Desk },
+      database: relations => drizzle({ client, relations })
+    })
     const app = new Application({
-      config: { log: false, app: { keys: ['test-signing-key'] } }
+      config: { log: false, app: { keys: ['test-signing-key'] } },
+      adapters: { main: adapter }
     })
     await app.setup()
-    adapter = createDrizzleAdapter(app, {
-      models: { Editor, Reviewer, Session, Desk },
-      createDatabase: relations => drizzle({ client, relations })
-    })
     db = adapter.db
     // The reviewers are users of a model of their own:
     adapter.createUserSource(Reviewer)
@@ -1192,38 +1275,44 @@ describe('confirmed access to the users of model controllers', () => {
     reconfirmAfter,
     hasUsers = true,
     adapter: apiAdapter = adapter,
-    usersAdapter = apiAdapter,
+    usersAdapter,
     usernameColumn,
     controllers = []
   }: {
     reconfirmAfter?: number
     hasUsers?: boolean
     adapter?: DrizzleAdapter
-    usersAdapter?: Parameters<typeof createUsers>[1]['adapter']
+    usersAdapter?: DrizzleAdapter
     usernameColumn?: string
     controllers?: ControllerDefinition[]
   } = {}) => {
-    const adapter = apiAdapter
     const {
       Editor: EditorModel,
       Reviewer: ReviewerModel,
       Session: SessionModel,
       Desk: DeskModel
-    } = adapter.models
-    const editors = createUsers(EditorModel, {
-      adapter: usersAdapter,
-      secrets: ['session-secret-0123456789abcdef'],
-      session: { model: SessionModel, expiresAfter: '1h', secure: false },
-      reconfirmAfter,
-      usernameColumn
-    })
+    } = apiAdapter.models
+    const previousAdapter = EditorModel.adapter
+    if (usersAdapter) {
+      EditorModel.adapter = usersAdapter
+    }
+    let editors: Users
+    try {
+      editors = createUsers(EditorModel, {
+        secrets: ['session-secret-0123456789abcdef'],
+        session: { model: SessionModel, expiresAfter: '1h', secure: false },
+        reconfirmAfter,
+        usernameColumn
+      })
+    } finally {
+      EditorModel.adapter = previousAdapter
+    }
     const actions = {
       'post': true,
       'get :id': true,
       'patch :id': true
     } as const
     const options: CreateApiOptions = {
-      adapter,
       controllers: [
         defineController({
           path: 'account',
@@ -1757,15 +1846,16 @@ describe('confirmed access to the users of model controllers', () => {
           schema: customSchema,
           table: 'sessionsTable'
         })
-        const customApp = new Application({ config: { log: false } })
-        await customApp.setup()
-        const customAdapter = createDrizzleAdapter(customApp, {
+        const customAdapter = createDrizzleAdapter({
           models: { CustomUser, CustomSession },
-          createDatabase: relations =>
-            drizzle({ client: customClient, relations })
+          database: relations => drizzle({ client: customClient, relations })
         })
+        const customApp = new Application({
+          config: { log: false },
+          adapters: { main: customAdapter }
+        })
+        await customApp.setup()
         const customUsers = createUsers(CustomUser, {
-          adapter: customAdapter,
           secrets: ['custom-secret-0123456789abcdef'],
           session: { model: CustomSession, expiresAfter: '1h', secure: false },
           hashColumn: 'passwordHash'
@@ -1774,7 +1864,6 @@ describe('confirmed access to the users of model controllers', () => {
         customHono.route(
           '/api',
           createApi({
-            adapter: customAdapter,
             users: customUsers,
             controllers: [
               defineModelController({
@@ -1837,12 +1926,15 @@ describe('confirmed access to the users of model controllers', () => {
           table: 'dupUsersTable',
           properties: { passwordHash: { hidden: true } }
         })
-        const dupApp = new Application({ config: { log: false } })
-        await dupApp.setup()
-        const dupAdapter = createDrizzleAdapter(dupApp, {
+        const dupAdapter = createDrizzleAdapter({
           models: { UnhiddenUser, ValidUser },
-          createDatabase: relations => drizzle({ client: dupClient, relations })
+          database: relations => drizzle({ client: dupClient, relations })
         })
+        const dupApp = new Application({
+          config: { log: false },
+          adapters: { main: dupAdapter }
+        })
+        await dupApp.setup()
         // Missing columns throw:
         expect(() =>
           dupAdapter.createUserSource(ValidUser, undefined, {
@@ -1927,8 +2019,6 @@ describe('confirmed access to the users of model controllers', () => {
           expires_at TIMESTAMPTZ
         );
       `)
-      const lenApp = new Application({ config: { log: false } })
-      await lenApp.setup()
       const LenEditor = defineModel({
         schema,
         table: 'editorsTable',
@@ -1951,7 +2041,7 @@ describe('confirmed access to the users of model controllers', () => {
         ownedRelations: ['editors']
       })
       const LenSession = defineModel({ schema, table: 'sessionsTable' })
-      const lenAdapter = createDrizzleAdapter(lenApp, {
+      const lenAdapter = createDrizzleAdapter({
         models: {
           Editor: LenEditor,
           Reviewer: LenReviewer,
@@ -1959,8 +2049,13 @@ describe('confirmed access to the users of model controllers', () => {
           Session: LenSession
         },
         deleteExpiredRecordsEvery: false,
-        createDatabase: relations => drizzle({ client: lenClient, relations })
+        database: relations => drizzle({ client: lenClient, relations })
       })
+      const lenApp = new Application({
+        config: { log: false },
+        adapters: { main: lenAdapter }
+      })
+      await lenApp.setup()
       try {
         // Seed a legacy user with a 6-character password hash:
         const legacyHash = await hashPassword('secret')
@@ -1971,7 +2066,6 @@ describe('confirmed access to the users of model controllers', () => {
 
         // 1. Stricter minPasswordLength (12):
         const strictUsers = createUsers(LenEditor, {
-          adapter: lenAdapter,
           secrets: ['len-secret'],
           session: { expiresAfter: '1h' },
           minPasswordLength: 12
@@ -1980,7 +2074,6 @@ describe('confirmed access to the users of model controllers', () => {
         strictApi.route(
           '/api',
           createApi({
-            adapter: lenAdapter,
             users: strictUsers,
             controllers: [
               defineController({
@@ -2076,13 +2169,11 @@ describe('confirmed access to the users of model controllers', () => {
 
         // 2. Two createUsers() on two user models (8 and 6), each per model:
         createUsers(LenEditor, {
-          adapter: lenAdapter,
           secrets: ['len-secret'],
           session: { expiresAfter: '1h' },
           minPasswordLength: 8
         })
         const reviewerUsers = createUsers(LenReviewer, {
-          adapter: lenAdapter,
           secrets: ['len-secret'],
           session: { expiresAfter: '1h' },
           minPasswordLength: 6

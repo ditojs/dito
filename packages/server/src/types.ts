@@ -237,7 +237,7 @@ export type Transact = <T>(
   fn: () => Promise<T>
 ) => Promise<T>
 
-// The database of an app, such as `createObjectionAdapter(app)`. An API uses
+// The database of an app, such as `createObjectionAdapter()`. An API uses
 // the parts that it finds.
 export interface Adapter {
   // The database handle of a request, as `c.var.database`.

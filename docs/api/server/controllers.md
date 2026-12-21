@@ -68,12 +68,15 @@ Turns controllers into a Hono app, for `hono.route('/api', api)`. Returns
 | ---------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `controllers`    | `ControllerDefinition[] \| Record<string, unknown>` | A list of [controllers](#definecontroller), or an object such as a module namespace, of which only the plain objects with a string `path` count. Required.                                                                                                                 |
 | `users`          | `{ middleware?, getUser }`                          | The users of the API, such as the result of `createUsers()`, see [Auth](./auth.md). `middleware` is Hono middleware, one or a list, that runs first on every action. `getUser(c)` returns the signed-in [`User`](#user) of the request, or `null`; it may be asynchronous. |
-| `adapter`        | [`Adapter`](#adapter)                               | The database of the API, such as [`createObjectionAdapter(app)`](#createobjectionadapter).                                                                                                                                                                                 |
+| `adapter`        | [`Adapter`](#adapter)                               | The database of the API, such as [`createObjectionAdapter()`](#createobjectionadapter). Derived automatically from the API's model controllers, or from `users` when there are none; pass it explicitly only for APIs without model controllers.                           |
 | `normalizePaths` | `boolean`                                           | Hyphenates static path segments (`relatedBooks` → `related-books`), leaving parameters such as `:parentId` unchanged. Default: `true`. Pass `false` to keep paths as written.                                                                                              |
 | `onError`        | [`ReportError`](#reporterror)                       | Called with each error that responds with 500 or above, with those of [other libraries](#httperror), and with the errors of [`afterCommit()`](#aftercommit) callbacks. Default: logs with `error()` of the request's `logger`, and without one with `console.error()`.     |
 
 It throws for:
 
+- Model controllers from different adapters, or a model controller whose
+  adapter differs from an explicit `adapter` (mount a separate `createApi()`
+  for each adapter).
 - Actions without [`authorize`](#authorize) on themselves or a layer, naming
   all of them.
 - Roles in `authorize` without `users`.
@@ -606,13 +609,13 @@ Runs the [models](model.md) of an [`Application`](application.md) on
 ## createObjectionAdapter()
 
 ```js
-const adapter = createObjectionAdapter(app, options?)
+const adapter = createObjectionAdapter(options?)
 ```
 
-Creates the [`adapter`](#adapter) of [`createApi()`](#createapi) for the models
-of `app`, with its knex, formats and asset records, see [Adapter](adapter.md)
-for its options and methods. The same adapter stores the users, sessions and
-credentials of `createUsers()`, see [Auth](./auth.md).
+Creates the [`adapter`](#adapter) for Objection models, with its knex, formats
+and asset records, see [Adapter](adapter.md) for its options and methods. Pass
+it in `new Application({ adapters: { ... } })`; [`createApi()`](#createapi)
+and [`createUsers()`](./auth.md#createusers) derive it from the models.
 
 | Part          | Description                                                                                                                                                                                                                                                                              |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -522,10 +522,12 @@ describe('validation of relations in graphs', () => {
     }
   }
 
-  createObjectionAdapter(
-    new Application({ config: { log: { silent: true } } }),
-    { models: { Member, Profile, Team } }
-  )
+  new Application({
+    config: { log: { silent: true } },
+    adapters: {
+      main: createObjectionAdapter({ models: { Member, Profile, Team } })
+    }
+  })
 
   const getErrors = (callback: () => unknown) => {
     try {

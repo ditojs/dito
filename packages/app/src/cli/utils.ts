@@ -1,5 +1,7 @@
 import type { Application } from '../app/Application.ts'
-import { getAdapter, getAdapters, type AppAdapter } from '../adapters.ts'
+import type { AppAdapter } from '../adapters.ts'
+
+export type NamedAdapter = [name: string, adapter: AppAdapter]
 
 export function extractAdapterArg(args: string[]): {
   adapterName: string | undefined
@@ -20,9 +22,9 @@ export function extractAdapterArg(args: string[]): {
 export function selectAdapters(
   app: Application,
   adapterName?: string
-): AppAdapter[] {
-  const adapters = getAdapters(app)
-  if (adapters.length === 0) {
+): NamedAdapter[] {
+  const entries = Object.entries<AppAdapter>(app.adapters)
+  if (entries.length === 0) {
     throw new Error(
       'No adapters are registered on this application. ' +
       'If running from a linked source checkout, you may need ' +
@@ -30,11 +32,11 @@ export function selectAdapters(
     )
   }
   if (adapterName !== undefined) {
-    const adapter = getAdapter(app, adapterName)
-    if (!adapter) {
+    const match = entries.find(([name]) => name === adapterName)
+    if (!match) {
       throw new Error(`Unknown adapter: '${adapterName}'.`)
     }
-    return [adapter]
+    return [match]
   }
-  return adapters
+  return entries
 }

@@ -11,8 +11,8 @@ for Dito.js apps running on `@ditojs/server` and `@ditojs/auth`.
 
 ## Setup
 
-Create a `DrizzleAdapter` with `createDrizzleAdapter()` and pass it to
-`createApi()` (and to your model controllers and `createUsers()`):
+Create a `DrizzleAdapter` with `createDrizzleAdapter()` and register it on your
+`Application` via `adapters`:
 
 ```ts
 import { z } from 'zod'
@@ -33,25 +33,11 @@ import {
   User
 } from './models.ts'
 
-const app = new Application({
-  config: {
-    app: { keys: [process.env.APP_KEY!] },
-    storages: {
-      covers: {
-        type: 'disk',
-        path: './storage/covers',
-        url: 'https://assets.example.com/covers/'
-      }
-    }
-  }
-})
-await app.setup()
-
-const adapter = createDrizzleAdapter(app, {
+const adapter = createDrizzleAdapter({
   models: { Author, Book, Edition, Asset, User, Session, Credential },
   // `setupModels()` compiles the relations of all models and passes them here
   // so Drizzle's relational queries know them:
-  createDatabase: relations => drizzle(process.env.DATABASE_URL!, { relations }),
+  database: relations => drizzle(process.env.DATABASE_URL!, { relations }),
   // The model that stores the assets, and when to delete unused ones:
   assets: {
     model: Asset,
@@ -65,6 +51,21 @@ const adapter = createDrizzleAdapter(app, {
     isbn: z.string().regex(/^(97[89])?\d{9}[\dX]$/)
   }
 })
+
+const app = new Application({
+  config: {
+    app: { keys: [process.env.APP_KEY!] },
+    storages: {
+      covers: {
+        type: 'disk',
+        path: './storage/covers',
+        url: 'https://assets.example.com/covers/'
+      }
+    }
+  },
+  adapters: { main: adapter }
+})
+await app.setup()
 
 const books = defineModelController({
   model: Book,
@@ -80,21 +81,18 @@ const books = defineModelController({
 })
 
 const hono = createHono()
-hono.route(
-  '/api',
-  createApi({
-    controllers: [books],
-    adapter
-  })
-)
+hono.route('/api', createApi({ controllers: [books] }))
 ```
 
 `createDrizzleAdapter()` implements both `Adapter` (`@ditojs/server`) and
-`UsersAdapter` (`@ditojs/auth`). On setup it validates all model rules, verifies
-that every storage referenced by `model.assets` exists on `app`, and maps
-PostgreSQL error codes (`23505`, `23503`, `23502`, `23514`, `22P02`) to HTTP
-errors (`@ditojs/server` converts `ResponseError` subclasses such as
-`AssetError` directly).
+`UsersAdapter` (`@ditojs/auth`), derived automatically by
+[`createApi()`](https://github.com/ditojs/dito/blob/main/docs/api/server/controllers.md#createapi)
+and
+[`createUsers()`](https://github.com/ditojs/dito/blob/main/docs/api/server/auth.md#createusers).
+On setup it validates all model rules, verifies that every storage referenced by
+`model.assets` exists on `app`, and maps PostgreSQL error codes (`23505`,
+`23503`, `23502`, `23514`, `22P02`) to HTTP errors (`@ditojs/server` converts
+`ResponseError` subclasses such as `AssetError` directly).
 
 ## Defining Models
 
@@ -441,20 +439,22 @@ When an `Asset` model is registered or `assets.model` is set on
 
 ## Users and Authentication
 
-Pass `adapter` to `createUsers()` from `@ditojs/auth`, with the models that
-store the sessions and credentials of the users:
+Call
+[`createUsers()`](https://github.com/ditojs/dito/blob/main/docs/api/server/auth.md#createusers)
+from `@ditojs/auth` with the registered user model:
 
 ```ts
+import { Application } from '@ditojs/app'
 import { createUsers } from '@ditojs/auth'
 import { createApi, createHono, defineController } from '@ditojs/server'
 
-const adapter = createDrizzleAdapter(app, {
+const adapter = createDrizzleAdapter({
   models: { User, Session, Credential, Book },
-  createDatabase: relations => drizzle(process.env.DATABASE_URL!, { relations })
+  database: relations => drizzle(process.env.DATABASE_URL!, { relations })
 })
+const app = new Application({ config, adapters: { main: adapter } })
 
 const users = createUsers(User, {
-  adapter,
   find: {
     where: { active: true },
     properties: { id: true, username: true, roles: true }
@@ -478,8 +478,7 @@ hono.route(
   '/api',
   createApi({
     controllers: [authController, books],
-    users,
-    adapter
+    users
   })
 )
 ```
@@ -502,10 +501,11 @@ hono.route(
 ## Seeds and the CLI
 
 `@ditojs/app` ships the unified `dito` CLI binary, which runs across all
-adapters registered on the application. Every command takes a command name and
+adapters configured in `app.adapters`. Every command takes a command name and
 the path to a module whose default export is the `Application` instance (or a
-function returning one). Pass `--adapter=<name>` when an app registers multiple
-adapters and you want to scope a command or `console` session to one adapter:
+function returning one). Pass `--adapter=<key>` (matching a key in
+`app.adapters`) when an app configures multiple adapters and you want to scope
+a command or `console` session to one adapter:
 
 ```sh
 # Interactive REPL with `app`, `adapter` (or `adapters`), `db`, and models:
@@ -537,7 +537,7 @@ Seed files in `<app.basePath>/seeds` can be `.json`, `.js`, or `.ts`:
   imports), and resync serial sequences when explicit ids are provided.
 - Other `.js` / `.ts` files can export a function `(models, adapter) => ...`
   that runs after model data seeds (with multiple adapters, function seeds not
-  matching a model name require `--adapter=<name>`).
+  matching a model name require `--adapter=<key>`).
 
 ## Migrations with `drizzle-kit`
 

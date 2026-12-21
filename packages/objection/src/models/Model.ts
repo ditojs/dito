@@ -149,8 +149,11 @@ const Implementation = class Model extends ObjectionModel {
 
   // Set by `ObjectionAdapter#addModels()`:
   static adapter: ObjectionAdapter = null!
-  static app: Application = null!
   static isInitialized = false
+
+  static get app(): Application {
+    return this.adapter.app
+  }
 
   // Define a default constructor to allow new Model(json) as a short-cut to
   // `Model.fromJson(json, { skipValidation: true })`
@@ -163,7 +166,6 @@ const Implementation = class Model extends ObjectionModel {
 
   static configure(adapter: ObjectionAdapter) {
     this.adapter = adapter
-    this.app = adapter.app
     this.knex(adapter.knex)
     const { hooks, assets } = this.definition
     this._configureEmitter(hooks)

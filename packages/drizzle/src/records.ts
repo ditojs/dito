@@ -1,5 +1,3 @@
-import { tryGetContext } from 'hono/context-storage'
-import type { DitoEnv } from '@ditojs/server'
 import type { DrizzleAdapter } from './adapter.ts'
 import { findById, findMany } from './loader.ts'
 import { createNotFoundError } from './model.ts'
@@ -23,8 +21,7 @@ function getAdapter(model: AnyModel): DrizzleAdapter {
 }
 
 function getDatabase(model: AnyModel, database?: DrizzleDb): DrizzleDb {
-  const adapter = getAdapter(model)
-  return database ?? tryGetContext<DitoEnv>()?.var.database ?? adapter.db
+  return database ?? getAdapter(model).getRequestDatabase()
 }
 
 export async function fetchRecord(
