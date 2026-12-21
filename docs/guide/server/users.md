@@ -35,8 +35,8 @@ export class Credential extends CredentialMixin(Model) {}
 
 `UserMixin` adds `password`, which stores a hash of the password in `hash`, and
 `lastLogin`. Your model declares its own username property (such as `username`
-or `email`), and `createUsers()` configures custom property names via
-`properties: { username, hash, lastLogin }`. The `roles` are the model's own
+or `email`), and `createUsers()` configures `properties.username` when it isn't
+`'username'`. The `roles` are the model's own
 property, which [`authorize`](#the-logged-in-user) reads. `SessionMixin` stores
 the sessions, and `CredentialMixin` the passkeys and TOTP secrets of the users.
 See [Models: mixins](models.md#mixins) and the
@@ -85,8 +85,8 @@ reset their password.
 
 ## Creating users
 
-`createUsers()` takes the registered user model (before `app.setup()`) and
-derives its [adapter](application.md#the-adapter) from it, see
+`createUsers()` takes the registered user model and derives its
+[adapter](application.md#the-adapter) from it, see
 [`createUsers()`](../../api/server/auth.md#createusers):
 
 ```js

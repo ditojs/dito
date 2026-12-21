@@ -1434,19 +1434,131 @@ describe('createUsers() default and explicit session and credential models', () 
 })
 
 describe('createUsers() settings owned by ObjectionAdapter', () => {
-  it('throws at app.setup() when the user model omits its username property', async () => {
+  it('sets up a user model with email without createUsers() and works when createUsers() runs after app.setup()', async () => {
+    class Customer extends UserModel {
+      declare id: number
+      declare email: string
+
+      static override properties: ModelProperties = {
+        email: { type: 'string', required: true }
+      }
+    }
+    const app = createTestApp({ models: { Customer, Session } })
+    // Sets up without any `createUsers()` call (e.g. CLI loading only the app):
+    await app.setup()
+    await createTestDatabase(app)
+    try {
+      expect(Customer.definition.properties).not.toHaveProperty('username')
+      expect(Customer.definition.properties).toHaveProperty('email')
+      const users = createUsers(Customer, {
+        secrets: ['cookie secret'],
+        session: { expiresAfter: '1h' },
+        properties: { username: 'email' },
+        reconfirmAfter: 0
+      })
+      const ada = await Customer.query().insertAndFetch({
+        email: 'ada@example.com',
+        password: 'open sesame'
+      })
+      const api = createApi({
+        users,
+        controllers: [
+          defineController({
+            path: 'account',
+            mixins: [users.defineActions()]
+          }),
+          defineModelController({
+            path: 'customers',
+            model: Customer,
+            authorize: true,
+            actions: { 'patch :id': true }
+          })
+        ]
+      })
+      const client = createClient(api.fetch)
+      expect(
+        (
+          await client.post('/account/login', {
+            username: 'ada@example.com',
+            password: 'open sesame'
+          })
+        ).status
+      ).toBe(200)
+      expect(
+        (
+          await client.request('PATCH', `/customers/${ada.id}`, {
+            email: 'lovelace@example.com'
+          })
+        ).status
+      ).toBe(403)
+    } finally {
+      await destroyTestApp(app)
+    }
+  })
+
+  it('enforces minPasswordLength when createUsers() runs after app.setup(), even if the model redeclares password', async () => {
+    class OwnPasswordUser extends UserModel {
+      declare id: number
+      declare username: string
+
+      static override properties: ModelProperties = {
+        username: { type: 'string', required: true },
+        password: { type: 'string', computed: true, minLength: 4 }
+      }
+    }
+    const app = createTestApp({ models: { OwnPasswordUser, Session } })
+    await app.setup()
+    await createTestDatabase(app)
+    try {
+      const users = createUsers(OwnPasswordUser, {
+        secrets: ['cookie secret'],
+        session: { expiresAfter: '1h' },
+        minPasswordLength: 12
+      })
+      await expect(
+        OwnPasswordUser.query().insert({
+          username: 'short',
+          password: 'eleven11111'
+        })
+      ).rejects.toMatchObject({
+        status: 400,
+        errors: {
+          password: [
+            {
+              message: 'must be at least 12 characters long',
+              keyword: 'too_small'
+            }
+          ]
+        }
+      })
+      const user = await OwnPasswordUser.query().insertAndFetch({
+        username: 'ada',
+        password: 'twelve123456'
+      })
+      await expect(
+        users.setPassword(user, 'eleven11111')
+      ).rejects.toMatchObject({ status: 400 })
+      await expect(
+        users.setPassword(user, 'updated12345')
+      ).resolves.toBeUndefined()
+    } finally {
+      await destroyTestApp(app)
+    }
+  })
+
+  it('throws in createUsers() when the user model omits properties.username', async () => {
     class MissingUsername extends UserModel {
       declare id: number
     }
     const defaultApp = createTestApp({ models: { MissingUsername, Session } })
-    createUsers(MissingUsername, {
-      secrets: ['cookie secret'],
-      session: { expiresAfter: '1h' }
-    })
+    await defaultApp.setup()
     try {
-      await expect(defaultApp.setup()).rejects.toThrow(
-        `Unknown property 'username' on user model 'MissingUsername'.`
-      )
+      expect(() =>
+        createUsers(MissingUsername, {
+          secrets: ['cookie secret'],
+          session: { expiresAfter: '1h' }
+        })
+      ).toThrow(`Unknown property 'username' on user model 'MissingUsername'.`)
     } finally {
       await destroyTestApp(defaultApp)
     }
@@ -1460,40 +1572,51 @@ describe('createUsers() settings owned by ObjectionAdapter', () => {
       }
     }
     const customApp = createTestApp({ models: { MissingEmail, Session } })
-    createUsers(MissingEmail, {
-      secrets: ['cookie secret'],
-      session: { expiresAfter: '1h' },
-      properties: { username: 'email' }
-    })
+    await customApp.setup()
     try {
-      await expect(customApp.setup()).rejects.toThrow(
-        `Unknown property 'email' on user model 'MissingEmail'.`
-      )
+      expect(() =>
+        createUsers(MissingEmail, {
+          secrets: ['cookie secret'],
+          session: { expiresAfter: '1h' },
+          properties: { username: 'email' }
+        })
+      ).toThrow(`Unknown property 'email' on user model 'MissingEmail'.`)
     } finally {
       await destroyTestApp(customApp)
     }
   })
 
-  it('throws at app.setup() when the user model redeclares password', async () => {
-    class OwnPasswordUser extends UserModel {
+  it('refuses custom properties.hash and properties.lastLogin on Objection', async () => {
+    class CustomPropsUser extends UserModel {
       declare id: number
       declare username: string
 
       static override properties: ModelProperties = {
-        username: { type: 'string', required: true },
-        password: { type: 'string', computed: true, minLength: 4 }
+        username: { type: 'string', required: true }
       }
     }
-    const app = createTestApp({ models: { OwnPasswordUser, Session } })
-    createUsers(OwnPasswordUser, {
-      secrets: ['cookie secret'],
-      session: { expiresAfter: '1h' },
-      minPasswordLength: 12
-    })
+    const app = createTestApp({ models: { CustomPropsUser, Session } })
+    await app.setup()
     try {
-      await expect(app.setup()).rejects.toThrow(
-        `Unable to redeclare 'password' on 'OwnPasswordUser': use ` +
-        `\`minPasswordLength\` in \`createUsers()\`.`
+      expect(() =>
+        createUsers(CustomPropsUser, {
+          secrets: ['cookie secret'],
+          session: { expiresAfter: '1h' },
+          properties: { hash: 'passwordHash' }
+        })
+      ).toThrow(
+        `The users of 'CustomPropsUser' store their hash in 'hash' and their ` +
+        `last login in 'lastLogin'.`
+      )
+      expect(() =>
+        createUsers(CustomPropsUser, {
+          secrets: ['cookie secret'],
+          session: { expiresAfter: '1h' },
+          properties: { lastLogin: 'loggedInAt' }
+        })
+      ).toThrow(
+        `The users of 'CustomPropsUser' store their hash in 'hash' and their ` +
+        `last login in 'lastLogin'.`
       )
     } finally {
       await destroyTestApp(app)
@@ -1504,8 +1627,6 @@ describe('createUsers() settings owned by ObjectionAdapter', () => {
     class BaseAccount extends UserModel {
       declare id: number
       declare email: string
-      declare passwordHash: string
-      declare loggedInAt: Date | null
 
       static override properties: ModelProperties = {
         email: { type: 'string', required: true }
@@ -1518,26 +1639,19 @@ describe('createUsers() settings owned by ObjectionAdapter', () => {
     const app = createTestApp({
       models: { BaseAccount, StaffAccount, StaffCredential, Session }
     })
-    createUsers(BaseAccount, {
-      secrets: ['cookie secret'],
-      session: { expiresAfter: '1h' },
-      credentials: { model: StaffCredential },
-      properties: {
-        username: 'email',
-        hash: 'passwordHash',
-        lastLogin: 'loggedInAt'
-      },
-      minPasswordLength: 12
-    })
     await app.setup()
     await createTestDatabase(app)
     await app.adapter.knex.schema.alterTable('StaffAccount', table => {
       table.dropColumn('password')
     })
     try {
-      expect(StaffAccount.definition.properties.password.minLength).toBe(12)
-      expect(StaffAccount.definition.properties).toHaveProperty('passwordHash')
-      expect(StaffAccount.definition.properties).toHaveProperty('loggedInAt')
+      createUsers(BaseAccount, {
+        secrets: ['cookie secret'],
+        session: { expiresAfter: '1h' },
+        credentials: { model: StaffCredential },
+        properties: { username: 'email' },
+        minPasswordLength: 12
+      })
       await expect(
         StaffAccount.query().insert({
           email: 'ada@example.com',
@@ -1583,263 +1697,6 @@ describe('createUsers() settings owned by ObjectionAdapter', () => {
           session: { expiresAfter: '1h' }
         })
       ).toThrow(`Unable to create users for 'DuplicateUser' twice.`)
-    } finally {
-      await destroyTestApp(app)
-    }
-  })
-
-  it('uses properties.username without adding a default username property', async () => {
-    class Customer extends UserModel {
-      declare id: number
-      declare email: string
-
-      static override properties: ModelProperties = {
-        email: { type: 'string', required: true }
-      }
-    }
-    const app = createTestApp({ models: { Customer, Session } })
-    const users = createUsers(Customer, {
-      secrets: ['cookie secret'],
-      session: { expiresAfter: '1h' },
-      properties: { username: 'email' },
-      reconfirmAfter: 0
-    })
-    await app.setup()
-    await createTestDatabase(app)
-    try {
-      expect(Customer.definition.properties).not.toHaveProperty('username')
-      expect(Customer.definition.properties).toHaveProperty('email')
-      const ada = await Customer.query().insertAndFetch({
-        email: 'ada@example.com',
-        password: 'open sesame'
-      })
-      const api = createApi({
-        users,
-        controllers: [
-          defineController({
-            path: 'account',
-            mixins: [users.defineActions()]
-          }),
-          defineModelController({
-            path: 'customers',
-            model: Customer,
-            authorize: true,
-            actions: { 'patch :id': true }
-          })
-        ]
-      })
-      const client = createClient(api.fetch)
-      expect(
-        (
-          await client.post('/account/login', {
-            username: 'ada@example.com',
-            password: 'open sesame'
-          })
-        ).status
-      ).toBe(200)
-      expect(
-        (
-          await client.request('PATCH', `/customers/${ada.id}`, {
-            email: 'lovelace@example.com'
-          })
-        ).status
-      ).toBe(403)
-    } finally {
-      await destroyTestApp(app)
-    }
-  })
-
-  it('supports custom properties.hash on UserMixin and createUsers()', async () => {
-    class CustomHashUser extends UserModel {
-      declare id: number
-      declare username: string
-      declare passwordHash: string
-
-      static override properties: ModelProperties = {
-        username: { type: 'string', required: true }
-      }
-    }
-    const app = createTestApp({ models: { CustomHashUser, Session } })
-    const users = createUsers(CustomHashUser, {
-      secrets: ['cookie secret'],
-      session: { expiresAfter: '1h' },
-      properties: { hash: 'passwordHash' }
-    })
-    await app.setup()
-    await createTestDatabase(app)
-    await app.adapter.knex.schema.alterTable('CustomHashUser', table => {
-      table.dropColumn('password')
-    })
-    try {
-      expect(CustomHashUser.definition.properties).toHaveProperty(
-        'passwordHash'
-      )
-      expect(CustomHashUser.definition.properties).not.toHaveProperty('hash')
-      const user = await CustomHashUser.query().insertAndFetch({
-        username: 'ada',
-        password: 'open sesame'
-      })
-      expect(user.passwordHash).toMatch(/^\$2[aby]\$10\$/)
-      expect(user.password).toBeUndefined()
-      expect(user.$toJson()).not.toHaveProperty('passwordHash')
-      expect(await user.$verifyPassword('open sesame')).toBe(true)
-      expect(() =>
-        CustomHashUser.fromJson({
-          username: 'bob',
-          passwordHash: user.passwordHash
-        })
-      ).toThrow(`Unable to change 'passwordHash', change 'password' instead.`)
-
-      const api = createApi({
-        users,
-        controllers: [
-          defineController({
-            path: 'account',
-            mixins: [users.defineActions()]
-          })
-        ]
-      })
-      const client = createClient(api.fetch)
-      expect(
-        (
-          await client.post('/account/login', {
-            username: 'ada',
-            password: 'open sesame'
-          })
-        ).status
-      ).toBe(200)
-      expect(
-        (await client.post('/account/password', { password: 'new password' }))
-          .status
-      ).toBe(204)
-      const updated = (await CustomHashUser.query().findById(user.id))!
-      expect(await updated.$verifyPassword('new password')).toBe(true)
-      expect(await updated.$verifyPassword('open sesame')).toBe(false)
-    } finally {
-      await destroyTestApp(app)
-    }
-  })
-
-  it('rejects a custom hash property redeclared without hidden', async () => {
-    class ExposedHashUser extends UserModel {
-      declare id: number
-
-      static override properties: ModelProperties = {
-        username: { type: 'string', required: true },
-        passwordHash: { type: 'string' }
-      }
-    }
-    const app = createTestApp({ models: { ExposedHashUser, Session } })
-    createUsers(ExposedHashUser, {
-      secrets: ['cookie secret'],
-      session: { expiresAfter: '1h' },
-      properties: { hash: 'passwordHash' }
-    })
-    try {
-      await expect(app.setup()).rejects.toThrow(
-        "Unable to use 'passwordHash' of 'ExposedHashUser' without `hidden`."
-      )
-    } finally {
-      await destroyTestApp(app)
-    }
-  })
-
-  it('supports custom properties.lastLogin on UserMixin and createUsers()', async () => {
-    class CustomLoginUser extends UserModel {
-      declare id: number
-      declare username: string
-      declare loggedInAt: Date | null
-
-      static override properties: ModelProperties = {
-        username: { type: 'string', required: true }
-      }
-    }
-    const app = createTestApp({ models: { CustomLoginUser, Session } })
-    const users = createUsers(CustomLoginUser, {
-      secrets: ['cookie secret'],
-      session: { expiresAfter: '1h' },
-      properties: { lastLogin: 'loggedInAt' }
-    })
-    await app.setup()
-    await createTestDatabase(app)
-    try {
-      expect(CustomLoginUser.definition.properties).toHaveProperty('loggedInAt')
-      expect(CustomLoginUser.definition.properties).not.toHaveProperty(
-        'lastLogin'
-      )
-      const user = await CustomLoginUser.query().insertAndFetch({
-        username: 'ada',
-        password: 'open sesame'
-      })
-      expect(user.loggedInAt).toBeNull()
-      const api = createApi({
-        users,
-        controllers: [
-          defineController({
-            path: 'account',
-            mixins: [users.defineActions()]
-          })
-        ]
-      })
-      const client = createClient(api.fetch)
-      expect(
-        (
-          await client.post('/account/login', {
-            username: 'ada',
-            password: 'open sesame'
-          })
-        ).status
-      ).toBe(200)
-      const updated = (await CustomLoginUser.query().findById(user.id))!
-      expect(updated.loggedInAt).toBeInstanceOf(Date)
-    } finally {
-      await destroyTestApp(app)
-    }
-  })
-
-  it('sets minPasswordLength directly on the UserMixin password property', async () => {
-    class StrictUser extends UserModel {
-      declare id: number
-      declare username: string
-
-      static override properties: ModelProperties = {
-        username: { type: 'string', required: true }
-      }
-    }
-    const app = createTestApp({ models: { StrictUser, Session } })
-    createUsers(StrictUser, {
-      secrets: ['cookie secret'],
-      session: { expiresAfter: '1h' },
-      minPasswordLength: 12
-    })
-    await app.setup()
-    try {
-      expect(StrictUser.definition.properties.password.minLength).toBe(12)
-      expect(StrictUser.jsonSchema.properties.password.minLength).toBe(12)
-    } finally {
-      await destroyTestApp(app)
-    }
-  })
-
-  it('throws when createUsers() is called after app.setup()', async () => {
-    class LateUser extends UserModel {
-      declare id: number
-
-      static override properties: ModelProperties = {
-        username: { type: 'string', required: true }
-      }
-    }
-    const app = createTestApp({ models: { LateUser, Session } })
-    await app.setup()
-    try {
-      expect(() =>
-        createUsers(LateUser, {
-          secrets: ['cookie secret'],
-          session: { expiresAfter: '1h' }
-        })
-      ).toThrow(
-        `Unable to create users for 'LateUser' after it has been set up.`
-      )
     } finally {
       await destroyTestApp(app)
     }
