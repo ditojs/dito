@@ -34,8 +34,7 @@ export default {
     keys: [env.APP_KEY]
   },
 
-  // Not read by the application, but passed on by `adapter.js` to the adapter,
-  // and read by the migration commands of the command line tool:
+  // Not read by the application, but passed on by `adapter.js` to the adapter:
   knex: {
     client: 'postgresql',
     connection: {

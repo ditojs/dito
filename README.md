@@ -35,7 +35,8 @@ dividing it into the following folder structure:
 
 - `src/server`: This folder contains the Dito.js Server app, along with all
   models and controllers in sub-folders:
-  - `src/server/adapter.js`: The Objection adapter exported for the app and CLI scripts.
+  - `src/server/app.js`: The Dito.js application exported for the server and CLI scripts.
+  - `src/server/adapter.js`: The database adapter registered on the application.
   - `src/server/models`: The place for the model classes.
   - `src/server/controllers`: The place for the controllers.
 - `src/admin`: This folder contains a declarations of all admin views and forms
@@ -58,6 +59,7 @@ these aspects separately:
 - [Upgrading to 6.x](docs/upgrading-to-6.x.md)
 - [Upgrading to 7.x](docs/upgrading-to-7.x.md)
 - [Upgrading to 8.x](docs/upgrading-to-8.x.md)
+- [Upgrading to 9.x](docs/upgrading-to-9.x.md)
 
 The [documentation](docs/index.md) covers everything else: guides, recipes
 and the API reference.

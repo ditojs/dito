@@ -10,5 +10,6 @@
 - **auth:** `createUsers()` takes `usernameColumn`, `hashColumn` and
   `lastLoginColumn` for users whose columns don't have the default names
   `username`, `hash` and `lastLogin`. With `@ditojs/objection`,
-  `usernameColumn` replaces the `usernameProperty` of `UserMixin` for these
-  users, see [`CreateUsersOptions`](../../docs/api/server/auth.md#createusersoptions).
+  `usernameColumn` configures authentication while `UserMixin`'s model schema
+  still reads `usernameProperty`, see
+  [`CreateUsersOptions`](../../docs/api/server/auth.md#createusersoptions).
