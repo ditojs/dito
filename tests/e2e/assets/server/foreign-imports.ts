@@ -102,8 +102,8 @@ test.describe('foreign imports', () => {
       expect(assets).toHaveLength(1)
       expect(assets[0].count).toBe(2)
 
-      // An unsigned foreign import with an existing key imports under a new key
-      // instead of reusing the existing asset
+      // An unsigned foreign import with an existing key and the same bytes
+      // reuses the existing asset:
       const third = await AssetWidget.query().insertAndFetch({
         files: [
           {
@@ -115,8 +115,23 @@ test.describe('foreign imports', () => {
           }
         ]
       })
-      expect(third.files[0].key).not.toBe(key)
-      expect((await Asset.query().findOne({ key }))!.count).toBe(2)
+      expect(third.files[0].key).toBe(key)
+      expect((await Asset.query().findOne({ key }))!.count).toBe(3)
+
+      // With different bytes, it imports under a new key instead:
+      const fourth = await AssetWidget.query().insertAndFetch({
+        files: [
+          {
+            key,
+            name: 'small.png',
+            type: 'image/png',
+            size: 73,
+            url: `file://${path.resolve(fixturesDir, 'small.png')}`
+          }
+        ]
+      })
+      expect(fourth.files[0].key).not.toBe(key)
+      expect((await Asset.query().findOne({ key }))!.count).toBe(3)
     })
   })
 

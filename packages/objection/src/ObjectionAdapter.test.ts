@@ -238,4 +238,104 @@ describe('ObjectionAdapter.addForeignAssets() security guards', () => {
       await fs.rm(tempDir, { recursive: true, force: true })
     }
   })
+
+  it('reuses identical unsigned imports under the same key and allocates a new key when content differs', async () => {
+    const tempDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'dito-objection-foreign-reuse-')
+    )
+    const targetDir = path.join(tempDir, 'target')
+    const allowedDir = path.join(tempDir, 'allowed')
+    await Promise.all([
+      fs.mkdir(targetDir, { recursive: true }),
+      fs.mkdir(allowedDir, { recursive: true })
+    ])
+
+    class Asset extends AssetModel {}
+    const app = createTestApp({
+      models: { Asset },
+      config: {
+        app: { keys: ['test-signing-key'] },
+        storages: {
+          target: {
+            type: 'disk',
+            path: targetDir,
+            url: 'https://cdn.example/target/',
+            nestedFolders: false,
+            allowedImports: [`${pathToFileURL(allowedDir).href}/**`]
+          }
+        }
+      }
+    })
+    await app.setup()
+    await createTestDatabase(app)
+    try {
+      const target = app.getStorage('target')!
+      const sharedPath = path.join(allowedDir, 'photo.txt')
+      await fs.writeFile(sharedPath, 'same content')
+      const sharedUrl = pathToFileURL(sharedPath).href
+      const key = target.getUniqueKey('photo.txt')
+
+      // First unsigned import stores the file under its key:
+      const firstFile: any = {
+        key,
+        name: 'photo.txt',
+        type: 'text/plain',
+        size: 12,
+        url: sharedUrl
+      }
+      target.convertAssetFile(firstFile, { trusted: false })
+      const firstImported = await app.adapter.addForeignAssets(target, [
+        firstFile
+      ])
+      expect(firstImported).toHaveLength(1)
+      expect(firstFile.key).toBe(key)
+      expect(await Asset.query().resultSize()).toBe(1)
+
+      // Second unsigned import of the same key with identical bytes reuses the
+      // existing asset:
+      const secondFile: any = {
+        key,
+        name: 'photo.txt',
+        type: 'text/plain',
+        size: 12,
+        url: sharedUrl
+      }
+      target.convertAssetFile(secondFile, { trusted: false })
+      const secondImported = await app.adapter.addForeignAssets(target, [
+        secondFile
+      ])
+      expect(secondImported).toEqual([])
+      expect(secondFile.key).toBe(key)
+      expect(secondFile.url).toBe(`https://cdn.example/target/${key}`)
+      expect(await Asset.query().resultSize()).toBe(1)
+
+      // Unsigned import of the same key with different bytes allocates a new
+      // key and leaves the original asset untouched:
+      const changedPath = path.join(allowedDir, 'changed.txt')
+      await fs.writeFile(changedPath, 'different content')
+      const thirdFile: any = {
+        key,
+        name: 'changed.txt',
+        type: 'text/plain',
+        size: 17,
+        url: pathToFileURL(changedPath).href
+      }
+      target.convertAssetFile(thirdFile, { trusted: false })
+      const thirdImported = await app.adapter.addForeignAssets(target, [
+        thirdFile
+      ])
+      expect(thirdImported).toHaveLength(1)
+      expect(thirdFile.key).not.toBe(key)
+      expect(await Asset.query().resultSize()).toBe(2)
+      expect(await target.readFile(thirdFile)).toEqual(
+        Buffer.from('different content')
+      )
+      expect(await target.readFile({ key })).toEqual(
+        Buffer.from('same content')
+      )
+    } finally {
+      await destroyTestApp(app)
+      await fs.rm(tempDir, { recursive: true, force: true })
+    }
+  })
 })
