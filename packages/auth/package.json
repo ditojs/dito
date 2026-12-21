@@ -29,7 +29,7 @@
   "dependencies": {
     "@ditojs/utils": "workspace:^",
     "@simplewebauthn/server": "^14.2.1",
-    "aaguids": "^0.0.74",
+    "aaguids": "^0.0.76",
     "bcryptjs": "^3.0.3",
     "otpauth": "^9.6.0"
   },
