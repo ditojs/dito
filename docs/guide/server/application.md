@@ -29,20 +29,22 @@ options. Storages aren't an option: the application creates them from
 ## The adapter
 
 The adapter creates the Knex instance from the `knex` configuration, and adds
-the [models](models.md). Create it right after the application, and export it
-too, so that the [command line tool](index.md#command-line-tool) can import
-it as its default:
+the [models](models.md). Create it when `app.js` is loaded so that the adapter
+is registered on `app` whenever the [command line tool](index.md#command-line-tool)
+imports `app.js`:
 
 ```js
-// src/server/adapter.js
+// src/server/app.js
+import { Application } from '@ditojs/app'
 import { createObjectionAdapter } from '@ditojs/objection'
-import app from './app.js'
 import config from '../../config/index.js'
 import * as models from './models/index.js'
+import * as services from './services/index.js'
 
-const adapter = createObjectionAdapter(app, { knex: config.knex, models })
+const app = new Application({ config, services })
+export const adapter = createObjectionAdapter(app, { knex: config.knex, models })
 
-export default adapter
+export default app
 ```
 
 It also takes the formats of the models, the cleanup of expired records and
@@ -91,8 +93,7 @@ Scripts that need the models, e.g. imports or reports, call
 they are done:
 
 ```js
-import app from '../src/server/app.js'
-import adapter from '../src/server/adapter.js'
+import app, { adapter } from '../src/server/app.js'
 
 await app.setup()
 const Book = adapter.getModel('Book')

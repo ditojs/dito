@@ -1,9 +1,3 @@
-### Behaviour changes
-
-- **objection:** User models no longer find the model with `CredentialMixin`
-  themselves, and only delete the credentials of the users of `createUsers()`
-  along with them.
-
 ### New
 
 - **auth:** `createUsers()` takes the models of `@ditojs/drizzle`, without a
