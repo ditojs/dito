@@ -9,8 +9,7 @@ import {
   isPlainObject
 } from '@ditojs/utils'
 import type { AssetFile, Storage } from '@ditojs/app'
-import type {} from '@ditojs/auth'
-import type { DitoEnv } from '@ditojs/server'
+import type { Session } from '@ditojs/auth'
 import type { DrizzleAdapter } from './adapter.ts'
 import { addForeignAssets, getAssetFiles } from './assets.ts'
 import { createControlPropError, removedProp } from './delta.ts'
@@ -825,7 +824,8 @@ async function applyPassword(
 // Keep the session of the request after the user changed their password, while
 // ending their other sessions (rolled back by `session.commit()` on error):
 function flushPasswordChanges(ctx: SaveContext) {
-  const session = tryGetContext<DitoEnv>()?.var.session
+  const session = tryGetContext<{ Variables: { session?: Session } }>()?.var
+    .session
   if (session) {
     for (const { model, id, hashColumn, hash } of ctx.passwordChanges) {
       session.refreshFingerprint(model.name, { id, [hashColumn]: hash })

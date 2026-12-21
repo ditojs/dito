@@ -14,6 +14,7 @@ import {
   getAllAssetReferences,
   registerAdapter
 } from '../../adapters.ts'
+import { checkDuration } from '../../utils/duration.ts'
 import {
   deleteExpiredRecords,
   findOrphanedFiles,
@@ -540,6 +541,51 @@ describe('CLI db commands (@ditojs/app)', () => {
       storage.keys.add('ignored.txt')
       expect(await findAppOrphanedFiles(app)).toEqual([])
       expect(Symbol.for('@ditojs/app/adapters') in globalThis).toBe(false)
+    })
+
+    it('deduplicates cross-adapter asset references across number, string, bigint, and composite ids', async () => {
+      const app = new Application({ config: { log: false } })
+      const file = AssetFile.create({ name: 'a.png', data: 'a' })
+      const base = {
+        key: 'k1',
+        file,
+        model: 'Photo',
+        dataPath: 'image',
+        storage: 'memory',
+        config: {}
+      }
+      registerAdapter(app, {
+        name: 'objection',
+        models: { Photo: {} },
+        getTableName: () => 'photos',
+        getAssetReferences: async () => [
+          { ...base, id: 1 },
+          { ...base, key: 'k2', id: [1, 'a'] }
+        ]
+      })
+      registerAdapter(app, {
+        name: 'drizzle',
+        models: { Photo: {} },
+        getTableName: () => 'photos',
+        getAssetReferences: async () => [
+          { ...base, id: '1' },
+          { ...base, id: 1n },
+          { ...base, key: 'k2', id: ['1', 'a'] }
+        ]
+      })
+      const refs = await getAllAssetReferences(app)
+      expect(refs.map(r => r.key)).toEqual(['k1', 'k2'])
+    })
+
+    it('rejects non-finite and non-string durations in shared checkDuration()', () => {
+      const opts = { min: 0, usage: 'Use a duration.' }
+      expect(() => checkDuration('ttl', Infinity, opts)).toThrow(
+        /Invalid duration/
+      )
+      expect(() => checkDuration('ttl', NaN, opts)).toThrow(/Invalid duration/)
+      expect(() => checkDuration('ttl', {} as any, opts)).toThrow(
+        /Invalid duration/
+      )
     })
   })
 })

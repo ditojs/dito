@@ -31,7 +31,6 @@
     "@ditojs/utils": "workspace:^",
     "bcryptjs": "^3.0.3",
     "multer": "^2.5.0",
-    "parse-duration": "^2.1.11",
     "picocolors": "^1.1.1"
   },
   "peerDependencies": {

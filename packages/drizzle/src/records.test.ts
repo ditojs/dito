@@ -580,4 +580,27 @@ describe('Record functions', () => {
       message: 'Unable to list more than 2 rows.'
     })
   })
+
+  it('ignores undefined relation keys on insertRecord() and patchRecord()', async () => {
+    const id = await insertRecord(Book, {
+      isbn: 'isbn-undef-rel',
+      name: 'Solaris',
+      slug: 'solaris',
+      revision: [1, 0],
+      imprint: undefined,
+      editions: undefined
+    })
+    await patchRecord(Book, id, {
+      editions: [{ name: 'First' }]
+    })
+    await patchRecord(Book, id, {
+      name: 'Solaris Revised',
+      imprint: undefined,
+      editions: undefined
+    })
+    const loaded = await fetchRecord(Book, id, 'detail')
+    expect(loaded.name).toBe('Solaris Revised')
+    expect(loaded.editions).toHaveLength(1)
+    expect(loaded.editions[0].name).toBe('First')
+  })
 })

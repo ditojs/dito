@@ -32,7 +32,6 @@
     "bcryptjs": "^3.0.3",
     "eventemitter2": "^6.4.9",
     "multer": "^2.5.0",
-    "parse-duration": "^2.2.0",
     "picocolors": "^1.1.1",
     "type-fest": "^6.0.3"
   },
