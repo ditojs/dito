@@ -8,6 +8,7 @@ import {
   mapValues
 } from '@ditojs/utils'
 import { AssetFile, type Storage } from '@ditojs/app'
+import { isUnverifiedImport, setUnverifiedImport } from '@ditojs/app/internal'
 import { createValidationError } from '@ditojs/server'
 import type { DrizzleAdapter } from './adapter.ts'
 import { getAssetFiles } from './assets.ts'
@@ -247,9 +248,10 @@ async function validateNode(
     for (const { path: assetPath, file, storage } of assetFiles) {
       const parsedFile = getValueAtDataPath(parsed, assetPath)
       if (parsedFile && typeof parsedFile === 'object' && parsedFile !== file) {
-        AssetFile.convert(parsedFile, storage, {
-          unverifiedImport: file.isUnverifiedImport
-        })
+        AssetFile.convert(parsedFile, storage)
+        if (isUnverifiedImport(file)) {
+          setUnverifiedImport(parsedFile)
+        }
         if (file.data) {
           parsedFile.data = file.data
         }

@@ -36,6 +36,7 @@ import {
   findAppOrphanedFiles,
   getAllAssetKeys,
   getAllAssetReferences,
+  isUnverifiedImport,
   resolveFileUrl,
   subtractDuration,
   type AppAdapter
@@ -499,12 +500,12 @@ export async function addForeignAssets(
     Object.entries(filesByKey),
     async ([key, group]) => {
       const asset = await assets.findByKey(tx, key)
-      const isUnverifiedImport = group.some(file => file.isUnverifiedImport)
-      if (asset?.storage !== storage.name || isUnverifiedImport) {
+      const hasUnverifiedImport = group.some(file => isUnverifiedImport(file))
+      if (asset?.storage !== storage.name || hasUnverifiedImport) {
         const [file] = group
         let importedFile: AssetFile
         if (asset && asset.storage !== storage.name) {
-          if (isUnverifiedImport) {
+          if (hasUnverifiedImport) {
             throw new AssetError(
               `Invalid asset signature for file '${file.name ?? file.key}'`
             )

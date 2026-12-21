@@ -1891,12 +1891,12 @@ describe('confirmed access to the users of model controllers', () => {
         // Duplicate usernames resolve cleanly to the first row:
         const found = await source.findByUsername('dup@example.com')
         expect(found).toMatchObject({ email: 'dup@example.com', meta: 'first' })
-        expect(source.getHash(found!)).toBe('h1')
-        expect(source.getLastLogin(found!)).toBeNull()
+        expect(source.getHash?.(found!)).toBe('h1')
+        expect(source.getLastLogin?.(found!)).toBeNull()
         // toJSON() strips hidden hash without mutating the live wrapped row:
         const json = (found as any).toJSON()
         expect(json).not.toHaveProperty('passwordHash')
-        expect(source.getHash(found!)).toBe('h1')
+        expect(source.getHash?.(found!)).toBe('h1')
       } finally {
         await dupClient.close()
       }

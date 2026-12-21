@@ -18,14 +18,30 @@ export interface UserSource<U extends AuthUser = AuthUser> {
   findById(id: string): Promise<U | null>
   findByUsername(username: string): Promise<U | null>
   getUsername(user: U): string
-  getHash(user: U): string | null | undefined
-  getLastLogin(user: U): Date | string | null | undefined
+  getHash?(user: U): string | null | undefined
+  getLastLogin?(user: U): Date | string | null | undefined
   // Compares passwords also for users without one, so that the response time
   // doesn't tell them apart.
   verifyPassword(user: U, password: unknown): Promise<boolean>
   // Both store the value at once, and set it on `user`.
   setPassword(user: U, password: string): Promise<void>
   setLastLogin(user: U, lastLogin: Date): Promise<void>
+}
+
+// Read hash / lastLogin through optional source hooks, falling back to the
+// standard properties of `AuthUser`:
+export function getUserHash<U extends AuthUser>(
+  source: UserSource<U>,
+  user: U
+): string | null | undefined {
+  return source.getHash ? source.getHash(user) : user.hash
+}
+
+export function getUserLastLogin<U extends AuthUser>(
+  source: UserSource<U>,
+  user: U
+): Date | string | null | undefined {
+  return source.getLastLogin ? source.getLastLogin(user) : user.lastLogin
 }
 
 // Sessions and credentials name users by their source and id, as `Admin-1`,

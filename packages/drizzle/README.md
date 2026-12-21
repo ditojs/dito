@@ -235,13 +235,11 @@ import {
   insertRecord,
   patchRecord,
   serializeResult,
-  serializeRow,
   validateRecord
 } from '@ditojs/drizzle'
 
 const book = await fetchRecord(Book, id, 'detail')
 const books = await fetchRecords(Book, 'summary', { limit: 20, offset: 0 })
-const page = await fetchRecords(Book, 'summary', { range: [0, 19] })
 const newId = await insertRecord(Book, { name: 'Dune', editions: [{ name: 'Hardcover' }] })
 await patchRecord(Book, newId, { published: true })
 await validateRecord(Book, await fetchRecord(Book, newId, 'detail'), { patch: true })
@@ -251,14 +249,11 @@ await deleteRecord(Book, newId)
 - `fetchRecord(Model, id, find?, { database }?)` loads one record through `find`
   and throws `404` if not found;
   `fetchRecords(Model, find?, { database?, limit?, offset? }?)` loads matching
-  records (`Row[]`), and
-  `fetchRecords(Model, find?, { database?, range: [start, end] })` returns
-  `{ results, total }` (`range` cannot be combined with `limit` or `offset`).
+  records (`Row[]`).
 - `serializeResult(app, value)` formats any records loaded by `@ditojs/drizzle`
   inside `value` (stripping `hidden` properties, formatting dates, and signing
   assets) while leaving plain objects untouched — useful in custom non-model
-  controllers. `serializeRow(app, Model, row)` formats a single plain row for
-  `Model` in place.
+  controllers.
 - `insertRecord(Model, data, { database }?)`,
   `patchRecord(Model, id, data, { database }?)`, and
   `deleteRecord(Model, id, { database }?)` run the full graph save pipeline

@@ -5,7 +5,7 @@ import path from 'path'
 import { PassThrough, Readable } from 'stream'
 import { Application } from '../app/Application.ts'
 import { Storage } from './Storage.ts'
-import { AssetFile } from './AssetFile.ts'
+import { AssetFile, isUnverifiedImport } from './AssetFile.ts'
 import type multer from 'multer'
 import type { PlainObject } from '../types.ts'
 import type { StorageFile, UploadRequest } from './Storage.ts'
@@ -326,8 +326,8 @@ describe('Storage: public files', () => {
     }
     storage.convertAssetFile(unsigned, { trusted: false })
     expect(unsigned.url).toBe('https://example.com/a.png')
-    expect((unsigned as AssetFile).isUnverifiedImport).toBe(true)
-    expect(Object.keys(unsigned)).not.toContain('isUnverifiedImport')
+    expect(isUnverifiedImport(unsigned as AssetFile)).toBe(true)
+    expect('isUnverifiedImport' in unsigned).toBe(false)
     const signed: Record<string, any> = {
       key: 'other',
       url: 'https://example.com/b.png'
@@ -335,13 +335,13 @@ describe('Storage: public files', () => {
     storage.signAssetFile(signed)
     storage.convertAssetFile(signed, { trusted: false })
     expect(signed.url).toBe('https://example.com/b.png')
-    expect((signed as AssetFile).isUnverifiedImport).toBe(false)
+    expect(isUnverifiedImport(signed as AssetFile)).toBe(false)
     const trusted: Record<string, any> = {
       key: 'cover',
       url: 'https://example.com/a.png'
     }
     storage.convertAssetFile(trusted, { trusted: true })
-    expect((trusted as AssetFile).isUnverifiedImport).toBe(false)
+    expect(isUnverifiedImport(trusted as AssetFile)).toBe(false)
   })
 })
 

@@ -524,6 +524,58 @@ describe('sessions', () => {
     expect((await client2.get('/admins/self')).status).toBe(204)
   })
 
+  it('falls back to user.hash when a custom UserSource omits getHash()', async () => {
+    const minimalUser = {
+      id: 99,
+      username: 'min',
+      hash: await bcrypt.hash('open sesame', 4),
+      lastLogin: null as Date | null
+    }
+    const minimalSource: UserSource<typeof minimalUser> = {
+      name: 'Minimal',
+      findById: async id => (id === '99' ? minimalUser : null),
+      findByUsername: async username =>
+        username === minimalUser.username ? minimalUser : null,
+      getUsername: user => user.username,
+      verifyPassword: async (user, password) => (
+        typeof password === 'string' &&
+        Boolean(user.hash) &&
+        bcrypt.compare(password, user.hash)
+      ),
+      setPassword: async (user, password) => {
+        user.hash = await bcrypt.hash(password, 4)
+      },
+      setLastLogin: async (user, lastLogin) => {
+        user.lastLogin = lastLogin
+      }
+    }
+    const { api } = setup({ store, source: minimalSource as any })
+    const client1 = createClient(api.fetch)
+    const client2 = createClient(api.fetch)
+    expect(
+      (
+        await client1.post('/admins/login', {
+          username: 'min',
+          password: 'open sesame'
+        })
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await client2.post('/admins/login', {
+          username: 'min',
+          password: 'open sesame'
+        })
+      ).status
+    ).toBe(200)
+    expect(
+      (await client1.post('/admins/password', { password: 'new secret' }))
+        .status
+    ).toBe(204)
+    expect((await client1.get('/admins/self')).status).toBe(200)
+    expect((await client2.get('/admins/self')).status).toBe(204)
+  })
+
   it.for([
     { passkeys: false, totp: false, passwordReset: false },
     { passkeys: true, totp: false, passwordReset: false },

@@ -284,8 +284,8 @@ interface UserSource<U extends AuthUser = AuthUser> {
   findById(id: string): Promise<U | null>
   findByUsername(username: string): Promise<U | null>
   getUsername(user: U): string
-  getHash(user: U): string | null | undefined
-  getLastLogin(user: U): Date | string | null | undefined
+  getHash?(user: U): string | null | undefined
+  getLastLogin?(user: U): Date | string | null | undefined
   verifyPassword(user: U, password: unknown): Promise<boolean>
   setPassword(user: U, password: string): Promise<void>
   setLastLogin(user: U, lastLogin: Date): Promise<void>
@@ -297,8 +297,8 @@ interface UserSource<U extends AuthUser = AuthUser> {
 | `name`             | The users' prefix in sessions and credentials, as in `'<name>-<id>'`, e.g. the name of the model. It has no hyphen. |
 | `findById()`       | Resolves to `null` for ids that can't be of a user, as of tampered tokens.                                          |
 | `getUsername()`    | Reads the username column (`usernameColumn`) from `user`.                                                           |
-| `getHash()`        | Reads the password hash column (`hashColumn`) from `user`.                                                          |
-| `getLastLogin()`   | Reads the last-login column (`lastLoginColumn`) from `user`.                                                        |
+| `getHash()`        | Optional. Reads the password hash column (`hashColumn`) from `user`, falling back to `user.hash`.                   |
+| `getLastLogin()`   | Optional. Reads the last-login column (`lastLoginColumn`) from `user`, falling back to `user.lastLogin`.            |
 | `verifyPassword()` | Compares passwords also for users without one, so that the response time doesn't tell them apart.                   |
 | `setPassword()`    | Stores the hash of the password at once, and sets it on `user`.                                                     |
 | `setLastLogin()`   | Stores the value at once, and sets it on `user`.                                                                    |

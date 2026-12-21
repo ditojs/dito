@@ -8,7 +8,7 @@ import type { Application } from '../app/Application.ts'
 import type { AppAdapter } from '../adapters.ts'
 import { extractAdapterArg, selectAdapters } from './utils.ts'
 
-export type ConsoleConfig = ReplOptions & {
+type ConsoleConfig = ReplOptions & {
   quiet?: boolean
   historySize?: number
   adapter?: string

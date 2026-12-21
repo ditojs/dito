@@ -18,14 +18,12 @@ import {
   defineModelController,
   fetchRecords,
   serializeResult,
-  serializeRow,
   type DrizzleAdapter,
-  type FetchRecordsOptions,
   type Model,
   type ModelVariables,
-  type RelationVariables,
-  type Row
+  type RelationVariables
 } from './index.ts'
+import type { Row } from './types.ts'
 import { pgTable, serial, text, timestamp } from 'drizzle-orm/pg-core'
 import { defineModel } from './model.ts'
 import type { Book } from './test/demo-schema.ts'
@@ -57,7 +55,6 @@ const Credential = defineModel({
 
 declare const app: Application
 declare const adapter: DrizzleAdapter
-declare const opts: FetchRecordsOptions
 declare const bookModel: typeof Book
 declare const adminModel: typeof AdminUser
 declare const sessionModel: typeof Session
@@ -68,8 +65,10 @@ describe('Drizzle controller variables', () => {
     defineModelController({
       model: bookModel,
       path: 'books',
-      authorize: ({ model }) => {
+      authorize: async ({ model, fetchRecord }) => {
         expectTypeOf(model).toEqualTypeOf<Model>()
+        await fetchRecord('summary')
+        await fetchRecord({ find: 'summary' })
         return true
       },
       middleware: async (c, next) => {
@@ -192,25 +191,16 @@ describe('Drizzle controller variables', () => {
     createApi({ adapter, controllers: [{ ...plainCtrl, path: 'plain-v2' }] })
   })
 
-  it('types fetchRecords overloads and serializer exports', () => {
+  it('types fetchRecords options and serializeResult export', () => {
     expectTypeOf(fetchRecords(bookModel)).toEqualTypeOf<Promise<Row[]>>()
     expectTypeOf(
       fetchRecords(bookModel, 'summary', { limit: 10, offset: 5 })
     ).toEqualTypeOf<Promise<Row[]>>()
-    expectTypeOf(
-      fetchRecords(bookModel, 'summary', { range: [0, 9] })
-    ).toEqualTypeOf<Promise<{ results: Row[]; total: number }>>()
-    expectTypeOf(fetchRecords(bookModel, 'summary', opts)).toEqualTypeOf<
-      Promise<Row[] | { results: Row[]; total: number }>
-    >()
-    // @ts-expect-error Cannot combine `range` with `limit`.
-    fetchRecords(bookModel, 'summary', { range: [0, 9], limit: 5 })
-    // @ts-expect-error Cannot combine `range` with `offset`.
-    fetchRecords(bookModel, 'summary', { range: [0, 9], offset: 5 })
+    // @ts-expect-error `range` is not accepted on `fetchRecords()`.
+    fetchRecords(bookModel, 'summary', { range: [0, 9] })
 
     expectTypeOf(serializeResult(app, { count: 1 })).toEqualTypeOf<{
       count: number
     }>()
-    expectTypeOf(serializeRow(app, bookModel, { id: 1 })).toEqualTypeOf<Row>()
   })
 })

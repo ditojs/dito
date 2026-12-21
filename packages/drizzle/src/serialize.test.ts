@@ -5,16 +5,16 @@ import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { Application } from '@ditojs/app'
 import { createApi, createHono, defineController } from '@ditojs/server'
+import * as drizzleExports from './index.ts'
 import {
   createDrizzleAdapter,
   defineListAction,
   defineModel,
   defineModelController,
   fetchRecords,
-  serializeResult,
-  serializeRow
+  serializeResult
 } from './index.ts'
-import { markRecords } from './serialize.ts'
+import { markRecords, serializeRow } from './serialize.ts'
 import { books, ddl, schema } from './test/demo-schema.ts'
 
 // Books whose day of publication counts, not its time, and whose documents
@@ -218,7 +218,8 @@ describe('Drizzle serialization of records', () => {
     expect(body.items[1]).toStrictEqual(body.attached)
   })
 
-  it('exports serializeResult and serializeRow for non-model controllers and plain rows', async () => {
+  it('exports serializeResult (and not serializeRow) for non-model controllers', async () => {
+    expect('serializeRow' in drizzleExports).toBe(false)
     const { body } = await request('GET', 'custom/books')
     expect(body.meta).toStrictEqual({ count: 1 })
     expect(body.books).toHaveLength(1)
