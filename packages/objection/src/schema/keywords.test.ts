@@ -10,10 +10,12 @@ import {
 import type { PlainObject, SchemaObject } from '../types.ts'
 
 function createAdapter(models: Record<string, ModelClass>) {
-  return createObjectionAdapter(
-    new Application({ config: { log: { silent: true } } }),
-    { models }
-  )
+  const adapter = createObjectionAdapter({ models })
+  new Application({
+    config: { log: { silent: true } },
+    adapters: { main: adapter }
+  })
+  return adapter
 }
 
 function getValidationErrors(callback: () => unknown) {

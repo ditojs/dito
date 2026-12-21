@@ -6,7 +6,7 @@ import pico from 'picocolors'
 import pluralize from 'pluralize'
 import { camelize, isArray, isFunction } from '@ditojs/utils'
 import type { Application } from '../../app/Application.ts'
-import { getAdapters, type AppAdapter } from '../../adapters.ts'
+import type { AppAdapter } from '../../adapters.ts'
 import { extractAdapterArg, selectAdapters } from '../utils.ts'
 
 // Seeds are the data of models, or functions that seed them:
@@ -24,9 +24,9 @@ interface SeedEntry {
 
 export async function seed(app: Application, ...args: string[]) {
   const { adapterName } = extractAdapterArg(args)
-  const allAdapters = getAdapters(app)
+  const allAdapters = Object.entries<AppAdapter>(app.adapters)
   const adapters = selectAdapters(app, adapterName)
-  const selectedSet = new Set(adapters)
+  const selectedSet = new Set(adapters.map(([, adapter]) => adapter))
   await app.setup()
   const seedDir = path.join(app.basePath, 'seeds')
   const files = await fs.readdir(seedDir)
@@ -34,7 +34,7 @@ export async function seed(app: Application, ...args: string[]) {
   // Assign a monotonically increasing sort index to each (adapter, model):
   const modelIndices = new Map<AppAdapter, Record<string, number>>()
   let order = 0
-  for (const adapter of adapters) {
+  for (const [, adapter] of adapters) {
     const indices: Record<string, number> = {}
     for (const name of Object.keys(adapter.models)) {
       indices[name] = order++
@@ -54,12 +54,16 @@ export async function seed(app: Application, ...args: string[]) {
       // Match against all registered adapters first so `--adapter=<name>` does
       // not route another adapter's model-named function seed into the selected
       // adapter as an unmatched seed:
-      const allMatches: { adapter: AppAdapter; modelName: string }[] = []
-      for (const adapter of allAdapters) {
+      const allMatches: {
+        name: string
+        adapter: AppAdapter
+        modelName: string
+      }[] = []
+      for (const [adapterKey, adapter] of allAdapters) {
         if (Object.hasOwn(adapter.models, name)) {
-          allMatches.push({ adapter, modelName: name })
+          allMatches.push({ name: adapterKey, adapter, modelName: name })
         } else if (Object.hasOwn(adapter.models, singular)) {
-          allMatches.push({ adapter, modelName: singular })
+          allMatches.push({ name: adapterKey, adapter, modelName: singular })
         }
       }
       const matches = allMatches.filter(m => selectedSet.has(m.adapter))
@@ -71,9 +75,7 @@ export async function seed(app: Application, ...args: string[]) {
       if (matches.length > 1) {
         throw new Error(
           `Seed '${base}' matches model '${matches[0].modelName}' in ` +
-          `multiple adapters (${
-            matches.map(m => m.adapter.name).join(', ')
-          }): ` +
+          `multiple adapters (${matches.map(m => m.name).join(', ')}): ` +
           'pass --adapter=<name>.'
         )
       }
@@ -90,7 +92,9 @@ export async function seed(app: Application, ...args: string[]) {
       seeds.push({
         base,
         seed: data,
-        adapter: match?.adapter ?? (isFunction(data) ? adapters[0] : undefined),
+        adapter: (
+          match?.adapter ?? (isFunction(data) ? adapters[0][1] : undefined)
+        ),
         modelName: match?.modelName,
         index
       })
@@ -124,10 +128,12 @@ async function loadSeed(file: string, ext: string): Promise<Seed> {
 async function handleSeed({ base, seed: data, adapter, modelName }: SeedEntry) {
   try {
     let res: unknown
-    if (isFunction(data)) {
-      res = await data(adapter!.models, adapter!.adapter ?? adapter!)
-    } else if (adapter && modelName && adapter.seedModel) {
-      res = await adapter.seedModel(modelName, data)
+    if (adapter) {
+      if (isFunction(data)) {
+        res = await data(adapter.models, adapter)
+      } else if (modelName && adapter.seedModel) {
+        res = await adapter.seedModel(modelName, data)
+      }
     }
     if (isArray(res)) {
       console.info(

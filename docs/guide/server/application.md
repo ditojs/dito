@@ -1,9 +1,9 @@
 # Application
 
 `Application` is the root of a Dito.js server. It holds the configuration, and
-keeps the storages and services of the app. It doesn't handle requests: the
-controllers of an API do. The models and the database belong to the
-[adapter](#the-adapter), which the controllers reach them through, see
+keeps the storages, services and [adapters](#the-adapter) of the app. It
+doesn't handle requests: the controllers of an API do. The models and the
+database belong to the adapters passed to the application, see
 [Controllers](controllers.md). A server normally creates one application and
 exports it:
 
@@ -18,8 +18,8 @@ const app = new Application({ config, services })
 export default app
 ```
 
-Besides the [configuration](configuration.md) and the
-[services](services.md), the constructor takes `events`, and `basePath`, the
+Besides the [configuration](configuration.md), [services](services.md) and
+[adapters](#the-adapter), the constructor takes `events`, and `basePath`, the
 folder that relative paths start from, e.g. of `migrations/`, `seeds/` and
 disk storages. The
 [`Application` API](../../api/server/application.md#constructor) lists all
@@ -29,9 +29,10 @@ options. Storages aren't an option: the application creates them from
 ## The adapter
 
 The adapter creates the Knex instance from the `knex` configuration, and adds
-the [models](models.md). Create it when `app.js` is loaded so that the adapter
-is registered on `app` whenever the [command line tool](index.md#command-line-tool)
-imports `app.js`:
+the [models](models.md). Pass it to `new Application({ adapters })` under a key
+of your choice (for example `main`, or `{ main, legacy }` when running multiple
+adapters) so that `app.adapters` holds it for the application lifecycle and the
+[command line tool](index.md#command-line-tool):
 
 ```js
 // src/server/app.js
@@ -41,28 +42,37 @@ import config from '../../config/index.js'
 import * as models from './models/index.js'
 import * as services from './services/index.js'
 
-const app = new Application({ config, services })
-export const adapter = createObjectionAdapter(app, { knex: config.knex, models })
+export const adapter = createObjectionAdapter({ knex: config.knex, models })
+
+const app = new Application({
+  config,
+  services,
+  adapters: { main: adapter }
+})
 
 export default app
 ```
 
-It also takes the formats of the models, the cleanup of expired records and
-assets, and what it logs. The
+For typed access to `app.adapters` in TypeScript, augment `ApplicationAdapters`
+in `@ditojs/app` (the same way as `ApplicationServices` and
+`ApplicationStorages`).
+
+The adapter also takes the formats of the models, the cleanup of expired
+records and assets, and what it logs. The
 [`Adapter` API](../../api/server/adapter.md) lists all options and methods.
 
 ## Lifecycle
 
-Creating the application sets up the logger and adds the storages and
-services. Creating the adapter sets up Knex and adds the models. Nothing is
-initialized yet, and nothing connects to the database.
+Creating the adapter sets up Knex and adds the models. Creating the application
+sets up the logger, adds the storages and services, and attaches the adapters.
+Nothing is initialized yet, and nothing connects to the database.
 
 `await app.start()` then:
 
-1. Calls `app.setup()`, which initializes the storages, then the services, and
-   emits `'after:setup'`, when the adapter initializes the models.
+1. Calls `app.setup()`, which initializes the storages, the services, and the
+   adapters (initializing their models), and then emits `'after:setup'`.
 2. Emits `'before:start'`, which also starts the services.
-3. Emits `'after:start'`, when the adapter starts the timer that deletes
+3. Emits `'after:start'`, when the adapters start the timers that delete
    expired records, see
    [`deleteExpiredRecords()`](../../api/server/adapter.md#deleteexpiredrecords).
 
@@ -142,9 +152,10 @@ adapter as `Model.adapter`, every service has the application as `this.app`.
 Controllers import them, or receive them where they are defined.
 
 - `app.getService(name)` and `app.getStorage(name)` return what was
-  registered, or `null`, and `app.services` and `app.storages` hold all of
-  them. The adapter does the same for models, with `adapter.getModel(name)`
-  and `adapter.models`, and holds the Knex instance as `adapter.knex`.
+  registered, or `null`, and `app.services`, `app.storages` and `app.adapters`
+  hold all of them. Each adapter does the same for models, with
+  `adapter.getModel(name)` and `adapter.models`, and holds the Knex instance as
+  `adapter.knex`.
 - `app.logger` is a [Pino](https://getpino.io/) logger.
 - `app.requestLocals` holds the `transaction` of the current request while a
   [transacted](controllers.md#transactions) action of an API with the

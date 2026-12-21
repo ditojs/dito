@@ -25,6 +25,7 @@ import {
   type User
 } from './index.ts'
 import { createErrorHandler, notFound } from './errors.ts'
+import { setControllerAdapter } from './internal.ts'
 import { createClient } from './test/client.ts'
 
 declare module './index.ts' {
@@ -2603,6 +2604,187 @@ describe('controllers of a module', () => {
     })
     expect(await (await api.request('/files/a/meta')).json()).toBe('meta')
     expect(await (await api.request('/files/a/other')).json()).toBe('wildcard')
+  })
+})
+
+describe('adapters', () => {
+  it('derives connect, transact, and toHttpError from a model controller and shares it with plain controllers', async () => {
+    const { transact, log } = createTransaction()
+    const adapter: Adapter = {
+      connect: () => 'db-main',
+      transact,
+      toHttpError: ({ error }) =>
+        error instanceof RangeError
+          ? new HttpError(422, { type: 'OutOfRange', message: error.message })
+          : undefined
+    }
+    const fonts = setControllerAdapter(
+      defineController({
+        path: 'fonts',
+        authorize: true,
+        actions: {
+          'get': ({ database }) => ({ database }),
+          'post': ({ database }) => ({ database }),
+          'get fail': () => {
+            throw new RangeError('Too large')
+          }
+        }
+      }),
+      () => adapter
+    )
+    const health = defineController({
+      path: 'health',
+      authorize: true,
+      actions: {
+        'get': ({ database }) => ({ database }),
+        'post': ({ database }) => ({ database }),
+        'get fail': () => {
+          throw new RangeError('Unhealthy')
+        }
+      }
+    })
+    const app = new Hono().route(
+      '/',
+      createApi({
+        controllers: [fonts, health],
+        onError: () => {}
+      })
+    )
+
+    expect(await json(app, 'GET', '/fonts')).toEqual({ database: 'db-main' })
+    expect(await json(app, 'POST', '/fonts')).toEqual({ database: 'trx' })
+    expect(await request(app, 'GET', '/fonts/fail')).toMatchObject({
+      status: 422,
+      data: { type: 'OutOfRange', message: 'Too large', status: 422 }
+    })
+
+    expect(await json(app, 'GET', '/health')).toEqual({ database: 'db-main' })
+    expect(await json(app, 'POST', '/health')).toEqual({ database: 'trx' })
+    expect(await request(app, 'GET', '/health/fail')).toMatchObject({
+      status: 422,
+      data: { type: 'OutOfRange', message: 'Unhealthy', status: 422 }
+    })
+    expect(log).toEqual(['begin', 'commit', 'begin', 'commit'])
+  })
+
+  it('throws when two model controllers use different adapters', () => {
+    const adapterA: Adapter = { connect: () => 'a' }
+    const adapterB: Adapter = { connect: () => 'b' }
+    const fonts = setControllerAdapter(
+      defineController({
+        path: 'fonts',
+        authorize: true,
+        actions: { get: () => [] }
+      }),
+      () => adapterA
+    )
+    const authors = setControllerAdapter(
+      defineController({
+        path: 'authors',
+        authorize: true,
+        actions: { get: () => [] }
+      }),
+      () => adapterB
+    )
+    expect(() => createApi({ controllers: [fonts, authors] })).toThrow(
+      'Unable to mix multiple adapters in one API: mount a separate ' +
+      '`createApi()` for each adapter.'
+    )
+  })
+
+  it('throws when an explicit adapter conflicts with a model controller adapter', () => {
+    const adapterA: Adapter = { connect: () => 'a' }
+    const adapterB: Adapter = { connect: () => 'b' }
+    const fonts = setControllerAdapter(
+      defineController({
+        path: 'fonts',
+        authorize: true,
+        actions: { get: () => [] }
+      }),
+      () => adapterA
+    )
+    expect(() =>
+      createApi({ controllers: [fonts], adapter: adapterB })
+    ).toThrow(
+      'Unable to mix multiple adapters in one API: mount a separate ' +
+      '`createApi()` for each adapter.'
+    )
+  })
+
+  it('accepts an explicit adapter matching the controller adapter or with only plain controllers', async () => {
+    const adapter: Adapter = { connect: () => 'db-explicit' }
+    const fonts = setControllerAdapter(
+      defineController({
+        path: 'fonts',
+        authorize: true,
+        actions: { get: ({ database }) => ({ database }) }
+      }),
+      () => adapter
+    )
+    const plain = defineController({
+      path: 'health',
+      authorize: true,
+      actions: { get: ({ database }) => ({ database }) }
+    })
+
+    const withModel = new Hono().route(
+      '/',
+      createApi({ controllers: [fonts], adapter })
+    )
+    expect(await json(withModel, 'GET', '/fonts')).toEqual({
+      database: 'db-explicit'
+    })
+
+    const plainOnly = new Hono().route(
+      '/',
+      createApi({ controllers: [plain], adapter })
+    )
+    expect(await json(plainOnly, 'GET', '/health')).toEqual({
+      database: 'db-explicit'
+    })
+  })
+
+  it('derives connect, transact, and toHttpError from users when there are no model controllers', async () => {
+    const { transact, log } = createTransaction()
+    const adapter: Adapter = {
+      connect: () => 'db-users',
+      transact,
+      toHttpError: ({ error }) =>
+        error instanceof RangeError
+          ? new HttpError(422, { type: 'OutOfRange', message: error.message })
+          : undefined
+    }
+    const users = setControllerAdapter(
+      { getUser: () => admin },
+      () => adapter
+    )
+    const app = new Hono().route(
+      '/',
+      createApi({
+        users,
+        onError: () => {},
+        controllers: [
+          defineController({
+            path: 'login',
+            authorize: true,
+            actions: {
+              'get': ({ database }) => ({ database }),
+              'post': ({ database }) => ({ database }),
+              'get fail': () => {
+                throw new RangeError('Bad input')
+              }
+            }
+          })
+        ]
+      })
+    )
+    expect(await json(app, 'GET', '/login')).toEqual({ database: 'db-users' })
+    expect(await json(app, 'POST', '/login')).toEqual({ database: 'trx' })
+    expect(await request(app, 'GET', '/login/fail')).toMatchObject({
+      status: 422,
+      data: { type: 'OutOfRange', message: 'Bad input', status: 422 }
+    })
+    expect(log).toEqual(['begin', 'commit'])
   })
 })
 

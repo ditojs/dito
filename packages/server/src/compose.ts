@@ -4,6 +4,7 @@ import { extendContext } from './context.ts'
 import type {
   ActionSettings,
   Actions,
+  Adapter,
   Authorize,
   ControllerDefinition,
   Handler,
@@ -146,6 +147,26 @@ export function chainHandlers(handlers: Handler[]) {
     },
     async () => undefined
   )
+}
+
+// Enumerable symbol so `{ ...controller }` spreads preserve the binding:
+const CONTROLLER_ADAPTER: unique symbol = Symbol.for('@ditojs/server/adapter')
+
+export function setControllerAdapter<T extends object>(
+  target: T,
+  getAdapter: () => Adapter | undefined
+): T {
+  return Object.assign(target, { [CONTROLLER_ADAPTER]: getAdapter })
+}
+
+export function getControllerAdapter(target: object): Adapter | undefined {
+  return hasControllerAdapter(target) ? target[CONTROLLER_ADAPTER]() : undefined
+}
+
+function hasControllerAdapter(
+  target: object
+): target is { [CONTROLLER_ADAPTER]: () => Adapter | undefined } {
+  return CONTROLLER_ADAPTER in target
 }
 
 // Paths have no empty segments, so no leading, trailing or double slashes.

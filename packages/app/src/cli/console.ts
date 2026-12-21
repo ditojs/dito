@@ -5,8 +5,11 @@ import type { Context } from 'node:vm'
 import pico from 'picocolors'
 import { deindent, isFunction } from '@ditojs/utils'
 import type { Application } from '../app/Application.ts'
-import type { AppAdapter } from '../adapters.ts'
-import { extractAdapterArg, selectAdapters } from './utils.ts'
+import {
+  extractAdapterArg,
+  selectAdapters,
+  type NamedAdapter
+} from './utils.ts'
 
 type ConsoleConfig = ReplOptions & {
   quiet?: boolean
@@ -78,11 +81,11 @@ export default async function startConsole(
       help: 'Display available Dito.js models',
       action() {
         if (adapters.length === 1) {
-          console.info(Object.keys(adapters[0].models).join(', '))
+          console.info(Object.keys(adapters[0][1].models).join(', '))
         } else {
-          for (const adapter of adapters) {
+          for (const [name, adapter] of adapters) {
             console.info(
-              `${adapter.name}: ${Object.keys(adapter.models).join(', ')}`
+              `${name}: ${Object.keys(adapter.models).join(', ')}`
             )
           }
         }
@@ -148,7 +151,7 @@ export default async function startConsole(
 
 function buildConsoleBindings(
   app: Application,
-  adapters: AppAdapter[]
+  adapters: NamedAdapter[]
 ): ConsoleBindings {
   const context: Record<string, unknown> = { app }
   const globalNames: string[] = []
@@ -156,8 +159,8 @@ function buildConsoleBindings(
   const examples: string[] = []
 
   if (adapters.length === 1) {
-    const [adapter] = adapters
-    context.adapter = adapter.adapter ?? adapter
+    const [, adapter] = adapters[0]
+    context.adapter = adapter
     const extra = adapter.getConsoleContext?.()
     if (extra?.globals) {
       for (const [key, value] of Object.entries(extra.globals)) {
@@ -170,15 +173,13 @@ function buildConsoleBindings(
     }
     Object.assign(context, adapter.models)
   } else if (adapters.length > 1) {
-    context.adapters = Object.fromEntries(
-      adapters.map(adapter => [adapter.name, adapter.adapter ?? adapter])
-    )
+    context.adapters = Object.fromEntries(adapters)
     const globalCounts = new Map<string, number>()
     const globalValues = new Map<string, unknown>()
     const modelCounts = new Map<string, number>()
     const modelValues = new Map<string, unknown>()
 
-    for (const adapter of adapters) {
+    for (const [, adapter] of adapters) {
       const extra = adapter.getConsoleContext?.()
       if (extra?.globals) {
         for (const [key, value] of Object.entries(extra.globals)) {
@@ -213,7 +214,7 @@ function buildConsoleBindings(
 }
 
 function displayUsage(
-  adapters: AppAdapter[],
+  adapters: NamedAdapter[],
   { globalNames, collidingModels, examples }: ConsoleBindings,
   config: ConsoleConfig,
   details?: boolean
@@ -228,13 +229,13 @@ function displayUsage(
   ]
   if (adapters.length === 1) {
     lines.push(
-      ` - Adapter: ${pico.cyan('adapter')} (${pico.cyan(adapters[0].name)})`
+      ` - Adapter: ${pico.cyan('adapter')} (${pico.cyan(adapters[0][0])})`
     )
   } else if (adapters.length > 1) {
     lines.push(
       ` - Adapters: ${pico.cyan('adapters')} (${
         adapters
-          .map(adapter => pico.cyan(adapter.name))
+          .map(([name]) => pico.cyan(name))
           .join(', ')
       })`
     )
@@ -243,18 +244,18 @@ function displayUsage(
     lines.push(` - ${pico.cyan(name)}`)
   }
   if (adapters.length === 1) {
-    const modelNames = Object.keys(adapters[0].models)
+    const modelNames = Object.keys(adapters[0][1].models)
     if (modelNames.length > 0) {
       lines.push(
         ` - Dito.js models: ${modelNames.map(m => pico.cyan(m)).join(', ')}`
       )
     }
   } else {
-    for (const adapter of adapters) {
+    for (const [name, adapter] of adapters) {
       const modelNames = Object.keys(adapter.models)
       if (modelNames.length > 0) {
         lines.push(
-          ` - ${adapter.name} models: ${
+          ` - ${name} models: ${
             modelNames
               .map(m => pico.cyan(m))
               .join(', ')

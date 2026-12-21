@@ -43,11 +43,11 @@ class Book extends Model {
   }
 }
 
-const app = new Application()
-const adapter = createObjectionAdapter(app, {
+const adapter = createObjectionAdapter({
   knex: { client: 'postgresql', connection: { database: 'bookshop' } },
   models: { Book }
 })
+const app = new Application({ adapters: { main: adapter } })
 
 const books = defineModelController({
   model: Book,
@@ -63,10 +63,7 @@ const books = defineModelController({
 })
 
 const hono = createHono()
-hono.route(
-  '/api',
-  createApi({ controllers: [books], adapter })
-)
+hono.route('/api', createApi({ controllers: [books] }))
 
 await serve(hono, { port: 8080, services: [app] })
 ```
@@ -197,9 +194,8 @@ export default {
 }
 ```
 
-The application receives the configuration, and the adapter receives the
-`knex` configuration and the models. Creating the adapter in `app.js` ensures
-it is registered on `app` whenever the command line tool imports `app.js`:
+The adapter receives the `knex` configuration and the models, and the
+application receives the configuration and its `adapters`:
 
 ```js
 // src/server/app.js
@@ -208,8 +204,8 @@ import { createObjectionAdapter } from '@ditojs/objection'
 import config from '../../config/index.js'
 import * as models from './models/index.js'
 
-const app = new Application({ config })
-export const adapter = createObjectionAdapter(app, { knex: config.knex, models })
+export const adapter = createObjectionAdapter({ knex: config.knex, models })
+const app = new Application({ config, adapters: { main: adapter } })
 
 export default app
 ```
@@ -238,8 +234,8 @@ export const books = defineModelController({
 
 A separate file serves them, so that the command line tool can import the
 application without starting a server. `createApi()` turns the controllers
-into a Hono app, which `createHono()` routes at `/api`, and the adapter gives
-the actions the database of the application. `serve()` starts the application
+into a Hono app, deriving the adapter from the model controllers, and
+`createHono()` routes it at `/api`. `serve()` starts the application
 as one of its `services` before the server listens, and stops it once the
 server has closed:
 
@@ -247,11 +243,11 @@ server has closed:
 // src/server/index.js
 import { createApi, createHono } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
-import app, { adapter } from './app.js'
+import app from './app.js'
 import * as controllers from './controllers/index.js'
 
 const hono = createHono()
-hono.route('/api', createApi({ controllers, adapter }))
+hono.route('/api', createApi({ controllers }))
 
 await serve(hono, {
   host: process.env.HOST || '0.0.0.0',

@@ -29,10 +29,11 @@ export interface AppOrphanedFile {
 }
 
 export interface AppAdapter {
-  name: string
-  // The public adapter instance exposed to console and function seeds:
-  adapter?: unknown
   models: Record<string, any>
+  attach?(app: Application): void
+  setup?(): void | Promise<void>
+  start?(): void
+  stop?(): void | Promise<void>
   // Returns the database table name of `modelName`, used to deduplicate asset
   // references when multiple adapters map the same table:
   getTableName?(modelName: string): string
@@ -65,34 +66,9 @@ export interface AppAdapter {
   >
 }
 
-const adaptersByApp = new WeakMap<Application, Map<string, AppAdapter>>()
-
-export function registerAdapter(app: Application, adapter: AppAdapter) {
-  let adapters = adaptersByApp.get(app)
-  if (!adapters) {
-    adapters = new Map()
-    adaptersByApp.set(app, adapters)
-  }
-  if (adapters.has(adapter.name)) {
-    throw new Error(
-      `An adapter named '${adapter.name}' is already registered on this ` +
-      'application.'
-    )
-  }
-  adapters.set(adapter.name, adapter)
-}
-
-export function getAdapters(app: Application): AppAdapter[] {
-  return [...(adaptersByApp.get(app)?.values() ?? [])]
-}
-
-export function getAdapter(app: Application, name: string): AppAdapter | null {
-  return adaptersByApp.get(app)?.get(name) ?? null
-}
-
-// Unions `getAssetReferences()` across all adapters registered on `app`,
-// deduplicating references to the same database table, row, dataPath, and key
-// when two adapters map the same table during an incremental migration.
+// Unions `getAssetReferences()` across all adapters on `app`, deduplicating
+// references to the same database table, row, dataPath, and key when two
+// adapters map the same table during an incremental migration.
 export async function getAllAssetReferences(
   app: Application,
   {
@@ -107,8 +83,8 @@ export async function getAllAssetReferences(
     adapter?: AppAdapter
   } = {}
 ): Promise<AppAssetReference[]> {
-  const registered = getAdapters(app)
-  const adapters = registered.length > 0 ? registered : adapter ? [adapter] : []
+  const adapters = Object.values<AppAdapter>(app.adapters)
+  if (adapters.length === 0) return []
   if (adapters.length === 1) {
     return (
       (await adapters[0].getAssetReferences?.({
@@ -168,7 +144,7 @@ export async function getAllAssetKeys(
   { exclude }: { exclude?: AppAdapter } = {}
 ): Promise<Set<string>> {
   const keys = new Set<string>()
-  for (const current of getAdapters(app)) {
+  for (const current of Object.values<AppAdapter>(app.adapters)) {
     if (current === exclude || !current.getAssetKeys) continue
     const adapterKeys = await current.getAssetKeys()
     if (adapterKeys) {
@@ -200,7 +176,7 @@ export async function findAppOrphanedFiles(
     usage: 'Use a duration.'
   })
   const orphaned: AppOrphanedFile[] = []
-  const adapters = getAdapters(app)
+  const adapters = Object.values<AppAdapter>(app.adapters)
   const modifiedBefore = subtractDuration(new Date(), duration)
   // List the files before reading the assets and references, so that the
   // files of writes that commit in between aren't counted as orphaned:

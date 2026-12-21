@@ -46,18 +46,19 @@ export function createTestApp({
   config,
   ...options
 }: TestAppOptions = {}): TestApp {
+  const adapter = createObjectionAdapter({
+    knex: createTestKnex(),
+    models: models ?? {},
+    ...options
+  })
   const app = new Application({
     config: {
       log: { silent: true },
       env: 'development',
       ...config
     },
-    services: services ?? {}
-  })
-  const adapter = createObjectionAdapter(app, {
-    knex: createTestKnex(),
-    models: models ?? {},
-    ...options
+    services: services ?? {},
+    adapters: { main: adapter }
   })
   return Object.assign(app, { adapter })
 }
@@ -72,14 +73,15 @@ export async function createDrizzleTestApp(
   models: Record<string, Model>,
   ddl: string
 ) {
-  const app = new Application({
-    config: { log: { silent: true }, env: 'development' }
-  })
   const client = await PGlite.create()
   await client.exec(ddl)
-  const adapter = createDrizzleAdapter(app, {
+  const adapter = createDrizzleAdapter({
     models,
-    createDatabase: relations => drizzle({ client, relations })
+    database: relations => drizzle({ client, relations })
+  })
+  const app = new Application({
+    config: { log: { silent: true }, env: 'development' },
+    adapters: { main: adapter }
   })
   return Object.assign(app, { adapter })
 }

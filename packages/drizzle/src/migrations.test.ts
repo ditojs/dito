@@ -233,14 +233,6 @@ export default defineConfig({
   })
 
   it('works with @ditojs/auth and assets on the migrated tables', async () => {
-    const app = new Application({
-      config: {
-        log: false,
-        app: { keys: ['test-migration-key'] }
-      }
-    })
-    await app.setup()
-
     const authSchema = { usersTable, sessionsTable, credentialsTable, assets }
     const AdminUser = defineModel({
       schema: authSchema,
@@ -260,14 +252,21 @@ export default defineConfig({
     })
     const Asset = defineModel({ schema: authSchema, table: 'assets' })
 
-    const adapter = createDrizzleAdapter(app, {
+    const adapter = createDrizzleAdapter({
       models: { AdminUser, Session, Credential, Asset },
-      createDatabase: relations => drizzle({ client, relations }),
+      database: relations => drizzle({ client, relations }),
       assets: { model: Asset }
     })
+    const app = new Application({
+      config: {
+        log: false,
+        app: { keys: ['test-migration-key'] }
+      },
+      adapters: { main: adapter }
+    })
+    await app.setup()
 
     const users = createUsers(AdminUser, {
-      adapter,
       find: {
         where: { active: true },
         properties: { id: true, username: true, displayName: true, roles: true }

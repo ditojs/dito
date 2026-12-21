@@ -125,7 +125,7 @@ it, together with its other checks:
 ```js
 import { z } from 'zod'
 
-createObjectionAdapter(app, {
+createObjectionAdapter({
   models,
   formats: {
     slug: z.string().regex(/^[a-z0-9-]+$/, 'must be a slug')

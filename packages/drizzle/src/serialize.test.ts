@@ -68,6 +68,10 @@ describe('Drizzle serialization of records', () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
     client = await PGlite.create()
     await client.exec(ddl)
+    const adapter = createDrizzleAdapter({
+      models: { Book, Genre, Imprint, WildcardBook },
+      database: relations => drizzle({ client, relations })
+    })
     app = new Application({
       config: {
         log: false,
@@ -78,13 +82,10 @@ describe('Drizzle serialization of records', () => {
             url: 'http://localhost/uploads'
           }
         }
-      }
+      },
+      adapters: { main: adapter }
     })
     await app.setup()
-    const adapter = createDrizzleAdapter(app, {
-      models: { Book, Genre, Imprint, WildcardBook },
-      createDatabase: relations => drizzle({ client, relations })
-    })
     const [genre] = await adapter.db
       .insert(genres)
       .values({ name: 'Novel' })
@@ -122,7 +123,6 @@ describe('Drizzle serialization of records', () => {
     hono.route(
       '/api',
       createApi({
-        adapter,
         controllers: [
           defineModelController({
             model: Book,

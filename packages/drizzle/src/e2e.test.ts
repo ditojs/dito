@@ -73,21 +73,6 @@ describe('Drizzle adapter (end-to-end on @ditojs/server + PGlite)', () => {
     client = await PGlite.create()
     await client.exec(ddl)
 
-    app = new Application({
-      config: {
-        log: false,
-        app: { keys: ['test-signing-key-1'] },
-        storages: {
-          documents: {
-            type: 'disk',
-            path: storageDir,
-            url: 'http://localhost/uploads'
-          }
-        }
-      }
-    })
-    await app.setup()
-
     const Asset = defineModel({
       schema,
       table: 'assets',
@@ -96,7 +81,7 @@ describe('Drizzle adapter (end-to-end on @ditojs/server + PGlite)', () => {
       }
     })
 
-    adapter = createDrizzleAdapter(app, {
+    adapter = createDrizzleAdapter({
       models: {
         Asset,
         Book,
@@ -109,9 +94,24 @@ describe('Drizzle adapter (end-to-end on @ditojs/server + PGlite)', () => {
         Address,
         Customer
       },
-      createDatabase: relations => drizzle({ client, relations }),
+      database: relations => drizzle({ client, relations }),
       assets: { model: Asset }
     })
+    app = new Application({
+      config: {
+        log: false,
+        app: { keys: ['test-signing-key-1'] },
+        storages: {
+          documents: {
+            type: 'disk',
+            path: storageDir,
+            url: 'http://localhost/uploads'
+          }
+        }
+      },
+      adapters: { main: adapter }
+    })
+    await app.setup()
     db = adapter.db
 
     const [imprint] = await db
@@ -265,8 +265,7 @@ describe('Drizzle adapter (end-to-end on @ditojs/server + PGlite)', () => {
           publishedBooksController,
           ordersController,
           customersController
-        ],
-        adapter
+        ]
       })
     )
   })

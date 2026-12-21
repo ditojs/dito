@@ -91,13 +91,12 @@ see [Authorization](#authorization).
 import { createApi, createHono } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
 import app from './app.js'
-import adapter from './adapter.js'
 import * as controllers from './controllers/index.js'
 
 await app.setup()
 
 const hono = createHono()
-hono.route('/api', createApi({ controllers, adapter }))
+hono.route('/api', createApi({ controllers }))
 
 await serve(hono, { port: 8080, services: [app] })
 ```
@@ -105,9 +104,11 @@ await serve(hono, { port: 8080, services: [app] })
 - `controllers` is a list of controllers, or an object such as the namespace of
   a module. Of an object, only the values that are controllers count, so the
   module can export other things too.
-- `adapter` connects the database. The [adapter](application.md#the-adapter)
-  passes its knex instance to the handlers as `database`, runs their
-  transactions, and converts database errors to responses.
+- `adapter` is derived automatically from the model controllers or `users`, see
+  [`createApi()`](../../api/server/controllers.md#createapi). The
+  [adapter](application.md#the-adapter) passes its knex instance to the
+  handlers as `database`, runs their transactions, and converts database errors
+  to responses.
 - `users` are the users of the API, see
   [Users and sessions](#users-and-sessions). Without them, `user` is always
   `null`, and `authorize` can't name roles.

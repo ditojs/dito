@@ -30,8 +30,8 @@ const ignoreMissing = () => undefined
 // `toJSON()` when the model's plan has work so `JSON.stringify()` / `c.json()`
 // serializes them in any controller or outside HTTP without mutating the row.
 export function markRecords(model: Model, rows: Row[]) {
-  const app = model.adapter?.app
-  const attachToJson = !!app && getPlan(model).hasWork
+  const { adapter } = model
+  const attachToJson = !!adapter && getPlan(model).hasWork
   for (const row of rows) {
     records.set(row, model)
     if (attachToJson) {
@@ -39,7 +39,7 @@ export function markRecords(model: Model, rows: Row[]) {
         enumerable: false,
         configurable: true,
         value() {
-          return formatRow(app, model, this, true)
+          return formatRow(adapter.app, model, this, true)
         }
       })
     }

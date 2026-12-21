@@ -5,10 +5,10 @@ import { Application } from '@ditojs/app'
 ```
 
 `Application` is the root of a Dito.js server: it holds the configuration,
-keeps the registries of storages and services, and starts and stops the
-services. It serves no requests: the APIs of [`@ditojs/server`](controllers.md)
-do. The models and the database belong to the [adapter](adapter.md), which
-listens to the events of the application.
+keeps the registries of storages, services and [adapters](adapter.md), and
+starts and stops the services and adapters. It serves no requests: the APIs of
+[`@ditojs/server`](controllers.md) do. The models and the database belong to
+the adapters passed to the application.
 
 Its event methods are Dito.js' asynchronous event emitter, see
 [Event methods](#event-methods).
@@ -20,13 +20,15 @@ const app = new Application({
   basePath,
   config,
   events,
-  services
+  services,
+  adapters
 })
 ```
 
-Creates the application, sets up the logger, and adds the storages from
-`config.storages` and the passed services. Nothing is initialized until
-[`setup()`](#setup) or [`start()`](#start) is called. All options are optional.
+Creates the application, sets up the logger, adds the storages from
+`config.storages` and the passed services, and attaches the passed adapters.
+Nothing is initialized until [`setup()`](#setup) or [`start()`](#start) is
+called. All options are optional.
 
 #### Parameters
 
@@ -36,12 +38,13 @@ Creates the application, sets up the logger, and adds the storages from
 | `config`   | [`ApplicationConfig`](#applicationconfig)   | The configuration.                                                                                                                                                                                                                   |
 | `events`   | `Record<string, Function \| Function[]>`    | Event listeners, keyed by event name. Several comma-separated names may share one key. See [Events](#events).                                                                                                                        |
 | `services` | `Record<string, Service \| Class<Service>>` | Services to add, see [`addServices()`](#addservices).                                                                                                                                                                                |
+| `adapters` | `Record<string, AppAdapter>`                | Database adapters by name (e.g. `{ main: adapter }`), attached to the application and exposed on `app.adapters`.                                                                                                                     |
 
 #### Example
 
 ```js
 // src/server/app.js
-const app = new Application({ config, services })
+const app = new Application({ config, services, adapters: { main: adapter } })
 export default app
 ```
 
@@ -79,17 +82,18 @@ The [adapter](adapter.md#log) takes its own `log` option, for what it logs.
 
 ## Properties
 
-| Name             | Type                        | Description                                                                                                                                                                                    |
-| ---------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `basePath`       | `string`                    | The project directory, see the [constructor](#constructor).                                                                                                                                    |
-| `config`         | `ApplicationConfig`         | The configuration, with the defaults of `logger` merged in and `app.keys` removed.                                                                                                             |
-| `keys`           | `string[] \| undefined`     | The `app.keys` of the configuration.                                                                                                                                                           |
-| `isRunning`      | `boolean`                   | Whether the application is started.                                                                                                                                                            |
-| `storages`       | `Record<string, Storage>`   | Storages by name. Augment `ApplicationStorages` for typed access.                                                                                                                              |
-| `services`       | `Record<string, Service>`   | Services by name. Augment `ApplicationServices` for typed access.                                                                                                                              |
-| `logger`         | `pino.Logger`               | The application's logger.                                                                                                                                                                      |
-| `requestStorage` | `AsyncLocalStorage`         | The async local storage that carries the request locals: through transacted actions, and through requests that the app runs with it, see [Serving](../../guide/server/controllers.md#serving). |
-| `requestLocals`  | `{ logger?, transaction? }` | The locals of the current request: its `logger`, and the `transaction` of a transacted action that runs through the [adapter](adapter.md). `{}` elsewhere.                                     |
+| Name             | Type                         | Description                                                                                                                                                                                    |
+| ---------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `basePath`       | `string`                     | The project directory, see the [constructor](#constructor).                                                                                                                                    |
+| `config`         | `ApplicationConfig`          | The configuration, with the defaults of `logger` merged in and `app.keys` removed.                                                                                                             |
+| `keys`           | `string[] \| undefined`      | The `app.keys` of the configuration.                                                                                                                                                           |
+| `isRunning`      | `boolean`                    | Whether the application is started.                                                                                                                                                            |
+| `storages`       | `Record<string, Storage>`    | Storages by name. Augment `ApplicationStorages` for typed access.                                                                                                                              |
+| `services`       | `Record<string, Service>`    | Services by name. Augment `ApplicationServices` for typed access.                                                                                                                              |
+| `adapters`       | `Record<string, AppAdapter>` | Adapters by name. Augment `ApplicationAdapters` for typed access.                                                                                                                              |
+| `logger`         | `pino.Logger`                | The application's logger.                                                                                                                                                                      |
+| `requestStorage` | `AsyncLocalStorage`          | The async local storage that carries the request locals: through transacted actions, and through requests that the app runs with it, see [Serving](../../guide/server/controllers.md#serving). |
+| `requestLocals`  | `{ logger?, transaction? }`  | The locals of the current request: its `logger`, and the `transaction` of a transacted action that runs through the [adapter](adapter.md). `{}` elsewhere.                                     |
 
 #### Example
 
@@ -120,9 +124,9 @@ await app.setup()
 ```
 
 Initializes everything added and not yet initialized, in this order: storages,
-services, and then emits `'after:setup'`, when the [adapter](adapter.md#lifecycle)
-sets up its models. Can be called repeatedly; only new entries are initialized.
-Called by [`start()`](#start). Returns `Promise<void>`.
+services, [adapters](adapter.md#lifecycle), and then emits `'after:setup'`. Can
+be called repeatedly; only new entries are initialized. Called by
+[`start()`](#start). Returns `Promise<void>`.
 
 ### start()
 

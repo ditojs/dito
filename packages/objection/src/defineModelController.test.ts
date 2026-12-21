@@ -68,7 +68,6 @@ describe('defineModelController()', () => {
     user: { id: number } | null = null
   ) {
     return createRequest(
-      app,
       [
         defineModelController({
           model: Author,
@@ -541,7 +540,6 @@ describe('defineModelController()', () => {
     }
     const createUserRequest = (find?: Find) =>
       createRequest(
-        app,
         [
           defineModelController({
             model: Author,
@@ -577,7 +575,6 @@ describe('defineModelController()', () => {
     )
     const createUserRequest = (roles: string[]) =>
       createRequest(
-        app,
         [
           defineModelController({
             model: Author,

@@ -339,9 +339,7 @@ describe('graph insert dependency sorting and #ref handling', () => {
   beforeAll(async () => {
     client = await PGlite.create()
     await client.exec(ddl)
-    const app = new Application({ config: { log: false } })
-    await app.setup()
-    adapter = createDrizzleAdapter(app, {
+    adapter = createDrizzleAdapter({
       models: {
         Playlist,
         Track,
@@ -354,13 +352,18 @@ describe('graph insert dependency sorting and #ref handling', () => {
         Member,
         Tag
       },
-      createDatabase: relations =>
+      database: relations =>
         drizzle({
           client,
           relations,
           logger: { logQuery: query => statements.push(query) }
         })
     })
+    const app = new Application({
+      config: { log: false },
+      adapters: { main: adapter }
+    })
+    await app.setup()
     db = adapter.db
     hono = createHono({ csrf: false })
     const actions = {
@@ -372,7 +375,6 @@ describe('graph insert dependency sorting and #ref handling', () => {
     hono.route(
       '/api',
       createApi({
-        adapter,
         controllers: [
           defineModelController({
             path: 'playlists',

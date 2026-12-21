@@ -79,7 +79,7 @@ Main TypeScript types, besides the classes above:
 | Type                                                                                                 | Description                                                                             |
 | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `ApplicationConfig`                                                                                  | [Configuration](application.md#applicationconfig).                                      |
-| `ApplicationServices`, `ApplicationStorages`                                                         | Interfaces to augment for typed `app.services` and `app.storages`.                      |
+| `ApplicationServices`, `ApplicationStorages`, `ApplicationAdapters`                                  | Interfaces to augment for typed `app.services`, `app.storages` and `app.adapters`.      |
 | `ModelProperty`, `ModelProperties`, `ModelRelation`, `ModelRelations`, `ModelHooks`, `ModelAsset(s)` | [Model definitions](model.md#definitions).                                              |
 | `GraphWriteOptions`                                                                                  | [Query builder](query-builder.md) options.                                              |
 | `StorageConfig`, `DiskStorageConfig`, `S3StorageConfig`                                              | [Storage](storage.md) configurations.                                                   |

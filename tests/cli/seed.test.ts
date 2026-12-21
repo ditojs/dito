@@ -32,17 +32,12 @@ describe('unified CLI seeding and commands with Objection and Drizzle', () => {
     const basePath = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-seed-both-'))
     await fs.mkdir(path.join(basePath, 'seeds'))
 
-    const app = new Application({
-      basePath,
-      config: { log: { silent: true } }
-    })
-
     // Objection adapter with Member (UserMixin) + Note:
     class Member extends UserMixin(Model) {}
     class Note extends Model {
       static properties = { text: { type: 'string' } }
     }
-    const objection = createObjectionAdapter(app, {
+    const objection = createObjectionAdapter({
       knex: createPGliteKnex(),
       models: { Member, Note },
       deleteExpiredRecordsEvery: false
@@ -141,11 +136,15 @@ describe('unified CLI seeding and commands with Objection and Drizzle', () => {
     })
 
     const drizzleClient = await PGlite.create()
-    const drizzleAdapter = createDrizzleAdapter(app, {
+    const drizzleAdapter = createDrizzleAdapter({
       models: { Author, Genre, Book, Edition, CatalogItem, Setting },
-      createDatabase: relations =>
-        drizzle({ client: drizzleClient, relations }),
+      database: relations => drizzle({ client: drizzleClient, relations }),
       deleteExpiredRecordsEvery: false
+    })
+    const app = new Application({
+      basePath,
+      config: { log: { silent: true } },
+      adapters: { objection, drizzle: drizzleAdapter }
     })
 
     const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {})
@@ -286,6 +285,73 @@ describe('unified CLI seeding and commands with Objection and Drizzle', () => {
     }
   })
 
+  it('selects adapters by custom Application adapter keys with --adapter=<key>', async () => {
+    const basePath = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-seed-keys-'))
+    await fs.mkdir(path.join(basePath, 'seeds'))
+    class Item extends Model {
+      static properties = { name: { type: 'string' } }
+    }
+    class Archive extends Model {
+      static properties = { title: { type: 'string' } }
+    }
+    const sqlite = {
+      client: 'better-sqlite3',
+      connection: { filename: ':memory:' },
+      useNullAsDefault: true
+    }
+    const main = createObjectionAdapter({
+      knex: sqlite,
+      models: { Item },
+      deleteExpiredRecordsEvery: false
+    })
+    const legacy = createObjectionAdapter({
+      knex: sqlite,
+      models: { Archive },
+      deleteExpiredRecordsEvery: false
+    })
+    const app = new Application({
+      basePath,
+      config: { log: { silent: true } },
+      adapters: { main, legacy }
+    })
+    const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {})
+    try {
+      await main.knex.schema.createTable('Item', table => {
+        table.increments('id')
+        table.string('name')
+      })
+      await legacy.knex.schema.createTable('Archive', table => {
+        table.increments('id')
+        table.string('title')
+      })
+      await fs.writeFile(
+        path.join(basePath, 'seeds', 'items.json'),
+        JSON.stringify([{ name: 'Widget' }])
+      )
+      await fs.writeFile(
+        path.join(basePath, 'seeds', 'archives.json'),
+        JSON.stringify([{ title: 'Old' }])
+      )
+
+      const cliApp = app as unknown as Parameters<typeof seed>[0]
+      expect(await seed(cliApp, '--adapter=main')).toBe(true)
+      expect(await Item.query()).toMatchObject([{ name: 'Widget' }])
+      expect(await Archive.query()).toEqual([])
+
+      expect(await seed(cliApp, '--adapter=legacy')).toBe(true)
+      expect(await Archive.query()).toMatchObject([{ title: 'Old' }])
+
+      await expect(seed(cliApp, '--adapter=unknown')).rejects.toThrow(
+        `Unknown adapter: 'unknown'.`
+      )
+    } finally {
+      infoSpy.mockRestore()
+      await main.knex.destroy()
+      await legacy.knex.destroy()
+      await fs.rm(basePath, { recursive: true, force: true })
+    }
+  })
+
   // Vitest handles JSON imports itself, so loading JSON seeds is verified in
   // a plain Node.js process:
   it(
@@ -314,17 +380,18 @@ describe('unified CLI seeding and commands with Objection and Drizzle', () => {
         class Author extends Model {
           static properties = { name: { type: 'string' } }
         }
-        const app = new Application({
-          basePath: ${JSON.stringify(basePath)},
-          config: { log: { silent: true } }
-        })
-        const adapter = createObjectionAdapter(app, {
+        const adapter = createObjectionAdapter({
           knex: {
             client: 'better-sqlite3',
             connection: { filename: ':memory:' },
             useNullAsDefault: true
           },
           models: { Author }
+        })
+        const app = new Application({
+          basePath: ${JSON.stringify(basePath)},
+          config: { log: { silent: true } },
+          adapters: { main: adapter }
         })
         await adapter.knex.schema.createTable('Author', table => {
           table.increments('id')

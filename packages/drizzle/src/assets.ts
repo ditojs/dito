@@ -28,7 +28,6 @@ import {
 import {
   AssetError,
   AssetFile,
-  type Application,
   type Storage
 } from '@ditojs/app'
 import {
@@ -38,8 +37,7 @@ import {
   getAllAssetReferences,
   isUnverifiedImport,
   resolveFileUrl,
-  subtractDuration,
-  type AppAdapter
+  subtractDuration
 } from '@ditojs/app/internal'
 import type { DrizzleAdapter } from './adapter.ts'
 import type { AnyModel, AssetFieldConfig, DrizzleDb, Row } from './types.ts'
@@ -138,16 +136,13 @@ export function validateAssetOptions(
 }
 
 export function createAssetMaintenance(
-  app: Application,
   getAdapter: () => DrizzleAdapter,
   {
     assetsTable,
-    assetOptions,
-    getAppAdapter
+    assetOptions
   }: {
     assetsTable?: PgTable
     assetOptions: Required<AssetOptions>
-    getAppAdapter?: () => AppAdapter
   }
 ): AssetMaintenance {
   const columns = assetsTable
@@ -251,6 +246,7 @@ export function createAssetMaintenance(
     const lost: { key: string; references: AssetReference[] }[] = []
     if (assetsTable && columns && adapter.assets) {
       const assetsStore = adapter.assets
+      const { app } = adapter
       await withTransaction(transaction, async activeTransaction => {
         // Lock the assets before counting, so that concurrent writes either
         // are counted or change the counts after the recount:
@@ -259,7 +255,7 @@ export function createAssetMaintenance(
         const referencesByKey = groupBy(
           (await getAllAssetReferences(app, {
             transaction: activeTransaction,
-            adapter: getAppAdapter?.()
+            adapter
           })) as AssetReference[],
           'key'
         )
@@ -279,7 +275,7 @@ export function createAssetMaintenance(
         // skipping keys already tracked by another adapter's asset table:
         const assetKeys = new Set(assets.map(asset => asset.key))
         const otherAssetKeys = await getAllAssetKeys(app, {
-          exclude: getAppAdapter?.()
+          exclude: adapter
         })
         const storedKeysByStorage: Record<string, Set<string>> = {}
         for (const [key, references] of Object.entries(referencesByKey)) {
@@ -358,11 +354,13 @@ export function createAssetMaintenance(
         // Counts can be too low, e.g. after writes that skip the model hooks,
         // so only release the assets that no data references anymore, and
         // correct the counts of the others:
+        const adapter = getAdapter()
+        const { app } = adapter
         const referencesByKey = groupBy(
           (await getAllAssetReferences(app, {
             keys: orphanedAssets.map(asset => asset.key),
             transaction: activeTransaction,
-            adapter: getAppAdapter?.()
+            adapter
           })) as AssetReference[],
           'key'
         )
@@ -384,6 +382,7 @@ export function createAssetMaintenance(
         }
       }
       if (unusedAssets.length > 0) {
+        const { app } = getAdapter()
         const unusedKeys = await mapConcurrently(
           unusedAssets,
           async asset => {
@@ -406,7 +405,7 @@ export function createAssetMaintenance(
   }
 
   async function findOrphanedFiles({
-    storages = Object.keys(app.storages),
+    storages,
     olderThan = '24h',
     remove = false,
     concurrency = 8
@@ -419,8 +418,9 @@ export function createAssetMaintenance(
     if (!assetsTable || !columns) {
       return []
     }
+    const { app } = getAdapter()
     return findAppOrphanedFiles(app, {
-      storages,
+      storages: storages ?? Object.keys(app.storages),
       olderThan,
       remove,
       concurrency

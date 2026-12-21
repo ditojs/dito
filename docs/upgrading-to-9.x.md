@@ -12,6 +12,52 @@
   Check your stylesheets against the
   [Dart Sass 2.0 changelog](https://github.com/sass/dart-sass/blob/main/CHANGELOG.md#200).
 
+## Application adapters
+
+Adapters are now registered explicitly on `Application` instead of receiving
+`app` as their first argument and auto-registering as a side effect:
+
+- **`new Application({ adapters })`:** Pass adapters in the `adapters` option
+  keyed by your chosen names (for example `{ main }` or `{ main, legacy }`).
+  Registered adapters are available on `app.adapters`. For typed access in
+  TypeScript, augment `ApplicationAdapters` in `@ditojs/app` (like
+  `ApplicationServices` and `ApplicationStorages`):
+
+  ```ts
+  declare module '@ditojs/app' {
+    interface ApplicationAdapters {
+      main: ObjectionAdapter
+    }
+  }
+  ```
+
+- **`createObjectionAdapter(options)` and `new ObjectionAdapter(options)`:**
+  Remove the leading `app` argument and pass the adapter to
+  `new Application({ adapters: { ... } })`.
+- **`createDrizzleAdapter({ models, database, ... })`:** Remove the leading
+  `app` argument, rename `createDatabase` to `database`, and pass the adapter
+  to `new Application({ adapters: { ... } })`.
+- **`createApi({ controllers, users })`:** Derives its adapter from its model
+  controllers or `users`, see
+  [`createApi()`](api/server/controllers.md#createapi).
+- **`createUsers(User, options)`:** Derives its adapter from `model.adapter`
+  and no longer takes an `adapter` option, see
+  [`createUsers()`](api/server/auth.md#createusers).
+
+```js
+// Before (8.x):
+const app = new Application({ config, services })
+export const adapter = createObjectionAdapter(app, { knex: config.knex, models })
+const users = createUsers(User, { adapter, secrets, session: { expiresAfter: '24h' } })
+hono.route('/api', createApi({ controllers, adapter, users }))
+
+// After (9.x):
+export const adapter = createObjectionAdapter({ knex: config.knex, models })
+const app = new Application({ config, services, adapters: { main: adapter } })
+const users = createUsers(User, { secrets, session: { expiresAfter: '24h' } })
+hono.route('/api', createApi({ controllers, users }))
+```
+
 ## Unified `dito` CLI
 
 The `dito` CLI binary moved from `@ditojs/objection` (and `@ditojs/drizzle`)
@@ -19,14 +65,9 @@ to `@ditojs/app` so applications running one or more adapters share a single
 command without binary collisions.
 
 Every command now takes the path to the module exporting the `Application`
-instance (instead of `./src/server/adapter.js` or `./config/index.js`).
-
-> **Important for 8.x apps:** Make sure importing that module registers your
-> adapter(s) on `app` (for example, by creating the adapter inside `app.js`, or
-> by exporting `app` from a CLI entry module that imports your adapter module).
-> If `adapter.js` previously imported `app.js` while `app.js` did not import or
-> create the adapter, passing `./src/server/app.js` alone will run with no
-> registered adapters.
+instance (instead of `./src/server/adapter.js` or `./config/index.js`). Because
+adapters are passed to `new Application({ adapters })`, importing `app.js`
+automatically makes all configured adapters available to the CLI.
 
 Update your `package.json` scripts:
 
@@ -48,10 +89,11 @@ Update your `package.json` scripts:
 }
 ```
 
-When an application registers multiple adapters (for example Objection and
-Drizzle during an incremental migration), pass `--adapter=<name>` to scope any
-command or `dito console` session to one adapter. In a multi-adapter `console`
-session, all adapters are available on the `adapters` global.
+When an application configures multiple adapters (for example
+`adapters: { main, legacy }` during an incremental migration), pass
+`--adapter=<key>` (using a key from `app.adapters`) to scope any command or
+`dito console` session to one adapter. In a multi-adapter `console` session,
+all adapters are available on `adapters.<key>`.
 
 ## Typed model controller variables
 

@@ -14,8 +14,9 @@ Released in 2018 under the MIT license, with support by https://lineto.com/
   `{ query, data, params, user, database, action, next }` as its members.
   `next()` runs the handler beneath, and returns its result.
 - Middleware is Hono middleware.
-- `@ditojs/objection` connects Objection.js, with
-  `adapter: createObjectionAdapter(app)`.
+- `@ditojs/objection` and `@ditojs/drizzle` provide database adapters, passed
+  in `new Application({ adapters })` and derived automatically by
+  [`createApi()`](https://github.com/ditojs/dito/blob/main/docs/api/server/controllers.md#createapi).
 
 ```js
 import {

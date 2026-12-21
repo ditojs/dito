@@ -66,6 +66,10 @@ describe('Rules of columns', () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
     client = await PGlite.create()
     await client.exec(ddl)
+    adapter = createDrizzleAdapter({
+      models: { Book, Edition, Printing, Imprint, Genre },
+      database: relations => drizzle({ client, relations })
+    })
     const app = new Application({
       config: {
         log: false,
@@ -77,18 +81,14 @@ describe('Rules of columns', () => {
             url: 'http://localhost/uploads'
           }
         }
-      }
+      },
+      adapters: { main: adapter }
     })
     await app.setup()
-    adapter = createDrizzleAdapter(app, {
-      models: { Book, Edition, Printing, Imprint, Genre },
-      createDatabase: relations => drizzle({ client, relations })
-    })
     const hono = createHono({ csrf: false })
     hono.route(
       '/api',
       createApi({
-        adapter,
         controllers: [
           defineModelController({
             model: Book,
@@ -242,6 +242,18 @@ describe('Rules of columns', () => {
   })
 
   it('preserves the unverified-import flag across Zod asset parsing', async () => {
+    const ImportBook = defineModel({
+      schema,
+      table: 'books',
+      assets: { 'documents/*': { storage: 'documents' } },
+      properties: {
+        documents: { type: 'array', items: { type: 'asset' } }
+      }
+    })
+    const importAdapter = createDrizzleAdapter({
+      models: { Book: ImportBook },
+      database: relations => drizzle({ client, relations })
+    })
     const importApp = new Application({
       config: {
         log: false,
@@ -254,22 +266,11 @@ describe('Rules of columns', () => {
             allowedImports: ['https://example.com/**']
           }
         }
-      }
+      },
+      adapters: { main: importAdapter }
     })
     await importApp.setup()
     const importStorage = importApp.getStorage('documents')!
-    const ImportBook = defineModel({
-      schema,
-      table: 'books',
-      assets: { 'documents/*': { storage: 'documents' } },
-      properties: {
-        documents: { type: 'array', items: { type: 'asset' } }
-      }
-    })
-    const importAdapter = createDrizzleAdapter(importApp, {
-      models: { Book: ImportBook },
-      createDatabase: relations => drizzle({ client, relations })
-    })
 
     const unsigned = {
       key: importStorage.getUniqueKey('unsigned.pdf'),
@@ -408,22 +409,22 @@ describe('Rules with validate, formats and models', () => {
   beforeAll(async () => {
     client = await PGlite.create()
     await client.exec(ddl)
-    const app = new Application({
-      config: { log: false, app: { keys: ['test-signing-key'] } }
-    })
-    await app.setup()
-    adapter = createDrizzleAdapter(app, {
+    adapter = createDrizzleAdapter({
       models: { Labelled, Unique, Shelf },
-      createDatabase: relations => drizzle({ client, relations }),
+      database: relations => drizzle({ client, relations }),
       formats: {
         capitalized: z.string().regex(/^[A-Z]/, 'must start with a capital')
       }
     })
+    const app = new Application({
+      config: { log: false, app: { keys: ['test-signing-key'] } },
+      adapters: { main: adapter }
+    })
+    await app.setup()
     const hono = createHono({ csrf: false })
     hono.route(
       '/api',
       createApi({
-        adapter,
         controllers: ['labelled', 'unique'].map((path, index) =>
           defineModelController({
             model: index === 0 ? Labelled : Unique,
@@ -541,9 +542,9 @@ describe('Rules with validate, formats and models', () => {
       properties: { name: { typo: true } }
     })
     expect(() =>
-      createDrizzleAdapter(adapter.app, {
+      createDrizzleAdapter({
         models: { Typo },
-        createDatabase: relations => drizzle({ client, relations })
+        database: relations => drizzle({ client, relations })
       })
     ).toThrow(`Unknown keyword 'typo' in schema.`)
   })
@@ -587,18 +588,19 @@ describe('Rules that the types of columns imply', () => {
   beforeAll(async () => {
     client = await PGlite.create()
     await client.exec(ddl)
-    const app = new Application({
-      config: { log: false, app: { keys: ['test-signing-key'] } }
-    })
-    await app.setup()
     PrintRun = definePrintRun()
     // Postgres takes UUIDs of any version:
     LooseRun = definePrintRun({ batchUid: { format: 'guid' } })
-    adapter = createDrizzleAdapter(app, {
+    adapter = createDrizzleAdapter({
       models: { LooseRun, PrintRun },
-      createDatabase: relations => drizzle({ client, relations }),
+      database: relations => drizzle({ client, relations }),
       formats: { guid: z.guid() }
     })
+    const app = new Application({
+      config: { log: false, app: { keys: ['test-signing-key'] } },
+      adapters: { main: adapter }
+    })
+    await app.setup()
   })
 
   afterAll(async () => {
@@ -764,10 +766,10 @@ describe('Graphs of records', () => {
     revision: [1, 0]
   }
 
-  const createAdapter = (targetApp: Application = app) =>
-    createDrizzleAdapter(targetApp, {
+  const createAdapter = () =>
+    createDrizzleAdapter({
       models: { Book, Edition, Order },
-      createDatabase: relations => drizzle({ client, relations })
+      database: relations => drizzle({ client, relations })
     })
 
   const getErrors = async (insert: Promise<unknown>) => {
@@ -779,6 +781,7 @@ describe('Graphs of records', () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
     client = await PGlite.create()
     await client.exec(ddl)
+    adapter = createAdapter()
     app = new Application({
       config: {
         log: false,
@@ -790,10 +793,10 @@ describe('Graphs of records', () => {
             url: 'http://localhost/covers'
           }
         }
-      }
+      },
+      adapters: { main: adapter }
     })
     await app.setup()
-    adapter = createAdapter()
   })
 
   afterAll(async () => {
@@ -1024,15 +1027,16 @@ describe('Graphs of records', () => {
   })
 
   it('gives the adapters of a model their own validators', async () => {
+    const other = createAdapter()
     const otherApp = new Application({
       config: {
         log: false,
         app: { keys: ['test-signing-key'] },
         storages: { covers: { type: 'disk', path: storageDir } }
-      }
+      },
+      adapters: { main: other }
     })
     await otherApp.setup()
-    const other = createAdapter(otherApp)
     for (const current of [adapter, other, adapter]) {
       await getErrors(
         insertRecord(current, current.db, Edition, {
@@ -1044,18 +1048,21 @@ describe('Graphs of records', () => {
     }
   })
 
-  it('refuses assets of storages that the app does not have', () => {
+  it('refuses assets of storages that the app does not have', async () => {
     const Illustrated = defineModel({
       schema,
       table: 'editions',
       assets: { cover: { storage: 'illustrations' } }
     })
-    expect(() =>
-      createDrizzleAdapter(new Application({ config: { log: false } }), {
-        models: { Illustrated },
-        createDatabase: relations => drizzle({ client, relations })
-      })
-    ).toThrow(
+    const missingAdapter = createDrizzleAdapter({
+      models: { Illustrated },
+      database: relations => drizzle({ client, relations })
+    })
+    const bareApp = new Application({
+      config: { log: false },
+      adapters: { main: missingAdapter }
+    })
+    await expect(bareApp.setup()).rejects.toThrow(
       `Unknown storage of the assets 'cover' of the model 'Illustrated': ` +
       `'illustrations'.`
     )
@@ -1118,14 +1125,15 @@ describe('Columns that saves fill in', () => {
   beforeAll(async () => {
     client = await PGlite.create()
     await client.exec(ddl)
+    adapter = createDrizzleAdapter({
+      models: { Proof, DatedProof, SignedProof, Order },
+      database: relations => drizzle({ client, relations })
+    })
     const app = new Application({
-      config: { log: false, app: { keys: ['test-signing-key'] } }
+      config: { log: false, app: { keys: ['test-signing-key'] } },
+      adapters: { main: adapter }
     })
     await app.setup()
-    adapter = createDrizzleAdapter(app, {
-      models: { Proof, DatedProof, SignedProof, Order },
-      createDatabase: relations => drizzle({ client, relations })
-    })
   })
 
   afterAll(async () => {
@@ -1372,19 +1380,19 @@ describe('The database of validate()', () => {
     await client.exec(ddl)
     otherClient = await PGlite.create()
     await otherClient.exec(ddl)
+    adapter = createDrizzleAdapter({
+      models: { UniqueGenre },
+      database: relations => drizzle({ client, relations })
+    })
     const app = new Application({
-      config: { log: false, app: { keys: ['test-signing-key'] } }
+      config: { log: false, app: { keys: ['test-signing-key'] } },
+      adapters: { main: adapter }
     })
     await app.setup()
-    adapter = createDrizzleAdapter(app, {
-      models: { UniqueGenre },
-      createDatabase: relations => drizzle({ client, relations })
-    })
     const hono = createHono({ csrf: false })
     hono.route(
       '/api',
       createApi({
-        adapter,
         controllers: [
           defineModelController({
             model: UniqueGenre,

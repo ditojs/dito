@@ -93,7 +93,7 @@ describe('saves of model controllers', () => {
       })
     const withSteps: Find = { with: { steps: {} } }
     const graph = { find: withSteps, graph: true }
-    request = createRequest(app, [
+    request = createRequest([
       define('plans', graph),
       define('delta-plans', { ...graph, delta: true }),
       define('step-plans', {
@@ -355,7 +355,7 @@ describe('saves of model controllers', () => {
 
     it('authorizes the version like its record', async () => {
       const { id } = await insertPlan()
-      const send = createRequest(app, [
+      const send = createRequest([
         defineModelController({
           model: Plan,
           path: 'plans',
@@ -398,7 +398,7 @@ describe('saves of model controllers', () => {
       const version = await loadVersion(`notes/${id}`)
       const started = Promise.withResolvers<void>()
       const finish = Promise.withResolvers<void>()
-      const send = createRequest(app, [
+      const send = createRequest([
         defineModelController({
           model: Note,
           path: 'notes',

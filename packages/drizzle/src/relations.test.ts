@@ -68,6 +68,16 @@ describe('Drizzle relation sub-controllers (end-to-end on @ditojs/server + PGlit
     client = await PGlite.create()
     await client.exec(ddl)
 
+    adapter = createDrizzleAdapter({
+      models: {
+        Book,
+        Edition,
+        Printing,
+        Imprint,
+        Genre
+      },
+      database: relations => drizzle({ client, relations })
+    })
     app = new Application({
       config: {
         log: false,
@@ -79,20 +89,10 @@ describe('Drizzle relation sub-controllers (end-to-end on @ditojs/server + PGlit
             url: 'http://localhost/uploads'
           }
         }
-      }
+      },
+      adapters: { main: adapter }
     })
     await app.setup()
-
-    adapter = createDrizzleAdapter(app, {
-      models: {
-        Book,
-        Edition,
-        Printing,
-        Imprint,
-        Genre
-      },
-      createDatabase: relations => drizzle({ client, relations })
-    })
     db = adapter.db
 
     const [fA, fB, fDraft] = await db
@@ -197,7 +197,6 @@ describe('Drizzle relation sub-controllers (end-to-end on @ditojs/server + PGlit
     hono.route(
       '/api',
       createApi({
-        adapter,
         users: { getUser: () => currentUser },
         controllers: [
           parentController,
@@ -576,7 +575,6 @@ describe('Drizzle relation sub-controllers (end-to-end on @ditojs/server + PGlit
     // Writes need the parent's `patch :id`, or an `authorize` of their own:
     expect(() =>
       createApi({
-        adapter,
         controllers: [
           defineModelController({
             model: Book,
@@ -601,7 +599,6 @@ describe('Drizzle relation sub-controllers (end-to-end on @ditojs/server + PGlit
     app.route(
       '/api',
       createApi({
-        adapter,
         users: { getUser: () => currentUser },
         controllers: [
           defineModelController({

@@ -192,23 +192,24 @@ describe('defineModelController adapter lookup', () => {
   })
   const schema = { articles, comments }
 
-  it('attaches the adapter on registration and updates it on re-registration', () => {
-    const Article = defineModel({ schema, table: 'articles' })
-    const app = new Application({ config: { log: false } })
-    const first = createDrizzleAdapter(app, {
-      models: { Article },
-      createDatabase: () => ({ transaction: async () => {} }) as any
-    })
-    expect(Article.adapter).toBe(first)
-
-    const second = createDrizzleAdapter(
-      new Application({ config: { log: false } }),
-      {
+  it('attaches the adapter on registration and updates it on re-registration', async () => {
+    const client = await PGlite.create()
+    try {
+      const Article = defineModel({ schema, table: 'articles' })
+      const first = createDrizzleAdapter({
         models: { Article },
-        createDatabase: () => ({ transaction: async () => {} }) as any
-      }
-    )
-    expect(Article.adapter).toBe(second)
+        database: relations => drizzle({ client, relations })
+      })
+      expect(Article.adapter).toBe(first)
+
+      const second = createDrizzleAdapter({
+        models: { Article },
+        database: relations => drizzle({ client, relations })
+      })
+      expect(Article.adapter).toBe(second)
+    } finally {
+      await client.close()
+    }
   })
 
   it('allows defining a plain controller before registering the model', async () => {
@@ -225,14 +226,17 @@ describe('defineModelController adapter lookup', () => {
       await client.exec(
         'CREATE TABLE articles (id SERIAL PRIMARY KEY, title TEXT NOT NULL)'
       )
-      const app = new Application({ config: { log: false } })
-      await app.setup()
-      const adapter = createDrizzleAdapter(app, {
+      const adapter = createDrizzleAdapter({
         models: { Article },
-        createDatabase: relations => drizzle({ client, relations })
+        database: relations => drizzle({ client, relations })
       })
+      const app = new Application({
+        config: { log: false },
+        adapters: { main: adapter }
+      })
+      await app.setup()
       const hono = createHono({ csrf: false })
-      hono.route('/api', createApi({ adapter, controllers: [controller] }))
+      hono.route('/api', createApi({ controllers: [controller] }))
 
       const created = await hono.request('/api/articles', {
         method: 'POST',

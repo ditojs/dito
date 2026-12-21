@@ -9,7 +9,7 @@ export async function deleteExpiredRecords(
   const adapters = selectAdapters(app, adapterName)
   await app.setup()
   const errors: unknown[] = []
-  for (const adapter of adapters) {
+  for (const [, adapter] of adapters) {
     if (!adapter.deleteExpiredRecords) continue
     try {
       await adapter.deleteExpiredRecords()

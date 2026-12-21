@@ -133,6 +133,24 @@ describe('saves of model controllers', () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
     client = await PGlite.create()
     await client.exec(ddl)
+    adapter = createDrizzleAdapter({
+      models: {
+        Book,
+        Edition,
+        Printing,
+        Imprint,
+        Genre,
+        Blurb,
+        Order,
+        OrderItem
+      },
+      database: relations =>
+        drizzle({
+          client,
+          relations,
+          logger: { logQuery: query => statements.push(query) }
+        })
+    })
     const app = new Application({
       config: {
         log: false,
@@ -144,27 +162,10 @@ describe('saves of model controllers', () => {
             url: 'http://localhost/uploads'
           }
         }
-      }
+      },
+      adapters: { main: adapter }
     })
     await app.setup()
-    adapter = createDrizzleAdapter(app, {
-      models: {
-        Book,
-        Edition,
-        Printing,
-        Imprint,
-        Genre,
-        Blurb,
-        Order,
-        OrderItem
-      },
-      createDatabase: relations =>
-        drizzle({
-          client,
-          relations,
-          logger: { logQuery: query => statements.push(query) }
-        })
-    })
     db = adapter.db
 
     const withEditions: Find = {
@@ -179,7 +180,6 @@ describe('saves of model controllers', () => {
     hono.route(
       '/api',
       createApi({
-        adapter,
         controllers: [
           define('books', graph),
           define('delta-books', { ...graph, delta: true }),

@@ -9,11 +9,15 @@ Released in 2018 under the MIT license, with support by https://lineto.com/
 `@ditojs/server`:
 
 ```js
+import { Application } from '@ditojs/app'
 import { createApi, createHono } from '@ditojs/server'
 import {
   createObjectionAdapter,
   defineModelController
 } from '@ditojs/objection'
+
+const adapter = createObjectionAdapter({ knex, models })
+const app = new Application({ config, adapters: { main: adapter } })
 
 const authors = defineModelController({
   model: Author,
@@ -31,14 +35,7 @@ const authors = defineModelController({
 })
 
 const hono = createHono()
-hono.route(
-  '/api',
-  createApi({
-    controllers: [authors],
-    users,
-    adapter: createObjectionAdapter(app, { knex, models })
-  })
-)
+hono.route('/api', createApi({ controllers: [authors], users }))
 ```
 
 - `get`, `post`, `get :id`, `patch :id` and `delete :id` have default handlers.
@@ -91,9 +88,11 @@ const orders = defineModelController({
   but not its `find` and mixins.
 - Define controllers with `relations` after the setup of the app.
 
-The adapter also stores the users of `createUsers()` of `@ditojs/auth`, with the
-model in its `session.model`, and the credentials in the model with
-`CredentialMixin`.
+[`createApi()`](https://github.com/ditojs/dito/blob/main/docs/api/server/controllers.md#createapi)
+derives the adapter from its model controllers, and
+[`createUsers()`](https://github.com/ditojs/dito/blob/main/docs/api/server/auth.md#createusers)
+derives it from the user model (using `SessionMixin` for sessions and
+`CredentialMixin` for credentials).
 
 Model controllers route the upload actions of their model's `assets` with
 `uploads` (controllers without a model use `defineUploads()`):

@@ -64,10 +64,7 @@ describe('PR #990 review fixes', () => {
       expect(() => UnitItem.getColumn('toString')).toThrow(/Unknown column/)
     })
 
-    it('rejects relation/property collisions and duplicate relations on shared tables', async () => {
-      const app = new Application({ config: { log: false } })
-      await app.setup()
-
+    it('rejects relation/property collisions and duplicate relations on shared tables', () => {
       const Colliding = defineModel({
         schema: unitSchema,
         table: 'unitItems',
@@ -83,9 +80,11 @@ describe('PR #990 review fixes', () => {
       })
       const Other = defineModel({ schema: unitSchema, table: 'unitOthers' })
       expect(() =>
-        createDrizzleAdapter(app, {
+        createDrizzleAdapter({
           models: { Colliding, Other },
-          createDatabase: relations => drizzle.mock({ relations }) as any
+          // `setupModels()` throws synchronously before any DB call; mock db
+          // lacks `transaction` in Drizzle's type:
+          database: relations => drizzle.mock({ relations }) as any
         })
       ).toThrow(/collides with a column or property/)
 
@@ -110,9 +109,10 @@ describe('PR #990 review fixes', () => {
         })
       })
       expect(() =>
-        createDrizzleAdapter(app, {
+        createDrizzleAdapter({
           models: { First, Second, Other },
-          createDatabase: relations => drizzle.mock({ relations }) as any
+          // `setupModels()` throws synchronously before any DB call:
+          database: relations => drizzle.mock({ relations }) as any
         })
       ).toThrow(/Duplicate relation 'others'/)
     })
@@ -168,13 +168,12 @@ describe('PR #990 review fixes', () => {
     })
 
     it('prevents overlapping expiry runs, clears prior timer, and awaits stop', async () => {
-      const app = new Application({ config: { log: false } })
-      await app.setup()
-
       let calls = 0
       let releaseFirst!: () => void
+      let cleanup!: ReturnType<typeof createExpiredRecordsCleanup>
       const firstStarted = new Promise<void>(resolve => {
         const fakeAdapter = {
+          app: new Application({ config: { log: false } }),
           deleteExpiredRecords: () => {
             calls++
             if (calls === 1) {
@@ -186,22 +185,22 @@ describe('PR #990 review fixes', () => {
             return Promise.resolve()
           }
         } as any
-        createExpiredRecordsCleanup(app, () => fakeAdapter, {
+        cleanup = createExpiredRecordsCleanup(() => fakeAdapter, {
           sessionModels: new Set(),
           interval: 15
         })
       })
 
-      // Repeated `after:start` should clear the prior timer rather than leak:
-      await app.emit('after:start')
-      await app.emit('after:start')
+      // Repeated `start()` should clear the prior timer rather than leak:
+      cleanup.start()
+      cleanup.start()
       await firstStarted
       // Wait for at least two more interval ticks while first run is in-flight:
       await new Promise(r => setTimeout(r, 45))
       expect(calls).toBe(1)
 
       let stopped = false
-      const stopPromise = app.emit('before:stop').then(() => {
+      const stopPromise = cleanup.stop().then(() => {
         stopped = true
       })
       await new Promise(r => setTimeout(r, 15))
@@ -615,21 +614,7 @@ describe('PR #990 review fixes', () => {
       await client.exec(rfDdl)
       storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-rf-'))
 
-      app = new Application({
-        config: {
-          log: false,
-          storages: {
-            mem: {
-              type: 'disk',
-              url: 'http://localhost/mem/',
-              path: storageDir
-            }
-          }
-        }
-      })
-      await app.setup()
-
-      adapter = createDrizzleAdapter(app, {
+      adapter = createDrizzleAdapter({
         models: {
           Author,
           Book,
@@ -646,8 +631,22 @@ describe('PR #990 review fixes', () => {
           Container,
           Asset
         },
-        createDatabase: relations => drizzle({ client, relations })
+        database: relations => drizzle({ client, relations })
       })
+      app = new Application({
+        config: {
+          log: false,
+          storages: {
+            mem: {
+              type: 'disk',
+              url: 'http://localhost/mem/',
+              path: storageDir
+            }
+          }
+        },
+        adapters: { main: adapter }
+      })
+      await app.setup()
       db = adapter.db
     })
 
@@ -721,7 +720,6 @@ describe('PR #990 review fixes', () => {
       hono.route(
         '/api',
         createApi({
-          adapter,
           controllers: [
             defineModelController({
               model: Book,
@@ -865,7 +863,6 @@ describe('PR #990 review fixes', () => {
       hono.route(
         '/api',
         createApi({
-          adapter,
           controllers: [
             defineModelController({
               model: Book,
@@ -999,7 +996,6 @@ describe('PR #990 review fixes', () => {
       hono.route(
         '/api',
         createApi({
-          adapter,
           controllers: [
             defineModelController({
               model: Book,
@@ -1246,7 +1242,6 @@ describe('PR #990 review fixes', () => {
       hono.route(
         '/api',
         createApi({
-          adapter,
           controllers: [
             defineModelController({
               model: NaturalKey,
@@ -1273,7 +1268,6 @@ describe('PR #990 review fixes', () => {
       hono.route(
         '/api',
         createApi({
-          adapter,
           controllers: [
             defineModelController({
               model: StringVersioned,
@@ -1387,7 +1381,6 @@ describe('PR #990 review fixes', () => {
       dateHono.route(
         '/api',
         createApi({
-          adapter,
           controllers: [
             defineModelController({
               model: DateBook,
@@ -1481,7 +1474,6 @@ describe('PR #990 review fixes', () => {
       hono.route(
         '/api',
         createApi({
-          adapter,
           controllers: [
             defineModelController({
               model: Book,
@@ -1601,7 +1593,6 @@ describe('PR #990 review fixes', () => {
       hono.route(
         '/api',
         createApi({
-          adapter,
           controllers: [
             defineModelController({
               model: Author,

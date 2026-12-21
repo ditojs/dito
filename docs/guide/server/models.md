@@ -261,7 +261,7 @@ To see the schema that Dito.js builds for a model, set `log.schema` of the adapt
 to `true`, or to the names of models, and start the app:
 
 ```js
-createObjectionAdapter(app, { models, log: { schema: ['Book'] } })
+createObjectionAdapter({ models, log: { schema: ['Book'] } })
 ```
 
 ## Inheritance

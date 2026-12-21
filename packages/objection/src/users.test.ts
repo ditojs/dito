@@ -1,3 +1,4 @@
+import { Application } from '@ditojs/app'
 import { createUsers, type CreateUsersOptions } from '@ditojs/auth'
 import {
   createApi,
@@ -7,6 +8,7 @@ import {
   type ControllerDefinition
 } from '@ditojs/server'
 import {
+  createObjectionAdapter,
   CredentialModel,
   Model,
   SessionModel,
@@ -17,6 +19,7 @@ import {
 } from './index.ts'
 import { TOTP } from 'otpauth'
 import { createClient } from '../../server/src/test/client.ts'
+import { createTestKnex } from '../../../tests/utils/test-knex.ts'
 import {
   createTestApp,
   createTestDatabase,
@@ -115,9 +118,7 @@ describe('users of Objection models', () => {
     sendResetLink?: (context: { url: string }) => void
     usernameColumn?: string
   } = {}) {
-    const { adapter } = app
     const members = createUsers(Member, {
-      adapter,
       secrets: ['cookie secret'],
       session: { model: Session, expiresAfter: '1h' },
       credentials: { model: Credential },
@@ -140,7 +141,6 @@ describe('users of Objection models', () => {
     hono.route(
       '/',
       createApi({
-        adapter,
         users: members,
         onError: ({ error }) => {
           throw error
@@ -391,7 +391,7 @@ describe('users of Objection models', () => {
     })
 
     it('is refused in APIs without sessions', async () => {
-      const request = createRequest(app, [
+      const request = createRequest([
         defineModelController({
           path: 'members',
           model: Member,
@@ -579,7 +579,6 @@ describe('users of Objection models', () => {
       >
     ) =>
       createUsers(Member, {
-        adapter: app.adapter,
         secrets: ['cookie secret'],
         session: { model: Session, expiresAfter: '1h' },
         name: 'Dito',
@@ -649,9 +648,7 @@ describe('users of Objection models', () => {
 
   describe('`self` and `isSelf`', () => {
     function createSelfClient() {
-      const { adapter } = app
       const members = createUsers(Member, {
-        adapter,
         secrets: ['cookie secret'],
         session: { model: Session, expiresAfter: '1h' }
       })
@@ -663,7 +660,6 @@ describe('users of Objection models', () => {
       hono.route(
         '/',
         createApi({
-          adapter,
           users: members,
           controllers: [
             defineController({
@@ -757,7 +753,6 @@ describe('users of Objection models', () => {
   describe('with `find`', () => {
     const createMembers = (find: Shape | string) =>
       createUsers(Member, {
-        adapter: app.adapter,
         secrets: ['cookie secret'],
         session: { model: Session, expiresAfter: '1h' },
         find
@@ -850,7 +845,6 @@ describe('createUsers() with a credential model without its mixin', () => {
     const app = createTestApp({ models: { Visitor } })
     expect(() =>
       createUsers(Visitor, {
-        adapter: app.adapter,
         secrets: ['cookie secret'],
         session: { model: Session, expiresAfter: '1h' },
         credentials: { model: Session }
@@ -883,7 +877,6 @@ describe('createUsers() default and explicit session and credential models', () 
         password: 'open sesame'
       })
       const users = createUsers(Account, {
-        adapter: app.adapter,
         secrets: ['cookie secret'],
         session: { expiresAfter: '1h' },
         credentials: true,
@@ -937,7 +930,6 @@ describe('createUsers() default and explicit session and credential models', () 
         password: 'open sesame'
       })
       const users = createUsers(Account, {
-        adapter: app.adapter,
         secrets: ['cookie secret'],
         session: { model: CustomSession, expiresAfter: '1h' },
         credentials: { model: CustomCredential },
@@ -977,7 +969,6 @@ describe('createUsers() default and explicit session and credential models', () 
     try {
       expect(() =>
         createUsers(Account, {
-          adapter: app.adapter,
           secrets: ['cookie secret'],
           session: { expiresAfter: '1h' }
         })
@@ -986,7 +977,6 @@ describe('createUsers() default and explicit session and credential models', () 
       )
       expect(() =>
         createUsers(Account, {
-          adapter: app.adapter,
           secrets: ['cookie secret'],
           session: { model: CustomSession, expiresAfter: '1h' },
           credentials: true
@@ -1094,7 +1084,6 @@ describe('createUsers() default and explicit session and credential models', () 
     try {
       // Seed pre-existing user with a 6-character password:
       createUsers(Staff, {
-        adapter: strictApp.adapter,
         secrets: ['cookie secret'],
         session: { expiresAfter: '1h' },
         minPasswordLength: 6
@@ -1104,7 +1093,6 @@ describe('createUsers() default and explicit session and credential models', () 
         password: 'secret'
       })
       const users = createUsers(Staff, {
-        adapter: strictApp.adapter,
         secrets: ['cookie secret'],
         session: { expiresAfter: '1h' },
         minPasswordLength: 12
@@ -1129,8 +1117,7 @@ describe('createUsers() default and explicit session and credential models', () 
             actions: { post: true }
           })
         ],
-        users,
-        adapter: strictApp.adapter
+        users
       })
       const client = createClient(api.fetch)
       // Login never checks minPasswordLength:
@@ -1203,13 +1190,11 @@ describe('createUsers() default and explicit session and credential models', () 
     await createTestDatabase(multiApp)
     try {
       createUsers(Admin, {
-        adapter: multiApp.adapter,
         secrets: ['cookie secret'],
         session: { expiresAfter: '1h' },
         minPasswordLength: 8
       })
       createUsers(Customer, {
-        adapter: multiApp.adapter,
         secrets: ['cookie secret'],
         session: { expiresAfter: '1h' },
         minPasswordLength: 6
@@ -1228,7 +1213,6 @@ describe('createUsers() default and explicit session and credential models', () 
       ).resolves.toBeTruthy()
       expect(() =>
         createUsers(Customer, {
-          adapter: multiApp.adapter,
           secrets: ['cookie secret'],
           session: { expiresAfter: '1h' },
           minPasswordLength: 0
@@ -1252,7 +1236,6 @@ describe('createUsers() default and explicit session and credential models', () 
     await createTestDatabase(ownMinApp)
     try {
       const strictUsers = createUsers(StrictAccount, {
-        adapter: ownMinApp.adapter,
         secrets: ['cookie secret'],
         session: { expiresAfter: '1h' }
       })
@@ -1291,7 +1274,6 @@ describe('createUsers() default and explicit session and credential models', () 
     await createTestDatabase(shortMinApp)
     try {
       const shortUsers = createUsers(ShortAccount, {
-        adapter: shortMinApp.adapter,
         secrets: ['cookie secret'],
         session: { expiresAfter: '1h' }
       })
@@ -1338,6 +1320,118 @@ describe('createUsers() default and explicit session and credential models', () 
       ).toBe(204)
     } finally {
       await destroyTestApp(shortMinApp)
+    }
+  })
+
+  it('throws when the user model is not registered with an adapter', () => {
+    class Unregistered extends UserModel {
+      declare id: number
+    }
+    expect(() =>
+      createUsers(Unregistered, {
+        secrets: ['cookie secret'],
+        session: { expiresAfter: '1h' }
+      })
+    ).toThrow(
+      `Unable to create users for 'Unregistered' before it is registered with an adapter.`
+    )
+  })
+
+  it('isolates request transactions between two Objection adapters in createUserSource()', async () => {
+    class MainUser extends UserModel {
+      declare id: number
+    }
+    class LegacyUser extends UserModel {
+      declare id: number
+    }
+    const main = createObjectionAdapter({
+      knex: createTestKnex(),
+      models: { MainUser },
+      deleteExpiredRecordsEvery: false
+    })
+    const legacy = createObjectionAdapter({
+      knex: createTestKnex(),
+      models: { LegacyUser },
+      deleteExpiredRecordsEvery: false
+    })
+    const multiApp = new Application({
+      config: { log: { silent: true } },
+      adapters: { main, legacy }
+    })
+    try {
+      const createTable = (knex: typeof main.knex, tableName: string) =>
+        knex.schema.createTable(tableName, table => {
+          table.increments('id').primary()
+          table.string('username')
+          table.string('hash')
+          table.timestamp('lastLogin')
+        })
+      await createTable(main.knex, 'MainUser')
+      await createTable(legacy.knex, 'LegacyUser')
+      await multiApp.setup()
+
+      const mainUser = await MainUser.query().insertAndFetch({
+        username: 'ada',
+        password: 'open sesame'
+      })
+      const legacyUser = await LegacyUser.query().insertAndFetch({
+        username: 'bob',
+        password: 'open sesame'
+      })
+
+      const mainSource = main.createUserSource(MainUser)
+      const legacySource = legacy.createUserSource(LegacyUser)
+      const loginTime = new Date('2026-06-01T12:00:00.000Z')
+      let caughtError: Error | undefined
+      const hono = createHono()
+      hono.route(
+        '/',
+        createApi({
+          adapter: main,
+          onError: ({ error }) => {
+            caughtError = error
+          },
+          controllers: [
+            defineController({
+              path: 'sync',
+              authorize: true,
+              actions: {
+                post: {
+                  transacted: true,
+                  handler: async () => {
+                    // `mainSource` participates in `main`'s active transaction:
+                    await mainSource.setLastLogin(mainUser, loginTime)
+                    expect(
+                      (await mainSource.findByUsername('ada'))?.lastLogin
+                    ).toEqual(loginTime)
+                    // `legacySource` ignores `main`'s transaction and uses its
+                    // own DB:
+                    const foundLegacy = await legacySource.findByUsername('bob')
+                    expect(foundLegacy?.id).toBe(legacyUser.id)
+                    await legacySource.setLastLogin(foundLegacy!, loginTime)
+                    throw new Error('rollback main')
+                  }
+                }
+              }
+            })
+          ]
+        })
+      )
+
+      const response = await hono.request('/sync', { method: 'POST' })
+      expect(response.status).toBe(500)
+      expect(caughtError?.message).toBe('rollback main')
+
+      // `main`'s write rolled back, while `legacy`'s write committed on its DB:
+      expect((await MainUser.query().findById(mainUser.id))?.lastLogin).toBe(
+        null
+      )
+      expect(
+        (await LegacyUser.query().findById(legacyUser.id))?.lastLogin
+      ).toEqual(loginTime)
+    } finally {
+      await main.knex.destroy()
+      await legacy.knex.destroy()
     }
   })
 })

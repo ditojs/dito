@@ -52,10 +52,10 @@ const models = {
   Address
 }
 
-function createAdapter(app: Application, client: PGlite) {
-  return createDrizzleAdapter(app, {
+function createAdapter(client: PGlite) {
+  return createDrizzleAdapter({
     models,
-    createDatabase: relations => drizzle({ client, relations })
+    database: relations => drizzle({ client, relations })
   })
 }
 
@@ -72,6 +72,7 @@ describe('loader and serializer', () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
     client = await PGlite.create()
     await client.exec(ddl)
+    adapter = createAdapter(client)
     app = new Application({
       config: {
         log: false,
@@ -83,10 +84,10 @@ describe('loader and serializer', () => {
             url: 'http://localhost/uploads'
           }
         }
-      }
+      },
+      adapters: { main: adapter }
     })
     await app.setup()
-    adapter = createAdapter(app, client)
     db = adapter.db
 
     const [imprint] = await db

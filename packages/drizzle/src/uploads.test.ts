@@ -127,6 +127,11 @@ describe('defineUploads()', () => {
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-uploads-'))
     client = await PGlite.create()
     await client.exec(ddl)
+    adapter = createDrizzleAdapter({
+      models: { Story, Asset },
+      database: relations => drizzle({ client, relations }),
+      assets: { model: Asset }
+    })
     app = new Application({
       config: {
         log: { errors: false },
@@ -134,18 +139,13 @@ describe('defineUploads()', () => {
         storages: {
           files: { type: 'disk', path: directory, nestedFolders: false }
         }
-      }
-    })
-    adapter = createDrizzleAdapter(app, {
-      models: { Story, Asset },
-      createDatabase: relations => drizzle({ client, relations }),
-      assets: { model: Asset }
+      },
+      adapters: { main: adapter }
     })
     const hono = createHono()
     hono.route(
       '/',
       createApi({
-        adapter,
         onError: () => {},
         controllers: [
           defineModelController({
@@ -196,7 +196,6 @@ describe('defineUploads()', () => {
     hono.route(
       '/raw',
       createApi({
-        adapter,
         normalizePaths: false,
         onError: () => {},
         controllers: [
@@ -400,10 +399,41 @@ describe('defineUploads()', () => {
     ).toBe(404)
   })
 
-  it('throws for unknown storages', () => {
-    expect(() => defineUploads(adapter, { file: { storage: 'none' } })).toThrow(
-      `Unknown storage: 'none'.`
+  it('resolves storages lazily so defineUploads() works before Application and fails on unknown storage', async () => {
+    const errors: Error[] = []
+    const badHono = createHono()
+    badHono.route(
+      '/api',
+      createApi({
+        adapter,
+        controllers: [
+          defineController({
+            path: 'missing',
+            authorize: true,
+            mixins: [defineUploads(adapter, { file: { storage: 'none' } })]
+          })
+        ],
+        onError: ({ error }) => {
+          errors.push(error)
+        }
+      })
     )
+    const res = await badHono.request('/api/missing/upload/file', {
+      method: 'POST'
+    })
+    expect(res.status).toBe(500)
+    expect(errors[0]?.message).toBe(`Unknown storage: 'none'.`)
+
+    // Defining uploads on an unattached adapter works before `new Application`:
+    const unattached = createDrizzleAdapter({
+      models: { Story, Asset },
+      database: relations => drizzle({ client, relations }),
+      deleteExpiredRecordsEvery: false
+    })
+    const mixin = defineUploads(unattached, {
+      coverImage: { storage: 'files' }
+    })
+    expect(mixin.actions).toHaveProperty('post upload/coverImage')
   })
 })
 
@@ -421,6 +451,11 @@ describe('defineModelController() uploads', () => {
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-model-uploads-'))
     client = await PGlite.create()
     await client.exec(ddl)
+    adapter = createDrizzleAdapter({
+      models: { Plain, Article, Asset },
+      database: relations => drizzle({ client, relations }),
+      assets: { model: Asset }
+    })
     app = new Application({
       config: {
         log: { errors: false },
@@ -428,18 +463,13 @@ describe('defineModelController() uploads', () => {
         storages: {
           files: { type: 'disk', path: directory, nestedFolders: false }
         }
-      }
-    })
-    adapter = createDrizzleAdapter(app, {
-      models: { Plain, Article, Asset },
-      createDatabase: relations => drizzle({ client, relations }),
-      assets: { model: Asset }
+      },
+      adapters: { main: adapter }
     })
     const hono = createHono()
     hono.route(
       '/',
       createApi({
-        adapter,
         onError: () => {},
         users: {
           getUser: c =>

@@ -119,7 +119,8 @@ export function createUserSource(
     hashColumn,
     lastLoginColumn,
     minPasswordLength
-  }: Parameters<UsersAdapter['createUserSource']>[2] = {}
+  }: Parameters<UsersAdapter['createUserSource']>[2] = {},
+  getTransaction: () => Knex.Transaction | undefined = () => undefined
 ): UserSource<UserRecord> {
   // `UserMixin` stores the hash and the last login under these names:
   if (
@@ -159,8 +160,6 @@ export function createUserSource(
         }
       : shape
   }
-  // Actions can change users along with other records:
-  const getTransaction = () => adapter.app.requestLocals.transaction
   const createQuery = () =>
     applyShape(
       model.query(getTransaction()) as QueryBuilder<UserRecord>,

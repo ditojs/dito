@@ -3,19 +3,22 @@ import os from 'node:os'
 import path from 'node:path'
 import { createApi, createHono, defineController } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
-import { type AssetFile } from '@ditojs/app'
+import { Application, type AssetFile } from '@ditojs/app'
 import {
   AssetMixin,
+  createObjectionAdapter,
+  defineModelController,
+  defineUploads,
   Model,
   type ModelAssets,
   type ModelProperties
 } from './index.ts'
+import { createTestKnex } from '../../../tests/utils/test-knex.ts'
 import {
   createTestApp,
   createTestDatabase,
   destroyTestApp
 } from './test/createTestApp.ts'
-import { defineModelController, defineUploads } from './index.ts'
 
 class Asset extends AssetMixin(Model) {}
 
@@ -56,7 +59,6 @@ describe('defineUploads()', () => {
     hono.route(
       '/',
       createApi({
-        adapter: app.adapter,
         onError: () => {},
         controllers: [
           defineModelController({
@@ -107,7 +109,6 @@ describe('defineUploads()', () => {
     hono.route(
       '/raw',
       createApi({
-        adapter: app.adapter,
         normalizePaths: false,
         onError: () => {},
         controllers: [
@@ -302,12 +303,89 @@ describe('defineUploads()', () => {
     ).toBe(404)
   })
 
-  it('throws for unknown storages', () => {
-    expect(() =>
-      defineUploads(app.adapter, { file: { storage: 'none' } })
-    ).toThrow(
-      `Unknown storage: 'none'.`
+  it('throws for unknown storages', async () => {
+    let caughtError: Error | undefined
+    const hono = createHono()
+    hono.route(
+      '/',
+      createApi({
+        onError: ({ error }) => {
+          caughtError = error
+        },
+        controllers: [
+          defineController({
+            path: 'missing',
+            authorize: true,
+            mixins: [defineUploads(app.adapter, { file: { storage: 'none' } })]
+          })
+        ]
+      })
     )
+    const response = await hono.request('/missing/upload/file', {
+      method: 'POST'
+    })
+    expect(response.status).toBe(500)
+    expect(caughtError?.message).toBe(`Unknown storage: 'none'.`)
+  })
+
+  it('defines uploads before the adapter is attached to an Application', async () => {
+    class LocalAsset extends AssetMixin(Model) {}
+    const adapter = createObjectionAdapter({
+      knex: createTestKnex(),
+      models: { LocalAsset },
+      assets: { model: LocalAsset },
+      deleteExpiredRecordsEvery: false
+    })
+    const controller = defineController({
+      path: 'deferred',
+      authorize: true,
+      mixins: [defineUploads(adapter, { file: { storage: 'files' } })]
+    })
+    const hono = createHono()
+    hono.route(
+      '/',
+      createApi({
+        onError: () => {},
+        controllers: [controller]
+      })
+    )
+    const deferredApp = new Application({
+      config: {
+        log: { silent: true },
+        storages: {
+          files: { type: 'disk', path: directory, nestedFolders: false }
+        }
+      },
+      adapters: { main: adapter }
+    })
+    let localServer: Awaited<ReturnType<typeof serve>> | undefined
+    try {
+      await createTestDatabase({ adapter })
+      await deferredApp.setup()
+      localServer = await serve(hono, { host: '127.0.0.1' })
+      const { port } = localServer.server.address() as { port: number }
+      const body = new FormData()
+      body.append(
+        'file',
+        new Blob(['deferred'], { type: 'text/plain' }),
+        'file.txt'
+      )
+      const response = await fetch(
+        `http://127.0.0.1:${port}/deferred/upload/file`,
+        { method: 'POST', body }
+      )
+      expect(response.status).toBe(200)
+      const [file] = await response.json()
+      expect(await fs.readFile(path.join(directory, file.key), 'utf8')).toBe(
+        'deferred'
+      )
+      expect(await LocalAsset.query()).toMatchObject([
+        { key: file.key, count: 0 }
+      ])
+    } finally {
+      await localServer?.close()
+      await adapter.knex.destroy()
+    }
   })
 })
 
@@ -351,7 +429,6 @@ describe('defineModelController() uploads', () => {
     hono.route(
       '/',
       createApi({
-        adapter: app.adapter,
         onError: () => {},
         users: {
           getUser: c =>

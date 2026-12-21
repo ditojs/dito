@@ -6,10 +6,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import pico from 'picocolors'
 import { camelize, isFunction } from '@ditojs/utils'
 import { Application } from '../app/Application.ts'
-import type { AppAdapter } from '../adapters.ts'
 import startConsole from './console.ts'
 import * as db from './db/index.ts'
-import { extractAdapterArg, selectAdapters } from './utils.ts'
+import {
+  extractAdapterArg,
+  selectAdapters,
+  type NamedAdapter
+} from './utils.ts'
 
 const builtinCommands = { db, console: startConsole }
 
@@ -48,19 +51,19 @@ function setSilent(silent: string | boolean | undefined) {
 }
 
 function findAdapterCommand(
-  adapters: AppAdapter[],
+  adapters: NamedAdapter[],
   command: string
 ): ((app: Application, ...args: string[]) => Promise<boolean>) | null {
   const normalized = normalizeCommand(command)
   const matches: {
-    adapter: AppAdapter
+    name: string
     handler: (app: Application, ...args: string[]) => Promise<boolean>
   }[] = []
-  for (const adapter of adapters) {
+  for (const [adapterName, adapter] of adapters) {
     if (!adapter.commands) continue
     for (const [name, handler] of Object.entries(adapter.commands)) {
       if (normalizeCommand(name) === normalized) {
-        matches.push({ adapter, handler })
+        matches.push({ name: adapterName, handler })
       }
     }
   }
@@ -68,7 +71,7 @@ function findAdapterCommand(
     throw new Error(
       `Command '${command}' is provided by multiple adapters (${
         matches
-          .map(m => m.adapter.name)
+          .map(m => m.name)
           .join(', ')
       }): pass --adapter=<name>.`
     )

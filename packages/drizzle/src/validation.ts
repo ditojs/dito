@@ -83,9 +83,11 @@ export function getValidators(
         createModelType(adapter, other, trustedAssets)
       ),
       context: {
-        app: adapter.app,
+        // `@ditojs/schema` spreads the context per call, reading these:
+        get app() {
+          return adapter.app
+        },
         adapter,
-        // `@ditojs/schema` spreads the context for each call, which reads this:
         get database() {
           return databases.getStore()
         },

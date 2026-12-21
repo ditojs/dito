@@ -104,21 +104,7 @@ describe('Drizzle graph saves', () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
     client = await PGlite.create()
     await client.exec(ddl)
-    const app = new Application({
-      config: {
-        log: false,
-        app: { keys: ['test-signing-key'] },
-        storages: {
-          documents: {
-            type: 'disk',
-            path: storageDir,
-            url: 'http://localhost/uploads'
-          }
-        }
-      }
-    })
-    await app.setup()
-    adapter = createDrizzleAdapter(app, {
+    adapter = createDrizzleAdapter({
       models: {
         Book,
         Edition,
@@ -130,8 +116,23 @@ describe('Drizzle graph saves', () => {
         Address,
         Customer
       },
-      createDatabase: relations => drizzle({ client, relations })
+      database: relations => drizzle({ client, relations })
     })
+    const app = new Application({
+      config: {
+        log: false,
+        app: { keys: ['test-signing-key'] },
+        storages: {
+          documents: {
+            type: 'disk',
+            path: storageDir,
+            url: 'http://localhost/uploads'
+          }
+        }
+      },
+      adapters: { main: adapter }
+    })
+    await app.setup()
     const actions = {
       'post': true,
       'get :id': true,
@@ -155,7 +156,6 @@ describe('Drizzle graph saves', () => {
     hono.route(
       '/api',
       createApi({
-        adapter,
         controllers: [
           define('books', Book, {
             find: { with: { editions: { with: { printings: true } } } }
@@ -375,17 +375,19 @@ describe('Drizzle graph saves of cycles', () => {
         secret TEXT
       );
     `)
-    const app = new Application({ config: { log: false } })
-    await app.setup()
-    const adapter = createDrizzleAdapter(app, {
+    const adapter = createDrizzleAdapter({
       models: { Series, Volume },
-      createDatabase: relations => drizzle({ client, relations })
+      database: relations => drizzle({ client, relations })
     })
+    const app = new Application({
+      config: { log: false },
+      adapters: { main: adapter }
+    })
+    await app.setup()
     hono = createHono({ csrf: false })
     hono.route(
       '/api',
       createApi({
-        adapter,
         controllers: [
           defineModelController({
             path: 'series',

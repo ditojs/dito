@@ -1,8 +1,14 @@
 import { vi } from 'vitest'
+import { Hono } from 'hono'
 import type { DBError } from 'objection'
 import { z } from 'zod'
 import { Application, AssetFile, type ApplicationConfig } from '@ditojs/app'
-import { HttpError } from '@ditojs/server'
+import {
+  createApi,
+  defineController,
+  HttpError,
+  type DitoEnv
+} from '@ditojs/server'
 import {
   createObjectionAdapter,
   type ObjectionAdapterOptions
@@ -16,16 +22,16 @@ import type { PlainObject, SchemaObject } from './types.ts'
 type AdapterOptions = ObjectionAdapterOptions & { config?: ApplicationConfig }
 
 function createAdapter({ config, ...options }: AdapterOptions = {}) {
-  return createObjectionAdapter(
-    new Application({
-      config: {
-        log: { silent: true },
-        logger: { prettyPrint: false, level: 'silent' },
-        ...config
-      }
-    }),
-    options
-  )
+  const adapter = createObjectionAdapter(options)
+  new Application({
+    config: {
+      log: { silent: true },
+      logger: { prettyPrint: false, level: 'silent' },
+      ...config
+    },
+    adapters: { main: adapter }
+  })
+  return adapter
 }
 
 function getError(callback: () => unknown) {
@@ -789,22 +795,86 @@ describe('ObjectionAdapter', () => {
         models: { Ingredient }
       })
       const requestLogger = adapter.app.logger.child({ requestId: 'req-1' })
-      const vars: Record<string, any> = {
-        database: adapter.knex,
-        logger: requestLogger
-      }
-      const c = {
-        var: vars,
-        set: (key: string, value: unknown) => {
-          vars[key] = value
-        }
-      } as any
       let seenLogger: unknown
-      await adapter.transact!(c, async () => {
-        seenLogger = adapter.app.logger
+      const hono = new Hono<DitoEnv>()
+      hono.use('*', async (c, next) => {
+        c.set('logger', requestLogger)
+        await next()
       })
-      expect(seenLogger).toBe(requestLogger)
-      await adapter.knex.destroy()
+      hono.route(
+        '/',
+        createApi({
+          adapter,
+          controllers: [
+            defineController({
+              path: 'items',
+              authorize: true,
+              actions: {
+                post: {
+                  transacted: true,
+                  handler: () => {
+                    seenLogger = adapter.app.logger
+                    return { ok: true }
+                  }
+                }
+              }
+            })
+          ]
+        })
+      )
+      try {
+        const response = await hono.request('/items', { method: 'POST' })
+        expect(response.status).toBe(200)
+        expect(seenLogger).toBe(requestLogger)
+      } finally {
+        await adapter.knex.destroy()
+      }
+    })
+  })
+
+  describe('application registration', () => {
+    it('registers adapters on Application and initializes models via app.setup()', async () => {
+      const initMain = vi.fn()
+      const initLegacy = vi.fn()
+      class MainItem extends Model {
+        static initialize = initMain
+      }
+      class LegacyItem extends Model {
+        static initialize = initLegacy
+      }
+      const main = createObjectionAdapter({ models: { MainItem } })
+      const legacy = createObjectionAdapter({ models: { LegacyItem } })
+      const app = new Application({
+        config: { log: { silent: true } },
+        adapters: { main, legacy }
+      })
+      expect(app.adapters.main).toBe(main)
+      expect(app.adapters.legacy).toBe(legacy)
+      expect(main.app).toBe(app)
+      expect(legacy.app).toBe(app)
+      expect(MainItem.app).toBe(app)
+      expect(LegacyItem.app).toBe(app)
+      await app.setup()
+      expect(initMain).toHaveBeenCalledTimes(1)
+      expect(initLegacy).toHaveBeenCalledTimes(1)
+    })
+
+    it('throws when used before registration or attached to two applications', () => {
+      const adapter = createObjectionAdapter()
+      expect(() => adapter.app).toThrow(
+        'Unable to use the adapter before it is passed to an Application.'
+      )
+      new Application({
+        config: { log: { silent: true } },
+        adapters: { main: adapter }
+      })
+      expect(
+        () =>
+          new Application({
+            config: { log: { silent: true } },
+            adapters: { main: adapter }
+          })
+      ).toThrow('Unable to attach an adapter to more than one Application.')
     })
   })
 })

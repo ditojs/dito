@@ -16,7 +16,7 @@ import {
   Storage,
   type StorageConfig
 } from '@ditojs/app'
-import { getAdapter } from '@ditojs/app/internal'
+import type { AppAdapter } from '@ditojs/app/internal'
 import { createDrizzleAdapter } from './adapter.ts'
 import { addForeignAssets } from './assets.ts'
 import { defineModel } from './model.ts'
@@ -132,24 +132,24 @@ async function setupHarness(
   { assets, ...adapterOptions }: Record<string, any> = {}
 ) {
   await client.exec('TRUNCATE assets, sessions, tracks RESTART IDENTITY')
+  const adapter = createDrizzleAdapter({
+    models: { Session, Track, Asset },
+    database: relations => drizzle({ client, relations }),
+    assets: { model: Asset, ...assets },
+    ...adapterOptions
+  })
   const app = new Application({
     config: {
       log: { errors: false },
       app: { keys: ['test-assets-key'] }
-    }
+    },
+    adapters: { main: adapter }
   })
   const memory = new MemoryStorage(app, 'memory', {} as StorageConfig)
   const other = new MemoryStorage(app, 'other', {} as StorageConfig)
   app.addStorage(memory)
   app.addStorage(other)
   await app.setup()
-
-  const adapter = createDrizzleAdapter(app, {
-    models: { Session, Track, Asset },
-    createDatabase: relations => drizzle({ client, relations }),
-    assets: { model: Asset, ...assets },
-    ...adapterOptions
-  })
   // As `createUsers()` does, for the deletion of expired sessions:
   adapter.createSessionStore(Session)
   return { app, adapter, memory, other }
@@ -185,23 +185,19 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
       assets,
       ...options
     }: Record<string, any> = {}) {
-      const app = new Application({ config: { log: false } })
-      app.addStorage(new MemoryStorage(app, 'memory', {} as StorageConfig))
-      app.addStorage(new MemoryStorage(app, 'other', {} as StorageConfig))
-      return createDrizzleAdapter(app, {
+      return createDrizzleAdapter({
         models: { Session, Track, Asset },
-        createDatabase: () => ({}) as any,
+        database: relations => drizzle({ client: sharedClient, relations }),
         assets: { model: Asset, ...assets },
         ...options
       })
     }
 
     it('throws with a hint when `assets` is configured without an Asset model', () => {
-      const app = new Application({ config: { log: false } })
       expect(() =>
-        createDrizzleAdapter(app, {
+        createDrizzleAdapter({
           models: { Track },
-          createDatabase: () => ({}) as any,
+          database: relations => drizzle({ client: sharedClient, relations }),
           assets: { deleteUnusedAfter: '1h' }
         })
       ).toThrow(
@@ -254,16 +250,19 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
       )
       try {
         // Default found when `assets` omits `model`:
-        const app1 = new Application({ config: { log: false } })
-        app1.addStorage(new MemoryStorage(app1, 'memory', {} as StorageConfig))
-        app1.addStorage(new MemoryStorage(app1, 'other', {} as StorageConfig))
-        await app1.setup()
-        const defaultAdapter = createDrizzleAdapter(app1, {
+        const defaultAdapter = createDrizzleAdapter({
           models: { Track, Asset },
-          createDatabase: relations => drizzle({ client, relations }),
+          database: relations => drizzle({ client, relations }),
           assets: { deleteUnusedAfter: '1h' },
           deleteExpiredRecordsEvery: false
         })
+        const app1 = new Application({
+          config: { log: false },
+          adapters: { main: defaultAdapter }
+        })
+        app1.addStorage(new MemoryStorage(app1, 'memory', {} as StorageConfig))
+        app1.addStorage(new MemoryStorage(app1, 'other', {} as StorageConfig))
+        await app1.setup()
         const file1 = AssetFile.create({ name: 'default.txt', data: 'a' })
         await defaultAdapter.assets!.createAssets(defaultAdapter.db, 'memory', [
           file1
@@ -273,29 +272,35 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
         )
 
         // Default also found when `assets` option is omitted altogether:
-        const app2 = new Application({ config: { log: false } })
+        const implicitAdapter = createDrizzleAdapter({
+          models: { Track, Asset },
+          database: relations => drizzle({ client, relations }),
+          deleteExpiredRecordsEvery: false
+        })
+        const app2 = new Application({
+          config: { log: false },
+          adapters: { main: implicitAdapter }
+        })
         app2.addStorage(new MemoryStorage(app2, 'memory', {} as StorageConfig))
         app2.addStorage(new MemoryStorage(app2, 'other', {} as StorageConfig))
         await app2.setup()
-        const implicitAdapter = createDrizzleAdapter(app2, {
-          models: { Track, Asset },
-          createDatabase: relations => drizzle({ client, relations }),
-          deleteExpiredRecordsEvery: false
-        })
         expect(implicitAdapter.assets).not.toBeNull()
 
         // Explicit `assets.model` wins over `Asset`:
         await client.exec('TRUNCATE TABLE assets RESTART IDENTITY')
-        const app3 = new Application({ config: { log: false } })
-        app3.addStorage(new MemoryStorage(app3, 'memory', {} as StorageConfig))
-        app3.addStorage(new MemoryStorage(app3, 'other', {} as StorageConfig))
-        await app3.setup()
-        const explicitAdapter = createDrizzleAdapter(app3, {
+        const explicitAdapter = createDrizzleAdapter({
           models: { Track: AltTrack, Asset: DefaultAsset, AltAsset },
-          createDatabase: relations => drizzle({ client, relations }),
+          database: relations => drizzle({ client, relations }),
           assets: { model: AltAsset, deleteUnusedAfter: '1h' },
           deleteExpiredRecordsEvery: false
         })
+        const app3 = new Application({
+          config: { log: false },
+          adapters: { main: explicitAdapter }
+        })
+        app3.addStorage(new MemoryStorage(app3, 'memory', {} as StorageConfig))
+        app3.addStorage(new MemoryStorage(app3, 'other', {} as StorageConfig))
+        await app3.setup()
         const file2 = AssetFile.create({ name: 'explicit.txt', data: 'b' })
         await explicitAdapter.assets!.createAssets(
           explicitAdapter.db,
@@ -410,23 +415,22 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
       await sharedClient.exec(
         'TRUNCATE assets, sessions, tracks RESTART IDENTITY'
       )
+      const AuthSession = defineModel({ schema, table: 'sessionsTable' })
+      const adapter = createDrizzleAdapter({
+        models: { AuthSession, Track },
+        database: relations => drizzle({ client: sharedClient, relations }),
+        deleteExpiredRecordsEvery: false
+      })
       const app = new Application({
         config: {
           log: { errors: false },
           app: { keys: ['test-custom-session-key'] }
-        }
+        },
+        adapters: { main: adapter }
       })
       app.addStorage(new MemoryStorage(app, 'memory', {} as StorageConfig))
       app.addStorage(new MemoryStorage(app, 'other', {} as StorageConfig))
       await app.setup()
-
-      const AuthSession = defineModel({ schema, table: 'sessionsTable' })
-      const adapter = createDrizzleAdapter(app, {
-        models: { AuthSession, Track },
-        createDatabase: relations =>
-          drizzle({ client: sharedClient, relations }),
-        deleteExpiredRecordsEvery: false
-      })
       adapter.createSessionStore(AuthSession)
       await adapter.db.insert(sessionsTable).values([
         {
@@ -1079,13 +1083,17 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
         schema: nestedSchema,
         table: 'snakeTable'
       })
-      const app = new Application({ config: { log: false } })
-      app.addStorage(new MemoryStorage(app, 'memory', {} as StorageConfig))
-      const adapter = createDrizzleAdapter(app, {
+      const adapter = createDrizzleAdapter({
         models: { MediaItem, PlainItem },
-        createDatabase: () => ({}) as any,
+        database: relations => drizzle({ client: sharedClient, relations }),
         deleteExpiredRecordsEvery: false
       })
+      const app = new Application({
+        config: { log: false },
+        adapters: { main: adapter }
+      })
+      app.addStorage(new MemoryStorage(app, 'memory', {} as StorageConfig))
+      await app.setup()
 
       expect(adapter.getAssetConfig()).toEqual({
         MediaItem: {
@@ -1111,7 +1119,7 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
       // Without an assets model, findOrphanedFiles() returns [] and
       // AppAdapter helpers handle unknown models and missing asset tables:
       expect(await adapter.findOrphanedFiles()).toEqual([])
-      const appAdapter = getAdapter(app, 'drizzle')!
+      const appAdapter: AppAdapter = app.adapters.main
       expect(appAdapter.getTableName!('Missing')).toBe('Missing')
       expect(await appAdapter.getAssetKeys!()).toBeNull()
 
@@ -1140,19 +1148,11 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
           'children/file': { storage: 'memory' }
         }
       })
-      const relAdapter = createDrizzleAdapter(
-        new Application({
-          config: {
-            log: false,
-            storages: { memory: { type: 'disk', path: '/tmp/dito-unused' } }
-          }
-        }),
-        {
-          models: { RelationItem, ChildItem },
-          createDatabase: () => ({}) as any,
-          deleteExpiredRecordsEvery: false
-        }
-      )
+      const relAdapter = createDrizzleAdapter({
+        models: { RelationItem, ChildItem },
+        database: relations => drizzle({ client: sharedClient, relations }),
+        deleteExpiredRecordsEvery: false
+      })
       expect(() => relAdapter.getAssetConfig()).toThrow(
         'Assets on nested relations are not supported'
       )
@@ -1213,16 +1213,19 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
         table: 'tracksTable',
         assets: { '**/file': { storage: 'memory' } }
       })
-      const wildApp = new Application({ config: { log: false } })
+      const wildAdapter = createDrizzleAdapter({
+        models: { WildcardTrack },
+        database: relations => drizzle({ client: sharedClient, relations }),
+        deleteExpiredRecordsEvery: false
+      })
+      const wildApp = new Application({
+        config: { log: false },
+        adapters: { main: wildAdapter }
+      })
       wildApp.addStorage(
         new MemoryStorage(wildApp, 'memory', {} as StorageConfig)
       )
-      const wildAdapter = createDrizzleAdapter(wildApp, {
-        models: { WildcardTrack },
-        createDatabase: relations =>
-          drizzle({ client: sharedClient, relations }),
-        deleteExpiredRecordsEvery: false
-      })
+      await wildApp.setup()
       expect(await wildAdapter.getAssetReferences()).toEqual([])
       expect(await wildAdapter.getAssetReferences({ keys: [] })).toEqual([])
     })

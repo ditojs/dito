@@ -54,18 +54,13 @@ class MemoryStorage extends Storage {
 
 describe('cross-adapter asset safety (Objection + Drizzle on one storage)', () => {
   it('does not treat files owned by the other adapter as orphaned', async () => {
-    const app = new Application({ config: { log: { silent: true } } })
-    const storage = new MemoryStorage(app, 'shared', {} as StorageConfig)
-    app.addStorage(storage)
-    await app.setupStorages()
-
     // Objection adapter with its own DB and Asset/Photo tables:
     class Asset extends AssetMixin(Model) {}
     class Photo extends Model {
       static properties = { image: { type: 'object', nullable: true } }
       static assets = { image: { storage: 'shared' } }
     }
-    const objection = createObjectionAdapter(app, {
+    const objection = createObjectionAdapter({
       knex: createPGliteKnex(),
       models: { Asset, Photo },
       deleteExpiredRecordsEvery: false
@@ -97,13 +92,20 @@ describe('cross-adapter asset safety (Objection + Drizzle on one storage)', () =
       assets: { artwork: { storage: 'shared' } }
     })
     const drizzleClient = await PGlite.create()
-    const drizzleAdapter = createDrizzleAdapter(app, {
+    const drizzleAdapter = createDrizzleAdapter({
       models: { Asset: DrizzleAsset, Track },
-      createDatabase: relations =>
-        drizzle({ client: drizzleClient, relations }),
+      database: relations => drizzle({ client: drizzleClient, relations }),
       assets: { model: DrizzleAsset },
       deleteExpiredRecordsEvery: false
     })
+
+    const app = new Application({
+      config: { log: { silent: true } },
+      adapters: { objection, drizzle: drizzleAdapter }
+    })
+    const storage = new MemoryStorage(app, 'shared', {} as StorageConfig)
+    app.addStorage(storage)
+    await app.setupStorages()
 
     try {
       await objection.knex.schema
@@ -184,11 +186,6 @@ describe('cross-adapter asset safety (Objection + Drizzle on one storage)', () =
   })
 
   it('recounts and protects assets across adapters sharing one asset table and deduplicates overlapping tables', async () => {
-    const app = new Application({ config: { log: { silent: true } } })
-    const storage = new MemoryStorage(app, 'shared', {} as StorageConfig)
-    app.addStorage(storage)
-    await app.setupStorages()
-
     class Asset extends AssetMixin(Model) {}
     class Photo extends Model {
       static properties = { image: { type: 'object', nullable: true } }
@@ -200,7 +197,7 @@ describe('cross-adapter asset safety (Objection + Drizzle on one storage)', () =
       static properties = { artwork: { type: 'object', nullable: true } }
       static assets = { artwork: { storage: 'shared' } }
     }
-    const objection = createObjectionAdapter(app, {
+    const objection = createObjectionAdapter({
       knex: {
         ...createPGliteKnex(),
         normalizeDbNames: true
@@ -254,12 +251,20 @@ describe('cross-adapter asset safety (Objection + Drizzle on one storage)', () =
       table: 'trackTable',
       assets: { artwork: { storage: 'shared' } }
     })
-    const drizzleAdapter = createDrizzleAdapter(app, {
+    const drizzleAdapter = createDrizzleAdapter({
       models: { Asset: DrizzleAsset, Track: DrizzleTrack },
-      createDatabase: relations => drizzle({ client: sharedClient, relations }),
+      database: relations => drizzle({ client: sharedClient, relations }),
       assets: { model: DrizzleAsset },
       deleteExpiredRecordsEvery: false
     })
+
+    const app = new Application({
+      config: { log: { silent: true } },
+      adapters: { objection, drizzle: drizzleAdapter }
+    })
+    const storage = new MemoryStorage(app, 'shared', {} as StorageConfig)
+    app.addStorage(storage)
+    await app.setupStorages()
 
     try {
       await app.setup()
@@ -328,16 +333,11 @@ describe('cross-adapter asset safety (Objection + Drizzle on one storage)', () =
   })
 
   it('recounts and protects cross-adapter references from Drizzle when adapters use separate connections', async () => {
-    const app = new Application({ config: { log: { silent: true } } })
-    const storage = new MemoryStorage(app, 'shared', {} as StorageConfig)
-    app.addStorage(storage)
-    await app.setupStorages()
-
     class Photo extends Model {
       static properties = { image: { type: 'object', nullable: true } }
       static assets = { image: { storage: 'shared' } }
     }
-    const objection = createObjectionAdapter(app, {
+    const objection = createObjectionAdapter({
       knex: createPGliteKnex(),
       models: { Photo },
       deleteExpiredRecordsEvery: false
@@ -368,13 +368,20 @@ describe('cross-adapter asset safety (Objection + Drizzle on one storage)', () =
       assets: { artwork: { storage: 'shared' } }
     })
     const drizzleClient = await PGlite.create()
-    const drizzleAdapter = createDrizzleAdapter(app, {
+    const drizzleAdapter = createDrizzleAdapter({
       models: { Asset: DrizzleAsset, Track: DrizzleTrack },
-      createDatabase: relations =>
-        drizzle({ client: drizzleClient, relations }),
+      database: relations => drizzle({ client: drizzleClient, relations }),
       assets: { model: DrizzleAsset },
       deleteExpiredRecordsEvery: false
     })
+
+    const app = new Application({
+      config: { log: { silent: true } },
+      adapters: { objection, drizzle: drizzleAdapter }
+    })
+    const storage = new MemoryStorage(app, 'shared', {} as StorageConfig)
+    app.addStorage(storage)
+    await app.setupStorages()
 
     try {
       await objection.knex.schema.createTable('Photo', table => {
@@ -448,11 +455,6 @@ describe('cross-adapter asset safety (Objection + Drizzle on one storage)', () =
   })
 
   it('does not duplicate assets across separate adapter asset tables during recountAssets() and deduplicates custom tableName', async () => {
-    const app = new Application({ config: { log: { silent: true } } })
-    const storage = new MemoryStorage(app, 'shared', {} as StorageConfig)
-    app.addStorage(storage)
-    await app.setupStorages()
-
     class Asset extends AssetMixin(Model) {}
     class TrackModel extends Model {
       static tableName = 'custom_tracks'
@@ -463,7 +465,7 @@ describe('cross-adapter asset safety (Objection + Drizzle on one storage)', () =
       static properties = { image: { type: 'object', nullable: true } }
       static assets = { image: { storage: 'shared' } }
     }
-    const objection = createObjectionAdapter(app, {
+    const objection = createObjectionAdapter({
       knex: createPGliteKnex(),
       models: { Asset, Photo, TrackModel },
       deleteExpiredRecordsEvery: false
@@ -494,13 +496,20 @@ describe('cross-adapter asset safety (Objection + Drizzle on one storage)', () =
       table: 'customTracksTable',
       assets: { artwork: { storage: 'shared' } }
     })
-    const drizzleAdapter = createDrizzleAdapter(app, {
+    const drizzleAdapter = createDrizzleAdapter({
       models: { Asset: DrizzleAsset, Track: DrizzleTrack },
-      createDatabase: relations =>
-        drizzle({ client: drizzleClient, relations }),
+      database: relations => drizzle({ client: drizzleClient, relations }),
       assets: { model: DrizzleAsset },
       deleteExpiredRecordsEvery: false
     })
+
+    const app = new Application({
+      config: { log: { silent: true } },
+      adapters: { objection, drizzle: drizzleAdapter }
+    })
+    const storage = new MemoryStorage(app, 'shared', {} as StorageConfig)
+    app.addStorage(storage)
+    await app.setupStorages()
 
     try {
       await objection.knex.schema

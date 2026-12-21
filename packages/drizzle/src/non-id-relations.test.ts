@@ -260,12 +260,7 @@ describe('non-id relations: saves, references, and relation controllers', () => 
   beforeAll(async () => {
     client = await PGlite.create()
     await client.exec(ddl)
-    app = new Application({
-      config: { log: false, app: { keys: ['test-key'] } }
-    })
-    await app.setup()
-
-    adapter = createDrizzleAdapter(app, {
+    adapter = createDrizzleAdapter({
       models: {
         Cover,
         Document,
@@ -276,8 +271,13 @@ describe('non-id relations: saves, references, and relation controllers', () => 
         Batch,
         BatchItem
       },
-      createDatabase: relations => drizzle({ client, relations })
+      database: relations => drizzle({ client, relations })
     })
+    app = new Application({
+      config: { log: false, app: { keys: ['test-key'] } },
+      adapters: { main: adapter }
+    })
+    await app.setup()
     db = adapter.db
 
     const [doc1] = await db
@@ -364,7 +364,6 @@ describe('non-id relations: saves, references, and relation controllers', () => 
     hono.route(
       '/api',
       createApi({
-        adapter,
         controllers: [
           documentsController,
           flatDocumentsController,

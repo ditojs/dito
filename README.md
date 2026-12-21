@@ -35,8 +35,7 @@ dividing it into the following folder structure:
 
 - `src/server`: This folder contains the Dito.js Server app, along with all
   models and controllers in sub-folders:
-  - `src/server/app.js`: The Dito.js application exported for the server and CLI scripts.
-  - `src/server/adapter.js`: The database adapter registered on the application.
+  - `src/server/app.js`: The Dito.js application and its adapters, exported for the server and CLI scripts.
   - `src/server/models`: The place for the model classes.
   - `src/server/controllers`: The place for the controllers.
 - `src/admin`: This folder contains a declarations of all admin views and forms

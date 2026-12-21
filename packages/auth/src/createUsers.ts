@@ -1,4 +1,5 @@
-import { defineMixin, type User } from '@ditojs/server'
+import { defineMixin, type Adapter, type User } from '@ditojs/server'
+import { setControllerAdapter } from '@ditojs/server/internal'
 import type { Credentials } from './credentials.ts'
 import { login, setPassword, verifyLogin } from './passwords.ts'
 import {
@@ -14,11 +15,15 @@ import type { AuthUser, UserSource } from './users.ts'
 
 // The model of the users, as the adapter knows it: a class whose instances
 // are the users, or a model of a table whose rows are:
-type UserModel<U extends AuthUser> =
+type UserModel<U extends AuthUser, Find = any> = (
   | (new (...args: any[]) => U)
   | { readonly table: { readonly $inferSelect: U } }
   // Models of tables whose rows TypeScript can't tell, with users as they are:
   | { readonly table: unknown }
+) & {
+  readonly adapter?: UsersAdapter<Find>
+  readonly name?: string
+}
 
 // What `resolveId` and `authorize` of model controllers read:
 interface ModelContext {
@@ -28,9 +33,9 @@ interface ModelContext {
 }
 
 // The part of an ORM's adapter that stores users, such as
-// `createObjectionAdapter(app)`, with the model classes of the ORM and its
+// `createObjectionAdapter()`, with the model classes of the ORM and its
 // way to say which users to find.
-export interface UsersAdapter<Find = any> {
+export interface UsersAdapter<Find = any> extends Adapter {
   createSessionStore(model?: any): SessionStore
   createUserSource(
     model: any,
@@ -42,7 +47,6 @@ export interface UsersAdapter<Find = any> {
 
 export interface CreateUsersOptions<U extends AuthUser = any, Find = any>
   extends Pick<CreateSessionsOptions, 'secrets'>, DefineUserActionsOptions<U> {
-  adapter: UsersAdapter<Find>
   // The users that log in and have sessions, and what is loaded of them:
   find?: Find
   session: Pick<
@@ -82,9 +86,8 @@ export type Users<U extends AuthUser = any> = ReturnType<typeof createUsers<U>>
 
 // One kind of users of an app: a model with its sessions and credentials.
 export function createUsers<U extends AuthUser = AuthUser, Find = any>(
-  model: UserModel<U>,
+  model: UserModel<U, Find>,
   {
-    adapter,
     find,
     secrets,
     session: { model: sessionModel, ...session },
@@ -96,6 +99,14 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
     ...options
   }: CreateUsersOptions<U, Find>
 ) {
+  const { adapter } = model
+  if (!adapter) {
+    throw new Error(
+      `Unable to create users for '${
+        model.name || 'model'
+      }' before it is registered with an adapter.`
+    )
+  }
   if (
     minPasswordLength !== undefined &&
     (!Number.isInteger(minPasswordLength) || minPasswordLength < 1)
@@ -125,40 +136,43 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
     source
   })
 
-  return {
-    findById: source.findById,
-    findByUsername: source.findByUsername,
-    verifyLogin: (username: unknown, password: unknown) =>
-      verifyLogin(source, username, password),
-    login: (user: U) => login(source, user),
-    setPassword: (user: U, password: string) =>
-      setPassword(source, user, password),
-    middleware: sessions.middleware,
-    getUser: sessions.getUser,
-    readSignedCookie: sessions.readSignedCookie,
-    setSignedCookie: sessions.setSignedCookie,
-    deleteSignedCookie: sessions.deleteSignedCookie,
+  return setControllerAdapter(
+    {
+      findById: source.findById,
+      findByUsername: source.findByUsername,
+      verifyLogin: (username: unknown, password: unknown) =>
+        verifyLogin(source, username, password),
+      login: (user: U) => login(source, user),
+      setPassword: (user: U, password: string) =>
+        setPassword(source, user, password),
+      middleware: sessions.middleware,
+      getUser: sessions.getUser,
+      readSignedCookie: sessions.readSignedCookie,
+      setSignedCookie: sessions.setSignedCookie,
+      deleteSignedCookie: sessions.deleteSignedCookie,
 
-    // The login, session and security actions, for a controller of their own.
-    // In model controllers of these users, `self` is the logged-in user.
-    defineActions() {
-      return defineMixin({
-        ...defineUserActions<U>({
-          ...options,
-          source,
-          credentials,
-          secrets,
-          minPasswordLength
-        }),
-        resolveId: ({ model: controllerModel, user, id }: ModelContext) =>
-          controllerModel === model && id === 'self' ? user?.id : id
-      })
+      // The login, session and security actions, for a controller of their own.
+      // In model controllers of these users, `self` is the logged-in user.
+      defineActions() {
+        return defineMixin({
+          ...defineUserActions<U>({
+            ...options,
+            source,
+            credentials,
+            secrets,
+            minPasswordLength
+          }),
+          resolveId: ({ model: controllerModel, user, id }: ModelContext) =>
+            controllerModel === model && id === 'self' ? user?.id : id
+        })
+      },
+
+      // Authorizes the logged-in user for their own record, in model
+      // controllers of these users:
+      isSelf: ({ model: controllerModel, user, id }: ModelContext) => (
+        controllerModel === model && !!user && id === user.id
+      )
     },
-
-    // Authorizes the logged-in user for their own record, in model controllers
-    // of these users:
-    isSelf: ({ model: controllerModel, user, id }: ModelContext) => (
-      controllerModel === model && !!user && id === user.id
-    )
-  }
+    () => adapter
+  )
 }

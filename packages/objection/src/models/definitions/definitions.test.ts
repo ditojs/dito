@@ -10,10 +10,12 @@ import type { PlainObject, SchemaObject } from '../../types.ts'
 
 // Uses the PostgreSQL dialect without a connection, to compile queries to SQL.
 function createAdapter(models: Record<string, ModelClass>) {
-  return createObjectionAdapter(
-    new Application({ config: { log: { silent: true } } }),
-    { knex: { client: 'pg' }, models }
-  )
+  const adapter = createObjectionAdapter({ knex: { client: 'pg' }, models })
+  new Application({
+    config: { log: { silent: true } },
+    adapters: { main: adapter }
+  })
+  return adapter
 }
 
 describe('definition.properties', () => {

@@ -89,21 +89,16 @@ static properties = {
 
 ## Creating users
 
-`createUsers()` takes the user model, and the adapter that stores its users,
-sessions and credentials: the [adapter](application.md#the-adapter) of
-`@ditojs/objection`, the same that the API uses. Call it once the application
-is set up:
+`createUsers()` takes the registered user model and derives its
+[adapter](application.md#the-adapter) from it, see
+[`createUsers()`](../../api/server/auth.md#createusers):
 
 ```js
 import { createUsers } from '@ditojs/auth'
-import app from './app.js'
-import adapter from './adapter.js'
+import './app.js'
 import { Session, User } from './models/index.js'
 
-await app.setup()
-
 const users = createUsers(User, {
-  adapter,
   secrets: [process.env.SESSION_SECRET],
   session: { model: Session, expiresAfter: '24h' }
 })
@@ -123,7 +118,6 @@ receive these of the user, along with the id, the username and `lastLogin`:
 
 ```js
 const users = createUsers(User, {
-  adapter,
   secrets: [process.env.SESSION_SECRET],
   session: { model: Session, expiresAfter: '24h' },
   find: {
@@ -153,7 +147,7 @@ const account = defineController({
 const hono = createHono()
 hono.route(
   '/api',
-  createApi({ controllers: { account, ...controllers }, adapter, users })
+  createApi({ controllers: { account, ...controllers }, users })
 )
 ```
 
