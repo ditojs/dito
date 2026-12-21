@@ -12,7 +12,6 @@ import { createValidationError } from '@ditojs/server'
 import type { DrizzleAdapter } from './adapter.ts'
 import { getAssetFiles } from './assets.ts'
 import { removedProp } from './delta.ts'
-import { sharedState } from './shared.ts'
 import type { DrizzleDb, Model, Row } from './types.ts'
 import { getUserColumns, passwordSchema } from './users.ts'
 
@@ -37,17 +36,14 @@ interface Validators {
 
 // The database of the validation that runs, which the `validate()` functions
 // of its cached validators receive:
-const databases = sharedState(
-  'validation/databases',
-  () => new AsyncLocalStorage<DrizzleDb>()
-)
+const databases = new AsyncLocalStorage<DrizzleDb>()
 
 // The validators of the models of each adapter, which their `validate()`
 // functions receive, by the kind of validation:
-const validatorsByAdapter = sharedState(
-  'validation/validators',
-  () => new WeakMap<DrizzleAdapter, WeakMap<Model, Map<string, Validators>>>()
-)
+const validatorsByAdapter = new WeakMap<
+  DrizzleAdapter,
+  WeakMap<Model, Map<string, Validators>>
+>()
 
 // Converts the rules of the columns and the `validate()` of the model to Zod.
 // Inserts apply `required`, except to the `filledKeys`, which the save fills

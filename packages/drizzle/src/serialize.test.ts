@@ -10,13 +10,11 @@ import {
   defineListAction,
   defineModel,
   defineModelController,
-  fetchRecord,
   fetchRecords,
   serializeResult,
   serializeRow
 } from './index.ts'
 import { markRecords } from './serialize.ts'
-import { sharedState } from './shared.ts'
 import { books, ddl, schema } from './test/demo-schema.ts'
 
 // Books whose day of publication counts, not its time, and whose documents
@@ -249,19 +247,8 @@ describe('Drizzle serialization of records', () => {
       url: 'http://localhost/p/l/plain.pdf',
       signature: expect.any(String)
     })
-  })
-
-  it('shares module-level state on globalThis across duplicate instances', async () => {
-    let calls = 0
-    const first = sharedState('test/counter', () => ({ id: ++calls }))
-    const second = sharedState('test/counter', () => ({ id: ++calls }))
-    expect(second).toBe(first)
-    expect(calls).toBe(1)
-
-    const loaded = await fetchRecord(Book, bookId)
-    const sharedRecords = (globalThis as Record<symbol, unknown>)[
-      Symbol.for('@ditojs/drizzle/serialize/records')
-    ] as WeakMap<object, unknown>
-    expect(sharedRecords.get(loaded)).toBe(Book)
+    expect(Symbol.for('@ditojs/drizzle/serialize/records') in globalThis).toBe(
+      false
+    )
   })
 })

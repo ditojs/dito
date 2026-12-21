@@ -220,7 +220,18 @@ describe('dito cli', () => {
   })
 
   it('reports unknown, missing, and partial commands', async () => {
-    const file = await writeAppModule('app-unknown.mjs')
+    const emptyFile = await writeAppModule('app-no-adapters.mjs')
+    await run('db:migrate', emptyFile)
+    expect(errors[0]).toMatch(
+      /No adapters are registered.*--conditions=@ditojs\/source/
+    )
+    expect(exit).toHaveBeenCalledWith(1)
+
+    errors.length = 0
+    const file = await writeAppModule(
+      'app-unknown.mjs',
+      `registerAdapter(app, { name: 'objection', models: {} })`
+    )
     await run('library:list', file)
     expect(errors[0]).toMatch(/^Error: Unknown command: library:list/)
     expect(exit).toHaveBeenCalledWith(1)
@@ -281,7 +292,10 @@ describe('dito cli', () => {
   })
 
   it('executes when run directly as a script', async () => {
-    const file = await writeAppModule('app-direct.mjs')
+    const file = await writeAppModule(
+      'app-direct.mjs',
+      `registerAdapter(app, { name: 'objection', models: {} })`
+    )
     process.argv = [
       'node',
       path.join(import.meta.dirname, 'index.ts'),

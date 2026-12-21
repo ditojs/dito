@@ -2,7 +2,6 @@ import { eq, sql } from 'drizzle-orm'
 import { HttpError, type HandlerContext } from '@ditojs/server'
 import { isDate, isNumber, isString } from '@ditojs/utils'
 import { createNotFoundError } from './model.ts'
-import { sharedState } from './shared.ts'
 import type { Model, Row } from './types.ts'
 
 // Models name one column as their `version`. Responses with a record send its
@@ -14,10 +13,7 @@ export type Version = number | Date | string | null
 
 // The versions that saves checked, by their request, as each callback has its
 // own context:
-const checkedVersions = sharedState(
-  'version/checkedVersions',
-  () => new WeakMap<Request, Version>()
-)
+const checkedVersions = new WeakMap<Request, Version>()
 
 export function createVersionConflictError() {
   return new HttpError(
