@@ -1,5 +1,10 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { AssetError } from '@ditojs/app'
 import { createApi, defineController } from '@ditojs/server'
-import { Model, type ModelProperties } from './index.ts'
+import { AssetModel, Model, type ModelProperties } from './index.ts'
 import {
   createTestApp,
   createTestDatabase,
@@ -119,5 +124,118 @@ describe('createObjectionAdapter()', () => {
     expect(status).toBe(500)
     expect(data).toEqual({ message: 'Internal Server Error', status: 500 })
     expect(errors).toHaveLength(1)
+  })
+})
+
+describe('ObjectionAdapter.addForeignAssets() security guards', () => {
+  it('blocks unsigned allowedImports from copying across storages or reusing existing keys', async () => {
+    const tempDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'dito-objection-foreign-')
+    )
+    const sourceDir = path.join(tempDir, 'source')
+    const targetDir = path.join(tempDir, 'target')
+    const allowedDir = path.join(tempDir, 'allowed')
+    await Promise.all([
+      fs.mkdir(sourceDir, { recursive: true }),
+      fs.mkdir(targetDir, { recursive: true }),
+      fs.mkdir(allowedDir, { recursive: true })
+    ])
+
+    class Asset extends AssetModel {}
+    const allowedImports = [`${pathToFileURL(allowedDir).href}/**`]
+    const app = createTestApp({
+      models: { Asset },
+      config: {
+        app: { keys: ['test-signing-key'] },
+        storages: {
+          source: {
+            type: 'disk',
+            path: sourceDir,
+            url: 'https://cdn.example/source/',
+            nestedFolders: false
+          },
+          target: {
+            type: 'disk',
+            path: targetDir,
+            url: 'https://cdn.example/target/',
+            nestedFolders: false,
+            allowedImports
+          }
+        }
+      }
+    })
+    await app.setup()
+    await createTestDatabase(app)
+    try {
+      const source = app.getStorage('source')!
+      const target = app.getStorage('target')!
+      const secretKey = source.getUniqueKey('secret.txt')
+      const secretFile = await source.addFile(
+        { key: secretKey, name: 'secret.txt', type: 'text/plain', size: 12 },
+        'top-secret!!'
+      )
+      source.signAssetFile(secretFile)
+      await app.adapter.createAssets(source, [secretFile], 1)
+
+      const decoyPath = path.join(allowedDir, 'decoy.txt')
+      await fs.writeFile(decoyPath, 'decoy')
+      const decoyUrl = pathToFileURL(decoyPath).href
+
+      // Unsigned client import pointing at another storage's key throws:
+      const crossFile: any = {
+        key: secretKey,
+        name: 'secret.txt',
+        type: 'text/plain',
+        size: 12,
+        url: decoyUrl
+      }
+      target.convertAssetFile(crossFile, { trusted: false })
+      await expect(
+        app.adapter.addForeignAssets(target, [crossFile])
+      ).rejects.toThrow(AssetError)
+
+      // Unsigned client import colliding with same-storage key imports fresh
+      // bytes from `url` under a new unique key:
+      const existingKey = target.getUniqueKey('existing.txt')
+      const existingFile = await target.addFile(
+        { key: existingKey, name: 'existing.txt', type: 'text/plain', size: 8 },
+        'original'
+      )
+      target.signAssetFile(existingFile)
+      await app.adapter.createAssets(target, [existingFile], 1)
+
+      const sameFile: any = {
+        key: existingKey,
+        name: 'decoy.txt',
+        type: 'text/plain',
+        size: 5,
+        url: decoyUrl
+      }
+      target.convertAssetFile(sameFile, { trusted: false })
+      const imported = await app.adapter.addForeignAssets(target, [sameFile])
+      expect(imported).toHaveLength(1)
+      expect(sameFile.key).not.toBe(existingKey)
+      expect(await target.readFile(sameFile)).toEqual(Buffer.from('decoy'))
+
+      // file:// import exceeding maxSize fails before reading:
+      const largePath = path.join(allowedDir, 'large.txt')
+      await fs.writeFile(largePath, '0123456789abcdef')
+      const largeFile: any = {
+        key: target.getUniqueKey('large.txt'),
+        name: 'large.txt',
+        type: 'text/plain',
+        size: 16,
+        url: pathToFileURL(largePath).href
+      }
+      target.convertAssetFile(largeFile, { trusted: false })
+      await expect(
+        app.adapter.addForeignAssets(target, [largeFile], undefined, {
+          maxSize: 4
+        })
+      ).rejects.toThrow(AssetError)
+    } finally {
+      await destroyTestApp(app)
+      await fs.rm(tempDir, { recursive: true, force: true })
+    }
   })
 })

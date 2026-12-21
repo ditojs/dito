@@ -9,6 +9,7 @@ import type {
   UserSource,
   UsersAdapter
 } from '@ditojs/auth'
+import { clone } from '@ditojs/utils'
 import { convertSchema, getIssueMessage } from '@ditojs/schema'
 import { createValidationError, type DitoEnv } from '@ditojs/server'
 import type { DrizzleAdapter } from './adapter.ts'
@@ -145,6 +146,18 @@ export function createUserSource<U extends AuthUser = AuthUser>(
     lastLoginColumn = 'lastLogin'
   }: Parameters<UsersAdapter['createUserSource']>[2] = {}
 ): UserSource<U> {
+  for (const column of [usernameColumn, hashColumn, lastLoginColumn]) {
+    if (!Object.hasOwn(userModel.columns, column)) {
+      throw new Error(
+        `Unknown column '${column}' on user model '${userModel.name}'.`
+      )
+    }
+  }
+  if (!userModel.hidden.includes(hashColumn)) {
+    throw new Error(
+      `Unable to use '${hashColumn}' of '${userModel.name}' without \`hidden\`.`
+    )
+  }
   const columnsByModel = userColumns.get(adapter) ?? new WeakMap()
   userColumns.set(adapter, columnsByModel)
   columnsByModel.set(userModel, { usernameColumn, hashColumn })
@@ -195,10 +208,10 @@ export function createUserSource<U extends AuthUser = AuthUser>(
       enumerable: false,
       configurable: true,
       value() {
-        // `serializeRow()` formats in place, so pass a shallow copy to keep
-        // `hash` / `lastLogin` intact on the live user object for
-        // `@ditojs/auth`:
-        const serialized = serializeRow(adapter.app, userModel, { ...this })
+        // `serializeRow()` formats in place, so clone deeply to keep `hash`,
+        // `lastLogin`, nested dates, and assets intact on the live user object
+        // for `@ditojs/auth`:
+        const serialized = serializeRow(adapter.app, userModel, clone(this))
         for (const key of addedKeys) {
           delete serialized[key]
         }
@@ -211,11 +224,11 @@ export function createUserSource<U extends AuthUser = AuthUser>(
   const findOneWhere = async (where: Shape['where']): Promise<U | null> => {
     const { shape, addedKeys } = resolveUserShape()
     const combinedWhere = shape.where ? { AND: [shape.where, where!] } : where
-    const rows = (await findMany(getDb(), userModel, {
+    const { results } = (await findMany(getDb(), userModel, {
       shape: { ...shape, where: combinedWhere },
-      maxRows: 1
-    })) as Row[]
-    return wrapUser(rows[0], addedKeys)
+      range: [0, 0]
+    })) as { results: Row[]; total: number }
+    return wrapUser(results[0], addedKeys)
   }
 
   const idCol = userModel.getColumn(userModel.idColumn)
@@ -230,10 +243,16 @@ export function createUserSource<U extends AuthUser = AuthUser>(
     },
 
     async findByUsername(username) {
-      return findOneWhere({ [usernameColumn]: username })
+      if (typeof username !== 'string') return null
+      return findOneWhere({ [usernameColumn]: { eq: username } })
     },
 
     getUsername: user => String((user as Row)[usernameColumn] ?? ''),
+
+    getHash: user => (user as Row)[hashColumn] as string | null | undefined,
+
+    getLastLogin: user =>
+      (user as Row)[lastLoginColumn] as Date | string | null | undefined,
 
     verifyPassword: (user, password) =>
       verifyPassword(password, (user as Row)[hashColumn]),

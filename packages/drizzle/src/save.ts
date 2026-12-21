@@ -1,4 +1,4 @@
-import { and, eq, getColumns, inArray } from 'drizzle-orm'
+import { and, eq, getColumns, inArray, isNull } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
 import { tryGetContext } from 'hono/context-storage'
 import {
@@ -16,18 +16,27 @@ import { addForeignAssets, getAssetFiles } from './assets.ts'
 import { createControlPropError, removedProp } from './delta.ts'
 import {
   planGraph,
+  type GraphPlan,
   type PlanContext,
   type PlannedLinkChange
 } from './graphPlan.ts'
 import { scheduleGraphWrites } from './graphSchedule.ts'
 import { createNotFoundError } from './model.ts'
+import { buildWhere } from './shapes.ts'
 import { deleteCredentials, getUserColumns, hashPassword } from './users.ts'
 import { validateGraphData } from './validation.ts'
-import { getChangedVersion, getInitialVersion } from './version.ts'
+import {
+  createVersionConflictError,
+  getChangedVersion,
+  getInitialVersion,
+  type Version
+} from './version.ts'
 import type { DrizzleDb, Model, Row } from './types.ts'
 
 interface SaveContext extends PlanContext {
   adapter: DrizzleAdapter
+  // Expected root version from `Dito-Record-Version` header, for atomic CAS:
+  checkedVersion?: Version
   // Asset files added and keys removed across the entire graph save:
   addedAssetFiles: AssetFile[]
   removedAssetKeys: string[]
@@ -36,7 +45,12 @@ interface SaveContext extends PlanContext {
   // The ids of the deleted rows of each model, for their credentials:
   deletedIds: Map<Model, unknown[]>
   // Password updates to refresh the active session fingerprint after commit:
-  passwordChanges: { model: Model; id: string | number; hash: string }[]
+  passwordChanges: {
+    model: Model
+    id: string | number
+    hashColumn: string
+    hash: string
+  }[]
 }
 
 // Loads the stored graph (root + owned to-many + owned to-one + link rows) for
@@ -51,30 +65,51 @@ export async function loadStoredGraph(
     .from(model.table)
     .where(eq(model.getColumn(model.idColumn), id))
   if (!row) return undefined
-  await loadStoredRelations(tx, model, row)
+  const visited = new Map<Model, Set<unknown>>()
+  await loadStoredRelations(tx, model, row, visited)
   return row
 }
 
 async function loadStoredRelations(
   tx: DrizzleDb,
   model: Model,
-  row: Row
+  row: Row,
+  visited: Map<Model, Set<unknown>>
 ): Promise<void> {
+  const id = row[model.idColumn]
+  let seen = visited.get(model)
+  if (seen?.has(id)) return
+  if (!seen) {
+    seen = new Set()
+    visited.set(model, seen)
+  }
+  seen.add(id)
+
   for (const [name, relation] of Object.entries(model.relations)) {
     const { model: child, from, to, through } = relation
+    const relationWhere = buildWhere(child, relation.where)
     if (through) {
       const linkColumns = getColumns(through.table) as Record<string, PgColumn>
-      row[name] = await tx
-        .select()
-        .from(through.table)
-        .where(eq(linkColumns[through.from], row[from]))
+      row[name] = relationWhere
+        ? await tx
+            .select(linkColumns)
+            .from(through.table)
+            .innerJoin(
+              child.table,
+              eq(linkColumns[through.to], child.getColumn(to))
+            )
+            .where(and(eq(linkColumns[through.from], row[from]), relationWhere))
+        : await tx
+            .select()
+            .from(through.table)
+            .where(eq(linkColumns[through.from], row[from]))
     } else if (relation.owned && relation.many) {
       const children: Row[] = await tx
         .select()
         .from(child.table)
-        .where(eq(child.getColumn(to), row[from]))
+        .where(and(eq(child.getColumn(to), row[from]), relationWhere))
       for (const childRow of children) {
-        await loadStoredRelations(tx, child, childRow)
+        await loadStoredRelations(tx, child, childRow, visited)
       }
       row[name] = children
     } else if (relation.owned) {
@@ -83,9 +118,9 @@ async function loadStoredRelations(
         ;[found] = await tx
           .select()
           .from(child.table)
-          .where(eq(child.getColumn(to), row[from]))
+          .where(and(eq(child.getColumn(to), row[from]), relationWhere))
       }
-      if (found) await loadStoredRelations(tx, child, found)
+      if (found) await loadStoredRelations(tx, child, found, visited)
       row[name] = found ?? null
     }
   }
@@ -114,9 +149,21 @@ export function stripWritableData(
       continue
     }
 
-    const relation = model.relations[key]
+    const relation = Object.hasOwn(model.relations, key)
+      ? model.relations[key]
+      : undefined
     if (relation) {
       if (!graph) continue
+      // Don't let relation references write a hidden, hash, or version FK:
+      if (
+        relation.hasForeignKey && (
+          hidden.has(relation.from) ||
+          relation.from === hashColumn ||
+          relation.from === model.versionProperty
+        )
+      ) {
+        continue
+      }
       const child = relation.model
       if (relation.many && !relation.through && isArray(value)) {
         out[key] = value.map(item =>
@@ -149,11 +196,22 @@ export async function insertRecord(
   tx: DrizzleDb,
   model: Model,
   rawBody: Row,
-  { graph = false, fromClient = true, insertRelated = false } = {}
+  {
+    graph = false,
+    fromClient = true,
+    insertRelated = false,
+    forcedValues
+  }: {
+    graph?: boolean
+    fromClient?: boolean
+    insertRelated?: boolean
+    forcedValues?: Row
+  } = {}
 ): Promise<any> {
   const input = fromClient
     ? stripWritableData(adapter, model, rawBody, { isPatch: false, graph })
-    : rawBody
+    : { ...rawBody }
+  if (forcedValues) Object.assign(input, forcedValues)
   checkRemoved(model, input, false)
   const validated = await validateGraphData(adapter, tx, model, input, {
     patch: false,
@@ -177,7 +235,7 @@ export async function insertRecord(
   }
 
   return runSave(ctx, async () => {
-    const row = await saveGraph(ctx, model, undefined, validated)
+    const row = await saveGraph(ctx, model, undefined, validated, forcedValues)
     await flushAssetCounts(ctx)
     await flushDeletedCredentials(ctx)
     return row[model.idColumn]
@@ -194,17 +252,21 @@ export async function patchRecord(
     graph = false,
     delta = false,
     fromClient = true,
-    nextVersion
+    forcedValues,
+    nextVersion,
+    checkedVersion
   }: {
     graph?: boolean
     delta?: boolean
     fromClient?: boolean
+    forcedValues?: Row
     nextVersion?: Row
+    checkedVersion?: Version
   } = {}
 ): Promise<any> {
   const input = fromClient
     ? stripWritableData(adapter, model, rawBody, { isPatch: true, graph })
-    : rawBody
+    : { ...rawBody }
   // Empty deltas change nothing, so keep the version:
   if (!delta || !isEmpty(input)) {
     const hasRelations = (
@@ -236,6 +298,7 @@ export async function patchRecord(
       delta,
       fromClient,
       insertRelated: false,
+      checkedVersion,
       addedAssetFiles: [],
       removedAssetKeys: [],
       importedFiles: [],
@@ -244,7 +307,7 @@ export async function patchRecord(
     }
 
     await runSave(ctx, async () => {
-      await saveGraph(ctx, model, stored, validated)
+      await saveGraph(ctx, model, stored, validated, forcedValues)
       await flushAssetCounts(ctx)
       await flushDeletedCredentials(ctx)
       flushPasswordChanges(ctx)
@@ -289,10 +352,15 @@ async function saveGraph(
   ctx: SaveContext,
   model: Model,
   stored: Row | undefined,
-  body: Row
+  body: Row,
+  forcedValues?: Row
 ): Promise<Row> {
-  const plan = await planGraph(ctx, model, stored, body)
+  const plan = await planGraph(ctx, model, stored, body, forcedValues)
   const { levels, deferred } = scheduleGraphWrites(plan.nodes)
+
+  // Clear nullable FKs on updated rows that still point at rows scheduled for
+  // deletion, so deleting those rows first does not fail with FK violation:
+  await releaseReferencesToDeletedRows(ctx, plan)
 
   // 1. Delete removed child-FK rows and unrelate non-owned rows first, freeing
   //    unique constraints before inserts and updates:
@@ -324,7 +392,14 @@ async function saveGraph(
         }
       }
       node.row = node.stored
-        ? await writeUpdate(ctx, node.model, node.stored, values, node.body)
+        ? await writeUpdate(
+            ctx,
+            node.model,
+            node.stored,
+            values,
+            node.body,
+            node === plan.rootNode
+          )
         : await writeInsert(ctx, node.model, values, node.body)
     }
   }
@@ -357,6 +432,51 @@ async function saveGraph(
   return plan.rootNode.row!
 }
 
+async function releaseReferencesToDeletedRows(
+  ctx: SaveContext,
+  plan: GraphPlan
+) {
+  if (plan.deletedRows.length === 0) return
+  for (const node of plan.nodes) {
+    if (!node.stored) continue
+    const clearPatch: Row = {}
+    for (const relation of Object.values(node.model.relations)) {
+      if (!relation.hasForeignKey) continue
+      if (node.model.getColumn(relation.from).notNull) continue
+      const currentFk = node.stored[relation.from]
+      if (currentFk == null) continue
+      const isDeletingTarget = plan.deletedRows.some(
+        deleted => (
+          deleted.model === relation.model &&
+          deleted.stored[relation.to] === currentFk
+        )
+      )
+      if (!isDeletingTarget) continue
+      const isChangingFk = (
+        (
+          relation.from in node.staticValues &&
+          !equals(node.staticValues[relation.from], currentFk)
+        ) ||
+        node.bindings.some(binding => binding.from === relation.from)
+      )
+      if (isChangingFk) {
+        clearPatch[relation.from] = null
+      }
+    }
+    if (!isEmpty(clearPatch)) {
+      await ctx.tx
+        .update(node.model.table)
+        .set(clearPatch)
+        .where(
+          eq(
+            node.model.getColumn(node.model.idColumn),
+            node.stored[node.model.idColumn]
+          )
+        )
+    }
+  }
+}
+
 async function writeInsert(
   ctx: SaveContext,
   model: Model,
@@ -365,8 +485,6 @@ async function writeInsert(
 ): Promise<Row> {
   const { tx, adapter } = ctx
   await applyPassword(adapter, model, values, input)
-  await importForeignAssets(ctx, model, values)
-  collectRowAssetDiff(ctx, model, undefined, values)
   if (model.timestamps) {
     const now = new Date()
     values.createdAt ??= now
@@ -383,6 +501,8 @@ async function writeInsert(
     tx,
     app: adapter.app
   })
+  await importForeignAssets(ctx, model, values)
+  collectRowAssetDiff(ctx, model, undefined, values)
   const [row] = await tx.insert(model.table).values(values).returning()
   await model.hooks['after:insert']?.({
     items: [row],
@@ -398,24 +518,16 @@ async function writeUpdate(
   model: Model,
   stored: Row,
   values: Row,
-  input: Row = values
+  input: Row = values,
+  checkRootVersion = false
 ): Promise<Row> {
   const { tx, adapter } = ctx
-  const passwordHash = await applyPassword(adapter, model, values, input)
-  await importForeignAssets(ctx, model, values)
-  collectRowAssetDiff(ctx, model, stored, values)
+  await applyPassword(adapter, model, values, input)
   // Graphs only save the rows whose values change, as Objection's `OnlyNeeded`:
   if (ctx.graph && isEmpty(getChanges(stored, values))) {
     return stored
   }
   const id = stored[model.idColumn]
-  if (passwordHash) {
-    ctx.passwordChanges.push({
-      model,
-      id: id as string | number,
-      hash: passwordHash
-    })
-  }
   if (model.timestamps) {
     delete values.createdAt
   }
@@ -428,21 +540,49 @@ async function writeUpdate(
     app: adapter.app
   })
   const { [model.idColumn]: _id, ...afterHook } = hookItem
+  await importForeignAssets(ctx, model, afterHook)
   const changes = getChanges(stored, afterHook)
   let row: Row
   if (Object.keys(changes).length > 0) {
+    collectRowAssetDiff(ctx, model, stored, changes)
+    const hashColumn = getUserColumns(adapter, model)?.hashColumn
+    if (
+      hashColumn &&
+      hashColumn in changes &&
+      typeof changes[hashColumn] === 'string'
+    ) {
+      ctx.passwordChanges.push({
+        model,
+        id: id as string | number,
+        hashColumn,
+        hash: changes[hashColumn]
+      })
+    }
     if (model.timestamps) {
       changes.updatedAt = new Date()
     }
     const { versionProperty } = model
     if (versionProperty && !(versionProperty in changes)) {
-      changes[versionProperty] = getChangedVersion(model)
+      changes[versionProperty] = getChangedVersion(
+        model,
+        stored[versionProperty]
+      )
     }
+    const versionCondition =
+      checkRootVersion && versionProperty && ctx.checkedVersion !== undefined
+        ? ctx.checkedVersion === null
+          ? isNull(model.getColumn(versionProperty))
+          : eq(model.getColumn(versionProperty), ctx.checkedVersion)
+        : undefined
     const [updated] = await tx
       .update(model.table)
       .set(changes)
-      .where(eq(model.getColumn(model.idColumn), id))
+      .where(and(eq(model.getColumn(model.idColumn), id), versionCondition))
       .returning()
+    if (!updated) {
+      if (versionCondition) throw createVersionConflictError()
+      throw createNotFoundError(model, id)
+    }
     row = { ...stored, ...updated }
   } else {
     row = stored
@@ -459,11 +599,27 @@ async function writeUpdate(
 
 async function applyLinkChange(ctx: SaveContext, change: PlannedLinkChange) {
   const { tx } = ctx
-  const { parentNode, relation, stored, removedKeys, items } = change
+  const { parentNode, relation, stored, deltaRemovedKeys, items } = change
   const { table, from, to, extras } = relation.through!
   const columns = getColumns(table) as Record<string, PgColumn>
   const parentKey = (parentNode.row ?? parentNode.stored!)[relation.from]
   const storedByTarget = new Map(stored.map(link => [link[to], link]))
+
+  // Resolve `#ref` / newly inserted targets and deduplicate by target key
+  // before computing removals:
+  const resolvedItems = new Map<unknown, Row>()
+  for (const item of items) {
+    const targetKey = item.targetNode
+      ? (item.targetNode.row ?? item.targetNode.stored!)[relation.to]
+      : item.targetKey
+    resolvedItems.set(targetKey, item.extras)
+  }
+
+  const removedKeys = ctx.delta
+    ? deltaRemovedKeys
+    : stored
+        .filter(link => !resolvedItems.has(link[to]))
+        .map(link => link[to])
 
   if (removedKeys.length > 0) {
     await tx
@@ -471,24 +627,24 @@ async function applyLinkChange(ctx: SaveContext, change: PlannedLinkChange) {
       .where(
         and(eq(columns[from], parentKey), inArray(columns[to], removedKeys))
       )
+    for (const key of removedKeys) {
+      storedByTarget.delete(key)
+    }
   }
 
   const toInsert: Row[] = []
-  for (const item of items) {
-    const targetKey = item.targetNode
-      ? (item.targetNode.row ?? item.targetNode.stored!)[relation.to]
-      : item.targetKey
+  for (const [targetKey, itemExtras] of resolvedItems) {
     const existing = storedByTarget.get(targetKey)
     if (!existing) {
-      toInsert.push({ [from]: parentKey, [to]: targetKey, ...item.extras })
+      toInsert.push({ [from]: parentKey, [to]: targetKey, ...itemExtras })
     } else if (
       extras.some(
-        key => key in item.extras && !equals(item.extras[key], existing[key])
+        key => key in itemExtras && !equals(itemExtras[key], existing[key])
       )
     ) {
       await tx
         .update(table)
-        .set(item.extras)
+        .set(itemExtras)
         .where(and(eq(columns[from], parentKey), eq(columns[to], targetKey)))
     }
   }
@@ -671,8 +827,8 @@ async function applyPassword(
 function flushPasswordChanges(ctx: SaveContext) {
   const session = tryGetContext<DitoEnv>()?.var.session
   if (session) {
-    for (const { model, id, hash } of ctx.passwordChanges) {
-      session.refreshFingerprint(model.name, { id, hash })
+    for (const { model, id, hashColumn, hash } of ctx.passwordChanges) {
+      session.refreshFingerprint(model.name, { id, [hashColumn]: hash })
     }
   }
 }

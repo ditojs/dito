@@ -8,6 +8,7 @@ import type { Model, ModelClass, ModelOptions } from '../models/Model.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import type { UserModel } from '../models/UserModel.ts'
 import type { PlainObject } from '../types.ts'
+import { getCredentialClass } from '../users.ts'
 
 // The statics that `UserMixin` adds, for the code that handles the users of
 // any user model class, as `mixin()` returns the type of the class it receives:
@@ -73,7 +74,7 @@ export const UserMixin = mixin<ModelClass>(
             transaction
           }: { asFindQuery(): QueryBuilder; transaction: Knex.Transaction }
         ) {
-          if (this.credentialClass) {
+          if (getCredentialClass(this.adapter, this)) {
             const users = await asFindQuery().select(
               this.getIdPropertyArray()
             )
@@ -188,8 +189,9 @@ export const UserMixin = mixin<ModelClass>(
         })
       }
 
-      static credentialQuery(trx?: Knex.Transaction) {
-        return this.credentialClass!.query(trx).where('userModel', this.name)
+      static credentialQuery(this: UserModelClass, trx?: Knex.Transaction) {
+        const credentialClass = getCredentialClass(this.adapter, this)
+        return credentialClass!.query(trx).where('userModel', this.name)
       }
     }
 ) as <T extends Constructor<{}>>(

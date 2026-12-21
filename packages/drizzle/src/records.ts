@@ -51,6 +51,14 @@ export async function fetchRecords(
   })) as Row[]
 }
 
+function runInTransaction<T>(
+  adapter: DrizzleAdapter,
+  db: DrizzleDb,
+  fn: (tx: DrizzleDb) => Promise<T>
+): Promise<T> {
+  return db === adapter.db ? adapter.db.transaction(fn) : fn(db)
+}
+
 export async function insertRecord(
   model: AnyModel,
   data: Row,
@@ -58,10 +66,12 @@ export async function insertRecord(
 ): Promise<any> {
   const adapter = getAdapter(model)
   const db = getDatabase(model, database)
-  return insertRowRecord(adapter, db, model, data, {
-    graph: true,
-    fromClient: false
-  })
+  return runInTransaction(adapter, db, tx =>
+    insertRowRecord(adapter, tx, model, data, {
+      graph: true,
+      fromClient: false
+    })
+  )
 }
 
 export async function patchRecord(
@@ -72,10 +82,12 @@ export async function patchRecord(
 ): Promise<any> {
   const adapter = getAdapter(model)
   const db = getDatabase(model, database)
-  return patchRowRecord(adapter, db, model, id, data, {
-    graph: true,
-    fromClient: false
-  })
+  return runInTransaction(adapter, db, tx =>
+    patchRowRecord(adapter, tx, model, id, data, {
+      graph: true,
+      fromClient: false
+    })
+  )
 }
 
 export async function deleteRecord(
@@ -85,7 +97,9 @@ export async function deleteRecord(
 ): Promise<number> {
   const adapter = getAdapter(model)
   const db = getDatabase(model, database)
-  return deleteRowRecord(adapter, db, model, id)
+  return runInTransaction(adapter, db, tx =>
+    deleteRowRecord(adapter, tx, model, id)
+  )
 }
 
 export async function validateRecord(

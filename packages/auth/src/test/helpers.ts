@@ -161,6 +161,8 @@ export function createSource(
       users.find(user => user.username === username) ?? null
     ),
     getUsername: user => user.username,
+    getHash: user => user.hash,
+    getLastLogin: user => user.lastLogin,
     verifyPassword: async ({ hash }, password) => (
       hash !== null && bcrypt.compare(String(password), hash)
     ),

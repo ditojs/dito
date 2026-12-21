@@ -1,9 +1,13 @@
 import util from 'node:util'
-import { isNumber } from '@ditojs/utils'
+import { isNumber, isString } from '@ditojs/utils'
 import parseDuration from 'parse-duration'
 
 export function getDuration(duration: number | string) {
-  return isNumber(duration) ? duration : parseDuration(duration)
+  return isNumber(duration)
+    ? duration
+    : isString(duration)
+      ? parseDuration(duration)
+      : undefined
 }
 
 interface DurationOptions {
@@ -32,8 +36,12 @@ export function checkDuration(
 ) {
   const duration = value === false ? value : getDuration(value)
   if (
-    (duration === false && allowFalse) ||
-    (isNumber(duration) && duration >= min && duration <= max)
+    (duration === false && allowFalse) || (
+      isNumber(duration) &&
+      Number.isFinite(duration) &&
+      duration >= min &&
+      duration <= max
+    )
   ) {
     return duration
   } else {

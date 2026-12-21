@@ -51,13 +51,14 @@ const validatorsByAdapter = new WeakMap<
 export function getValidators(
   adapter: DrizzleAdapter,
   model: Model,
-  { patch, validateGraph = false }: ValidateOptions,
+  { patch, validateGraph = false, trustedAssets = false }: ValidateOptions,
   filledKeys: string[] = []
 ): Validators {
   const isUser = !!getUserColumns(adapter, model)
   const kind = [
     patch ? 'patch' : 'insert',
     validateGraph,
+    trustedAssets,
     isUser,
     ...filledKeys
   ].join()
@@ -78,7 +79,7 @@ export function getValidators(
       formats: adapter.formats,
       // The properties of models hold data of other models, by their names:
       types: mapValues(adapter.models, other =>
-        createModelType(adapter, other)
+        createModelType(adapter, other, trustedAssets)
       ),
       context: {
         app: adapter.app,
@@ -117,14 +118,18 @@ export function getValidators(
 
 // Data of models in properties holds its relations, as in graphs. Its issues
 // are reported at their paths within the property, with their codes:
-function createModelType(adapter: DrizzleAdapter, model: Model) {
+function createModelType(
+  adapter: DrizzleAdapter,
+  model: Model,
+  trustedAssets: boolean
+) {
   return z.looseObject({}).transform(async (data, payload) => {
     const issues: Issue[] = []
     const validated = await validateNode(
       adapter,
       model,
       data,
-      { patch: false, graph: true, validateGraph: true },
+      { patch: false, graph: true, validateGraph: true, trustedAssets },
       [],
       issues
     )
@@ -239,7 +244,9 @@ async function validateNode(
     for (const { path: assetPath, file, storage } of assetFiles) {
       const parsedFile = getValueAtDataPath(parsed, assetPath)
       if (parsedFile && typeof parsedFile === 'object' && parsedFile !== file) {
-        AssetFile.convert(parsedFile, storage)
+        AssetFile.convert(parsedFile, storage, {
+          unverifiedImport: file.isUnverifiedImport
+        })
         if (file.data) {
           parsedFile.data = file.data
         }
@@ -287,7 +294,16 @@ async function validateNode(
           )
           // Records that aren't owned are related by their id, not changed:
           if (isChildPatch && !relation.owned) {
-            out.push({ [childModel.idColumn]: item[childModel.idColumn] })
+            const idKey = childModel.idColumn
+            const parsedId = await validateReferenceKey(
+              adapter,
+              childModel,
+              idKey,
+              item[idKey],
+              [...path, name, i],
+              issues
+            )
+            out.push({ [idKey]: parsedId })
             continue
           }
           out.push(
@@ -350,7 +366,15 @@ async function validateNode(
             issues
           )
         } else if (typeof val === 'object' && val[relation.to] != null) {
-          parsed[name] = val
+          const parsedKey = await validateReferenceKey(
+            adapter,
+            relation.model,
+            relation.to,
+            val[relation.to],
+            [...path, name],
+            issues
+          )
+          parsed[name] = { ...val, [relation.to]: parsedKey }
         } else {
           issues.push({
             message: 'must be a reference object',
@@ -410,7 +434,15 @@ async function validateNode(
               })
               continue
             }
-            out.push(item)
+            const parsedKey = await validateReferenceKey(
+              adapter,
+              relation.model,
+              relation.to,
+              item[relation.to],
+              [...path, name, i],
+              issues
+            )
+            out.push({ ...item, [relation.to]: parsedKey })
           }
           parsed[name] = out
         }
@@ -457,15 +489,49 @@ function convertAssetFiles(
     // The adapter checked on setup that the app has the storage:
     const storage = adapter.app.getStorage(model.assets[dataPath].storage)!
     // Foreign URLs still go through signature/allowForeign checks even for
-    // server-side saves, so only trust stored assets whose URL isn't foreign:
+    // server-side saves, so only trust stored assets without a URL or whose
+    // URL belongs to one of the app's storages (including cross-storage copy):
     const isTrusted = (
-      trusted &&
-      (!file.url || file.url === storage.getFileUrl(file))
+      trusted && (
+        !file.url ||
+        Object.values(adapter.app.storages).some(
+          candidate => file.url === candidate.getFileUrl(file)
+        )
+      )
     )
     storage.convertAssetFile(file, { trusted: isTrusted })
     assetFiles.push({ path, file, storage })
   }
   return { columnInput: converted, assetFiles }
+}
+
+async function validateReferenceKey(
+  adapter: DrizzleAdapter,
+  targetModel: Model,
+  key: string,
+  value: unknown,
+  path: PropertyKey[],
+  issues: Issue[]
+) {
+  const { columns } = getValidators(adapter, targetModel, {
+    patch: true,
+    graph: false
+  })
+  const result = await columns.safeParseAsync(
+    { [key]: value },
+    { error: getIssueMessage }
+  )
+  if (!result.success) {
+    for (const issue of result.error.issues) {
+      issues.push({
+        message: issue.message,
+        code: (issue.code === 'custom' && issue.params?.code) || issue.code,
+        path: [...path, ...issue.path]
+      })
+    }
+    return value
+  }
+  return (result.data as Row)[key]
 }
 
 // Objects holding only the referenced key refer to an existing row; objects

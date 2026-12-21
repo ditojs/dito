@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm'
 import { HttpError, type HandlerContext } from '@ditojs/server'
-import { isDate, isNumber } from '@ditojs/utils'
+import { isDate, isNumber, isString } from '@ditojs/utils'
 import { createNotFoundError } from './model.ts'
 import type { Model, Row } from './types.ts'
 
@@ -9,11 +9,19 @@ import type { Model, Row } from './types.ts'
 // record changed since. The version is opaque to clients.
 export const versionHeader = 'Dito-Record-Version'
 
-type Version = number | Date | null
+export type Version = number | Date | string | null
 
 // The versions that saves checked, by their request, as each callback has its
 // own context:
 const checkedVersions = new WeakMap<Request, Version>()
+
+export function createVersionConflictError() {
+  return new HttpError(
+    412,
+    'The record changed since it was loaded. Copy your unsaved changes, ' +
+    'then reload it.'
+  )
+}
 
 // Lock the record until the transaction ends, so that of two saves with the
 // same version only one passes:
@@ -24,13 +32,15 @@ export async function checkVersion(
 ) {
   const version = await readVersion(model, database, id, { lock: true })
   if (req.header(versionHeader) !== formatVersion(version)) {
-    throw new HttpError(
-      412,
-      'The record changed since it was loaded. Copy your unsaved changes, ' +
-      'then reload it.'
-    )
+    throw createVersionConflictError()
   }
   checkedVersions.set(req.raw, version)
+}
+
+export function getCheckedVersion({
+  req
+}: HandlerContext): Version | undefined {
+  return checkedVersions.get(req.raw)
 }
 
 // Checked saves write the next version also when they only change relations.
@@ -40,22 +50,24 @@ export function getNextVersion({ req }: HandlerContext, model: Model): Row {
   const version = checkedVersions.get(req.raw)
   return name && version !== undefined
     ? {
-        [name]: hasIntegerVersion(model) ? Number(version ?? 0) + 1 : new Date()
+        [name]: hasIntegerVersion(model)
+          ? Number(version ?? 0) + 1
+          : nextTimestampVersion(model, version)
       }
     : {}
 }
 
 // The version of a record that changes without a checked one. Integer
 // versions count up in the database, from 0 if they are null:
-export function getChangedVersion(model: Model) {
+export function getChangedVersion(model: Model, previous?: Version) {
   return hasIntegerVersion(model)
     ? sql`coalesce(${model.getColumn(model.versionProperty!)}, 0) + 1`
-    : new Date()
+    : nextTimestampVersion(model, previous)
 }
 
 // The version of a new record, where the database has no default for it:
 export function getInitialVersion(model: Model) {
-  return hasIntegerVersion(model) ? 1 : new Date()
+  return hasIntegerVersion(model) ? 1 : nextTimestampVersion(model)
 }
 
 // Prefer the version that the record holds, as it belongs to the data that goes
@@ -67,7 +79,7 @@ export async function getRecordVersion(
 ) {
   const value = record[model.versionProperty!]
   return formatVersion(
-    value === null || isNumber(value) || isDate(value)
+    value === null || isNumber(value) || isDate(value) || isString(value)
       ? value
       : await readVersion(model, database, record[model.idColumn])
   )
@@ -96,5 +108,25 @@ export function formatVersion(version: Version) {
 
 // Drizzle names the kind of number too, as in 'number int32':
 function hasIntegerVersion(model: Model) {
-  return /^number int/.test(model.getColumn(model.versionProperty!).dataType)
+  return /^(?:number|bigint) int/.test(
+    model.getColumn(model.versionProperty!).dataType
+  )
+}
+
+function nextTimestampVersion(
+  model: Model,
+  previous?: Version
+): Date | string {
+  const prevMs = isDate(previous)
+    ? previous.getTime()
+    : isString(previous)
+      ? Date.parse(previous)
+      : NaN
+  const now = Date.now()
+  const next = new Date(
+    Number.isFinite(prevMs) && now <= prevMs ? prevMs + 1 : now
+  )
+  return model.getColumn(model.versionProperty!).dataType === 'string'
+    ? next.toISOString()
+    : next
 }

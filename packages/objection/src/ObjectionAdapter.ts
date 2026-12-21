@@ -621,14 +621,17 @@ export class ObjectionAdapter<$Models extends Models = Models>
     // Delete the records of each model on its own, so that one failing doesn't
     // stop the others, and throw their errors together:
     const errors: unknown[] = []
+    const assetModel = this.#getAssetModel()
+    let releasedAssets = false
     for (const modelClass of Object.values(this.models)) {
+      if (modelClass === assetModel) releasedAssets = true
       try {
         await modelClass.deleteExpiredRecords()
       } catch (error) {
         errors.push(error)
       }
     }
-    if (this.#getAssetModel()) {
+    if (assetModel && !releasedAssets) {
       try {
         await this.releaseUnusedAssets()
       } catch (error) {
@@ -741,10 +744,16 @@ export class ObjectionAdapter<$Models extends Models = Models>
         Object.entries(filesByKey),
         async ([key, files]) => {
           const asset = await AssetModel.query(transaction).findOne('key', key)
-          if (asset?.storage !== storage.name) {
+          const isUnverifiedImport = files.some(file => file.isUnverifiedImport)
+          if (asset?.storage !== storage.name || isUnverifiedImport) {
             const [file] = files // Pick the first file
             let importedFile: AssetFile
-            if (asset) {
+            if (asset && asset.storage !== storage.name) {
+              if (isUnverifiedImport) {
+                throw new AssetError(
+                  `Invalid asset signature for file '${file.name ?? file.key}'`
+                )
+              }
               // Copy assets of other storages, under a new key since keys are
               // unique across all storages:
               this.app.logger.info(
@@ -795,7 +804,14 @@ export class ObjectionAdapter<$Models extends Models = Models>
                   }...`
                 )
                 if (url.startsWith('file://')) {
-                  data = await fs.readFile(new URL(resolveFileUrl(url)))
+                  const fileUrl = new URL(resolveFileUrl(url))
+                  const { size } = await fs.stat(fileUrl)
+                  checkImportSize(
+                    `Unable to import asset from '${url}'`,
+                    size,
+                    maxBytes
+                  )
+                  data = await fs.readFile(fileUrl)
                   checkImportSize(
                     `Unable to import asset from '${url}'`,
                     data.length,
@@ -805,7 +821,10 @@ export class ObjectionAdapter<$Models extends Models = Models>
                   data = await fetchImport(url, maxBytes)
                 }
               }
-              importedFile = await storage.addFile(file, data, config)
+              const targetFile = asset
+                ? { ...file, key: storage.getUniqueKey(file.name) }
+                : file
+              importedFile = await storage.addFile(targetFile, data, config)
             } else {
               throw new AssetError(
                 `Unable to import asset from foreign source: '${

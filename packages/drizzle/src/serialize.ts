@@ -133,15 +133,19 @@ function formatRow(
     }
   }
 
+  const filePaths = new Set<string>()
   for (const { path, storage: storageName } of plan.assets) {
     // Most rows have no value at the first key of the path:
     if (row[path[0]] == null && !path[0].includes('*')) continue
     const storage = app.getStorage(storageName)
     if (!storage) continue
     const entries = getEntriesAtDataPath(row, path, ignoreMissing)
-    for (const value of Object.values(entries)) {
-      for (const file of isArray(value) ? value : [value]) {
-        if (isAssetFile(file)) {
+    for (const [entryPath, value] of Object.entries(entries)) {
+      const files = isArray(value) ? value : [value]
+      for (const [index, file] of files.entries()) {
+        const filePath = isArray(value) ? `${entryPath}/${index}` : entryPath
+        if (isAssetFile(file) && !filePaths.has(filePath)) {
+          filePaths.add(filePath)
           formatFile(storage, file)
         }
       }
@@ -152,7 +156,9 @@ function formatRow(
     const value = row[name]
     if (isArray(value)) {
       for (const item of value) {
-        formatRow(app, related, item, formatted)
+        if (isPlainObject(item)) {
+          formatRow(app, related, item, formatted)
+        }
       }
     } else if (isPlainObject(value)) {
       formatRow(app, related, value, formatted)
@@ -182,14 +188,14 @@ function serializeValue(
       serializeValue(app, item, visited, formatted)
     }
   } else if (isPlainObject(value)) {
+    if (visited.has(value)) return
+    visited.add(value)
     const model = records.get(value)
     if (model) {
       formatRow(app, model, value, formatted)
-    } else if (!visited.has(value)) {
-      visited.add(value)
-      for (const item of Object.values(value)) {
-        serializeValue(app, item, visited, formatted)
-      }
+    }
+    for (const item of Object.values(value)) {
+      serializeValue(app, item, visited, formatted)
     }
   }
 }

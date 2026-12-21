@@ -1,9 +1,10 @@
-import { eq, inArray, or } from 'drizzle-orm'
-import { isPlainObject } from '@ditojs/utils'
+import { and, eq, inArray, or } from 'drizzle-orm'
+import { equals, isPlainObject } from '@ditojs/utils'
 import { HttpError } from '@ditojs/server'
 import { removedProp } from './delta.ts'
 import type { GraphNode, KeyBinding } from './graphSchedule.ts'
 import { createNotFoundError } from './model.ts'
+import { buildWhere } from './shapes.ts'
 import type { DrizzleDb, Model, ModelRelation, Row } from './types.ts'
 
 export interface PlanContext {
@@ -31,7 +32,7 @@ export interface PlannedLinkChange {
   parentNode: GraphNode
   relation: ModelRelation
   stored: Row[]
-  removedKeys: unknown[]
+  deltaRemovedKeys: unknown[]
   items: PlannedLinkItem[]
 }
 
@@ -60,7 +61,8 @@ export async function planGraph(
   ctx: PlanContext,
   model: Model,
   stored: Row | undefined,
-  body: Row
+  body: Row,
+  forcedValues?: Row
 ): Promise<GraphPlan> {
   const state: PlanState = {
     nodes: [],
@@ -72,7 +74,15 @@ export async function planGraph(
     linkChanges: []
   }
 
-  const rootNode = await planNode(ctx, state, model, stored, body)
+  const rootNode = await planNode(
+    ctx,
+    state,
+    model,
+    stored,
+    body,
+    undefined,
+    forcedValues
+  )
   resolvePendingRefs(state)
   return {
     rootNode,
@@ -90,17 +100,34 @@ async function planNode(
   model: Model,
   stored: Row | undefined,
   body: Row,
-  parentBinding?: KeyBinding
+  parentBinding?: KeyBinding,
+  forcedValues?: Row
 ): Promise<GraphNode> {
-  const staticValues = extractColumnValues(
-    model,
-    body,
-    !ctx.fromClient && !stored
+  const allowId = (
+    !stored &&
+    (!ctx.fromClient || !model.getColumn(model.idColumn).hasDefault)
   )
+  const staticValues = extractColumnValues(model, body, allowId)
+  const lockedKeys = new Set<string>()
+  if (forcedValues) {
+    for (const [key, value] of Object.entries(forcedValues)) {
+      if (stored) {
+        // Reject attempts to move an existing record out of its relation scope
+        // before touching the database (works even without `transacted: true`):
+        if (key in staticValues && !equals(staticValues[key], value)) {
+          throw createNotFoundError(model, stored[model.idColumn])
+        }
+      } else {
+        staticValues[key] = value
+      }
+      lockedKeys.add(key)
+    }
+  }
   const bindings: KeyBinding[] = parentBinding ? [parentBinding] : []
   if (parentBinding) {
     // Structural parent binding wins over any column value in `body`:
     delete staticValues[parentBinding.from]
+    lockedKeys.add(parentBinding.from)
   }
 
   const node: GraphNode = {
@@ -124,6 +151,28 @@ async function planNode(
 
   for (const [name, relation] of Object.entries(model.relations)) {
     if (!(name in body)) continue
+    // Never let nested relation payloads override a structural parent binding
+    // or a controller-enforced parent foreign key:
+    if (relation.hasForeignKey && lockedKeys.has(relation.from)) {
+      if (
+        stored &&
+        forcedValues &&
+        Object.hasOwn(forcedValues, relation.from)
+      ) {
+        const refValue = body[name]
+        const targetKey = isPlainObject(refValue)
+          ? refValue[relation.to]
+          : undefined
+        if (
+          !isPlainObject(refValue) ||
+          typeof refValue['#ref'] === 'string' ||
+          !equals(targetKey, forcedValues[relation.from])
+        ) {
+          throw createNotFoundError(model, stored[model.idColumn])
+        }
+      }
+      continue
+    }
     if (!relation.owned && relation.hasForeignKey) {
       const refValue = body[name]
       if (refValue === null) {
@@ -152,7 +201,7 @@ async function planNode(
           nullable: !model.getColumn(relation.from).notNull
         })
       } else {
-        staticValues[relation.from] = refValue?.[relation.to] ?? null
+        staticValues[relation.from] = refValue[relation.to]
       }
     } else if (relation.owned && relation.hasForeignKey) {
       await planParentFkOwnedOne(ctx, state, node, relation, body[name])
@@ -163,7 +212,7 @@ async function planNode(
         node,
         relation,
         stored?.[name] ?? [],
-        body[name] ?? []
+        body[name]
       )
     } else if (relation.owned && relation.many) {
       await planOwnedMany(
@@ -172,10 +221,10 @@ async function planNode(
         node,
         relation,
         stored?.[name] ?? [],
-        body[name] ?? []
+        body[name]
       )
     } else if (relation.many) {
-      await planRelatedMany(ctx, state, node, relation, body[name] ?? [])
+      await planRelatedMany(ctx, state, node, relation, body[name])
     } else if (relation.owned && !relation.hasForeignKey) {
       await planInverseOwnedOne(
         ctx,
@@ -209,13 +258,17 @@ async function planParentFkOwnedOne(
         stored: storedChild
       })
     }
-  } else if (isPlainObject(incoming)) {
+  } else {
+    const incomingId = incoming[childModel.idColumn]
     const isSameChild = (
       !ctx.insertRelated &&
       storedChild &&
-      incoming[childModel.idColumn] != null &&
-      incoming[childModel.idColumn] === storedChild[childModel.idColumn]
+      incomingId != null &&
+      incomingId === storedChild[childModel.idColumn]
     )
+    if (!ctx.insertRelated && incomingId != null && !isSameChild) {
+      throw createNotFoundError(childModel, incomingId)
+    }
     const childNode = await planNode(
       ctx,
       state,
@@ -263,6 +316,19 @@ async function planOwnedMany(
   const getIds = (rows: Row[]) => new Set(rows.map(row => row[idColumn]))
   const removedIds = getIds(incoming.filter(row => row[removedProp]))
   const savedRows = incoming.filter(row => !row[removedProp])
+  const seenIds = new Set<unknown>()
+  for (const row of savedRows) {
+    const id = row[idColumn]
+    if (id != null) {
+      if (seenIds.has(id)) {
+        throw new HttpError(
+          400,
+          `Duplicate id '${id}' in relation '${relation.name}'.`
+        )
+      }
+      seenIds.add(id)
+    }
+  }
   const savedIds = getIds(savedRows)
   for (const row of stored) {
     const id = row[idColumn]
@@ -303,7 +369,6 @@ async function planRelatedMany(
 
   if (ctx.insertRelated) {
     for (const row of incoming) {
-      if (row[removedProp]) continue
       await planNode(ctx, state, relatedModel, undefined, row, {
         target: parentNode,
         from: to,
@@ -327,12 +392,18 @@ async function planRelatedMany(
         : []
     )
   ]
+  const relationWhere = buildWhere(relatedModel, relation.where)
   const stored: Row[] =
     conditions.length > 0
       ? await ctx.tx
           .select()
           .from(relatedModel.table)
-          .where(conditions.length === 1 ? conditions[0] : or(...conditions))
+          .where(
+            and(
+              conditions.length === 1 ? conditions[0] : or(...conditions),
+              relationWhere
+            )
+          )
       : []
 
   const storedById = new Map(stored.map(row => [row[idColumn], row]))
@@ -405,12 +476,16 @@ async function planInverseOwnedOne(
     }
     return
   }
+  const incomingId = incoming[childModel.idColumn]
   const isSame = (
     !ctx.insertRelated &&
     storedChild &&
-    incoming[childModel.idColumn] != null &&
-    incoming[childModel.idColumn] === storedChild[childModel.idColumn]
+    incomingId != null &&
+    incomingId === storedChild[childModel.idColumn]
   )
+  if (!ctx.insertRelated && incomingId != null && !isSame) {
+    throw createNotFoundError(childModel, incomingId)
+  }
   if (!isSame && storedChild) {
     state.deletedRows.push({ model: childModel, stored: storedChild })
   }
@@ -438,10 +513,9 @@ async function planLinks(
   stored: Row[],
   incoming: Row[]
 ) {
-  const { to, extras } = relation.through!
+  const { extras } = relation.through!
   const activeItems = incoming.filter(item => !item[removedProp])
   const items: PlannedLinkItem[] = []
-  const keptTargetKeys = new Set<unknown>()
 
   for (const item of activeItems) {
     const extraValues = Object.fromEntries(
@@ -454,9 +528,7 @@ async function planLinks(
         Object.entries(item).filter(([key]) => !extras.includes(key))
       )
       if (isBareReference(targetData, relation.to)) {
-        const key = targetData[relation.to]
-        keptTargetKeys.add(key)
-        items.push({ targetKey: key, extras: extraValues })
+        items.push({ targetKey: targetData[relation.to], extras: extraValues })
       } else {
         const targetNode = await planNode(
           ctx,
@@ -468,23 +540,19 @@ async function planLinks(
         items.push({ targetNode, extras: extraValues })
       }
     } else {
-      const key = item[relation.to]
-      keptTargetKeys.add(key)
-      items.push({ targetKey: key, extras: extraValues })
+      items.push({ targetKey: item[relation.to], extras: extraValues })
     }
   }
 
-  const removedKeys = ctx.delta
+  const deltaRemovedKeys = ctx.delta
     ? incoming.filter(item => item[removedProp]).map(item => item[relation.to])
-    : stored
-        .filter(link => !keptTargetKeys.has(link[to]))
-        .map(link => link[to])
+    : []
 
   state.linkChanges.push({
     parentNode,
     relation,
     stored,
-    removedKeys,
+    deltaRemovedKeys,
     items
   })
 }

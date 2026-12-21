@@ -38,6 +38,30 @@ export function getUsernameProperty(model: typeof Model): string {
     model.definition.options.usernameProperty
   )
 }
+// The credential models of each user model, per adapter:
+const credentialModels = new WeakMap<
+  ObjectionAdapter,
+  WeakMap<typeof Model, typeof Model>
+>()
+
+export function getCredentialClass(
+  adapter: ObjectionAdapter | undefined,
+  userClass: UserModelClass
+): typeof Model | null {
+  if (userClass.credentialClass) return userClass.credentialClass
+  const configured = adapter && credentialModels.get(adapter)?.get(userClass)
+  if (configured) return configured
+  // Fall back to auto-discovering a single CredentialMixin model registered on
+  // the adapter when deleting users without `createUsers()`:
+  if (adapter) {
+    const matches = Object.values(adapter.models).filter(model =>
+      hasMixin(model, CredentialMixin)
+    )
+    if (matches.length === 1) return matches[0]
+  }
+  return null
+}
+
 type CredentialRecord = InstanceType<typeof CredentialModel> & Credential
 
 // Store sessions with a model that uses `SessionMixin`:
@@ -148,6 +172,10 @@ export function createUserSource(
 
     getUsername: user => user[usernameProperty as keyof UserRecord] as string,
 
+    getHash: user => user.hash,
+
+    getLastLogin: user => user.lastLogin,
+
     verifyPassword: (user, password) =>
       user.$verifyPassword(password as string),
 
@@ -184,8 +212,10 @@ export function createCredentials(
       'with `CredentialMixin`.'
     )
   }
-  // Deleted users delete their credentials through it:
-  userClass.credentialClass = credentialModel
+  // Deleted users delete their credentials through this per-adapter mapping:
+  const modelsByUserClass = credentialModels.get(adapter) ?? new WeakMap()
+  credentialModels.set(adapter, modelsByUserClass)
+  modelsByUserClass.set(userClass, credentialModel)
   const createQuery = (transaction?: Knex.Transaction) =>
     credentialModel.query(transaction) as QueryBuilder<CredentialRecord>
   const findByUser = (

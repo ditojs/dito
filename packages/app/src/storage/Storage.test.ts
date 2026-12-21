@@ -320,13 +320,28 @@ describe('Storage: public files', () => {
       url: 'https://cdn.example.com/',
       allowedImports: ['https://example.com/**']
     })
-    const unsigned = { key: 'cover', url: 'https://example.com/a.png' }
+    const unsigned: Record<string, any> = {
+      key: storage.getUniqueKey('a.png'),
+      url: 'https://example.com/a.png'
+    }
     storage.convertAssetFile(unsigned, { trusted: false })
     expect(unsigned.url).toBe('https://example.com/a.png')
-    const signed = { key: 'other', url: 'https://example.com/b.png' }
+    expect((unsigned as AssetFile).isUnverifiedImport).toBe(true)
+    expect(Object.keys(unsigned)).not.toContain('isUnverifiedImport')
+    const signed: Record<string, any> = {
+      key: 'other',
+      url: 'https://example.com/b.png'
+    }
     storage.signAssetFile(signed)
     storage.convertAssetFile(signed, { trusted: false })
     expect(signed.url).toBe('https://example.com/b.png')
+    expect((signed as AssetFile).isUnverifiedImport).toBe(false)
+    const trusted: Record<string, any> = {
+      key: 'cover',
+      url: 'https://example.com/a.png'
+    }
+    storage.convertAssetFile(trusted, { trusted: true })
+    expect((trusted as AssetFile).isUnverifiedImport).toBe(false)
   })
 })
 

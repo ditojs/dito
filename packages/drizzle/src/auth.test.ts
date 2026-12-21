@@ -298,7 +298,11 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
 
   it('defaults session and credentials to Session and Credential, lets explicit models win, and throws when missing', async () => {
     // Missing defaults throw with a hint (local model keeps AdminUser intact):
-    const BareUser = defineModel({ schema, table: 'usersTable' })
+    const BareUser = defineModel({
+      schema,
+      table: 'usersTable',
+      properties: { hash: { hidden: true } }
+    })
     const bareAdapter = createDrizzleAdapter(
       new Application({ config: { log: false } }),
       {
@@ -986,7 +990,11 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
 
 describe('Drizzle models of users without createUsers()', () => {
   // A model of users that no `createUsers()` ever sees:
-  const Member = defineModel({ schema, table: 'usersTable' })
+  const Member = defineModel({
+    schema,
+    table: 'usersTable',
+    properties: { hash: { hidden: true } }
+  })
 
   let client: PGlite
   let adapter: DrizzleAdapter
@@ -1083,7 +1091,11 @@ describe('confirmed access to the users of model controllers', () => {
       hash: { hidden: true }
     }
   })
-  const Reviewer = defineModel({ schema, table: 'reviewersTable' })
+  const Reviewer = defineModel({
+    schema,
+    table: 'reviewersTable',
+    properties: { hash: { hidden: true } }
+  })
   const Session = defineModel({ schema, table: 'sessionsTable' })
   const Desk = defineModel({
     schema,
@@ -1793,6 +1805,100 @@ describe('confirmed access to the users of model controllers', () => {
         expect(verified?.username).toBe('zoe')
       } finally {
         await customClient.close()
+      }
+    })
+
+    it('validates user columns and hidden hash, guards findByUsername(), and clones wrapped user toJSON()', async () => {
+      const dupUsersTable = pgTable('dup_users', {
+        id: serial('id').primaryKey(),
+        email: text('email').notNull(),
+        passwordHash: text('password_hash'),
+        signedInAt: timestamp('signed_in_at', { withTimezone: true }),
+        meta: text('meta')
+      })
+      const dupClient = await PGlite.create()
+      await dupClient.exec(`
+        CREATE TABLE dup_users (
+          id SERIAL PRIMARY KEY,
+          email TEXT NOT NULL,
+          password_hash TEXT,
+          signed_in_at TIMESTAMPTZ,
+          meta TEXT
+        );
+      `)
+      try {
+        const dupSchema = { dupUsersTable }
+        const UnhiddenUser = defineModel({
+          schema: dupSchema,
+          table: 'dupUsersTable'
+        })
+        const ValidUser = defineModel({
+          schema: dupSchema,
+          table: 'dupUsersTable',
+          properties: { passwordHash: { hidden: true } }
+        })
+        const dupApp = new Application({ config: { log: false } })
+        await dupApp.setup()
+        const dupAdapter = createDrizzleAdapter(dupApp, {
+          models: { UnhiddenUser, ValidUser },
+          createDatabase: relations => drizzle({ client: dupClient, relations })
+        })
+        // Missing columns throw:
+        expect(() =>
+          dupAdapter.createUserSource(ValidUser, undefined, {
+            usernameColumn: 'missing',
+            hashColumn: 'passwordHash',
+            lastLoginColumn: 'signedInAt'
+          })
+        ).toThrow(`Unknown column 'missing' on user model 'ValidUser'.`)
+        expect(() =>
+          dupAdapter.createUserSource(ValidUser, undefined, {
+            usernameColumn: 'email',
+            hashColumn: 'missingHash',
+            lastLoginColumn: 'signedInAt'
+          })
+        ).toThrow(`Unknown column 'missingHash' on user model 'ValidUser'.`)
+        expect(() =>
+          dupAdapter.createUserSource(ValidUser, undefined, {
+            usernameColumn: 'email',
+            hashColumn: 'passwordHash',
+            lastLoginColumn: 'missingLogin'
+          })
+        ).toThrow(`Unknown column 'missingLogin' on user model 'ValidUser'.`)
+        // Unhidden hash column throws:
+        expect(() =>
+          dupAdapter.createUserSource(UnhiddenUser, undefined, {
+            usernameColumn: 'email',
+            hashColumn: 'passwordHash',
+            lastLoginColumn: 'signedInAt'
+          })
+        ).toThrow(
+          "Unable to use 'passwordHash' of 'UnhiddenUser' without `hidden`."
+        )
+
+        const source = dupAdapter.createUserSource(ValidUser, undefined, {
+          usernameColumn: 'email',
+          hashColumn: 'passwordHash',
+          lastLoginColumn: 'signedInAt'
+        })
+        await dupAdapter.db.insert(dupUsersTable).values([
+          { email: 'dup@example.com', passwordHash: 'h1', meta: 'first' },
+          { email: 'dup@example.com', passwordHash: 'h2', meta: 'second' }
+        ])
+        // Non-string username returns null without querying:
+        expect(await source.findByUsername({ eq: 'dup@example.com' } as any))
+          .toBeNull()
+        // Duplicate usernames resolve cleanly to the first row:
+        const found = await source.findByUsername('dup@example.com')
+        expect(found).toMatchObject({ email: 'dup@example.com', meta: 'first' })
+        expect(source.getHash(found!)).toBe('h1')
+        expect(source.getLastLogin(found!)).toBeNull()
+        // toJSON() strips hidden hash without mutating the live wrapped row:
+        const json = (found as any).toJSON()
+        expect(json).not.toHaveProperty('passwordHash')
+        expect(source.getHash(found!)).toBe('h1')
+      } finally {
+        await dupClient.close()
       }
     })
   })

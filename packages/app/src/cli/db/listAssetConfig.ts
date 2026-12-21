@@ -15,7 +15,10 @@ export async function listAssetConfig(app: Application, ...args: string[]) {
         normalizeDbNames: true
       })
       for (const [table, columns] of Object.entries(config)) {
-        merged[table] = { ...merged[table], ...columns }
+        merged[table] ??= {}
+        for (const [column, paths] of Object.entries(columns)) {
+          merged[table][column] = { ...merged[table][column], ...paths }
+        }
       }
     }
   } else {
@@ -49,7 +52,10 @@ export async function listAssetConfig(app: Application, ...args: string[]) {
         normalizeDbNames: true
       })
       for (const [table, columns] of Object.entries(config)) {
-        merged[table] = { ...merged[table], ...columns }
+        merged[table] ??= {}
+        for (const [column, paths] of Object.entries(columns)) {
+          merged[table][column] = { ...merged[table][column], ...paths }
+        }
       }
     }
   }

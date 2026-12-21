@@ -58,6 +58,7 @@ import { defineUploads, type UploadDefinition } from './uploads.ts'
 import {
   checkVersion,
   formatVersion,
+  getCheckedVersion,
   getNextVersion,
   getRecordVersion,
   readVersion,
@@ -99,7 +100,7 @@ export interface ModelVariables {
   // In record actions: loads the record through the `find` of the controller
   // and the given one, or responds with 404. Each call reads it again, so that
   // actions can respond with what they changed.
-  fetchRecord: (extra?: Find) => Promise<any>
+  fetchRecord: (extra?: Find | { find?: Find }) => Promise<any>
 }
 
 // In relations, also the id of the parent, converted to the type of its
@@ -137,7 +138,7 @@ export type ParentVariables = RelationVariables<{ parentKey: unknown }>
 export interface RelationOptions {
   middleware: Middleware<ParentVariables>
   // The records of the parent, with the extra columns of their link table:
-  getScope: (context: RequestContext) => RecordScope
+  getScope: (context: RequestContext) => RecordScope | Promise<RecordScope>
   // The values that tie new records to the parent, in relations that own
   // their records:
   getValues?: (context: RequestContext) => Row
@@ -182,7 +183,9 @@ export function createModelController(
   const uploadMixin = createModelUploads(model, uploads)
 
   const keys = getLayers(layer).flatMap(({ actions = {} }) =>
-    Object.keys(actions)
+    Object.entries(actions).flatMap(([key, action]) =>
+      action !== undefined ? [key] : []
+    )
   )
   if (keys.includes(recordVersionKey)) {
     throw new Error(`Invalid action: '${recordVersionKey}' is reserved.`)
@@ -206,7 +209,8 @@ export function createModelController(
         id,
         [],
         shape,
-        getScope(context)
+        await getScope(context),
+        context
       )
       if (!found) throw createNotFoundError(model, id)
     }
@@ -215,11 +219,15 @@ export function createModelController(
   const fetchRecord = async (
     context: RequestContext,
     id: any,
-    extra?: Find
+    extra?: Find | { find?: Find }
   ) => {
+    const extraFind =
+      isPlainObject(extra) && 'find' in extra
+        ? (extra as { find?: Find }).find
+        : (extra as Find | undefined)
     const shape = mergeShapes(
       resolveFind(model, find, context),
-      resolveFind(model, extra, context)
+      resolveFind(model, extraFind, context)
     )
     const row = await findById(
       context.database,
@@ -227,7 +235,7 @@ export function createModelController(
       id,
       shape,
       context,
-      getScope(context)
+      await getScope(context)
     )
     if (!row) throw createNotFoundError(model, id)
     return row
@@ -242,7 +250,7 @@ export function createModelController(
       resolveFind(model, find, context),
       resolveFind(model, list.find, context)
     )
-    const scope = getScope(context)
+    const scope = await getScope(context)
     const { filterValues, orderBy, range } = parseListParams(
       context,
       model,
@@ -290,13 +298,10 @@ export function createModelController(
         checkBodyObject(data)
         const id = relation?.relate
           ? await relation.relate(context, data)
-          : await insertRecord(
-              model.adapter,
-              database,
-              model,
-              { ...data, ...relation?.getValues?.(context) },
-              { graph }
-            )
+          : await insertRecord(model.adapter, database, model, data, {
+              graph,
+              forcedValues: relation?.getValues?.(context)
+            })
         const record = await fetchRecord(context, id)
         const urlPath = new URL(req.url).pathname.replace(/\/$/, '')
         status(201)
@@ -313,7 +318,9 @@ export function createModelController(
         await patchRecord(model.adapter, database, model, id, rest, {
           graph,
           delta,
-          nextVersion: getNextVersion(context, model)
+          forcedValues: relation?.getValues?.(context),
+          nextVersion: getNextVersion(context, model),
+          checkedVersion: getCheckedVersion(context)
         })
         return fetchRecord(context, id)
       },
@@ -540,10 +547,16 @@ export function resolveRecordId(
 // to `null` where it isn't one.
 export function parseId(model: AnyModel, raw: string | number) {
   const text = String(raw)
+  const { dataType } = model.getColumn(model.idColumn)
   // Drizzle names the kind of number too, as in 'number int32':
-  if (/^number\b/.test(model.getColumn(model.idColumn).dataType)) {
+  if (/^number\b/.test(dataType)) {
+    if (!/^-?\d+$/.test(text)) return null
     const id = Number(text)
-    return text.trim() === '' || !Number.isSafeInteger(id) ? null : id
+    if (!Number.isSafeInteger(id)) return null
+    if (dataType === 'number int32' && (id < -2147483648 || id > 2147483647)) {
+      return null
+    }
+    return id
   }
   return text
 }
@@ -574,7 +587,7 @@ function parseListParams(
 
   const filterValues: string[] = []
   for (const key of ['filter', 'filter[]']) {
-    if (key in params) {
+    if (Object.hasOwn(params, key)) {
       filterValues.push(...asArray(params[key]))
       delete params[key]
     }
@@ -599,22 +612,26 @@ function parseListParams(
       range = [start, end]
     } else if (name === 'order') {
       if (!value) continue
-      orderBy = {}
+      orderBy = Object.create(null)
       for (const entry of asArray(value)) {
-        const [prop, dir = 'asc', nulls] = String(entry).trim().split(/\s+/)
+        const parts = String(entry).trim().split(/\s+/)
+        const [prop, dir = 'asc', nulls] = parts
         if (!['asc', 'desc'].includes(dir)) {
           throw new HttpError(400, `Invalid order direction: '${dir}'.`)
         }
-        if (nulls && !['first', 'last'].includes(nulls)) {
-          throw new HttpError(400, `Invalid nulls order: '${nulls}'.`)
+        if ((nulls && !['first', 'last'].includes(nulls)) || parts.length > 3) {
+          throw new HttpError(
+            400,
+            `Invalid nulls order: '${parts.slice(2).join(' ')}'.`
+          )
         }
         if (
-          !(prop in extraColumns) &&
-          (!(prop in model.columns) || model.hidden.includes(prop))
+          !Object.hasOwn(extraColumns, prop) &&
+          (!Object.hasOwn(model.columns, prop) || model.hidden.includes(prop))
         ) {
           throw new HttpError(400, `Invalid order property: '${prop}'.`)
         }
-        orderBy[prop] = (nulls ? `${dir} ${nulls}` : dir) as OrderDirection
+        orderBy![prop] = (nulls ? `${dir} ${nulls}` : dir) as OrderDirection
       }
     } else {
       throw new HttpError(400, `Query parameter '${key}' is not allowed.`)

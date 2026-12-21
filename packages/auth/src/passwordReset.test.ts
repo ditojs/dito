@@ -2,6 +2,7 @@ import type { Mock } from 'vitest'
 import { Context } from 'hono'
 import { createRequestContext } from '@ditojs/server/internal'
 import { createPasswordReset } from './passwordReset.ts'
+import type { UserSource } from './users.ts'
 import {
   createSource,
   createStore,
@@ -291,5 +292,44 @@ describe('passwordReset()', () => {
         send
       }).findUser(token)
     ).toBe(null)
+  })
+
+  it('uses getHash() and getLastLogin() for custom user columns', async () => {
+    const customUser = {
+      id: 7,
+      email: 'zoe@example.com',
+      passwordHash: 'hash-1',
+      signedInAt: new Date('2026-01-01T00:00:00Z')
+    }
+    const customSource: UserSource<any> = {
+      name: 'Member',
+      findById: async id => (id === '7' ? customUser : null),
+      findByUsername: async username =>
+        username === customUser.email ? customUser : null,
+      getUsername: user => user.email,
+      getHash: user => user.passwordHash,
+      getLastLogin: user => user.signedInAt,
+      verifyPassword: async () => false,
+      setPassword: async () => {},
+      setLastLogin: async () => {}
+    }
+    const feature = createPasswordReset({
+      secrets,
+      source: customSource,
+      confirmUrl: '{token}',
+      send
+    })
+    feature.sendLink(createContext(), customUser)
+    const token = send.mock.calls[0]![0].url
+    expect(await feature.findUser(token)).toBe(customUser)
+
+    // Changing the custom hash column invalidates the token:
+    customUser.passwordHash = 'hash-2'
+    expect(await feature.findUser(token)).toBe(null)
+
+    // Restoring hash and advancing custom lastLogin also invalidates it:
+    customUser.passwordHash = 'hash-1'
+    customUser.signedInAt = new Date('2026-01-02T00:00:00Z')
+    expect(await feature.findUser(token)).toBe(null)
   })
 })

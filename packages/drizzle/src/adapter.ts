@@ -140,7 +140,7 @@ export function createDrizzleAdapter<
     transact: async (c, fn) => {
       const previous = c.var.database
       try {
-        return await db.transaction(async (tx: DrizzleDb) => {
+        return await (previous ?? db).transaction(async (tx: DrizzleDb) => {
           c.set('database', tx)
           return fn()
         })
@@ -152,12 +152,14 @@ export function createDrizzleAdapter<
     // The server answers all other errors, such as the `ResponseError`s of
     // `@ditojs/app`, by their status:
     toHttpError: ({ error }) => {
+      if (!error) return undefined
       // Drizzle wraps the errors of the driver, which hold their code:
       const { code, message } = ((error as any)?.cause ?? error) as {
         code?: string
         message?: string
       }
-      const [status, type] = (code && databaseErrors[code]) || []
+      const [status, type] =
+        code && Object.hasOwn(databaseErrors, code) ? databaseErrors[code] : []
       // Postgres' message, as Objection sends it, names the constraint but
       // not the stored values of the conflict, unlike its `detail`:
       return status
@@ -240,7 +242,10 @@ function createAssetsStore(table: PgTable): AssetsStore {
 
     async incrementCounts(tx, files) {
       const now = new Date()
-      for (const [key, entries] of Object.entries(groupBy(files, 'key'))) {
+      const entriesByKey = Object.entries(groupBy(files, 'key')).sort(
+        ([a], [b]) => (a < b ? -1 : 1)
+      )
+      for (const [key, entries] of entriesByKey) {
         const updated: { key: string }[] = await tx
           .update(table)
           .set({
@@ -261,7 +266,10 @@ function createAssetsStore(table: PgTable): AssetsStore {
 
     async decrementCounts(tx, keys) {
       const now = new Date()
-      for (const [key, entries] of Object.entries(groupBy(keys, key => key))) {
+      const entriesByKey = Object.entries(groupBy(keys, key => key)).sort(
+        ([a], [b]) => (a < b ? -1 : 1)
+      )
+      for (const [key, entries] of entriesByKey) {
         await tx
           .update(table)
           .set({
@@ -288,5 +296,9 @@ const databaseErrors: Record<string, [number, string]> = {
   '23503': [409, 'ForeignKeyViolationError'],
   '23502': [400, 'NotNullViolationError'],
   '23514': [400, 'CheckViolationError'],
-  '22P02': [400, 'DataError']
+  '22P02': [400, 'DataError'],
+  '22001': [400, 'DataError'],
+  '22003': [400, 'DataError'],
+  '22007': [400, 'DataError'],
+  '22008': [400, 'DataError']
 }

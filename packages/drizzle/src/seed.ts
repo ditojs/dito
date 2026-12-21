@@ -10,6 +10,9 @@ export async function seedModel(
   modelName: string,
   data: unknown
 ): Promise<unknown[]> {
+  if (!Object.hasOwn(adapter.models, modelName)) {
+    throw new Error(`Unknown model: '${modelName}'.`)
+  }
   const model = adapter.models[modelName]
   // Truncate and seed inserts share one transaction so a failed seed leaves
   // the existing data intact instead of an empty table.
@@ -58,14 +61,17 @@ function collectSeededModels(
 // subsequent auto-generated inserts do not collide:
 async function syncSequence(transaction: DrizzleDb, model: AnyModel) {
   const idColumn = model.getColumn(model.idColumn)
-  if (!/^number int/.test(idColumn.dataType)) return
+  if (!/^(?:number|bigint) int/.test(idColumn.dataType)) return
   const { name, schema } = getTableConfig(model.table)
-  const qualifiedTable = schema ? `"${schema}"."${name}"` : `"${name}"`
+  const quote = (ident: string) => `"${ident.replaceAll('"', '""')}"`
+  const qualifiedTable = schema
+    ? `${quote(schema)}.${quote(name)}`
+    : quote(name)
   await transaction.execute(sql`
     SELECT setval(
       pg_get_serial_sequence(${qualifiedTable}, ${idColumn.name}),
-      COALESCE((SELECT MAX(${idColumn}) FROM ${model.table}), 1),
-      (SELECT COUNT(*) > 0 FROM ${model.table})
+      GREATEST(COALESCE((SELECT MAX(${idColumn}) FROM ${model.table}), 1), 1),
+      COALESCE((SELECT MAX(${idColumn}) >= 1 FROM ${model.table}), false)
     )
     WHERE pg_get_serial_sequence(${qualifiedTable}, ${
       idColumn.name

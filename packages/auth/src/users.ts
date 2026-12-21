@@ -18,6 +18,8 @@ export interface UserSource<U extends AuthUser = AuthUser> {
   findById(id: string): Promise<U | null>
   findByUsername(username: string): Promise<U | null>
   getUsername(user: U): string
+  getHash(user: U): string | null | undefined
+  getLastLogin(user: U): Date | string | null | undefined
   // Compares passwords also for users without one, so that the response time
   // doesn't tell them apart.
   verifyPassword(user: U, password: unknown): Promise<boolean>

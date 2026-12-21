@@ -86,10 +86,14 @@ export async function parseRequestFilters(
   const result: Where[] = []
   const issues: ValidationIssue[] = []
   for (const raw of values) {
-    const [, not, name, json] = raw.match(/^(!?)(\w+):(.*)$/s) ?? []
+    const match = raw.match(/^(!?)([^:]+):(.*)$/s)
+    if (!match) {
+      throw new HttpError(400, { message: `Invalid filter: '${raw}'.` })
+    }
+    const [, not, name, json] = match
     let args: unknown[] | null
     try {
-      args = JSON.parse(`[${json ?? ''}]`)
+      args = JSON.parse(`[${json}]`)
     } catch {
       args = null
     }
@@ -105,9 +109,12 @@ export async function parseRequestFilters(
         ? {
             schema: filter,
             // Arrays find the records with any of their values:
-            where: ({ value, name }: any) => ({
-              [name]: isArray(value) ? { in: value } : value
-            })
+            where: ({ value, name }: any) =>
+              value === undefined
+                ? undefined
+                : value === null
+                  ? { [name]: { isNull: true } }
+                  : { [name]: isArray(value) ? { in: value } : { eq: value } }
           }
         : filter
     const strings = args.flat().map(arg => (arg === null ? '' : `${arg}`))

@@ -3,6 +3,13 @@ export {
   type DrizzleAdapter,
   type DrizzleAdapterOptions
 } from './adapter.ts'
+export type {
+  AssetMaintenance,
+  AssetOptions,
+  AssetReference,
+  OrphanedFile
+} from './assets.ts'
+export type { ExpiredRecordsCleanup } from './expiry.ts'
 export { defineModel } from './model.ts'
 export {
   deleteRecord,
@@ -29,12 +36,25 @@ export {
   type Filter,
   type FilterWhere
 } from './filters.ts'
+export type { ModelsRelations } from './relations.ts'
 export type {
+  AssetFieldConfig,
+  ColumnRule,
+  DrizzleDb,
   Find,
   HookContext,
   Model,
+  ModelDefinition,
+  ModelHooks,
+  ModelShape,
   ModelShapes,
+  ModelValidate,
+  Operand,
+  OrderDirection,
+  PropertyDefinition,
+  Row,
   Shape,
   ValidateContext,
-  Where
+  Where,
+  WhereOperators
 } from './types.ts'

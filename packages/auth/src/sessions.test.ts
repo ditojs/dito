@@ -8,6 +8,7 @@ import {
   getSession
 } from './sessions.ts'
 import { defineUserActions } from './userActions.ts'
+import type { UserSource } from './users.ts'
 import {
   createCredentials,
   createSource,
@@ -465,6 +466,62 @@ describe('sessions', () => {
       roles: ['admin'],
       lastLogin: expect.any(String)
     })
+  })
+
+  it('reads password hashes via getHash() for custom hash columns', async () => {
+    const customUser = {
+      id: 42,
+      email: 'zoe@example.com',
+      passwordHash: await bcrypt.hash('open sesame', 4),
+      signedInAt: null as Date | null
+    }
+    const customSource: UserSource<any> = {
+      name: 'Member',
+      findById: async id => (id === '42' ? customUser : null),
+      findByUsername: async username =>
+        username === customUser.email ? customUser : null,
+      getUsername: user => user.email,
+      getHash: user => user.passwordHash,
+      getLastLogin: user => user.signedInAt,
+      verifyPassword: async (user, password) => (
+        typeof password === 'string' &&
+        Boolean(user.passwordHash) &&
+        bcrypt.compare(password, user.passwordHash)
+      ),
+      setPassword: async (user, password) => {
+        user.passwordHash = await bcrypt.hash(password, 4)
+      },
+      setLastLogin: async (user, lastLogin) => {
+        user.signedInAt = lastLogin
+      }
+    }
+    const { api } = setup({ store, source: customSource as any })
+    const client1 = createClient(api.fetch)
+    const client2 = createClient(api.fetch)
+    expect(
+      (
+        await client1.post('/admins/login', {
+          username: 'zoe@example.com',
+          password: 'open sesame'
+        })
+      ).status
+    ).toBe(200)
+    expect(
+      (
+        await client2.post('/admins/login', {
+          username: 'zoe@example.com',
+          password: 'open sesame'
+        })
+      ).status
+    ).toBe(200)
+    expect(customUser.signedInAt).toBeInstanceOf(Date)
+    // Changing password refreshes client1's fingerprint and logs out client2:
+    expect(
+      (await client1.post('/admins/password', { password: 'new secret' }))
+        .status
+    ).toBe(204)
+    expect((await client1.get('/admins/self')).status).toBe(200)
+    expect((await client2.get('/admins/self')).status).toBe(204)
   })
 
   it.for([

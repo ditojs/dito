@@ -926,10 +926,12 @@ describe('foreign assets', () => {
         // already-imported asset instead of re-reading the foreign source:
         await fs.rm(sourcePath)
 
+        const signedReuse = { ...(first.privateFile as AssetFile) }
+        vault.signAssetFile(signedReuse)
         const secondId = await adapter.db.transaction(tx =>
           insertRecord(adapter, tx, Book, {
             title: 'Vault 2',
-            privateFile: incoming
+            privateFile: signedReuse
           })
         )
         const [second] = await adapter.db
@@ -1042,6 +1044,152 @@ describe('foreign assets', () => {
           `Unable to reference released asset: 'released.txt' ('${key}')`
         )
         expect(await adapter.db.select().from(booksTable)).toEqual([])
+      } finally {
+        await harness.cleanup()
+      }
+    })
+
+    it('blocks unsigned allowedImports client payloads from exfiltrating another storage or reusing same-storage keys', async () => {
+      const harness = await createHarness(sharedClient)
+      try {
+        const { adapter, source, target, hono, allowedDir } = harness
+        // 1. Cross-storage exfiltration attempt: existing private source key +
+        // unsigned allowedImports URL sent by a client must be rejected!
+        const { stored: privateAsset } = await seedSourceFile(
+          harness,
+          'secret.txt',
+          'top-secret-bytes'
+        )
+        const decoyPath = path.join(allowedDir, 'decoy.txt')
+        await fs.writeFile(decoyPath, 'public-decoy')
+        const decoyUrl = pathToFileURL(decoyPath).href
+
+        const exfilRes = await hono.request('/books', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: 'Exfil Attempt',
+            cover: {
+              key: privateAsset.key,
+              name: 'secret.txt',
+              type: 'text/plain',
+              size: 16,
+              url: decoyUrl
+            }
+          })
+        })
+        expect(exfilRes.status).toBe(400)
+        expect((await exfilRes.json()).message).toMatch(
+          /Invalid asset signature/
+        )
+        expect(await target.listKeys()).toEqual([])
+        expect(await source.readFile(privateAsset)).toEqual(
+          Buffer.from('top-secret-bytes')
+        )
+
+        // 2. Same-storage key collision with unsigned allowedImports URL:
+        // must import fresh bytes from `url` under a new unique key instead of
+        // re-signing/reusing the existing target asset!
+        const existingTargetKey = target.getUniqueKey('existing.txt')
+        const existingTarget = await target.addFile(
+          {
+            key: existingTargetKey,
+            name: 'existing.txt',
+            type: 'text/plain',
+            size: 13
+          },
+          'original-data'
+        )
+        await adapter.assets!.createAssets(
+          adapter.db,
+          'target',
+          [existingTarget],
+          1
+        )
+        const reuseRes = await hono.request('/books', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: 'Same-Storage Collision',
+            cover: {
+              key: existingTargetKey,
+              name: 'decoy.txt',
+              type: 'text/plain',
+              size: 12,
+              url: decoyUrl
+            }
+          })
+        })
+        expect(reuseRes.status).toBe(201)
+        const savedBook = await reuseRes.json()
+        expect(savedBook.cover.key).not.toBe(existingTargetKey)
+        expect(await target.readFile(savedBook.cover)).toEqual(
+          Buffer.from('public-decoy')
+        )
+        // Original asset remains untouched with count 1:
+        expect(await adapter.assets!.getCount(adapter.db, existingTargetKey))
+          .toBe(1)
+
+        // 3. Server-side (`fromClient: false`) cross-storage copy of an
+        // unsigned loaded asset still works:
+        const serverBookId = await adapter.db.transaction(tx =>
+          insertRecord(
+            adapter,
+            tx,
+            Book,
+            {
+              title: 'Trusted Server Copy',
+              cover: { ...privateAsset }
+            },
+            { fromClient: false }
+          )
+        )
+        const [serverBook] = await adapter.db
+          .select()
+          .from(booksTable)
+          .where(eq(booksTable.id, serverBookId))
+        const serverCover = serverBook.cover as AssetFile
+        expect(serverCover.key).not.toBe(privateAsset.key)
+        expect(await target.readFile(serverCover)).toEqual(
+          Buffer.from('top-secret-bytes')
+        )
+      } finally {
+        await harness.cleanup()
+      }
+    })
+
+    it('does not invoke onImported when createAssets() fails after writing to storage', async () => {
+      const harness = await createHarness(sharedClient)
+      try {
+        const { adapter, target, allowedDir } = harness
+        const filePath = path.join(allowedDir, 'race.txt')
+        await fs.writeFile(filePath, 'race-bytes')
+        const onImported = vi.fn()
+        const createSpy = vi
+          .spyOn(adapter.assets!, 'createAssets')
+          .mockRejectedValueOnce(new Error('duplicate key 23505'))
+        try {
+          const { addForeignAssets } = await import('./assets.ts')
+          await expect(
+            addForeignAssets(
+              adapter,
+              target,
+              [
+                {
+                  key: target.getUniqueKey('race.txt'),
+                  name: 'race.txt',
+                  url: pathToFileURL(filePath).href
+                } as AssetFile
+              ],
+              adapter.db,
+              undefined,
+              onImported
+            )
+          ).rejects.toThrow('duplicate key 23505')
+          expect(onImported).not.toHaveBeenCalled()
+        } finally {
+          createSpy.mockRestore()
+        }
       } finally {
         await harness.cleanup()
       }

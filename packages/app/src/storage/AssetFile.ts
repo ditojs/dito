@@ -31,6 +31,7 @@ export type AssetFileObject = {
 
 const SYMBOL_STORAGE = Symbol('storage')
 const SYMBOL_DATA = Symbol('data')
+const SYMBOL_UNVERIFIED_IMPORT = Symbol('unverifiedImport')
 
 type AssetFileData = string | Buffer | ArrayBufferView | ArrayBuffer
 
@@ -45,7 +46,8 @@ export class AssetFile {
   declare url?: string
   declare signature?: string;
   declare [SYMBOL_STORAGE]?: Storage;
-  declare [SYMBOL_DATA]?: Buffer
+  declare [SYMBOL_DATA]?: Buffer;
+  declare [SYMBOL_UNVERIFIED_IMPORT]?: boolean
 
   constructor({
     name,
@@ -74,6 +76,10 @@ export class AssetFile {
 
   get storage() {
     return this[SYMBOL_STORAGE] || null
+  }
+
+  get isUnverifiedImport(): boolean {
+    return !!this[SYMBOL_UNVERIFIED_IMPORT]
   }
 
   get data(): Buffer | null {
@@ -118,10 +124,16 @@ export class AssetFile {
 
   static convert(
     object: object,
-    storage: Storage
+    storage: Storage,
+    { unverifiedImport = false } = {}
   ): asserts object is AssetFile {
     Object.setPrototypeOf(object, AssetFile.prototype)
     setHiddenProperty(object, SYMBOL_STORAGE, storage)
+    if (unverifiedImport) {
+      setHiddenProperty(object, SYMBOL_UNVERIFIED_IMPORT, true)
+    } else {
+      Reflect.deleteProperty(object, SYMBOL_UNVERIFIED_IMPORT)
+    }
   }
 
   static create(options: ConstructorParameters<typeof AssetFile>[0]) {

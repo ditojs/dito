@@ -17,6 +17,7 @@ import {
   notIlike,
   notInArray,
   notLike,
+  operators,
   or,
   sql,
   type SQL
@@ -24,7 +25,7 @@ import {
 import { isArray, isFunction, isPlainObject, isString } from '@ditojs/utils'
 import type { PgColumn } from 'drizzle-orm/pg-core'
 import type { RequestContext } from '@ditojs/server'
-import type { Find, Model, Shape, Where } from './types.ts'
+import type { Find, Model, OrderDirection, Shape, Where } from './types.ts'
 
 // The shape that `shape` names among the shapes of `model`, or `shape` itself:
 export function resolveShape(model: Model, shape: Shape | string): Shape {
@@ -79,23 +80,36 @@ export function buildWhere(model: Model, where?: Where): SQL | undefined {
   const clauses: SQL[] = []
   for (const [key, value] of Object.entries<any>(where)) {
     if (key === 'AND') {
+      if (!isArray(value)) {
+        throw new Error(`Invalid 'AND' condition: expected an array.`)
+      }
       const sub = (value as Where[])
         .map(part => buildWhere(model, part))
         .filter((s): s is SQL => s !== undefined)
       if (sub.length > 0) clauses.push(and(...sub)!)
     } else if (key === 'OR') {
+      if (!isArray(value)) {
+        throw new Error(`Invalid 'OR' condition: expected an array.`)
+      }
       // Without conditions to meet, no record meets them:
       if (value.length === 0) {
         clauses.push(sql`false`)
       } else {
-        const sub = (value as Where[])
-          .map(part => buildWhere(model, part))
-          .filter((s): s is SQL => s !== undefined)
-        if (sub.length > 0) clauses.push(or(...sub)!)
+        const parts = (value as Where[]).map(part => buildWhere(model, part))
+        // An unrestricted branch (`A OR TRUE`) short-circuits to `TRUE`:
+        if (parts.every((s): s is SQL => s !== undefined)) {
+          clauses.push(or(...parts)!)
+        }
       }
     } else if (key === 'RAW') {
-      clauses.push(isFunction(value) ? value(model.table) : value)
+      if (value == null) {
+        throw new Error(`Invalid 'RAW' condition: ${value}.`)
+      }
+      clauses.push(isFunction(value) ? value(model.table, operators) : value)
     } else if (key === 'NOT') {
+      if (value == null) {
+        throw new Error(`Invalid 'NOT' condition: ${value}.`)
+      }
       if (
         (isArray(value) && value.length === 0) ||
         (isPlainObject(value) && Object.keys(value).length === 0)
@@ -180,13 +194,7 @@ export function buildWhere(model: Model, where?: Where): SQL | undefined {
   return clauses.length > 1 ? and(...clauses) : clauses[0]
 }
 
-export type OrderDirection =
-  | 'asc'
-  | 'desc'
-  | 'asc first'
-  | 'asc last'
-  | 'desc first'
-  | 'desc last'
+export type { OrderDirection }
 
 // Records are also ordered by the `extras` of their model and by columns of
 // their join table, which `getColumn` finds.
@@ -198,7 +206,15 @@ export function buildOrderBy(
   if (!orderBy) return []
   return Object.entries(orderBy).map(([key, order]) => {
     const col = getColumn(key)
-    const [dir, nulls] = order.split(' ')
+    const parts = order.trim().split(/\s+/)
+    const [dir, nulls] = parts
+    if (
+      (dir !== 'asc' && dir !== 'desc') ||
+      (nulls !== undefined && nulls !== 'first' && nulls !== 'last') ||
+      parts.length > 2
+    ) {
+      throw new Error(`Invalid order direction for '${key}': '${order}'.`)
+    }
     const base = dir === 'desc' ? desc(col) : asc(col)
     return nulls === 'first'
       ? sql`${base} nulls first`

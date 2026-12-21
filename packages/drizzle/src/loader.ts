@@ -79,17 +79,28 @@ export async function findMany(
       buildWhere(model, shape.where),
       ...extraWhere.map(where => buildWhere(model, where))
     )
-    const orderSql = buildOrderBy(model, orderBy ?? shape.orderBy)
+    const orderSql = buildOrderBy(model, orderBy ?? shape.orderBy, key =>
+      getOrderColumn(model, key)
+    )
     if (rows.length > 0 && (whereSql || orderSql.length > 0)) {
       const idColumn = model.getColumn(model.idColumn)
-      const rowsById = new Map(rows.map(row => [row[model.idColumn], row]))
+      const rowsById = new Map<unknown, Row[]>()
+      for (const row of rows) {
+        const id = row[model.idColumn]
+        const list = rowsById.get(id)
+        if (list) {
+          list.push(row)
+        } else {
+          rowsById.set(id, [row])
+        }
+      }
       const matched: { id: unknown }[] = await db
         .select({ id: idColumn })
         .from(model.table)
         .where(and(inArray(idColumn, [...rowsById.keys()]), whereSql))
         .orderBy(...orderSql)
       if (orderSql.length > 0) {
-        rows = matched.map(({ id }) => rowsById.get(id)!)
+        rows = matched.flatMap(({ id }) => rowsById.get(id) ?? [])
       } else {
         const kept = new Set(matched.map(({ id }) => id))
         rows = rows.filter(row => kept.has(row[model.idColumn]))
@@ -169,9 +180,21 @@ export async function findKeysById(
   id: unknown,
   keys: string[] = [],
   find: Shape | string = {},
-  scope?: RecordScope
+  scope?: RecordScope,
+  context?: RequestContext
 ): Promise<Row | undefined> {
   const shape = resolveShape(model, find)
+  if (shape.query) {
+    if (scope) {
+      throw new Error('Unable to narrow the records of a `query`.')
+    }
+    const queryRows = await shape.query(db, context)
+    const matched = queryRows.find(row => row[model.idColumn] === id)
+    if (!matched) return undefined
+    if (!shape.where && keys.every(key => Object.hasOwn(matched, key))) {
+      return matched
+    }
+  }
   const idColumn = model.getColumn(model.idColumn)
   const query = db
     .select(
@@ -267,7 +290,9 @@ async function loadRelation(
 }
 
 function getRelation(model: Model, name: string) {
-  const relation = model.relations[name]
+  const relation = Object.hasOwn(model.relations, name)
+    ? model.relations[name]
+    : undefined
   if (!relation) {
     throw new Error(
       `Unknown relation of the model '${model.name}': '${name}'.`
@@ -334,7 +359,7 @@ function getSelection(
   }
   const select = (key: string) => {
     if (!selectKey(model, selection, key, false)) {
-      if (key in extraColumns) {
+      if (Object.hasOwn(extraColumns, key)) {
         selection.extras[key] = extraColumns[key]
       } else if (!shape.query) {
         // A `query` selects for itself, what it selects needs no column:
@@ -400,21 +425,24 @@ function selectKey(
   key: string,
   isAdded: boolean
 ): boolean {
-  if (key in selection.fields || selection.computed.includes(key)) {
+  if (
+    Object.hasOwn(selection.fields, key) ||
+    selection.computed.includes(key)
+  ) {
     if (!isAdded) selection.added.delete(key)
     return true
   }
-  if (key in model.columns) {
+  if (Object.hasOwn(model.columns, key)) {
     selection.fields[key] = model.columns[key]
-  } else if (key in model.sqlProperties) {
+  } else if (Object.hasOwn(model.sqlProperties, key)) {
     selection.fields[key] = model.sqlProperties[key]
-  } else if (key in model.getProperties) {
+  } else if (Object.hasOwn(model.getProperties, key)) {
     for (const path of model.getProperties[key].depends) {
       selectPath(model, selection, path)
     }
     selection.computed.push(key)
-  } else if (isAdded && key in model.relations) {
-    if (!(key in selection.relations)) {
+  } else if (isAdded && Object.hasOwn(model.relations, key)) {
+    if (!Object.hasOwn(selection.relations, key)) {
       addRelation(model, selection, key)
     }
     // With its default columns, also where the shape asks for fewer:
@@ -436,7 +464,7 @@ function selectPath(model: Model, selection: Selection, path: string) {
   if (rest.length === 0) {
     selectKey(model, selection, key, true)
   } else {
-    if (!(key in selection.relations)) {
+    if (!Object.hasOwn(selection.relations, key)) {
       addRelation(model, selection, key)
     }
     const { relation, selection: related } = selection.relations[key]
@@ -487,5 +515,7 @@ function getOrderColumn(
   key: string,
   extraColumns: Record<string, PgColumn> = {}
 ) {
-  return extraColumns[key] ?? model.sqlProperties[key] ?? model.getColumn(key)
+  if (Object.hasOwn(extraColumns, key)) return extraColumns[key]
+  if (Object.hasOwn(model.sqlProperties, key)) return model.sqlProperties[key]
+  return model.getColumn(key)
 }

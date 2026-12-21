@@ -146,7 +146,7 @@ export function defineUserActions<U extends AuthUser>({
           const session = getSession(context)
           session.value.pendingLogin = {
             user: getUserIdentifier(source, user),
-            passwordFingerprint: getPasswordFingerprint(user.hash),
+            passwordFingerprint: getPasswordFingerprint(source.getHash(user)),
             expires: Date.now() + authenticationTimeout
           }
           session.regenerate()
@@ -308,7 +308,7 @@ export function defineUserActions<U extends AuthUser>({
             if (
               !user ||
               pendingLogin!.passwordFingerprint !==
-              getPasswordFingerprint(user.hash)
+              getPasswordFingerprint(source.getHash(user))
             ) {
               throw createAuthError('Code is incorrect')
             }
