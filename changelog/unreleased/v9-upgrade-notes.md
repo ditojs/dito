@@ -1,6 +1,6 @@
 ### Behaviour changes
 
-- **server, auth, objection, drizzle:** Peer dependency `hono` is now `^5.0.3`
+- **server, auth, objection:** Peer dependency `hono` is now `^5.0.3`
   (was `^4.13.14`), and `@ditojs/objection` now requires peer `objection`
   `^4.4.6`. Applications must upgrade to Hono 5, see
   [Upgrading to 9.x](../../docs/upgrading-to-9.x.md#dependencies).

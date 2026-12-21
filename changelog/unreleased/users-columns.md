@@ -1,7 +1,5 @@
 ### New
 
-- **auth:** `createUsers()` takes the models of `@ditojs/drizzle`, without a
-  cast, and types their users as the rows of their tables.
 - **auth:** `createUsers()` defaults `session.model` to the model named
   `Session` and `credentials: true` to `Credential`, and accepts
   `credentials: { model }` to name another credential model.
