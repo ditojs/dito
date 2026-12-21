@@ -23,17 +23,20 @@ version, see the upgrade guides in `docs/`.
 - **app, objection:** Adapters are now registered explicitly via
   `new Application({ adapters })` and exposed on `app.adapters`.
   `createObjectionAdapter()` no longer takes `app` as its first argument or
-  registers the adapter itself, see
+  registers the adapter itself. `adapter.app`, `Model.app` and `model.$app`
+  throw until the adapter is passed to `new Application()`, so create the
+  adapter first, see
   [Upgrading to 9.x](docs/upgrading-to-9.x.md#application-adapters).
 - **app, objection:** Consolidate duration parsing into `@ditojs/app`
   and reject non-finite (`Infinity`, `NaN`) and non-string duration values in
   `checkDuration()`.
 - **app, objection:** The `dito` CLI moved from `@ditojs/objection` to
-  `@ditojs/app` and now takes the path to the module exporting the
-  `Application` instance (e.g. `./src/server/app.js`) for every command,
-  including Knex migrations. Update `package.json` scripts that previously
-  passed `./src/server/adapter.js` or `./config/index.js`, see
-  [Upgrading to 9.x](docs/upgrading-to-9.x.md).
+  `@ditojs/app`, which apps now need as a dependency. Every command, including
+  Knex migrations, takes the path to the module whose default export is the
+  `Application` instance (e.g. `./src/server/app.js`). Update `package.json`
+  scripts that previously passed `./src/server/adapter.js` or
+  `./config/index.js`, see
+  [Upgrading to 9.x](docs/upgrading-to-9.x.md#unified-dito-cli).
 - **app, objection:** Unsigned foreign asset imports whose key collides
   with an existing asset are always re-fetched under a new key instead of
   reusing the stored asset.
@@ -73,9 +76,10 @@ version, see the upgrade guides in `docs/`.
   `credentials: { model }` to name another credential model.
 - **auth:** `createUsers()` takes `usernameColumn`, `hashColumn` and
   `lastLoginColumn` for users whose columns don't have the default names
-  `username`, `hash` and `lastLogin`. With `@ditojs/objection`,
-  `usernameColumn` configures authentication while `UserMixin`'s model schema
-  still reads `usernameProperty`, see
+  `username`, `hash` and `lastLogin`. With `@ditojs/objection`, `hashColumn`
+  and `lastLoginColumn` only take these defaults, and `usernameColumn`
+  configures authentication while `UserMixin`'s model schema still reads
+  `usernameProperty`, see
   [`CreateUsersOptions`](docs/api/server/auth.md#createusersoptions).
 - **drizzle:** `@ditojs/drizzle` adds models, model controllers and an adapter
   on Drizzle ORM, with `defineModel()`, `defineModelController()`,
