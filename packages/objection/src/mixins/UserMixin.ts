@@ -13,7 +13,6 @@ import { getCredentialClass } from '../users.ts'
 // The statics that `UserMixin` adds, for the code that handles the users of
 // any user model class, as `mixin()` returns the type of the class it receives:
 export type UserModelClass = ModelClass & {
-  credentialClass: ModelClass | null
   credentialQuery(trx?: Knex.Transaction): QueryBuilder
 }
 
@@ -24,9 +23,6 @@ export const UserMixin = mixin<ModelClass>(
         usernameProperty: 'username',
         passwordProperty: 'password'
       }
-
-      // The model that stores the credentials, as `createUsers()` names it:
-      static credentialClass: ModelClass | null = null
 
       // The plain password and its hash set through the password property, so
       // graph writes can validate the password and only password updates

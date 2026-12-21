@@ -23,21 +23,38 @@ import type { AnyModel, DrizzleDb, Row, Shape } from './types.ts'
 const hashRounds = 10
 let dummyHash: Promise<string> | null = null
 
-// Passwords of users need at least 8 characters, as Objection's `UserMixin`:
-export const passwordSchema = { type: 'string', minLength: 8 } as const
+export function createPasswordSchema(minLength: number) {
+  return { type: 'string', minLength } as const
+}
 
-const passwordValidator = convertSchema(
-  {
-    type: 'object',
-    properties: {
-      password: { ...passwordSchema, required: true }
-    }
-  },
-  { async: true }
-)
+const passwordValidators = new Map<
+  number,
+  ReturnType<typeof convertSchema>
+>()
 
-async function validatePassword(model: AnyModel, password: unknown) {
-  const result = await passwordValidator.safeParseAsync(
+function getPasswordValidator(minLength: number) {
+  let validator = passwordValidators.get(minLength)
+  if (!validator) {
+    validator = convertSchema(
+      {
+        type: 'object',
+        properties: {
+          password: { ...createPasswordSchema(minLength), required: true }
+        }
+      },
+      { async: true }
+    )
+    passwordValidators.set(minLength, validator)
+  }
+  return validator
+}
+
+async function validatePassword(
+  model: AnyModel,
+  password: unknown,
+  minLength: number
+) {
+  const result = await getPasswordValidator(minLength).safeParseAsync(
     { password },
     { error: getIssueMessage }
   )
@@ -79,7 +96,14 @@ export async function verifyPassword(
 // name them:
 const userColumns = new WeakMap<
   DrizzleAdapter,
-  WeakMap<AnyModel, { usernameColumn: string; hashColumn: string }>
+  WeakMap<
+    AnyModel,
+    {
+      usernameColumn: string
+      hashColumn: string
+      minPasswordLength: number
+    }
+  >
 >()
 
 export function getUserColumns(adapter: DrizzleAdapter, model: AnyModel) {
@@ -143,7 +167,8 @@ export function createUserSource<U extends AuthUser = AuthUser>(
   {
     usernameColumn = 'username',
     hashColumn = 'hash',
-    lastLoginColumn = 'lastLogin'
+    lastLoginColumn = 'lastLogin',
+    minPasswordLength = 8
   }: Parameters<UsersAdapter['createUserSource']>[2] = {}
 ): UserSource<U> {
   for (const column of [usernameColumn, hashColumn, lastLoginColumn]) {
@@ -160,7 +185,11 @@ export function createUserSource<U extends AuthUser = AuthUser>(
   }
   const columnsByModel = userColumns.get(adapter) ?? new WeakMap()
   userColumns.set(adapter, columnsByModel)
-  columnsByModel.set(userModel, { usernameColumn, hashColumn })
+  columnsByModel.set(userModel, {
+    usernameColumn,
+    hashColumn,
+    minPasswordLength
+  })
 
   // Actions can change users inside the request's transaction:
   const getDb = (): DrizzleDb => (
@@ -258,7 +287,7 @@ export function createUserSource<U extends AuthUser = AuthUser>(
       verifyPassword(password, (user as Row)[hashColumn]),
 
     async setPassword(user, password) {
-      await validatePassword(userModel, password)
+      await validatePassword(userModel, password, minPasswordLength)
       const hash = await hashPassword(password)
       const values: Row = { [hashColumn]: hash }
       if (userModel.timestamps) {

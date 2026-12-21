@@ -38,6 +38,19 @@ export function getUsernameProperty(model: typeof Model): string {
     model.definition.options.usernameProperty
   )
 }
+// The minimum password lengths of each user model, per adapter:
+const minPasswordLengths = new WeakMap<
+  ObjectionAdapter,
+  WeakMap<typeof Model, number>
+>()
+
+export function getMinPasswordLength(
+  adapter: ObjectionAdapter | undefined,
+  model: typeof Model
+): number | undefined {
+  return adapter && minPasswordLengths.get(adapter)?.get(model)
+}
+
 // The credential models of each user model, per adapter:
 const credentialModels = new WeakMap<
   ObjectionAdapter,
@@ -48,18 +61,11 @@ export function getCredentialClass(
   adapter: ObjectionAdapter | undefined,
   userClass: UserModelClass
 ): typeof Model | null {
-  if (userClass.credentialClass) return userClass.credentialClass
-  const configured = adapter && credentialModels.get(adapter)?.get(userClass)
+  if (!adapter) return null
+  const configured = credentialModels.get(adapter)?.get(userClass)
   if (configured) return configured
-  // Fall back to auto-discovering a single CredentialMixin model registered on
-  // the adapter when deleting users without `createUsers()`:
-  if (adapter) {
-    const matches = Object.values(adapter.models).filter(model =>
-      hasMixin(model, CredentialMixin)
-    )
-    if (matches.length === 1) return matches[0]
-  }
-  return null
+  const fallback = adapter.getModel('Credential')
+  return fallback && hasMixin(fallback, CredentialMixin) ? fallback : null
 }
 
 type CredentialRecord = InstanceType<typeof CredentialModel> & Credential
@@ -111,7 +117,8 @@ export function createUserSource(
   {
     usernameColumn,
     hashColumn,
-    lastLoginColumn
+    lastLoginColumn,
+    minPasswordLength
   }: Parameters<UsersAdapter['createUserSource']>[2] = {}
 ): UserSource<UserRecord> {
   // `UserMixin` stores the hash and the last login under these names:
@@ -128,6 +135,13 @@ export function createUserSource(
     model.definition.options
   const usernameProperty = usernameColumn ?? defaultProperty
   usernameProperties.set(model, usernameProperty)
+  if (minPasswordLength !== undefined) {
+    const lengthsByModel = minPasswordLengths.get(adapter) ?? new WeakMap()
+    minPasswordLengths.set(adapter, lengthsByModel)
+    lengthsByModel.set(model, minPasswordLength)
+  } else {
+    minPasswordLengths.get(adapter)?.delete(model)
+  }
   // Logins and sessions read these of each user, also where `find` leaves
   // them out:
   const getShape = (): Shape => {

@@ -66,11 +66,16 @@ export interface CreateUsersOptions<U extends AuthUser = any, Find = any>
   usernameColumn?: string
   hashColumn?: string
   lastLoginColumn?: string
+  // Minimum length for new passwords, checked on model writes, `setPassword()`
+  // of the built-in adapters, and password change/reset actions, never at
+  // login. Without it, the user model's own minimum holds (8 by default); a
+  // custom `UserSource` validates its own passwords.
+  minPasswordLength?: number
 }
 
 type UserColumns = Pick<
   CreateUsersOptions,
-  'usernameColumn' | 'hashColumn' | 'lastLoginColumn'
+  'usernameColumn' | 'hashColumn' | 'lastLoginColumn' | 'minPasswordLength'
 >
 
 export type Users<U extends AuthUser = any> = ReturnType<typeof createUsers<U>>
@@ -87,13 +92,25 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
     usernameColumn,
     hashColumn,
     lastLoginColumn,
+    minPasswordLength,
     ...options
   }: CreateUsersOptions<U, Find>
 ) {
+  if (
+    minPasswordLength !== undefined &&
+    (!Number.isInteger(minPasswordLength) || minPasswordLength < 1)
+  ) {
+    throw new Error(
+      `Invalid \`minPasswordLength\`: ${
+        minPasswordLength
+      }. Expected a positive integer.`
+    )
+  }
   const source: UserSource<U> = adapter.createUserSource(model, find, {
     usernameColumn,
     hashColumn,
-    lastLoginColumn
+    lastLoginColumn,
+    minPasswordLength
   })
   const credentials = credentialsOptions
     ? adapter.createCredentials(
@@ -126,7 +143,13 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
     // In model controllers of these users, `self` is the logged-in user.
     defineActions() {
       return defineMixin({
-        ...defineUserActions<U>({ ...options, source, credentials, secrets }),
+        ...defineUserActions<U>({
+          ...options,
+          source,
+          credentials,
+          secrets,
+          minPasswordLength
+        }),
         resolveId: ({ model: controllerModel, user, id }: ModelContext) =>
           controllerModel === model && id === 'self' ? user?.id : id
       })

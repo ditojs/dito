@@ -828,4 +828,37 @@ describe('sessions', () => {
     expect((await client.post('/custom/login-fail')).status).toBe(500)
     expect((await client.get('/admins/self')).data).toBe(undefined)
   })
+
+  it('enforces minPasswordLength on password actions and never at login', async () => {
+    const { api } = setup({ store, source: admins, minPasswordLength: 10 })
+    const client = createClient(api.fetch)
+    // Existing 6-char password still logs in cleanly:
+    expect(
+      (
+        await client.post('/admins/login', {
+          username: 'ada',
+          password: 'secret'
+        })
+      ).status
+    ).toBe(200)
+    // Password change rejects < 10 chars and accepts >= 10 chars:
+    expect(
+      await client.post('/admins/password', { password: 'nine99999' })
+    ).toMatchObject({
+      status: 400,
+      data: {
+        errors: {
+          password: [
+            {
+              message: 'must be at least 10 characters long',
+              keyword: 'too_small'
+            }
+          ]
+        }
+      }
+    })
+    expect(
+      (await client.post('/admins/password', { password: 'ten1234567' })).status
+    ).toBe(204)
+  })
 })

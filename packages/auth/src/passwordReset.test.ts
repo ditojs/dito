@@ -332,4 +332,52 @@ describe('passwordReset()', () => {
     customUser.signedInAt = new Date('2026-01-02T00:00:00Z')
     expect(await feature.findUser(token)).toBe(null)
   })
+
+  it('rejects too-short passwords in password-reset-confirm', async () => {
+    const { api } = setup({
+      store,
+      cookieName: 'customer.sess',
+      source: customers,
+      minPasswordLength: 10,
+      passwordReset: {
+        confirmUrl: 'https://example.com/admin/#password-reset={token}',
+        send,
+        onError
+      }
+    })
+    const resetClient = createClient(api.fetch)
+    await resetClient.post('/admins/password-reset', {
+      username: 'ada@example.com'
+    })
+    const token = getToken()
+    const hashBefore = ada.hash
+    expect(
+      await resetClient.post('/admins/password-reset-confirm', {
+        token,
+        password: 'nine99999'
+      })
+    ).toMatchObject({
+      status: 400,
+      data: {
+        errors: {
+          password: [
+            {
+              message: 'must be at least 10 characters long',
+              keyword: 'too_small'
+            }
+          ]
+        }
+      }
+    })
+    expect(ada.hash).toBe(hashBefore)
+    expect(
+      (
+        await resetClient.post('/admins/password-reset-confirm', {
+          token,
+          password: 'ten1234567'
+        })
+      ).status
+    ).toBe(204)
+    expect(ada.hash).not.toBe(hashBefore)
+  })
 })

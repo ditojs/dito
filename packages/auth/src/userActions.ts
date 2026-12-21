@@ -40,6 +40,9 @@ export interface DefineUserActionsOptions<U extends AuthUser> {
   passwordReset?: PasswordResetOptions<U>
   // In milliseconds or as a duration such as `'24h'`, ten minutes by default.
   reconfirmAfter?: number | string
+  // Minimum length for new passwords, never checked at login. Without it, the
+  // user source enforces its own minimum.
+  minPasswordLength?: number
   afterLogin?: (context: RequestContext & { user: U }) => unknown
 }
 
@@ -57,9 +60,14 @@ export function defineUserActions<U extends AuthUser>({
   credentials,
   secrets,
   name,
+  minPasswordLength,
   afterLogin,
   ...options
 }: UserActionsOptions<U>) {
+  const passwordField =
+    minPasswordLength !== undefined
+      ? createPasswordSchema(minPasswordLength)
+      : createRequiredString('password')
   const reconfirmAfter = parseDuration(options.reconfirmAfter ?? '10m')
   const passkeyOptions = options.passkeys === true ? {} : options.passkeys
   const passkeys = passkeyOptions
@@ -208,7 +216,7 @@ export function defineUserActions<U extends AuthUser>({
     }),
 
     'post password': defineAction({
-      data: z.object({ password: createRequiredString('password') }),
+      data: z.object({ password: passwordField }),
       handler: async context => {
         const user = await checkConfirmedAccess(context)
         await setPassword(source, user, context.data.password)
@@ -230,7 +238,7 @@ export function defineUserActions<U extends AuthUser>({
       'post password-reset-confirm': defineAction({
         data: z.object({
           token: createRequiredString('token'),
-          password: createRequiredString('password')
+          password: passwordField
         }),
         handler: async ({ data }) => {
           const user = await passwordReset.findUser(data.token)
@@ -371,6 +379,19 @@ export function defineUserActions<U extends AuthUser>({
 function createRequiredString(name: string) {
   const error = `The ${name} is required.`
   return z.string({ error }).min(1, error)
+}
+
+function createPasswordSchema(minLength: number) {
+  return createRequiredString('password').pipe(
+    z
+      .string()
+      .min(
+        minLength,
+        `must be at least ${
+          minLength === 1 ? 'one character' : `${minLength} characters`
+        } long`
+      )
+  )
 }
 
 function toPasskey({ id, name, createdAt, lastUsedAt }: Credential) {
