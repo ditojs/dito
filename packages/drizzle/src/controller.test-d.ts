@@ -11,14 +11,20 @@ import {
   type Middleware,
   type MixinDefinition
 } from '@ditojs/server'
+import type { Application } from '@ditojs/app'
 import { createUsers } from '@ditojs/auth'
 import {
   defineListAction,
   defineModelController,
+  fetchRecords,
+  serializeResult,
+  serializeRow,
   type DrizzleAdapter,
+  type FetchRecordsOptions,
   type Model,
   type ModelVariables,
-  type RelationVariables
+  type RelationVariables,
+  type Row
 } from './index.ts'
 import { pgTable, serial, text, timestamp } from 'drizzle-orm/pg-core'
 import { defineModel } from './model.ts'
@@ -49,7 +55,9 @@ const Credential = defineModel({
   table: 'testCredentialsTable'
 })
 
+declare const app: Application
 declare const adapter: DrizzleAdapter
+declare const opts: FetchRecordsOptions
 declare const bookModel: typeof Book
 declare const adminModel: typeof AdminUser
 declare const sessionModel: typeof Session
@@ -182,5 +190,27 @@ describe('Drizzle controller variables', () => {
     // Spread into a fresh object literal (forces structural check against
     // `ControllerDefinition<any>`):
     createApi({ adapter, controllers: [{ ...plainCtrl, path: 'plain-v2' }] })
+  })
+
+  it('types fetchRecords overloads and serializer exports', () => {
+    expectTypeOf(fetchRecords(bookModel)).toEqualTypeOf<Promise<Row[]>>()
+    expectTypeOf(
+      fetchRecords(bookModel, 'summary', { limit: 10, offset: 5 })
+    ).toEqualTypeOf<Promise<Row[]>>()
+    expectTypeOf(
+      fetchRecords(bookModel, 'summary', { range: [0, 9] })
+    ).toEqualTypeOf<Promise<{ results: Row[]; total: number }>>()
+    expectTypeOf(fetchRecords(bookModel, 'summary', opts)).toEqualTypeOf<
+      Promise<Row[] | { results: Row[]; total: number }>
+    >()
+    // @ts-expect-error Cannot combine `range` with `limit`.
+    fetchRecords(bookModel, 'summary', { range: [0, 9], limit: 5 })
+    // @ts-expect-error Cannot combine `range` with `offset`.
+    fetchRecords(bookModel, 'summary', { range: [0, 9], offset: 5 })
+
+    expectTypeOf(serializeResult(app, { count: 1 })).toEqualTypeOf<{
+      count: number
+    }>()
+    expectTypeOf(serializeRow(app, bookModel, { id: 1 })).toEqualTypeOf<Row>()
   })
 })

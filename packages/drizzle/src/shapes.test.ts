@@ -19,6 +19,27 @@ import type { DrizzleDb, Row, Where } from './types.ts'
 const Genre = defineModel({
   schema,
   table: 'genres',
+  properties: {
+    nameLength: {
+      sql: t => sql<number>`length(${t.name})`
+    },
+    upperName: {
+      sql: t => sql<string>`upper(${t.name})`
+    },
+    isShortOrPoetry: {
+      sql: t => sql<boolean>`length(${t.name}) <= 5 or ${t.name} = 'Poetry'`
+    },
+    optionalTag: {
+      sql: t =>
+        sql<string | null>`case when ${
+          t.name
+        } = 'Crime' then 'mystery' else null end`
+    },
+    jsLabel: {
+      depends: ['name'],
+      get: row => `Genre: ${row.name}`
+    }
+  },
   shapes: {
     crimes: { where: { name: 'Crime' } },
     // Shapes that are functions are called on each use:
@@ -215,6 +236,62 @@ describe('Drizzle shapes', () => {
     expect((await getError({ year: 1965 })).message).toBe(
       `Unknown column of the model 'Genre': 'year'.`
     )
+    expect((await getError({ jsLabel: 'Genre: Crime' })).message).toBe(
+      `Unknown column of the model 'Genre': 'jsLabel'.`
+    )
+  })
+
+  it('compares SQL computed properties with the operators of `Where`', async () => {
+    expect(await getNames({ nameLength: 5 })).toStrictEqual(['Crime', 'Essay'])
+    expect(await getNames({ nameLength: { eq: 6 } })).toStrictEqual(['Poetry'])
+    expect(await getNames({ nameLength: { ne: 5 } })).toStrictEqual([
+      'Poetry',
+      '100% Prose'
+    ])
+    expect(await getNames({ nameLength: { gt: 5, lte: 6 } })).toStrictEqual([
+      'Poetry'
+    ])
+    expect(await getNames({ nameLength: { gte: 6 } })).toStrictEqual([
+      'Poetry',
+      '100% Prose'
+    ])
+    expect(await getNames({ nameLength: { lt: 6 } })).toStrictEqual([
+      'Crime',
+      'Essay'
+    ])
+    expect(await getNames({ nameLength: { in: [6, 10] } })).toStrictEqual([
+      'Poetry',
+      '100% Prose'
+    ])
+    expect(await getNames({ nameLength: { notIn: [5, 10] } })).toStrictEqual([
+      'Poetry'
+    ])
+    expect(await getNames({ upperName: { like: 'P%' } })).toStrictEqual([
+      'Poetry'
+    ])
+    expect(await getNames({ upperName: { notLike: '%E%' } })).toStrictEqual([])
+    expect(await getNames({ upperName: { ilike: '%prose' } })).toStrictEqual([
+      '100% Prose'
+    ])
+    expect(await getNames({ upperName: { notIlike: '%o%' } })).toStrictEqual([
+      'Crime',
+      'Essay'
+    ])
+    expect(await getNames({ optionalTag: { isNotNull: true } })).toStrictEqual([
+      'Crime'
+    ])
+    expect(await getNames({ optionalTag: { isNull: true } })).toStrictEqual([
+      'Essay',
+      'Poetry',
+      '100% Prose'
+    ])
+    // Compound boolean SQL expressions keep their precedence when compared:
+    expect(await getNames({ isShortOrPoetry: false })).toStrictEqual([
+      '100% Prose'
+    ])
+    expect(await getNames({ NOT: { isShortOrPoetry: true } })).toStrictEqual([
+      '100% Prose'
+    ])
   })
 
   it('finds with the shapes that the model names', async () => {

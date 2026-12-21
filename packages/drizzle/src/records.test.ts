@@ -17,6 +17,7 @@ import {
   patchRecord,
   validateRecord
 } from './index.ts'
+import { findMany } from './loader.ts'
 import { ddl, schema } from './test/demo-schema.ts'
 
 describe('Record functions', () => {
@@ -490,6 +491,93 @@ describe('Record functions', () => {
     expect(hookInputs[0]).toMatchObject({
       hook: 'before:delete',
       inputs: undefined
+    })
+  })
+
+  it('supports limit, offset, and range in fetchRecords and query shapes', async () => {
+    for (const [index, name] of ['Alpha', 'Beta', 'Gamma', 'Delta'].entries()) {
+      await insertRecord(Book, {
+        isbn: `isbn-page-${index}`,
+        name,
+        slug: name.toLowerCase(),
+        revision: [1, 0]
+      })
+    }
+    // `summary` orders by `name` ascending: Alpha, Beta, Delta, Gamma
+    expect(
+      (await fetchRecords(Book, 'summary', { limit: 2 })).map(row => row.name)
+    ).toEqual(['Alpha', 'Beta'])
+    expect(
+      (await fetchRecords(Book, 'summary', { offset: 2 })).map(row => row.name)
+    ).toEqual(['Delta', 'Gamma'])
+    expect(
+      (await fetchRecords(Book, 'summary', { limit: 2, offset: 1 })).map(
+        row => row.name
+      )
+    ).toEqual(['Beta', 'Delta'])
+    expect(await fetchRecords(Book, 'summary', { limit: 0 })).toEqual([])
+
+    const ranged = await fetchRecords(Book, 'summary', { range: [1, 2] })
+    expect(ranged.total).toBe(4)
+    expect(ranged.results.map(row => row.name)).toEqual(['Beta', 'Delta'])
+
+    // Custom `shape.query` supports limit, offset, and range too:
+    const queryShape = {
+      orderBy: { name: 'asc' as const },
+      query: (db: any) => db.select().from(schema.books)
+    }
+    expect(
+      (await fetchRecords(Book, queryShape, { limit: 2 })).map(row => row.name)
+    ).toEqual(['Alpha', 'Beta'])
+    expect(
+      (await fetchRecords(Book, queryShape, { offset: 2 })).map(row => row.name)
+    ).toEqual(['Delta', 'Gamma'])
+    expect(
+      (await fetchRecords(Book, queryShape, { limit: 1, offset: 1 })).map(
+        row => row.name
+      )
+    ).toEqual(['Beta'])
+    expect(await fetchRecords(Book, queryShape, { limit: 0 })).toEqual([])
+    const queryRanged = await fetchRecords(Book, queryShape, { range: [2, 3] })
+    expect(queryRanged.total).toBe(4)
+    expect(queryRanged.results.map(row => row.name)).toEqual(['Delta', 'Gamma'])
+
+    // Validation errors:
+    await expect(
+      fetchRecords(Book, 'summary', { range: [0, 1], limit: 1 } as any)
+    ).rejects.toThrow('Unable to combine `range` with `limit` or `offset`.')
+    await expect(
+      fetchRecords(Book, 'summary', { range: [0, 1], offset: 1 } as any)
+    ).rejects.toThrow('Unable to combine `range` with `limit` or `offset`.')
+    await expect(
+      fetchRecords(Book, 'summary', { range: [-1, 1] })
+    ).rejects.toThrow(/Invalid `range`/)
+    await expect(
+      fetchRecords(Book, 'summary', { range: [2, 1] })
+    ).rejects.toThrow(/Invalid `range`/)
+    await expect(
+      fetchRecords(Book, 'summary', { range: [0.5, 1] })
+    ).rejects.toThrow(/Invalid `range`/)
+    await expect(
+      fetchRecords(Book, 'summary', { range: [0, 1.5] })
+    ).rejects.toThrow(/Invalid `range`/)
+    await expect(fetchRecords(Book, 'summary', { limit: -1 })).rejects.toThrow(
+      /Invalid `limit`/
+    )
+    await expect(fetchRecords(Book, 'summary', { limit: 1.5 })).rejects.toThrow(
+      /Invalid `limit`/
+    )
+    await expect(fetchRecords(Book, 'summary', { offset: -1 })).rejects.toThrow(
+      /Invalid `offset`/
+    )
+    await expect(
+      fetchRecords(Book, 'summary', { offset: 1.5 })
+    ).rejects.toThrow(/Invalid `offset`/)
+    await expect(
+      findMany(adapter.db, Book, { limit: 3, maxRows: 2 })
+    ).rejects.toMatchObject({
+      status: 400,
+      message: 'Unable to list more than 2 rows.'
     })
   })
 })

@@ -39,16 +39,58 @@ export async function fetchRecord(
   return row
 }
 
+export type FetchRecordsOptions =
+  | {
+      database?: DrizzleDb
+      range: [number, number]
+      limit?: never
+      offset?: never
+    }
+  | {
+      database?: DrizzleDb
+      limit?: number
+      offset?: number
+      range?: never
+    }
+
+export async function fetchRecords(
+  model: AnyModel,
+  find: Shape | string | undefined,
+  options: {
+    database?: DrizzleDb
+    range: [number, number]
+    limit?: never
+    offset?: never
+  }
+): Promise<{ results: Row[]; total: number }>
 export async function fetchRecords(
   model: AnyModel,
   find?: Shape | string,
-  { database }: { database?: DrizzleDb } = {}
-): Promise<Row[]> {
+  options?: {
+    database?: DrizzleDb
+    limit?: number
+    offset?: number
+    range?: never
+  }
+): Promise<Row[]>
+export async function fetchRecords(
+  model: AnyModel,
+  find?: Shape | string,
+  options?: FetchRecordsOptions
+): Promise<Row[] | { results: Row[]; total: number }>
+export async function fetchRecords(
+  model: AnyModel,
+  find?: Shape | string,
+  { database, limit, offset, range }: FetchRecordsOptions = {}
+): Promise<Row[] | { results: Row[]; total: number }> {
   const db = getDatabase(model, database)
-  return (await findMany(db, model, {
+  return findMany(db, model, {
     shape: find,
+    limit,
+    offset,
+    range,
     maxRows: Infinity
-  })) as Row[]
+  })
 }
 
 function runInTransaction<T>(
