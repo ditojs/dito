@@ -1,6 +1,7 @@
 import type {
   ExtractTablesFromSchema,
   InferSelectModel,
+  Operators,
   RelationsBuilder,
   SQL
 } from 'drizzle-orm'
@@ -20,7 +21,15 @@ export type Row = Record<string, any>
 // PGlite).
 export type DrizzleDb = any
 
-export type Operand = string | number | boolean | Date
+export type Operand = string | number | bigint | boolean | Date
+
+export type OrderDirection =
+  | 'asc'
+  | 'desc'
+  | 'asc first'
+  | 'asc last'
+  | 'desc first'
+  | 'desc last'
 
 export interface WhereOperators {
   eq?: Operand
@@ -45,14 +54,14 @@ export interface Where {
   NOT?: Where
   // SQL, as Drizzle's relational queries take it, for what the operators can't
   // say:
-  RAW?: SQL | ((table: any) => SQL)
+  RAW?: SQL | ((table: any, operators: Operators) => SQL)
   [property: string]:
     | Operand
     | WhereOperators
     | Where
     | Where[]
     | SQL
-    | ((table: any) => SQL)
+    | ((table: any, operators?: any) => SQL)
     | undefined
 }
 
@@ -67,7 +76,7 @@ export interface Shape {
   // shapes of its model, or `true` for all of it:
   with?: Record<string, Shape | string | true>
   where?: Where
-  orderBy?: Record<string, 'asc' | 'desc'>
+  orderBy?: Record<string, OrderDirection>
   // Loads the records with a query of its own, for what the data can't say,
   // such as joins and `DISTINCT ON`. The relations in `with` are then loaded
   // for them.

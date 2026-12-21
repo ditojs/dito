@@ -126,7 +126,7 @@ export class RequestSession {
   login(user: AuthUser) {
     this.value.passport = {
       user: getUserIdentifier(this.source, user),
-      passwordFingerprint: getPasswordFingerprint(user.hash)
+      passwordFingerprint: getPasswordFingerprint(this.source.getHash(user))
     }
     delete this.value.confirmedAccess
     this.#regenerating = true
@@ -155,7 +155,8 @@ export class RequestSession {
     const user: AuthUser | null = await source.findById(parsed.id)
     if (
       user &&
-      passport.passwordFingerprint === getPasswordFingerprint(user.hash)
+      passport.passwordFingerprint ===
+      getPasswordFingerprint(source.getHash(user))
     ) {
       return user
     }
@@ -174,7 +175,9 @@ export class RequestSession {
       sourceName === source.name &&
       passport?.user === getUserIdentifier(source, user)
     ) {
-      passport.passwordFingerprint = getPasswordFingerprint(user.hash)
+      passport.passwordFingerprint = getPasswordFingerprint(
+        source.getHash(user)
+      )
     }
   }
 

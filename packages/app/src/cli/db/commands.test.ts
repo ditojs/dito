@@ -110,7 +110,9 @@ describe('CLI db commands (@ditojs/app)', () => {
         getAssetConfig: ({ models } = {}) => {
           const all: Record<string, any> = {
             book: { cover: { cover: { storage: 'covers' } } },
-            shared: { file: { file: { storage: 'covers' } } }
+            shared: {
+              file: { 'file/a': { storage: 'covers' } }
+            }
           }
           return Object.fromEntries(
             Object.entries(all).filter(([k]) =>
@@ -125,7 +127,10 @@ describe('CLI db commands (@ditojs/app)', () => {
         getAssetConfig: ({ models } = {}) => {
           const all: Record<string, any> = {
             tracks: { artwork: { artwork: { storage: 'audio' } } },
-            shared: { thumb: { thumb: { storage: 'audio' } } }
+            shared: {
+              file: { 'file/b': { storage: 'audio' } },
+              thumb: { thumb: { storage: 'audio' } }
+            }
           }
           return Object.fromEntries(
             Object.entries(all).filter(([k]) =>
@@ -142,7 +147,10 @@ describe('CLI db commands (@ditojs/app)', () => {
         book: { cover: { cover: { storage: 'covers' } } },
         tracks: { artwork: { artwork: { storage: 'audio' } } },
         shared: {
-          file: { file: { storage: 'covers' } },
+          file: {
+            'file/a': { storage: 'covers' },
+            'file/b': { storage: 'audio' }
+          },
           thumb: { thumb: { storage: 'audio' } }
         }
       })
@@ -169,7 +177,10 @@ describe('CLI db commands (@ditojs/app)', () => {
         await listAssetConfig(app, '--adapter=drizzle', 'Shared')
       ).toBe(true)
       expect(JSON.parse(output[0])).toEqual({
-        shared: { thumb: { thumb: { storage: 'audio' } } }
+        shared: {
+          file: { 'file/b': { storage: 'audio' } },
+          thumb: { thumb: { storage: 'audio' } }
+        }
       })
     })
   })

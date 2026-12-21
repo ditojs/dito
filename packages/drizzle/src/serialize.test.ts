@@ -8,6 +8,7 @@ import { createApi, createHono } from '@ditojs/server'
 import { createDrizzleAdapter } from './adapter.ts'
 import { defineListAction, defineModelController } from './controller.ts'
 import { defineModel } from './model.ts'
+import { markRecords } from './serialize.ts'
 import { books, ddl, schema } from './test/demo-schema.ts'
 
 // Books whose day of publication counts, not its time, and whose documents
@@ -96,6 +97,21 @@ describe('Drizzle serialization of records', () => {
               'get names': defineListAction({
                 properties: { id: true, name: true }
               }),
+              'get nested': async context => {
+                const [book] = await context.fetchRecords()
+                const attached = {
+                  id: book.id,
+                  name: 'Attached',
+                  internalNote: 'Secret nested note',
+                  createdAt: new Date('1815-12-23T12:00:00Z'),
+                  documents: [{ key: 'nested.pdf', name: 'nested.pdf' }]
+                }
+                markRecords(Book, [attached])
+                return Object.assign(book, {
+                  attached,
+                  items: [null, attached]
+                })
+              },
               'post :id/archive': () => 0
             }
           })
@@ -167,5 +183,18 @@ describe('Drizzle serialization of records', () => {
     expect(status).toBe(200)
     expect(body).toBe(0)
     expect(headers.has('Dito-Record-Version')).toBe(false)
+  })
+
+  it('formats marked records attached to non-relation properties and handles null array items', async () => {
+    const { body } = await request('GET', 'books/nested')
+    expect(body).not.toHaveProperty('internalNote')
+    expect(body.attached).not.toHaveProperty('internalNote')
+    expect(body.attached.createdAt).toBe('1815-12-23')
+    expect(body.attached.documents[0]).toMatchObject({
+      key: 'nested.pdf',
+      signature: expect.any(String)
+    })
+    expect(body.items[0]).toBeNull()
+    expect(body.items[1]).toStrictEqual(body.attached)
   })
 })

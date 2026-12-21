@@ -108,8 +108,8 @@ function getSignedValues(
   return JSON.stringify([
     getUserIdentifier(source, user),
     time,
-    user.hash ?? null,
-    user.lastLogin ?? null,
+    source.getHash(user) ?? null,
+    source.getLastLogin(user) ?? null,
     source.getUsername(user)
   ])
 }

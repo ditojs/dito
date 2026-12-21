@@ -998,4 +998,27 @@ describe('createUsers() default and explicit session and credential models', () 
       await destroyTestApp(app)
     }
   })
+
+  it('auto-discovers a single CredentialMixin model when deleting users without createUsers()', async () => {
+    const app = createTestApp({ models: { Account, Credential } })
+    await app.setup()
+    await createTestDatabase(app)
+    try {
+      const account = await Account.query().insertAndFetch({
+        username: 'ada',
+        password: 'open sesame'
+      })
+      await Credential.query().insert({
+        type: 'totp',
+        userModel: Account.name,
+        userId: `${account.id}`,
+        data: { secret: 'test' }
+      })
+      expect(await Credential.query().resultSize()).toBe(1)
+      await Account.query().deleteById(account.id)
+      expect(await Credential.query().resultSize()).toBe(0)
+    } finally {
+      await destroyTestApp(app)
+    }
+  })
 })

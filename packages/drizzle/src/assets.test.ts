@@ -1224,6 +1224,7 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
         deleteExpiredRecordsEvery: false
       })
       expect(await wildAdapter.getAssetReferences()).toEqual([])
+      expect(await wildAdapter.getAssetReferences({ keys: [] })).toEqual([])
     })
   })
 })

@@ -24,10 +24,11 @@ import {
   type ParentVariables,
   type RelationOptions
 } from './controller.ts'
-import { findById, findKeysById } from './loader.ts'
+import { findById, findKeysById, type RecordScope } from './loader.ts'
 import { createNotFoundError } from './model.ts'
-import { mergeShapes, resolveFind } from './shapes.ts'
-import type { AnyModel, Find, ModelRelation, Row } from './types.ts'
+import { patchRecord } from './save.ts'
+import { buildWhere, mergeShapes, resolveFind } from './shapes.ts'
+import type { AnyModel, Find, ModelRelation, Row, Where } from './types.ts'
 
 export function createRelationController(
   parentDefinition: ModelControllerDefinition<any>,
@@ -50,7 +51,9 @@ export function createRelationController(
       'with an adapter.'
     )
   }
-  const relation = parentModel.relations[name]
+  const relation = Object.hasOwn(parentModel.relations, name)
+    ? parentModel.relations[name]
+    : undefined
   if (!relation) {
     throw new Error(`Unknown relation: '${name}' in '${path}'.`)
   }
@@ -87,35 +90,53 @@ export function createRelationController(
   // The authorization runs before the middleware and resolves the id of the
   // parent, see `createAuthorize()`:
   const parentIds = new WeakMap<Request, any>()
+  // Resolved parent key cached per request so both `authorize` (`fetchRecord`)
+  // and `setupParent` share one parent existence check:
+  const parentKeys = new WeakMap<Request, Promise<unknown>>()
+
+  const resolveParentKey = (context: RequestContext): Promise<unknown> => {
+    const request = context.req.raw
+    if (!parentKeys.has(request)) {
+      const parentId = parentIds.get(request)
+      const parentContext = extendContext(context, {
+        params: { ...context.params, id: context.params.parentId! }
+      })
+      parentKeys.set(
+        request,
+        findKeysById(
+          context.database,
+          parentModel,
+          parentId,
+          [relation.from],
+          resolveFind(parentModel, parentFind, parentContext),
+          undefined,
+          parentContext
+        ).then(parent => {
+          // Records are related by the key, and none are by a missing one:
+          if (parent?.[relation.from] == null) {
+            throw createNotFoundError(parentModel, parentId)
+          }
+          return parent[relation.from]
+        })
+      )
+    }
+    return parentKeys.get(request)!
+  }
 
   // Relations belong to their parent, which the parent controller must find.
   // The records are related by its `relation.from`, which is not always its id:
   const setupParent: Middleware<ParentVariables> = async (c, next) => {
     const parentId = parentIds.get(c.req.raw)
     c.set('parentId', parentId)
-    const context = createRequestContext(c, {
-      params: { ...c.req.param(), id: c.req.param('parentId')! }
-    })
-    const parent = await findKeysById(
-      c.var.database,
-      parentModel,
-      parentId,
-      [relation.from],
-      resolveFind(parentModel, parentFind, context)
-    )
-    // Records are related by the key, and none are by a missing one:
-    if (parent?.[relation.from] == null) {
-      throw createNotFoundError(parentModel, parentId)
-    }
-    c.set('parentKey', parent[relation.from])
+    c.set('parentKey', await resolveParentKey(createRequestContext(c)))
     await next()
   }
 
   const relationOptions: RelationOptions = relation.through
-    ? createLinksOptions(setupParent, relation)
+    ? createLinksOptions(setupParent, resolveParentKey, relation)
     : relation.owned
-      ? createOwnedOptions(setupParent, relation)
-      : createKeyOptions(setupParent, relation)
+      ? createOwnedOptions(setupParent, resolveParentKey, relation)
+      : createKeyOptions(setupParent, resolveParentKey, relation)
 
   const controller = createModelController(
     {
@@ -194,13 +215,16 @@ export function createRelationController(
 const getParentKey = (context: RequestContext) =>
   (context as RequestContext<any, any, ParentVariables>).parentKey
 
+type ResolveParentKey = (context: RequestContext) => Promise<unknown>
+
 function createOwnedOptions(
   middleware: Middleware<ParentVariables>,
+  resolveParentKey: ResolveParentKey,
   relation: ModelRelation
 ): RelationOptions {
   return {
     middleware,
-    getScope: context => getKeyScope(context, relation),
+    getScope: context => getKeyScope(context, resolveParentKey, relation),
     getValues: context => ({ [relation.to]: getParentKey(context) })
   }
 }
@@ -209,38 +233,62 @@ function createOwnedOptions(
 // which the related records hold, and unrelates them by clearing it.
 function createKeyOptions(
   middleware: Middleware<ParentVariables>,
+  resolveParentKey: ResolveParentKey,
   relation: ModelRelation
 ): RelationOptions {
   const { model: targetModel, to } = relation
-  const idColumn = targetModel.getColumn(targetModel.idColumn)
-  const keyColumn = targetModel.getColumn(to)
   return {
     middleware,
 
-    getScope: context => getKeyScope(context, relation),
+    getScope: context => getKeyScope(context, resolveParentKey, relation),
 
     async relate(context, data) {
-      const { id } = await findRelated(context, targetModel, [], data)
-      await context.database
-        .update(targetModel.table)
-        .set({ [to]: getParentKey(context) })
-        .where(eq(idColumn, id))
+      const { id } = await findRelated(
+        context,
+        targetModel,
+        [],
+        data,
+        relation.where
+      )
+      await patchRecord(
+        targetModel.adapter,
+        context.database,
+        targetModel,
+        id,
+        { [to]: getParentKey(context) },
+        { fromClient: false }
+      )
       return id
     },
 
     async unrelate(context, id) {
-      const unrelated = await context.database
-        .update(targetModel.table)
-        .set({ [to]: null })
-        .where(and(eq(idColumn, id), eq(keyColumn, getParentKey(context))))
-        .returning({ id: idColumn })
-      return unrelated.length
+      const scope = await getKeyScope(context, resolveParentKey, relation)
+      const existing = await findKeysById(
+        context.database,
+        targetModel,
+        id,
+        [],
+        undefined,
+        scope,
+        context
+      )
+      if (!existing) return 0
+      await patchRecord(
+        targetModel.adapter,
+        context.database,
+        targetModel,
+        id,
+        { [to]: null },
+        { fromClient: false }
+      )
+      return 1
     }
   }
 }
 
 function createLinksOptions(
   middleware: Middleware<ParentVariables>,
+  resolveParentKey: ResolveParentKey,
   relation: ModelRelation
 ): RelationOptions {
   const { model: targetModel, to, through } = relation
@@ -256,8 +304,11 @@ function createLinksOptions(
   return {
     middleware,
 
-    getScope: context => ({
-      condition: eq(fromCol, getParentKey(context)),
+    getScope: async context => ({
+      condition: and(
+        eq(fromCol, await resolveParentKey(context)),
+        buildWhere(targetModel, relation.where)
+      )!,
       join: {
         table,
         on: eq(toCol, targetKeyCol),
@@ -266,7 +317,13 @@ function createLinksOptions(
     }),
 
     async relate(context, data: Row) {
-      const { id, row } = await findRelated(context, targetModel, [to], data)
+      const { id, row } = await findRelated(
+        context,
+        targetModel,
+        [to],
+        data,
+        relation.where
+      )
       await context.database.insert(table).values({
         [from]: getParentKey(context),
         [linkTo]: row[to],
@@ -276,7 +333,15 @@ function createLinksOptions(
     },
 
     async unrelate(context, id) {
-      const target = await findKeysById(context.database, targetModel, id, [to])
+      const target = await findKeysById(
+        context.database,
+        targetModel,
+        id,
+        [to],
+        relation.where ? { where: relation.where } : undefined,
+        undefined,
+        context
+      )
       if (!target) return 0
       const deleted = await context.database
         .delete(table)
@@ -290,12 +355,19 @@ function createLinksOptions(
 }
 
 // The records of the parent, which hold its key:
-function getKeyScope(
+async function getKeyScope(
   context: RequestContext,
+  resolveParentKey: ResolveParentKey,
   relation: ModelRelation
-) {
+): Promise<RecordScope> {
   return {
-    condition: eq(relation.model.getColumn(relation.to), getParentKey(context))
+    condition: and(
+      eq(
+        relation.model.getColumn(relation.to),
+        await resolveParentKey(context)
+      ),
+      buildWhere(relation.model, relation.where)
+    )!
   }
 }
 
@@ -305,7 +377,8 @@ async function findRelated(
   context: RequestContext,
   model: AnyModel,
   keys: string[],
-  data: Row
+  data: Row,
+  where?: Where
 ) {
   const rawId = data[model.idColumn]
   if (rawId == null) {
@@ -315,7 +388,15 @@ async function findRelated(
     )
   }
   const id = await resolveRecordId({ model }, context, String(rawId))
-  const row = await findKeysById(context.database, model, id, keys)
+  const row = await findKeysById(
+    context.database,
+    model,
+    id,
+    keys,
+    where ? { where } : undefined,
+    undefined,
+    context
+  )
   if (!row) throw createNotFoundError(model, id)
   return { id, row }
 }

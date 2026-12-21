@@ -37,27 +37,51 @@ export type ModelsRelations<TModels extends Record<string, AnyModel>> =
 export function setupModels<TModels extends Record<string, AnyModel>>(
   models: TModels
 ): ModelsRelations<TModels> {
-  const schema = Object.values(models)[0]?.schema ?? {}
+  const allModels = Object.values(models)
+  const schema = allModels[0]?.schema ?? {}
   const modelsByKey: Record<string, AnyModel> = {}
+  const modelsByTable = new Map<string, AnyModel[]>()
   for (const [name, model] of Object.entries(models)) {
     if (model.schema !== schema) {
       throw new Error(`The model '${name}' is of another schema.`)
     }
     model.name = name
-    modelsByKey[model.tableName] = model
+    // Keep the first model (or one defining relations) as the table's target:
+    if (!Object.hasOwn(modelsByKey, model.tableName) || model.defineRelations) {
+      modelsByKey[model.tableName] = model
+    }
+    const group = modelsByTable.get(model.tableName)
+    if (group) {
+      group.push(model)
+    } else {
+      modelsByTable.set(model.tableName, [model])
+    }
   }
 
   const relations: Record<string, { relations: Record<string, AnyRelation> }> =
     defineRelations(schema, r =>
       Object.fromEntries(
-        Object.entries(modelsByKey).map(([key, model]) => [
-          key,
-          model.defineRelations?.(r) ?? {}
-        ])
+        [...modelsByTable.entries()].map(([key, group]) => {
+          const merged: Record<string, any> = {}
+          for (const model of group) {
+            for (const [relName, rel] of Object.entries(
+              model.defineRelations?.(r) ?? {}
+            )) {
+              if (Object.hasOwn(merged, relName)) {
+                throw new Error(
+                  `Duplicate relation '${relName}' defined for table '${key}'.`
+                )
+              }
+              merged[relName] = rel
+            }
+          }
+          return [key, merged]
+        })
       )
     )
 
-  for (const [key, model] of Object.entries(modelsByKey)) {
+  for (const model of allModels) {
+    const key = model.tableName
     for (const name of model.ownedRelations) {
       if (!(name in relations[key].relations)) {
         throw new Error(
@@ -70,6 +94,16 @@ export function setupModels<TModels extends Record<string, AnyModel>>(
     }
     model.relations = Object.fromEntries(
       Object.entries(relations[key].relations).map(([name, relation]) => {
+        if (
+          Object.hasOwn(model.columns, name) ||
+          Object.hasOwn(model.sqlProperties, name) ||
+          Object.hasOwn(model.getProperties, name)
+        ) {
+          throw new Error(
+            `The relation '${name}' of the model '${model.name}' collides ` +
+            'with a column or property of the same name.'
+          )
+        }
         const related = modelsByKey[relation.targetTableName]
         if (!related) {
           throw new Error(
@@ -90,7 +124,7 @@ export function setupModels<TModels extends Record<string, AnyModel>>(
       })
     )
   }
-  checkDepends(Object.values(modelsByKey))
+  checkDepends(allModels)
   return relations as ModelsRelations<TModels>
 }
 
@@ -236,7 +270,12 @@ function getModelRelation(
       // The other columns of the join table. Those of the related model win
       // over them where they share a name:
       extras: Object.keys(getColumns(throughTable as PgTable)).filter(
-        key => !keys.includes(key) && !(key in related.columns)
+        key => (
+          !keys.includes(key) &&
+          !Object.hasOwn(related.columns, key) &&
+          !Object.hasOwn(related.sqlProperties, key) &&
+          !Object.hasOwn(related.getProperties, key)
+        )
       )
     }
   }

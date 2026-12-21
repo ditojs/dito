@@ -224,6 +224,7 @@ export class Storage<
     // Files from allowed sources keep their `url`, as imports fetch their data
     // from it. `AssetFile` instances that are converted again keep theirs, as
     // they can be such imports.
+    let unverifiedImport = isInstance && !trusted && file.isUnverifiedImport
     const shouldKeepUrl = (
       !trusted && (
         isInstance ||
@@ -249,6 +250,7 @@ export class Storage<
             `Invalid asset key for file '${file.name ?? file.key}'`
           )
         }
+        unverifiedImport = true
       }
       // Signatures don't cover data, and imports load their data from `url`,
       // so never take file data from clients:
@@ -266,7 +268,7 @@ export class Storage<
         delete file.url
       }
     }
-    AssetFile.convert(file, this)
+    AssetFile.convert(file, this, { unverifiedImport })
   }
 
   convertStorageFile(storageFile: StorageFile): AssetFileObject {

@@ -76,13 +76,11 @@ test.describe('foreign imports', () => {
     })
 
     test('deduplication on import', async () => {
-      const fileUrl = `file://${
-        path.resolve(fixturesDir, 'tiny.png')
-      }`
+      const fileUrl = `file://${path.resolve(fixturesDir, 'tiny.png')}`
       const key = AssetFile.getUniqueKey('tiny.png')
 
       // Insert first record with this key
-      await AssetWidget.query().insert({
+      const first = await AssetWidget.query().insertAndFetch({
         files: [
           {
             key,
@@ -94,23 +92,31 @@ test.describe('foreign imports', () => {
         ]
       })
 
-      // Insert second record with same key
+      // Insert second record reusing the imported asset file
       await AssetWidget.query().insert({
-        files: [
-          {
-            key,
-            name: 'tiny.png',
-            type: 'image/png',
-            size: 67,
-            url: fileUrl
-          }
-        ]
+        files: first.files
       })
 
       // Should be only one asset record, count=2
       const assets = await Asset.query().where({ key })
       expect(assets).toHaveLength(1)
       expect(assets[0].count).toBe(2)
+
+      // An unsigned foreign import with an existing key imports under a new key
+      // instead of reusing the existing asset
+      const third = await AssetWidget.query().insertAndFetch({
+        files: [
+          {
+            key,
+            name: 'tiny.png',
+            type: 'image/png',
+            size: 67,
+            url: fileUrl
+          }
+        ]
+      })
+      expect(third.files[0].key).not.toBe(key)
+      expect((await Asset.query().findOne({ key }))!.count).toBe(2)
     })
   })
 

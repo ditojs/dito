@@ -39,21 +39,27 @@ export function createExpiredRecordsCleanup(
   }
 ): ExpiredRecordsCleanup {
   let timer: NodeJS.Timeout | undefined
+  let running: Promise<void> | undefined
   app.on('after:start', () => {
-    if (interval !== false) {
-      // Nobody awaits the timer, so we emit its errors:
-      timer = setInterval(
-        () =>
-          getAdapter()
-            .deleteExpiredRecords()
-            .catch(error => app.emit('error', error)),
-        interval
-      ).unref()
-    }
-  })
-  app.on('before:stop', () => {
     clearInterval(timer)
     timer = undefined
+    if (interval !== false) {
+      // Nobody awaits the timer, so we emit its errors:
+      timer = setInterval(() => {
+        if (running) return
+        running = getAdapter()
+          .deleteExpiredRecords()
+          .catch(error => app.emit('error', error))
+          .finally(() => {
+            running = undefined
+          })
+      }, interval).unref()
+    }
+  })
+  app.on('before:stop', async () => {
+    clearInterval(timer)
+    timer = undefined
+    await running
   })
 
   async function deleteExpiredRecords() {

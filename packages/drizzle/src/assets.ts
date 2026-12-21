@@ -180,6 +180,7 @@ export function createAssetMaintenance(
       )
       if (dataPaths.length === 0) return
 
+      if (keys && keys.length === 0) return
       const columnNames = [
         ...new Set(dataPaths.map(dataPath => parseDataPath(dataPath)[0]))
       ]
@@ -188,7 +189,6 @@ export function createAssetMaintenance(
       if (hasRootWildcard) {
         rows = await database.select().from(model.table)
       } else {
-        if (keys && keys.length === 0) return
         const fields: Record<string, PgColumn> = {
           [model.idColumn]: model.getColumn(model.idColumn)
         }
@@ -498,10 +498,16 @@ export async function addForeignAssets(
     Object.entries(filesByKey),
     async ([key, group]) => {
       const asset = await assets.findByKey(tx, key)
-      if (asset?.storage !== storage.name) {
+      const isUnverifiedImport = group.some(file => file.isUnverifiedImport)
+      if (asset?.storage !== storage.name || isUnverifiedImport) {
         const [file] = group
         let importedFile: AssetFile
-        if (asset) {
+        if (asset && asset.storage !== storage.name) {
+          if (isUnverifiedImport) {
+            throw new AssetError(
+              `Invalid asset signature for file '${file.name ?? file.key}'`
+            )
+          }
           // Copy assets of other storages under a new key since keys are
           // unique across all storages:
           app.logger.info(
@@ -554,7 +560,14 @@ export async function addForeignAssets(
               }...`
             )
             if (url.startsWith('file://')) {
-              data = await fs.readFile(new URL(resolveFileUrl(url)))
+              const fileUrl = new URL(resolveFileUrl(url))
+              const { size } = await fs.stat(fileUrl)
+              checkImportSize(
+                `Unable to import asset from '${url}'`,
+                size,
+                maxBytes
+              )
+              data = await fs.readFile(fileUrl)
               checkImportSize(
                 `Unable to import asset from '${url}'`,
                 data.length,
@@ -570,15 +583,21 @@ export async function addForeignAssets(
               maxBytes
             )
           }
-          importedFile = await storage.addFile({ ...file }, data, config)
+          // When an unsigned client import collides with an existing key in
+          // this storage, import under a fresh key instead of overwriting or
+          // reusing the existing asset:
+          const targetFile = asset
+            ? { ...file, key: storage.getUniqueKey(file.name) }
+            : { ...file }
+          importedFile = await storage.addFile(targetFile, data, config)
         } else {
           // Files without data or URL are previously uploaded assets whose row
           // was released; let `incrementCounts()` report that error.
           return
         }
+        await assets.createAssets(tx, storage.name, [importedFile], 0)
         importedFiles.push(importedFile)
         onImported?.(importedFile)
-        await assets.createAssets(tx, storage.name, [importedFile], 0)
         // Merge the imported file properties back into the row's file objects
         // so the upcoming DB write and reference counts use the stored asset:
         for (const entry of group) {

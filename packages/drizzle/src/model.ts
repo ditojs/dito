@@ -103,13 +103,12 @@ export function defineModel<
     name: '',
     relations: {},
     getColumn(name: string) {
-      const column = columns[name]
-      if (!column) {
+      if (!Object.hasOwn(columns, name)) {
         throw new Error(
           `Unknown column of the model '${model.name}': '${name}'.`
         )
       }
-      return column
+      return columns[name]
     }
   }
   return model
@@ -138,7 +137,7 @@ function splitProperties(
   }
   for (const [name, property] of Object.entries(properties)) {
     if (isComputed(property)) {
-      if (name in columns) {
+      if (Object.hasOwn(columns, name)) {
         fail(name, 'is named like a column, which only holds stored values.')
       }
       if ('version' in property && property.version) {
@@ -157,7 +156,7 @@ function splitProperties(
           get: property.get!
         }
       }
-    } else if (name in columns) {
+    } else if (Object.hasOwn(columns, name)) {
       rules[name] = property
       if (property.hidden) {
         hidden.push(name)
@@ -188,10 +187,13 @@ function splitProperties(
   const [version] = versionProperties
   // Versions count up, or are the time of the last change. Drizzle names the
   // kind of number and of string too, as in 'number int32':
-  const versionType = version && columns[version].dataType
+  const versionColumn = version ? columns[version] : undefined
+  const versionType = versionColumn?.dataType
   if (
-    versionType &&
-    !/^(number int|object date$|string timestamp$)/.test(versionType)
+    versionType && (
+      versionColumn.columnType === 'PgDate' ||
+      !/^(number int|object date$|string timestamp$)/.test(versionType)
+    )
   ) {
     throw new Error(
       `Invalid version column '${version}' of type '${versionType}' in the ` +
