@@ -1,5 +1,17 @@
 # Upgrading to 9.x
 
+## Dependencies
+
+- **Hono 5:** `@ditojs/server`, `@ditojs/auth`, `@ditojs/objection`, and
+  `@ditojs/drizzle` now require peer dependency `hono` `^5.0.3` (up from
+  `^4.13.14`). Applications must upgrade to Hono 5 (including apps serving
+  `@ditojs/admin/server`, which depends on `@ditojs/server`).
+- **Objection.js:** `@ditojs/objection` now requires peer dependency `objection`
+  `^4.4.6`.
+- **Sass 2:** `@ditojs/build` updated `sass` to `^2.1.0` (up from `^1.108.2`).
+  Check your stylesheets against the
+  [Dart Sass 2.0 changelog](https://github.com/sass/dart-sass/blob/main/CHANGELOG.md#200).
+
 ## Unified `dito` CLI
 
 The `dito` CLI binary moved from `@ditojs/objection` (and `@ditojs/drizzle`)
@@ -59,15 +71,27 @@ controllers and their relation sub-controllers via `ModelVariables` and
   plain alias for Hono's `MiddlewareHandler`. Existing Hono middleware still
   passes without changes.
 
-## Users and credential models
+## Users, credential, and asset models
 
-`createUsers()` now accepts `usernameColumn`, `hashColumn`, and
-`lastLoginColumn` for user models whose columns do not use the default names
-`username`, `hash`, and `lastLogin`. With `@ditojs/objection`, `usernameColumn`
-replaces `UserMixin`'s `usernameProperty` for those users.
-
-`createUsers()` also defaults `session.model` to `Session` and
-`credentials: true` to `Credential`, and accepts `credentials: { model }` to
-name a custom credential model. Similarly, `createObjectionAdapter()` accepts
-`assets: { model }` to name a custom asset model (defaulting to `Asset` or
-`AssetModel`).
+- **`usernameColumn` vs `UserMixin.options.usernameProperty`:** `createUsers()`
+  now accepts `usernameColumn`, `hashColumn`, and `lastLoginColumn` for user
+  models whose columns do not use the default names `username`, `hash`, and
+  `lastLogin`. With `@ditojs/objection`, `usernameColumn` only configures
+  authentication (login, sessions, and confirmed-access username-change checks);
+  `UserMixin`'s model schema still reads `static options = { usernameProperty }`.
+  For an Objection user model that uses `email` as its username, set
+  `static options = { usernameProperty: 'email' }` on the model (which
+  `createUsers()` picks up automatically); only pass `usernameColumn` in
+  `createUsers()` if auth should use a different property than
+  `usernameProperty` (or when using `@ditojs/drizzle`).
+- **Credential model lookup:** `createUsers()` defaults `session.model` to
+  `Session` and `credentials: true` to `Credential`, and accepts
+  `credentials: { model }` to name a custom credential model. Without a
+  `credentials` option, Objection now looks up only a model named `Credential`
+  (8.0 auto-discovered any single `CredentialMixin` model). Apps whose
+  credential model has another name must pass `credentials: { model }` to
+  `createUsers()`, or deleting a user leaves its credentials behind.
+- **Asset model startup check:** `createObjectionAdapter()` accepts
+  `assets: { model }` to name a custom asset model (defaulting to `Asset`).
+  Passing an `assets` option without an `Asset` model or `assets.model` now
+  throws at startup (8.0 skipped asset handling silently).
