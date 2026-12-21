@@ -135,6 +135,7 @@ export function stripWritableData(
   const hidden = new Set(model.hidden)
   const hashColumn = getUserColumns(adapter, model)?.hashColumn
   for (const [key, value] of Object.entries(data)) {
+    if (key === '__proto__') continue
     if (hidden.has(key)) continue
     // Only the server writes the hashes of users:
     if (key === hashColumn) continue
