@@ -599,7 +599,7 @@ const Implementation = class Model extends ObjectionModel {
           ({ type, specificType, computed }) => (
             !computed &&
             !specificType &&
-            (type === 'object' || type === 'array')
+            (type === 'object' || type === 'array' || type === 'asset')
           )
         ),
       []

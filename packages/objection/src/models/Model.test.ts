@@ -357,6 +357,7 @@ describe('Model attribute lists', () => {
       isFull: { type: 'boolean', computed: true },
       summary: { type: 'object', computed: true },
       venue: { variants: { hall: {}, park: {} } },
+      poster: { type: 'asset' },
       // Functions return the schemas of properties, as inside schemas:
       notes: () => ({ type: 'array', hidden: true })
     }
@@ -369,7 +370,13 @@ describe('Model attribute lists', () => {
   })
 
   it('lists JSON attributes, excluding computed and specific types', () => {
-    expect(Event.jsonAttributes).toEqual(['tags', 'details', 'venue', 'notes'])
+    expect(Event.jsonAttributes).toEqual([
+      'tags',
+      'details',
+      'venue',
+      'poster',
+      'notes'
+    ])
   })
 
   it('lists boolean attributes, excluding computed ones', () => {
