@@ -8,9 +8,10 @@ Dito.js is a declarative web framework with two main components: **Dito.js Serve
 
 ## Package Structure
 
-- **packages/app/**: Application with config, logger, storages and services
+- **packages/app/**: Application with config, logger, storages, services and the
+  `dito` CLI
 - **packages/server/**: HTTP server on Hono, with controllers and actions
-- **packages/objection/**: Models, their controllers, uploads and CLI, on
+- **packages/objection/**: Models, their controllers and uploads, on
   Objection.js
 - **packages/schema/**: The keywords of model schemas, their types and their
   conversion to Zod

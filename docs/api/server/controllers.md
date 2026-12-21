@@ -216,9 +216,11 @@ schemas.
 ### Handler
 
 ```ts
-type Handler<Query = Record<string, any>, Data = any> = (
-  context: HandlerContext<Query, Data>
-) => unknown
+type Handler<
+  Query = Record<string, any>,
+  Data = any,
+  Variables = {}
+> = (context: HandlerContext<Query, Data, Variables>) => unknown
 ```
 
 | Result       | Response                                                                 |
@@ -264,15 +266,15 @@ without Hono's members.
 ## Authorize
 
 ```ts
-type AuthorizeFunction = (
-  context: RequestContext
+type AuthorizeFunction<Variables = {}> = (
+  context: RequestContext<any, any, Variables>
 ) => boolean | Promise<boolean>
 
-type Authorize =
+type Authorize<Variables = {}> =
   | boolean
   | string
-  | AuthorizeFunction
-  | (string | AuthorizeFunction)[]
+  | AuthorizeFunction<Variables>
+  | (string | AuthorizeFunction<Variables>)[]
 ```
 
 | Value    | Authorized when                                                                                                            |
@@ -474,19 +476,29 @@ it.
 ### Middleware
 
 ```ts
-type Middleware = MiddlewareHandler<DitoEnv>
+type Middleware<Variables = {}> = (
+  c: MiddlewareContext<Variables>,
+  next: Next
+) => Promise<Response | void>
 ```
 
-Hono middleware, `(c, next) => …`. It reads Dito.js' variables from `c.var`.
+Hono-compatible middleware, `(c, next) => …`. It reads Dito.js' variables from
+`c.var`, and its `c.get()` and `c.set()` also accept the controller's
+`Variables` (such as `ModelVariables` in model controllers). Standard Hono
+middleware passes too.
 
 ### DitoVariables
 
 The variables of each request on Hono's context, `c.var`: `user`, `database`,
 `action`, `data` and `onError`, as in the [handler context](#handler-context).
 `data` is set after the validation, so the middleware of actions and layers
-can read and replace it. Packages add their own variables by augmenting this
-interface, as [`@ditojs/objection`](#record-actions) does. `DitoEnv` is the
-environment of Hono with these variables, `{ Variables: DitoVariables }`.
+can read and replace it. `DitoEnv` is the environment of Hono with these
+variables, `{ Variables: DitoVariables }`. Controller-specific variables are
+passed as the last `<Variables = {}>` type argument to `defineMixin()`,
+`defineAction()`, `MixinDefinition`, `ControllerDefinition`, `ActionDefinition`,
+`Actions`, `Handler`, `Authorize`, `RequestContext`, `HandlerContext`, and
+`Middleware` (for example, [`ModelVariables` and `RelationVariables`](#queries-of-actions)
+in `@ditojs/objection`).
 
 ### DitoContext
 
@@ -588,8 +600,8 @@ import {
 Runs the [models](model.md) of an [`Application`](application.md) on
 `@ditojs/server`. It exports the types of its definitions too:
 `ModelControllerDefinition`, `RelationDefinition`, `UploadDefinition`,
-`ListOptions`, `RecordOptions`, and `Filter` with the `FilterWhere` of its
-`where` function.
+`ModelVariables`, `RelationVariables`, `ListOptions`, `RecordOptions`, and
+`Filter` with the `FilterWhere` of its `where` function.
 
 ## createObjectionAdapter()
 
@@ -656,7 +668,9 @@ access, also in the graphs of other models, see [Auth](./auth.md).
 
 ### Queries of actions
 
-The model controller adds `model` and `createQuery()` to the
+The model controller adds `model` and `createQuery()` (part of
+`ModelVariables`, alongside `fetchRecords`, `id`, and `fetchRecord`; relation
+controllers use `RelationVariables`, which adds `parentId`) to the
 [handler context](#handler-context) of its actions and to `c.var`, and `model`
 also to the context of the functions of `authorize` and `resolveId`:
 

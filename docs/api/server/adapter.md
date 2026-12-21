@@ -30,8 +30,8 @@ see [Lifecycle](#lifecycle). Nothing connects to the database until the models
 are set up. All options are optional.
 
 ```js
-// src/server/adapter.js
-const adapter = createObjectionAdapter(app, { knex: config.knex, models })
+// src/server/app.js
+export const adapter = createObjectionAdapter(app, { knex: config.knex, models })
 ```
 
 See [Application](../../guide/server/application.md) for the whole file.
@@ -183,10 +183,13 @@ await adapter.deleteExpiredRecords()
 ```
 
 Calls [`deleteExpiredRecords()`](model.md#static-deleteexpiredrecords) on every
-model, each on its own, so that one failing doesn't stop the others, and then
-throws their errors together in an `AggregateError`. Runs every
-`deleteExpiredRecordsEvery` while the application is started, and can be called
-directly, e.g. from a script. Returns `Promise<void>`.
+model, each on its own, so that one failing doesn't stop the others, and
+releases unused assets if an asset model is configured via `assets.model`
+(without running [`releaseUnusedAssets()`](#releaseunusedassets) twice when the
+asset model uses `AssetMixin`). Throws any errors together in an
+`AggregateError`. Runs every `deleteExpiredRecordsEvery` while the application
+is started, and can be called directly, e.g. from a script. Returns
+`Promise<void>`.
 
 ## Assets
 
@@ -410,10 +413,10 @@ dito <command> <app-module> [--adapter=<name>] [...args]
 
 `<app-module>` is the path of a module whose default export is the
 `Application` instance (or a function returning one, synchronously or as a
-promise). The module is imported with logging silenced. Pass
-`--adapter=<name>` (e.g. `--adapter=objection` or `--adapter=drizzle`) to scope
-any command or console session to one adapter when multiple adapters are
-registered.
+promise) with its adapter(s) registered when the module is imported. The module
+is imported with logging silenced. Pass `--adapter=<name>` (e.g.
+`--adapter=objection` or `--adapter=drizzle`) to scope any command or console
+session to one adapter when multiple adapters are registered.
 
 `@ditojs/objection` registers the Knex migration commands (`db:migrate`,
 `db:rollback`, `db:reset`, `db:unlock`, `db:create_migration`) on the

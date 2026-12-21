@@ -92,8 +92,9 @@ hono.route(
 `createDrizzleAdapter()` implements both `Adapter` (`@ditojs/server`) and
 `UsersAdapter` (`@ditojs/auth`). On setup it validates all model rules, verifies
 that every storage referenced by `model.assets` exists on `app`, and maps
-PostgreSQL error codes (`23505`, `23503`, `23502`, `22P02`) and `ResponseError`
-subclasses (such as `AssetError`) to HTTP errors.
+PostgreSQL error codes (`23505`, `23503`, `23502`, `23514`, `22P02`) to HTTP
+errors (`@ditojs/server` converts `ResponseError` subclasses such as
+`AssetError` directly).
 
 ## Defining Models
 
@@ -331,10 +332,11 @@ string`) applied to all actions.
   unlink by id. Relation controllers inherit `graph`, `delta`, and `transacted`
   (not `find` or `mixins`), and require the parent's `get :id` (and `patch :id`
   for writes) unless they specify their own `authorize`.
-- Changing an existing user's username requires confirmed access (including
-  within graph saves) when editing users of the logged-in user's model; client
-  writes to `hash` are ignored, and passwords change through `@ditojs/auth`
-  actions.
+- Changing an existing user's username or `password` requires confirmed access
+  (including within graph saves) when editing users of the logged-in user's
+  model; client writes to `hashColumn` are always ignored, while models
+  registered with `createUsers()` accept a write-only `password` property that
+  hashes into `hashColumn` and refreshes the active session fingerprint.
 
 ## Filters
 

@@ -971,8 +971,10 @@ export class Asset extends AssetModel {}
 The model that keeps a record of each file stored for the
 [`static assets`](#static-assets) of models, so that files are kept as
 long as they're referenced and released when they aren't. Register it under
-the name `Asset` (or `AssetModel`): the adapter looks it up by that name,
-and leaves asset records out when there's no such model.
+the name `Asset` (or `AssetModel`), or configure another model via
+`assets: { model }` on `createObjectionAdapter()`: the adapter uses that model
+when configured, falls back to `Asset` / `AssetModel`, and leaves asset records
+out when there is neither.
 
 It includes `TimestampedMixin` and adds:
 

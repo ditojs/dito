@@ -6,13 +6,13 @@ that comes in and save it to the database.
 
 The server consists of five packages:
 
-| Package             | What it is for                                                                                                                                                               |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@ditojs/app`       | The application with its configuration, storages and services.                                                                                                               |
-| `@ditojs/server`    | Controllers and actions, the API that routes them, and the HTTP server.                                                                                                      |
-| `@ditojs/objection` | The models with their queries and validation, their controllers, uploads to the storages, the adapter that runs the actions of an API on the models, and the `dito` command. |
-| `@ditojs/auth`      | Users who log in, and their sessions.                                                                                                                                        |
-| `@ditojs/schema`    | The keywords of the schemas of model properties, and their conversion to Zod schemas, which `@ditojs/objection` uses.                                                        |
+| Package             | What it is for                                                                                                                                           |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@ditojs/app`       | The application with its configuration, storages, services and the `dito` command.                                                                       |
+| `@ditojs/server`    | Controllers and actions, the API that routes them, and the HTTP server.                                                                                  |
+| `@ditojs/objection` | The models with their queries and validation, their controllers, uploads to the storages, and the adapter that runs the actions of an API on the models. |
+| `@ditojs/auth`      | Users who log in, and their sessions.                                                                                                                    |
+| `@ditojs/schema`    | The keywords of the schemas of model properties, and their conversion to Zod schemas, which `@ditojs/objection` uses.                                    |
 
 They build on these libraries:
 
@@ -99,7 +99,8 @@ option. To build an admin interface for the API, see the
 [Upgrading to Dito.js 5.x](../../upgrading-to-5.x.md), from 5.x in
 [Upgrading to Dito.js 6.x](../../upgrading-to-6.x.md), from 6.x in
 [Upgrading to Dito.js 7.x](../../upgrading-to-7.x.md), from 7.x in
-[Upgrading to Dito.js 8.x](../../upgrading-to-8.x.md).
+[Upgrading to Dito.js 8.x](../../upgrading-to-8.x.md), and from 8.x in
+[Upgrading to Dito.js 9.x](../../upgrading-to-9.x.md).
 
 ## Installation
 
@@ -151,8 +152,7 @@ config/
   index.js          the configuration
 src/
   server/
-    app.js          creates and exports the application
-    adapter.js      creates and exports the adapter of the models
+    app.js          creates and exports the application and its adapter
     index.js        serves the API
     models/
       index.js      exports all models
@@ -198,28 +198,20 @@ export default {
 ```
 
 The application receives the configuration, and the adapter receives the
-`knex` configuration and the models:
+`knex` configuration and the models. Creating the adapter in `app.js` ensures
+it is registered on `app` whenever the command line tool imports `app.js`:
 
 ```js
 // src/server/app.js
 import { Application } from '@ditojs/app'
-import config from '../../config/index.js'
-
-const app = new Application({ config })
-
-export default app
-```
-
-```js
-// src/server/adapter.js
 import { createObjectionAdapter } from '@ditojs/objection'
-import app from './app.js'
 import config from '../../config/index.js'
 import * as models from './models/index.js'
 
-const adapter = createObjectionAdapter(app, { knex: config.knex, models })
+const app = new Application({ config })
+export const adapter = createObjectionAdapter(app, { knex: config.knex, models })
 
-export default adapter
+export default app
 ```
 
 Controllers are plain objects. `defineModelController()` defines the
@@ -245,7 +237,7 @@ export const books = defineModelController({
 ```
 
 A separate file serves them, so that the command line tool can import the
-adapter without starting a server. `createApi()` turns the controllers
+application without starting a server. `createApi()` turns the controllers
 into a Hono app, which `createHono()` routes at `/api`, and the adapter gives
 the actions the database of the application. `serve()` starts the application
 as one of its `services` before the server listens, and stops it once the
@@ -255,8 +247,7 @@ server has closed:
 // src/server/index.js
 import { createApi, createHono } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
-import app from './app.js'
-import adapter from './adapter.js'
+import app, { adapter } from './app.js'
 import * as controllers from './controllers/index.js'
 
 const hono = createHono()

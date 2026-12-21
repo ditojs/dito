@@ -5,9 +5,9 @@ import { Application } from '@ditojs/app'
 import { Model } from '@ditojs/objection'
 ```
 
-The application, services and file storages of `@ditojs/app`, and the
-[Objection.js](https://vincit.github.io/objection.js/) models, validation,
-adapter and `dito` command of `@ditojs/objection`. Each package has one entry
+The application, services, file storages and `dito` command of `@ditojs/app`,
+and the [Objection.js](https://vincit.github.io/objection.js/) models,
+validation and adapter of `@ditojs/objection`. Each package has one entry
 point with its TypeScript types; deep imports aren't supported.
 
 Everything not listed here is internal. Members marked _Hook_ are meant to be
