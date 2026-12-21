@@ -45,7 +45,7 @@ import {
 import { createNotFoundError } from './model.ts'
 import { deleteRecord, insertRecord, patchRecord } from './save.ts'
 import { createRelationController } from './relationController.ts'
-import { isRecord, serializeResult } from './serialize.ts'
+import { isRecord } from './serialize.ts'
 import {
   hasFilter,
   mergeShapes,
@@ -370,20 +370,6 @@ export function createModelController(
       return result
     }
 
-  // Handlers see the raw rows, with their hidden columns and dates. What they
-  // return is serialized here, once, where it leaves the controller:
-  const createAction = (
-    key: string
-  ): Handler<Record<string, any>, any, ModelVariables> => {
-    const handler: Handler<Record<string, any>, any, ModelVariables> = (
-      key in defaultActions || isRecordWrite(key)
-    )
-      ? createHandler(key)
-      : ({ next }) => next()
-    return async context =>
-      serializeResult(model.adapter.app, await handler(context))
-  }
-
   const controller: ControllerDefinition<any> = {
     path: layer.path,
     // The settings of `layer` only count for its own actions:
@@ -398,7 +384,11 @@ export function createModelController(
       ...(uploadMixin ? [uploadMixin] : []),
       layer
     ],
-    actions: Object.fromEntries(keys.map(key => [key, createAction(key)]))
+    actions: Object.fromEntries(
+      keys
+        .filter(key => key in defaultActions || isRecordWrite(key))
+        .map(key => [key, createHandler(key)])
+    )
   }
 
   const actions = resolveController(controller)
