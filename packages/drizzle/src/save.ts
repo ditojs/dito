@@ -1,10 +1,11 @@
-import { and, eq, getColumns, inArray, isNull } from 'drizzle-orm'
+import { and, eq, getColumns, gte, inArray, isNull, lt } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
 import { tryGetContext } from 'hono/context-storage'
 import {
   equals,
   groupBy,
   isArray,
+  isDate,
   isEmpty,
   isPlainObject
 } from '@ditojs/utils'
@@ -569,9 +570,10 @@ async function writeUpdate(
     }
     const versionCondition =
       checkRootVersion && versionProperty && ctx.checkedVersion !== undefined
-        ? ctx.checkedVersion === null
-          ? isNull(model.getColumn(versionProperty))
-          : eq(model.getColumn(versionProperty), ctx.checkedVersion)
+        ? buildVersionCondition(
+            model.getColumn(versionProperty),
+            ctx.checkedVersion
+          )
         : undefined
     const [updated] = await tx
       .update(model.table)
@@ -857,4 +859,17 @@ function collectRowAssetDiff(
     }
   }
   ctx.removedAssetKeys.push(...remaining)
+}
+
+// Postgres timestamps have microsecond precision while JS `Date` truncates to
+// milliseconds, so compare `mode: 'date'` versions over `[v, v + 1ms)`.
+function buildVersionCondition(column: PgColumn, version: Version) {
+  if (version === null) return isNull(column)
+  if (isDate(version)) {
+    return and(
+      gte(column, version),
+      lt(column, new Date(version.getTime() + 1))
+    )
+  }
+  return eq(column, version)
 }
