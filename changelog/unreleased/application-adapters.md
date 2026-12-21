@@ -7,8 +7,8 @@
   [Upgrading to 9.x](../../docs/upgrading-to-9.x.md#application-adapters).
 - **app, objection:** Adapters are now registered explicitly via
   `new Application({ adapters })` and exposed on `app.adapters`.
-  `createObjectionAdapter()` and `new ObjectionAdapter()` no longer take `app`
-  as their first argument or register themselves, see
+  `createObjectionAdapter()` no longer takes `app` as its first argument or
+  registers the adapter itself, see
   [Upgrading to 9.x](../../docs/upgrading-to-9.x.md#application-adapters).
 - **auth:** `createUsers()` now derives its adapter from the user model and no
   longer accepts an `adapter` option, see
