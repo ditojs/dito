@@ -70,20 +70,19 @@ which a selection of predefined tasks are executed:
 
 ```json
 "scripts": {
-  "console": "dito console src/server/adapter.js",
-  "db:seed": "dito db:seed src/server/adapter.js",
-  "db:create_migration": "dito db:create_migration src/server/adapter.js",
-  "db:migrate": "dito db:migrate config/index.js",
-  "db:rollback": "dito db:rollback config/index.js",
-  "db:reset": "dito db:reset config/index.js",
-  "db:unlock": "dito db:unlock config/index.js"
+  "console": "dito console src/server/app.js",
+  "db:seed": "dito db:seed src/server/app.js",
+  "db:create_migration": "dito db:create_migration src/server/app.js",
+  "db:migrate": "dito db:migrate src/server/app.js",
+  "db:rollback": "dito db:rollback src/server/app.js",
+  "db:reset": "dito db:reset src/server/app.js",
+  "db:unlock": "dito db:unlock src/server/app.js"
 }
 ```
 
-Note that in order to work, each of these scripts require either the path to the
-Objection adapter, or the path to the application's configuration, as specified
-above.
-Here a brief description of each script's purpose:
+Note that each of these scripts takes the path to the module exporting the
+Dito.js `Application` instance, as specified above.
+Here is a brief description of each script's purpose:
 
 - `pnpm run console`: Starts an interactive Read-Eval-Print-Loop console in which
   all Dito.js models can be directly used.

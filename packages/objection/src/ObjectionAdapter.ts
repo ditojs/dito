@@ -33,6 +33,7 @@ import {
   getAllAssetKeys,
   getAllAssetReferences,
   getDuration,
+  isUnverifiedImport,
   registerAdapter,
   resolveFileUrl,
   subtractDuration,
@@ -742,12 +743,14 @@ export class ObjectionAdapter<$Models extends Models = Models>
         Object.entries(filesByKey),
         async ([key, files]) => {
           const asset = await AssetModel.query(transaction).findOne('key', key)
-          const isUnverifiedImport = files.some(file => file.isUnverifiedImport)
-          if (asset?.storage !== storage.name || isUnverifiedImport) {
+          const hasUnverifiedImport = files.some(file =>
+            isUnverifiedImport(file)
+          )
+          if (asset?.storage !== storage.name || hasUnverifiedImport) {
             const [file] = files // Pick the first file
             let importedFile: AssetFile
             if (asset && asset.storage !== storage.name) {
-              if (isUnverifiedImport) {
+              if (hasUnverifiedImport) {
                 throw new AssetError(
                   `Invalid asset signature for file '${file.name ?? file.key}'`
                 )

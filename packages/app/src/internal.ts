@@ -12,6 +12,10 @@ export {
   type AppRecountResult
 } from './adapters.ts'
 export { EventEmitter, type EventCallbacks } from './lib/EventEmitter.ts'
+export {
+  isUnverifiedImport,
+  setUnverifiedImport
+} from './storage/AssetFile.ts'
 export { generatedKeyRegExp } from './storage/Storage.ts'
 export { resolveFileUrl } from './utils/asset.ts'
 export {

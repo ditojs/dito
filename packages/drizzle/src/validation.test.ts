@@ -5,13 +5,15 @@ import { eq, inArray } from 'drizzle-orm'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { z } from 'zod'
-import { Application } from '@ditojs/app'
+import { Application, AssetFile } from '@ditojs/app'
+import { isUnverifiedImport } from '@ditojs/app/internal'
 import { createApi, createHono } from '@ditojs/server'
 import { createDrizzleAdapter, type DrizzleAdapter } from './adapter.ts'
 import { defineModelController } from './controller.ts'
 import { defineModel } from './model.ts'
 import { fetchRecord, validateRecord } from './records.ts'
 import { insertRecord, patchRecord } from './save.ts'
+import { validateGraphData } from './validation.ts'
 import {
   Book,
   assets,
@@ -237,6 +239,66 @@ describe('Rules of columns', () => {
     })
     expect(notFiles.status).toBe(400)
     expect(notFiles.body.errors['documents/0/key']).toBeDefined()
+  })
+
+  it('preserves the unverified-import flag across Zod asset parsing', async () => {
+    const importApp = new Application({
+      config: {
+        log: false,
+        app: { keys: ['test-signing-key'] },
+        storages: {
+          documents: {
+            type: 'disk',
+            path: storageDir,
+            url: 'http://localhost/uploads',
+            allowedImports: ['https://example.com/**']
+          }
+        }
+      }
+    })
+    await importApp.setup()
+    const importStorage = importApp.getStorage('documents')!
+    const ImportBook = defineModel({
+      schema,
+      table: 'books',
+      assets: { 'documents/*': { storage: 'documents' } },
+      properties: {
+        documents: { type: 'array', items: { type: 'asset' } }
+      }
+    })
+    const importAdapter = createDrizzleAdapter(importApp, {
+      models: { Book: ImportBook },
+      createDatabase: relations => drizzle({ client, relations })
+    })
+
+    const unsigned = {
+      key: importStorage.getUniqueKey('unsigned.pdf'),
+      name: 'unsigned.pdf',
+      type: 'application/pdf',
+      size: 42,
+      url: 'https://example.com/unsigned.pdf'
+    }
+    const signed: Record<string, any> = {
+      key: 'signed-1.pdf',
+      name: 'signed.pdf',
+      type: 'application/pdf',
+      size: 42,
+      url: 'https://example.com/signed.pdf'
+    }
+    importStorage.signAssetFile(signed as any)
+
+    const parsed = await validateGraphData(
+      importAdapter,
+      importAdapter.db,
+      ImportBook,
+      { documents: [unsigned, signed] },
+      { patch: true, graph: false, trustedAssets: false }
+    )
+    expect(parsed.documents[0]).toBeInstanceOf(AssetFile)
+    expect(parsed.documents[0]).not.toBe(unsigned)
+    expect(isUnverifiedImport(parsed.documents[0])).toBe(true)
+    expect(parsed.documents[1]).toBeInstanceOf(AssetFile)
+    expect(isUnverifiedImport(parsed.documents[1])).toBe(false)
   })
 
   it('accepts dates as the strings of JSON', async () => {

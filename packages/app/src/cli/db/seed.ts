@@ -45,7 +45,11 @@ export async function seed(app: Application, ...args: string[]) {
   const seeds: SeedEntry[] = []
   for (const file of files) {
     const { name, ext, base } = path.parse(file)
-    if (!name.startsWith('.') && ['.js', '.ts', '.json'].includes(ext)) {
+    if (
+      !name.startsWith('.') &&
+      !base.endsWith('.d.ts') &&
+      ['.js', '.ts', '.json'].includes(ext)
+    ) {
       const singular = camelize(pluralize.singular(name), true)
       // Match against all registered adapters first so `--adapter=<name>` does
       // not route another adapter's model-named function seed into the selected

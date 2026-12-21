@@ -425,7 +425,8 @@ export function createModelController(
           extendContext(context, {
             model,
             id,
-            fetchRecord: (extra?: Find) => fetchRecord(context, id, extra)
+            fetchRecord: (extra?: Find | { find?: Find }) =>
+              fetchRecord(context, id, extra)
           }),
           authorize
         )

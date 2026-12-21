@@ -11,6 +11,7 @@ import { isEmpty, parseDuration } from '@ditojs/utils'
 import type { DitoEnv } from '@ditojs/server'
 import { createAuthError } from './authentication.ts'
 import {
+  getUserHash,
   getUserIdentifier,
   parseUserIdentifier,
   type AuthUser,
@@ -126,7 +127,9 @@ export class RequestSession {
   login(user: AuthUser) {
     this.value.passport = {
       user: getUserIdentifier(this.source, user),
-      passwordFingerprint: getPasswordFingerprint(this.source.getHash(user))
+      passwordFingerprint: getPasswordFingerprint(
+        getUserHash(this.source, user)
+      )
     }
     delete this.value.confirmedAccess
     this.#regenerating = true
@@ -156,7 +159,7 @@ export class RequestSession {
     if (
       user &&
       passport.passwordFingerprint ===
-      getPasswordFingerprint(source.getHash(user))
+      getPasswordFingerprint(getUserHash(source, user))
     ) {
       return user
     }
@@ -176,7 +179,7 @@ export class RequestSession {
       passport?.user === getUserIdentifier(source, user)
     ) {
       passport.passwordFingerprint = getPasswordFingerprint(
-        source.getHash(user)
+        getUserHash(source, user)
       )
     }
   }

@@ -480,6 +480,23 @@ describe('CLI db commands (@ditojs/app)', () => {
       expect(output).toContain('01-init.js: 1 seed records created.')
       expect(output).toContain('Bare.js: No seed records created.')
     })
+
+    it('ignores TypeScript declaration (.d.ts) files in seeds directory', async () => {
+      const app = new Application({ basePath, config: { log: false } })
+      registerAdapter(app, {
+        name: 'drizzle',
+        models: { Book: {} },
+        seedModel: async (_model, data) => data as unknown[]
+      })
+      await writeSeed('Book.json', '[{ "name": "Dune" }]')
+      await writeSeed(
+        'types.d.ts',
+        'export interface SeedHelper { id: number }'
+      )
+
+      expect(await seed(app)).toBe(true)
+      expect(output).toEqual(['Book.json: 1 seed records created.'])
+    })
   })
 
   describe('adapter registry and cross-adapter helpers', () => {

@@ -6,7 +6,12 @@ import picomatch from 'picomatch'
 import { PassThrough } from 'stream'
 import { readMediaAttributes } from 'leather'
 import { hyphenate, isString, toPromiseCallback } from '@ditojs/utils'
-import { AssetFile, type AssetFileObject } from './AssetFile.ts'
+import {
+  AssetFile,
+  isUnverifiedImport,
+  setUnverifiedImport,
+  type AssetFileObject
+} from './AssetFile.ts'
 import { readColorProfile } from './colorProfile.ts'
 import { AssetError } from '../errors/AssetError.ts'
 import { keyExtensionPattern, resolveFileUrl } from '../utils/asset.ts'
@@ -224,7 +229,7 @@ export class Storage<
     // Files from allowed sources keep their `url`, as imports fetch their data
     // from it. `AssetFile` instances that are converted again keep theirs, as
     // they can be such imports.
-    let unverifiedImport = isInstance && !trusted && file.isUnverifiedImport
+    let unverifiedImport = isInstance && !trusted && isUnverifiedImport(file)
     const shouldKeepUrl = (
       !trusted && (
         isInstance ||
@@ -268,7 +273,10 @@ export class Storage<
         delete file.url
       }
     }
-    AssetFile.convert(file, this, { unverifiedImport })
+    AssetFile.convert(file, this)
+    if (unverifiedImport) {
+      setUnverifiedImport(file)
+    }
   }
 
   convertStorageFile(storageFile: StorageFile): AssetFileObject {

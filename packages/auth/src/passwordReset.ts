@@ -3,7 +3,9 @@ import { parseDuration } from '@ditojs/utils'
 import type { ReportError, RequestContext } from '@ditojs/server'
 import { extendContext, toError } from '@ditojs/server/internal'
 import {
+  getUserHash,
   getUserIdentifier,
+  getUserLastLogin,
   type AuthUser,
   type UserSource
 } from './users.ts'
@@ -108,8 +110,8 @@ function getSignedValues(
   return JSON.stringify([
     getUserIdentifier(source, user),
     time,
-    source.getHash(user) ?? null,
-    source.getLastLogin(user) ?? null,
+    getUserHash(source, user) ?? null,
+    getUserLastLogin(source, user) ?? null,
     source.getUsername(user)
   ])
 }

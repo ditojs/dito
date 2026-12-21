@@ -380,4 +380,39 @@ describe('passwordReset()', () => {
     ).toBe(204)
     expect(ada.hash).not.toBe(hashBefore)
   })
+
+  it('falls back to user.hash and user.lastLogin when a custom UserSource omits getHash() and getLastLogin()', async () => {
+    const minimalUser = {
+      id: 8,
+      username: 'min@example.com',
+      hash: 'hash-1',
+      lastLogin: new Date('2026-01-01T00:00:00Z')
+    }
+    const minimalSource: UserSource<typeof minimalUser> = {
+      name: 'Minimal',
+      findById: async id => (id === '8' ? minimalUser : null),
+      findByUsername: async username =>
+        username === minimalUser.username ? minimalUser : null,
+      getUsername: user => user.username,
+      verifyPassword: async () => false,
+      setPassword: async () => {},
+      setLastLogin: async () => {}
+    }
+    const feature = createPasswordReset({
+      secrets,
+      source: minimalSource,
+      confirmUrl: '{token}',
+      send
+    })
+    feature.sendLink(createContext(), minimalUser)
+    const token = send.mock.calls[0]![0].url
+    expect(await feature.findUser(token)).toBe(minimalUser)
+
+    minimalUser.hash = 'hash-2'
+    expect(await feature.findUser(token)).toBe(null)
+
+    minimalUser.hash = 'hash-1'
+    minimalUser.lastLogin = new Date('2026-01-02T00:00:00Z')
+    expect(await feature.findUser(token)).toBe(null)
+  })
 })

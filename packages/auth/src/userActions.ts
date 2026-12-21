@@ -21,6 +21,7 @@ import { login, setPassword, verifyLogin } from './passwords.ts'
 import { getPasswordFingerprint, getSession } from './sessions.ts'
 import { createTotp, type TotpOptions } from './totp.ts'
 import {
+  getUserHash,
   getUserIdentifier,
   parseUserIdentifier,
   type AuthUser,
@@ -154,7 +155,9 @@ export function defineUserActions<U extends AuthUser>({
           const session = getSession(context)
           session.value.pendingLogin = {
             user: getUserIdentifier(source, user),
-            passwordFingerprint: getPasswordFingerprint(source.getHash(user)),
+            passwordFingerprint: getPasswordFingerprint(
+              getUserHash(source, user)
+            ),
             expires: Date.now() + authenticationTimeout
           }
           session.regenerate()
@@ -316,7 +319,7 @@ export function defineUserActions<U extends AuthUser>({
             if (
               !user ||
               pendingLogin!.passwordFingerprint !==
-              getPasswordFingerprint(source.getHash(user))
+              getPasswordFingerprint(getUserHash(source, user))
             ) {
               throw createAuthError('Code is incorrect')
             }
