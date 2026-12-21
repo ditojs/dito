@@ -1,6 +1,6 @@
 {
   "name": "@ditojs/auth",
-  "version": "8.1.0",
+  "version": "9.1.0",
   "type": "module",
   "description": "Dito.js Auth – Users and sessions for the Dito.js Server",
   "repository": "https://github.com/ditojs/dito/tree/main/packages/auth",

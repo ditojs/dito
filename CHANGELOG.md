@@ -3,6 +3,92 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 9.1.0 (2026-12-21)
+
+### Behaviour changes
+
+- **server:** `createApi()` now derives its adapter from its model controllers
+  (or from `users` when there are no model controllers) and throws if
+  controllers mix adapters or conflict with an explicit `adapter`. Pass
+  `adapter` only for APIs without model controllers or `users`, see
+  [Upgrading to 9.x](docs/upgrading-to-9.x.md#application-adapters).
+- **server, objection:** The variables of model controllers, `model`,
+  `createQuery()`, `fetchRecords()`, `id`, `fetchRecord()` and `parentId`, are
+  typed only in the callbacks of model controllers and their relations, no
+  longer in all contexts. Mixins that read them are typed as
+  `MixinDefinition<ModelVariables>`, and plain controllers refuse them.
+- **server:** `Middleware` is no longer Hono's `MiddlewareHandler`: its
+  `c.set()` and `c.get()` also take the variables of the controller, such as
+  `c.set('model', …)` in model controllers. Hono middleware still passes.
+- **app, objection:** Adapters are now registered explicitly via
+  `new Application({ adapters })` and exposed on `app.adapters`.
+  `createObjectionAdapter()` no longer takes `app` as its first argument or
+  registers the adapter itself, see
+  [Upgrading to 9.x](docs/upgrading-to-9.x.md#application-adapters).
+- **app, objection:** Consolidate duration parsing into `@ditojs/app`
+  and reject non-finite (`Infinity`, `NaN`) and non-string duration values in
+  `checkDuration()`.
+- **app, objection:** The `dito` CLI moved from `@ditojs/objection` to
+  `@ditojs/app` and now takes the path to the module exporting the
+  `Application` instance (e.g. `./src/server/app.js`) for every command,
+  including Knex migrations. Update `package.json` scripts that previously
+  passed `./src/server/adapter.js` or `./config/index.js`, see
+  [Upgrading to 9.x](docs/upgrading-to-9.x.md).
+- **app, objection:** Unsigned foreign asset imports whose key collides
+  with an existing asset are always re-fetched under a new key instead of
+  reusing the stored asset.
+- **objection:** `UserMixin` no longer falls back to auto-discovering a single
+  `CredentialMixin` model when deleting users; configure `credentials` in
+  `createUsers()` or name the model `Credential`. Removed the unused
+  `UserMixin.credentialClass` static property.
+- **objection:** `createObjectionAdapter()` with an `assets` option now throws
+  at startup when no `Asset` model is registered and `assets.model` is not set
+  (8.1 skipped asset handling silently).
+- **auth:** `createUsers()` now derives its adapter from the user model and no
+  longer accepts an `adapter` option, see
+  [Upgrading to 9.x](docs/upgrading-to-9.x.md#application-adapters).
+
+### New
+
+- **server:** `defineMixin()`, `defineAction()` and the types of definitions
+  and contexts, such as `MixinDefinition`, `RequestContext` and `Middleware`,
+  take the variables of the controller as their last type argument.
+- **app:** `ApplicationAdapters` interface for module augmentation to type
+  `app.adapters`, matching `ApplicationServices` and `ApplicationStorages`.
+- **app:** The unified `dito` CLI runs across all adapters registered on the
+  application, supports `--adapter=<key>` to scope any command or `console`
+  session, exposes `adapters` in `dito console` when multiple adapters are
+  registered, and coordinates `findOrphanedFiles()`, `recountAssets()`, and
+  `releaseUnusedAssets()` across adapters sharing storages or asset tables.
+- **objection:** `ModelVariables`, the variables of model controllers, and
+  `RelationVariables`, those of relations, with `parentId`.
+- **objection:** `createObjectionAdapter()` accepts `assets: { model }` to name
+  the asset model explicitly, defaulting to the model named `Asset`.
+- **auth, objection:** `createUsers()` accepts `minPasswordLength`,
+  applied to model writes, `setPassword()` of the built-in adapters, and
+  password change/reset actions, never at login. Without it, the user model's
+  own minimum holds (`8` by default).
+- **auth:** `createUsers()` defaults `session.model` to the model named
+  `Session` and `credentials: true` to `Credential`, and accepts
+  `credentials: { model }` to name another credential model.
+- **auth:** `createUsers()` takes `usernameColumn`, `hashColumn` and
+  `lastLoginColumn` for users whose columns don't have the default names
+  `username`, `hash` and `lastLogin`. With `@ditojs/objection`,
+  `usernameColumn` configures authentication while `UserMixin`'s model schema
+  still reads `usernameProperty`, see
+  [`CreateUsersOptions`](docs/api/server/auth.md#createusersoptions).
+- **drizzle:** `@ditojs/drizzle` adds models, model controllers and an adapter
+  on Drizzle ORM, with `defineModel()`, `defineModelController()`,
+  `defineListAction()`, `defineUploads()`, `defineFilter()`,
+  `defineTextFilter()`, `defineDateRangeFilter()`, `fetchRecord()`,
+  `fetchRecords()`, `insertRecord()`, `patchRecord()`, `deleteRecord()`,
+  `validateRecord()` and `createDrizzleAdapter()`. It is in development and not
+  yet ready for use.
+
+### Fixes
+
+- **app:** `dito db:seed` skips `.d.ts` declaration files in `seeds/`.
+
 ## 8.1.0 (2026-12-20)
 
 ### Behaviour changes

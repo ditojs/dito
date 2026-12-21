@@ -1,6 +1,6 @@
 {
   "name": "@ditojs/schema",
-  "version": "8.1.0",
+  "version": "9.1.0",
   "type": "module",
   "description": "Dito.js Schema – The keywords of Dito.js schemas and their conversion to Zod",
   "repository": "https://github.com/ditojs/dito/tree/main/packages/schema",
