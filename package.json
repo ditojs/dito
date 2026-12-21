@@ -65,8 +65,8 @@
     "@typescript-eslint/parser": "^8.76.0",
     "@vitejs/plugin-vue": "^6.1.2",
     "@vitest/coverage-v8": "^5.1.2",
-    "@volar/language-service": "^2.4.34",
-    "@vue/language-plugin-pug": "^3.4.3",
+    "@volar/language-service": "^2.4.35",
+    "@vue/language-plugin-pug": "^3.4.4",
     "@vue/test-utils": "^2.6.0",
     "c8": "^12.0.0",
     "concurrently": "^10.1.0",
@@ -77,13 +77,13 @@
     "eslint-plugin-n": "^18.6.0",
     "eslint-plugin-prettier": "^5.5.7",
     "eslint-plugin-promise": "^7.3.0",
-    "eslint-plugin-vue": "~10.12.1",
+    "eslint-plugin-vue": "~10.13.0",
     "eslint-plugin-vue-pug": "1.0.0-alpha.6",
     "full-icu": "^1.6.0",
     "happy-dom": "^21.0.4",
     "husky": "^9.1.7",
     "knex": "^3.3.0",
-    "lint-staged": "^17.7.0",
+    "lint-staged": "^17.7.1",
     "objection": "^4.4.6",
     "pg": "^8.23.1",
     "prettier": "~3.10.3",
@@ -97,7 +97,7 @@
     "vitest": "^5.1.2",
     "vue-eslint-parser": "^10.5.1",
     "vue-eslint-parser-template-tokenizer-pug": "^1.0.0",
-    "vue-tsc": "^3.4.3"
+    "vue-tsc": "^3.4.4"
   },
   "packageManager": "pnpm@12.9.0"
 }
