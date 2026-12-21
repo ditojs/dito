@@ -124,9 +124,9 @@ export async function serveTestApp<TApp extends ServedApp>(
   app: TApp,
   options: ServeTestAppOptions<TApp> = {}
 ) {
-  await app.setup()
   const { adapter } = app
   const users = options.users?.(adapter)
+  await app.setup()
   // Without the secure headers, as their content security policy blocks the
   // admin's vite client, e.g. its websocket.
   const hono = createHono({ secureHeaders: false })

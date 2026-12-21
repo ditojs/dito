@@ -40,7 +40,7 @@ export interface UsersAdapter<Find = any> extends Adapter {
   createUserSource(
     model: any,
     find?: Find,
-    columns?: UserColumns
+    options?: UserSourceOptions
   ): UserSource<any>
   createCredentials(model: any, credentialModel?: any): Credentials
 }
@@ -64,22 +64,24 @@ export interface CreateUsersOptions<U extends AuthUser = any, Find = any>
         // The model that stores the credentials.
         model?: any
       }
-  // The columns of the users that hold their username, the hash of their
-  // password and the time of their last login, by default `username`, `hash`
-  // and `lastLogin`:
-  usernameColumn?: string
-  hashColumn?: string
-  lastLoginColumn?: string
+  // The properties of the users that hold their username, the hash of their
+  // password and the time of their last login, by default `'username'`,
+  // `'hash'` and `'lastLogin'`:
+  properties?: {
+    username?: keyof U & string
+    hash?: string
+    lastLogin?: string
+  }
   // Minimum length for new passwords, checked on model writes, `setPassword()`
   // of the built-in adapters, and password change/reset actions, never at
-  // login. Without it, the user model's own minimum holds (8 by default); a
-  // custom `UserSource` validates its own passwords.
+  // login. Defaults to 8 on the built-in adapters; a custom `UserSource`
+  // validates its own passwords.
   minPasswordLength?: number
 }
 
-type UserColumns = Pick<
+type UserSourceOptions = Pick<
   CreateUsersOptions,
-  'usernameColumn' | 'hashColumn' | 'lastLoginColumn' | 'minPasswordLength'
+  'properties' | 'minPasswordLength'
 >
 
 export type Users<U extends AuthUser = any> = ReturnType<typeof createUsers<U>>
@@ -92,9 +94,7 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
     secrets,
     session: { model: sessionModel, ...session },
     credentials: credentialsOptions,
-    usernameColumn,
-    hashColumn,
-    lastLoginColumn,
+    properties,
     minPasswordLength,
     ...options
   }: CreateUsersOptions<U, Find>
@@ -117,10 +117,9 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
       }. Expected a positive integer.`
     )
   }
+  const store = adapter.createSessionStore(sessionModel)
   const source: UserSource<U> = adapter.createUserSource(model, find, {
-    usernameColumn,
-    hashColumn,
-    lastLoginColumn,
+    properties,
     minPasswordLength
   })
   const credentials = credentialsOptions
@@ -131,7 +130,7 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
     : null
   const sessions = createSessions({
     ...session,
-    store: adapter.createSessionStore(sessionModel),
+    store,
     secrets,
     source
   })

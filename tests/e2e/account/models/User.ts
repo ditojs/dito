@@ -10,6 +10,10 @@ export class User extends UserModel {
   // A getter, as `UserMixin` defines `properties` as one:
   static override get properties(): ModelProperties {
     return {
+      username: {
+        type: 'string',
+        required: true
+      },
       email: {
         type: 'string',
         format: 'email'

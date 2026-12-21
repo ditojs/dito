@@ -25,7 +25,6 @@ import { formatJson } from '../utils/json.ts'
 import { KnexHelper } from '../lib/KnexHelper.ts'
 import { convertRelations } from '../schema/index.ts'
 import { convertModel, type ConvertOptions } from '../schema/schema.ts'
-import { getMinPasswordLength } from '../users.ts'
 import { convertSchema, getImpliedType, getIssueMessage } from '@ditojs/schema'
 import { populateGraph, filterGraph, ensureModel } from '../graph/index.ts'
 import { NotFoundError, ResponseError } from '@ditojs/app'
@@ -571,12 +570,10 @@ const Implementation = class Model extends ObjectionModel {
     async = false,
     graph = false
   }: ConvertOptions) {
-    const minPasswordLength = getMinPasswordLength(this.adapter, this)
     const name = [
       patch ? 'patch' : 'insert',
       async && 'async',
-      graph && 'graph',
-      minPasswordLength
+      graph && 'graph'
     ]
       .filter(Boolean)
       .join('-')

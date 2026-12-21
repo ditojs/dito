@@ -226,8 +226,7 @@ static assets = {
 static options = { [name]: any }
 ```
 
-Options that mixins read, merged like the other definitions. Only
-[`UserMixin`](#usermixin) uses them, e.g. `usernameProperty`.
+Options that mixins read, merged like the other definitions.
 
 ### `static` shapes
 
@@ -846,6 +845,7 @@ import { Model, UserMixin } from '@ditojs/objection'
 
 export class User extends UserMixin(Model) {
   static properties = {
+    username: { type: 'string', required: true },
     roles: {
       type: 'array',
       items: { type: 'string', enum: ['editor', 'sales', 'admin'] },
@@ -855,27 +855,22 @@ export class User extends UserMixin(Model) {
 }
 ```
 
-Users that log in with a username and password. Set them up with
-`createUsers()` of `@ditojs/auth`, which provides their logins, sessions and
-actions, see [Users](../../guide/server/users.md).
+Users that log in with a username and password. Configure them with
+[`createUsers()`](./auth.md#createusers) before `app.setup()`, see
+[Users](../../guide/server/users.md).
 
-#### Options
-
-Set as `static options` on the model:
-
-| Option             | Type     | Default      | Description                              |
-| ------------------ | -------- | ------------ | ---------------------------------------- |
-| `usernameProperty` | `string` | `'username'` | The property users log in with.          |
-| `passwordProperty` | `string` | `'password'` | The property that receives the password. |
+The model must declare its username property (`properties.username` in
+`createUsers()`, `'username'` by default) in `static properties` (and in
+TypeScript), or `setup()` throws. Subclasses inherit their parent's
+`createUsers()` settings unless configured with their own.
 
 #### Properties
 
-| Property             | Description                                                                                                                                                                                                                                              |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[usernameProperty]` | `string`, required.                                                                                                                                                                                                                                      |
-| `[passwordProperty]` | `string`, computed: not stored, with a `minLength` of 8. Once the adapter has set up the model, setting it stores its bcrypt hash in `hash`; reading it returns `undefined`.                                                                             |
-| `hash`               | `string`, hidden: never sent to clients. Models that define it again need `hidden: true`, or their setup throws. Input that isn't [`trusted`](#parsejson) can't set it and throws a `ValidationError` with status 400: set `[passwordProperty]` instead. |
-| `lastLogin`          | `timestamp`, nullable. Set on each login.                                                                                                                                                                                                                |
+| Property      | Description                                                                                                                                                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `password`    | `string`, computed: not stored, with `minLength` from `createUsers()` `minPasswordLength` (`8` by default). Owned by `UserMixin` (models cannot redeclare it, or `setup()` throws). Setting it stores its bcrypt hash; reading it returns `undefined`.       |
+| `[hash]`      | `string`, hidden: never sent to clients (named by `properties.hash`, `'hash'` by default). Models that define it again need `hidden: true`, or their setup throws. Input that isn't [`trusted`](#parsejson) can't set it and throws a 400 `ValidationError`. |
+| `[lastLogin]` | `timestamp`, nullable (named by `properties.lastLogin`, `'lastLogin'` by default). Set on each login.                                                                                                                                                        |
 
 #### `static` setup()
 

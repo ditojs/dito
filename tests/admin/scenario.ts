@@ -30,9 +30,13 @@ export function startPasskeysApp() {
   let close: () => Promise<void>
 
   beforeAll(async () => {
+    const createdUsers = users()
     await createTestDatabase(app)
     await setup(app)
-    const served = await serveTestApp(app, { users, controllers })
+    const served = await serveTestApp(app, {
+      users: () => createdUsers,
+      controllers
+    })
     close = served.close
     // Passkeys need a secure context, which `localhost` is:
     url = served.url.replace('//127.0.0.1:', '//localhost:')

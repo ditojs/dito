@@ -137,12 +137,13 @@ export async function startScenario({
 }: ScenarioOptions) {
   const modelClasses = Object.values(models)
   const app = createTestApp({ models, config, ...adapter })
+  const createdUsers = users?.(app.adapter)
   await createTestDatabase(app)
   await setup?.(app)
   const { url, close } = await serveTestApp(app, {
     host,
     port,
-    users,
+    users: createdUsers ? () => createdUsers : undefined,
     controllers: context =>
       addModelControllers(
         controllers?.(context) ?? [],

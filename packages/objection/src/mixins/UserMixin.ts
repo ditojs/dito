@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs'
-import { mixin, isString } from '@ditojs/utils'
+import { hasMixin, mixin, isString } from '@ditojs/utils'
 import { AuthenticationError, ValidationError } from '@ditojs/app'
 import type * as objection from 'objection'
 import type { Knex } from 'knex'
@@ -8,7 +8,7 @@ import type { Model, ModelClass, ModelOptions } from '../models/Model.ts'
 import type { QueryBuilder } from '../query/QueryBuilder.ts'
 import type { UserModel } from '../models/UserModel.ts'
 import type { PlainObject } from '../types.ts'
-import { getCredentialClass } from '../users.ts'
+import { CredentialMixin } from './CredentialMixin.ts'
 
 // The statics that `UserMixin` adds, for the code that handles the users of
 // any user model class, as `mixin()` returns the type of the class it receives:
@@ -19,41 +19,31 @@ export type UserModelClass = ModelClass & {
 export const UserMixin = mixin<ModelClass>(
   Model =>
     class extends Model {
-      static options: PlainObject = {
-        usernameProperty: 'username',
-        passwordProperty: 'password'
-      }
-
       // The plain password and its hash set through the password property, so
       // graph writes can validate the password and only password updates
       // refresh the session:
       #password: unknown = undefined
       #passwordHash: string | null = null
 
-      static get properties() {
+      static get properties(): PlainObject {
         const {
-          usernameProperty,
-          passwordProperty
-        } = this.definition.options
+          properties: { hash, lastLogin },
+          minPasswordLength
+        } = this.adapter.getUserSettings(this)
         return {
-          [usernameProperty]: {
-            type: 'string',
-            required: true
-          },
-
           // `password` isn't stored, but this is required for validation:
-          [passwordProperty]: {
+          password: {
             type: 'string',
             computed: true,
-            minLength: 8
+            minLength: minPasswordLength
           },
 
-          hash: {
+          [hash]: {
             type: 'string',
             hidden: true
           },
 
-          lastLogin: {
+          [lastLogin]: {
             type: 'timestamp',
             nullable: true
           }
@@ -70,7 +60,7 @@ export const UserMixin = mixin<ModelClass>(
             transaction
           }: { asFindQuery(): QueryBuilder; transaction: Knex.Transaction }
         ) {
-          if (getCredentialClass(this.adapter, this)) {
+          if (getCredentialModel(this)) {
             const users = await asFindQuery().select(
               this.getIdPropertyArray()
             )
@@ -83,7 +73,10 @@ export const UserMixin = mixin<ModelClass>(
       }
 
       async $verifyPassword(password: unknown) {
-        return verifyPassword(password, this.hash)
+        const {
+          properties: { hash }
+        } = this.constructor.adapter.getUserSettings(this.constructor)
+        return verifyPassword(password, this[hash])
       }
 
       // @override
@@ -108,15 +101,15 @@ export const UserMixin = mixin<ModelClass>(
       // @override
       $parseJson(json: PlainObject, options: ModelOptions = {}) {
         const { trusted = false } = options
+        const {
+          properties: { hash }
+        } = this.constructor.adapter.getUserSettings(this.constructor)
         // Hashes are only set through the password property, or come from the
         // database:
-        if (!trusted && json.hash !== undefined) {
-          const { passwordProperty } = this.constructor.definition.options
+        if (!trusted && json[hash] !== undefined) {
           throw new ValidationError({
             type: 'BodyValidation',
-            message: `Unable to change 'hash', change '${
-              passwordProperty
-            }' instead.`
+            message: `Unable to change '${hash}', change 'password' instead.`
           })
         }
         return super.$parseJson(json, options)
@@ -128,15 +121,14 @@ export const UserMixin = mixin<ModelClass>(
         json: PlainObject,
         options: ModelOptions
       ) {
-        const { passwordProperty } = this.constructor.definition.options
         // Graph writes validate shallow clones of instances where the password
         // setter already ran without an own property on `json`:
         if (
           json !== this &&
           this.#password !== undefined &&
-          !Object.hasOwn(json, passwordProperty)
+          !Object.hasOwn(json, 'password')
         ) {
-          Object.defineProperty(json, passwordProperty, {
+          Object.defineProperty(json, 'password', {
             value: this.#password,
             enumerable: true,
             configurable: true,
@@ -157,14 +149,32 @@ export const UserMixin = mixin<ModelClass>(
 
       static setup() {
         super.setup()
-        const { passwordProperty } = this.definition.options
-        // Models that define `hash` again replace the property:
-        if (!this.definition.properties.hash.hidden) {
+        const {
+          properties: { username, hash },
+          minPasswordLength
+        } = this.adapter.getUserSettings(this)
+        if (!(username in this.definition.properties)) {
           throw new Error(
-            `Unable to use 'hash' of '${this.name}' without \`hidden\`.`
+            `Unknown property '${username}' on user model '${this.name}'.`
           )
         }
-        Object.defineProperty(this.prototype, passwordProperty, {
+        if (
+          this.definition.properties.password.minLength !==
+          minPasswordLength
+        ) {
+          throw new Error(
+            `Unable to redeclare 'password' on '${
+              this.name
+            }': use \`minPasswordLength\` in \`createUsers()\`.`
+          )
+        }
+        // Models that define the hash property again replace the property:
+        if (!this.definition.properties[hash].hidden) {
+          throw new Error(
+            `Unable to use '${hash}' of '${this.name}' without \`hidden\`.`
+          )
+        }
+        Object.defineProperty(this.prototype, 'password', {
           get() {
             // Nice try ;)
             return undefined
@@ -174,7 +184,7 @@ export const UserMixin = mixin<ModelClass>(
           set(this: any, password: string) {
             this.#password = password
             if (typeof password === 'string') {
-              this.hash = this.#passwordHash = bcrypt.hashSync(
+              this[hash] = this.#passwordHash = bcrypt.hashSync(
                 password,
                 hashRounds
               )
@@ -186,29 +196,32 @@ export const UserMixin = mixin<ModelClass>(
       }
 
       static credentialQuery(this: UserModelClass, trx?: Knex.Transaction) {
-        const credentialClass = getCredentialClass(this.adapter, this)
-        return credentialClass!.query(trx).where('userModel', this.name)
+        return getCredentialModel(this)!
+          .query(trx)
+          .where('userModel', this.name)
       }
     }
 ) as <T extends Constructor<{}>>(
   target: T
 ) => T &
   Constructor<{
-    username: string
     password: string
     hash: string
     lastLogin?: Date
 
-    $verifyPassword(password: string): Promise<boolean>
+    $verifyPassword(password: unknown): Promise<boolean>
   }> & {
-    options?: {
-      usernameProperty?: string
-      passwordProperty?: string
-    }
-
     /** Defines the password property that sets the hash. */
     setup(): void
   }
+
+function getCredentialModel(modelClass: ModelClass) {
+  const { adapter } = modelClass
+  const { credentialModel } = adapter.getUserSettings(modelClass)
+  if (credentialModel) return credentialModel
+  const fallback = adapter.getModel('Credential')
+  return fallback && hasMixin(fallback, CredentialMixin) ? fallback : null
+}
 
 // The cost of the password hashes, also of the dummy one:
 const hashRounds = 10

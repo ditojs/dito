@@ -421,7 +421,7 @@ export declare class Model extends ObjectionModel {
 
   /**
    * Model options, merged from the class hierarchy into `definition.options`,
-   * e.g. `usernameProperty` of {@link UserMixin}.
+   * Mixin options merged across the inheritance chain.
    */
   static options: Record<string, any>
 

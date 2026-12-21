@@ -339,9 +339,9 @@ string`) applied to all actions.
   for writes) unless they specify their own `authorize`.
 - Changing an existing user's username or `password` requires confirmed access
   (including within graph saves) when editing users of the logged-in user's
-  model; client writes to `hashColumn` are always ignored, while models
+  model; client writes to `properties.hash` are always ignored, while models
   registered with `createUsers()` accept a write-only `password` property that
-  hashes into `hashColumn` and refreshes the active session fingerprint.
+  hashes into `properties.hash` and refreshes the active session fingerprint.
 
 ## Filters
 
@@ -464,8 +464,8 @@ const users = createUsers(User, {
   // (or pass `{ model }` to name another):
   session: { cookieName: 'app.sess', expiresAfter: '7d' },
   credentials: true,
-  // When the columns of users don't have the default names:
-  usernameColumn: 'email'
+  // When the properties of users don't have the default names:
+  properties: { username: 'email' }
 })
 
 const authController = defineController({
@@ -487,9 +487,9 @@ hono.route(
   the user model; client writes to it are always ignored.
 - Models registered with `createUsers()` accept a write-only `password` property
   (at least 8 characters, matching `setPassword()`) on inserts, patches and graph
-  writes, hashing it into `hashColumn` and never returning it. Changing an
-  existing user's `password` (or `usernameColumn`) requires confirmed access and
-  refreshes the active session fingerprint.
+  writes, hashing it into `properties.hash` and never returning it. Changing an
+  existing user's `password` (or `properties.username`) requires confirmed
+  access and refreshes the active session fingerprint.
 - The credential table needs an index on `(userModel, userId)` (and a unique
   index on `(userModel, key)`): deleting a user record removes its credentials
   by `(userModel, userId)`.

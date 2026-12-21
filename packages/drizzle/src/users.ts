@@ -89,22 +89,22 @@ export async function verifyPassword(
   return matched && !!hash
 }
 
-// The columns of the models that are users, as the sources of each adapter
+// The properties of the models that are users, as the sources of each adapter
 // name them:
-const userColumns = new WeakMap<
+const userSettings = new WeakMap<
   DrizzleAdapter,
   WeakMap<
     AnyModel,
     {
-      usernameColumn: string
-      hashColumn: string
+      username: string
+      hash: string
       minPasswordLength: number
     }
   >
 >()
 
-export function getUserColumns(adapter: DrizzleAdapter, model: AnyModel) {
-  return userColumns.get(adapter)?.get(model)
+export function getUserSettings(adapter: DrizzleAdapter, model: AnyModel) {
+  return userSettings.get(adapter)?.get(model)
 }
 
 // Store sessions outside of the request's transaction, since sessions load
@@ -162,29 +162,31 @@ export function createUserSource<U extends AuthUser = AuthUser>(
   userModel: AnyModel,
   find: Shape | string = {},
   {
-    usernameColumn = 'username',
-    hashColumn = 'hash',
-    lastLoginColumn = 'lastLogin',
+    properties: {
+      username = 'username',
+      hash = 'hash',
+      lastLogin = 'lastLogin'
+    } = {},
     minPasswordLength = 8
   }: Parameters<UsersAdapter['createUserSource']>[2] = {}
 ): UserSource<U> {
-  for (const column of [usernameColumn, hashColumn, lastLoginColumn]) {
-    if (!Object.hasOwn(userModel.columns, column)) {
+  for (const property of [username, hash, lastLogin]) {
+    if (!Object.hasOwn(userModel.columns, property)) {
       throw new Error(
-        `Unknown column '${column}' on user model '${userModel.name}'.`
+        `Unknown property '${property}' on user model '${userModel.name}'.`
       )
     }
   }
-  if (!userModel.hidden.includes(hashColumn)) {
+  if (!userModel.hidden.includes(hash)) {
     throw new Error(
-      `Unable to use '${hashColumn}' of '${userModel.name}' without \`hidden\`.`
+      `Unable to use '${hash}' of '${userModel.name}' without \`hidden\`.`
     )
   }
-  const columnsByModel = userColumns.get(adapter) ?? new WeakMap()
-  userColumns.set(adapter, columnsByModel)
-  columnsByModel.set(userModel, {
-    usernameColumn,
-    hashColumn,
+  const settingsByModel = userSettings.get(adapter) ?? new WeakMap()
+  userSettings.set(adapter, settingsByModel)
+  settingsByModel.set(userModel, {
+    username,
+    hash,
     minPasswordLength
   })
 
@@ -200,12 +202,7 @@ export function createUserSource<U extends AuthUser = AuthUser>(
           .map(key => [key, true] as const)
       )
     )
-    const authKeys = [
-      userModel.idColumn,
-      usernameColumn,
-      hashColumn,
-      lastLoginColumn
-    ]
+    const authKeys = [userModel.idColumn, username, hash, lastLogin]
     const addedKeys = authKeys.filter(key => !(key in properties))
     return {
       shape: {
@@ -262,25 +259,25 @@ export function createUserSource<U extends AuthUser = AuthUser>(
       return findOneWhere({ [userModel.idColumn]: parsedId })
     },
 
-    async findByUsername(username) {
-      if (typeof username !== 'string') return null
-      return findOneWhere({ [usernameColumn]: { eq: username } })
+    async findByUsername(value) {
+      if (typeof value !== 'string') return null
+      return findOneWhere({ [username]: { eq: value } })
     },
 
-    getUsername: user => String((user as Row)[usernameColumn] ?? ''),
+    getUsername: user => String((user as Row)[username] ?? ''),
 
-    getHash: user => (user as Row)[hashColumn] as string | null | undefined,
+    getHash: user => (user as Row)[hash] as string | null | undefined,
 
     getLastLogin: user =>
-      (user as Row)[lastLoginColumn] as Date | string | null | undefined,
+      (user as Row)[lastLogin] as Date | string | null | undefined,
 
     verifyPassword: (user, password) =>
-      verifyPassword(password, (user as Row)[hashColumn]),
+      verifyPassword(password, (user as Row)[hash]),
 
     async setPassword(user, password) {
       await validatePassword(userModel, password, minPasswordLength)
-      const hash = await hashPassword(password)
-      const values: Row = { [hashColumn]: hash }
+      const hashed = await hashPassword(password)
+      const values: Row = { [hash]: hashed }
       if (userModel.timestamps) {
         values.updatedAt = new Date()
       }
@@ -289,16 +286,16 @@ export function createUserSource<U extends AuthUser = AuthUser>(
         .update(userModel.table)
         .set(values)
         .where(eq(idCol, user.id))
-      ;(user as Row)[hashColumn] = hash
+      ;(user as Row)[hash] = hashed
     },
 
-    async setLastLogin(user, lastLogin) {
+    async setLastLogin(user, value) {
       await adapter
         .getRequestDatabase()
         .update(userModel.table)
-        .set({ [lastLoginColumn]: lastLogin })
+        .set({ [lastLogin]: value })
         .where(eq(idCol, user.id))
-      ;(user as Row)[lastLoginColumn] = lastLogin
+      ;(user as Row)[lastLogin] = value
     }
   }
 }

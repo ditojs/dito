@@ -127,17 +127,6 @@ controllers and their relation sub-controllers via `ModelVariables` and
 
 ## Users, credential, and asset models
 
-- **`usernameColumn` vs `UserMixin.options.usernameProperty`:** `createUsers()`
-  now accepts `usernameColumn`, `hashColumn`, and `lastLoginColumn`. With
-  `@ditojs/objection`, `hashColumn` and `lastLoginColumn` only accept the
-  defaults (`'hash'` and `'lastLogin'`) and throw otherwise; `usernameColumn`
-  only configures authentication (login, sessions, and confirmed-access
-  username-change checks), while `UserMixin`'s model schema still reads
-  `static options = { usernameProperty }`. For an Objection user model that
-  uses `email` as its username, set `static options = { usernameProperty: 'email' }`
-  on the model (which `createUsers()` picks up automatically); only pass
-  `usernameColumn` in `createUsers()` if auth should use a different property
-  than `usernameProperty`.
 - **Credential model lookup:** `createUsers()` defaults `session.model` to
   `Session`; `credentials: true` requires a model named `Credential`, otherwise
   pass `credentials: { model }`. Without a `credentials` option, Objection now
@@ -149,3 +138,41 @@ controllers and their relation sub-controllers via `ModelVariables` and
   `assets: { model }` to name a custom asset model (defaulting to `Asset`).
   Passing an `assets` option without an `Asset` model or `assets.model` now
   throws at startup (8.1 skipped asset handling silently).
+
+## Upgrading from 9.1 to 9.2
+
+- Replace `usernameColumn`, `hashColumn`, and `lastLoginColumn` in
+  [`createUsers()`](api/server/auth.md#createusersoptions) with
+  `properties: { username, hash, lastLogin }`.
+- Declare the username property in `static properties` (and `declare` its
+  TypeScript property, as [`UserMixin`](api/server/model.md#usermixin) no
+  longer adds or types `username`), remove `static options.usernameProperty`
+  and `passwordProperty`, and move any `password` override on the model to
+  `minPasswordLength` in `createUsers()`.
+- With `@ditojs/objection`, move `createUsers()` calls before `app.setup()`,
+  see [`createUsers()`](api/server/auth.md#createusers).
+
+```js
+// Before (9.1):
+export class Customer extends UserMixin(Model) {
+  static options = { usernameProperty: 'email' }
+}
+const customers = createUsers(Customer, {
+  secrets,
+  session: { expiresAfter: '24h' },
+  usernameColumn: 'email'
+})
+
+// After (9.2):
+export class Customer extends UserMixin(Model) {
+  static properties = {
+    email: { type: 'string', required: true }
+  }
+}
+const customers = createUsers(Customer, {
+  secrets,
+  session: { expiresAfter: '24h' },
+  properties: { username: 'email' }
+})
+await app.setup()
+```

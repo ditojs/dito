@@ -23,6 +23,7 @@ import {
 
 export class User extends UserMixin(Model) {
   static properties = {
+    username: { type: 'string', required: true },
     roles: { type: 'array', items: { type: 'string' }, default: [] }
   }
 }
@@ -32,12 +33,13 @@ export class Session extends SessionMixin(Model) {}
 export class Credential extends CredentialMixin(Model) {}
 ```
 
-`UserMixin` adds `username` and `password`, which stores a hash of the
-password in `hash`, and `lastLogin`. Its options rename the first two, e.g. to
-log in with an `email`. The `roles` are the model's own property, which
-[`authorize`](#the-logged-in-user) reads. `SessionMixin` stores the sessions,
-and `CredentialMixin` the passkeys and TOTP secrets of the users. See
-[Models: mixins](models.md#mixins) and the
+`UserMixin` adds `password`, which stores a hash of the password in `hash`, and
+`lastLogin`. Your model declares its own username property (such as `username`
+or `email`), and `createUsers()` configures custom property names via
+`properties: { username, hash, lastLogin }`. The `roles` are the model's own
+property, which [`authorize`](#the-logged-in-user) reads. `SessionMixin` stores
+the sessions, and `CredentialMixin` the passkeys and TOTP secrets of the users.
+See [Models: mixins](models.md#mixins) and the
 [Mixins API](../../api/server/model.md#mixins).
 
 Add the models to the [adapter](application.md#the-adapter).
@@ -77,20 +79,14 @@ export default async function ({ User }) {
 }
 ```
 
-New passwords need at least 8 characters. The model sets another length on
-its password property, which also counts when users change or reset their
-password:
-
-```js
-static properties = {
-  password: { type: 'string', computed: true, minLength: 12 }
-}
-```
+New passwords need at least 8 characters. Pass `minPasswordLength` to
+`createUsers()` to set another length, which also counts when users change or
+reset their password.
 
 ## Creating users
 
-`createUsers()` takes the registered user model and derives its
-[adapter](application.md#the-adapter) from it, see
+`createUsers()` takes the registered user model (before `app.setup()`) and
+derives its [adapter](application.md#the-adapter) from it, see
 [`createUsers()`](../../api/server/auth.md#createusers):
 
 ```js
@@ -258,6 +254,7 @@ helpers of your own where your code asks for roles:
 ```js
 export class User extends UserMixin(Model) {
   static properties = {
+    username: { type: 'string', required: true },
     isOwner: { type: 'boolean', default: false },
     staffRoles: { type: 'array', items: { type: 'string' }, default: [] },
     roles: { type: 'array', items: { type: 'string' }, computed: true }
