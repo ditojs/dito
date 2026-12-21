@@ -11,11 +11,12 @@ import {
   defineListAction,
   defineModel,
   defineModelController,
+  fetchRecord,
   fetchRecords,
   serializeResult
 } from './index.ts'
 import { markRecords, serializeRow } from './serialize.ts'
-import { books, ddl, schema } from './test/demo-schema.ts'
+import { books, ddl, genres, imprints, schema } from './test/demo-schema.ts'
 
 // Books whose day of publication counts, not its time, and whose documents
 // are one list of assets, with previews of their own:
@@ -33,12 +34,35 @@ const Book = defineModel({
   }
 })
 
+const Genre = defineModel({
+  schema,
+  table: 'genres'
+})
+
+const Imprint = defineModel({
+  schema,
+  table: 'imprints',
+  relations: r => ({
+    books: r.many.books({ from: r.imprints.id, to: r.books.imprintId })
+  })
+})
+
+const WildcardBook = defineModel({
+  schema,
+  table: 'books',
+  assets: {
+    '*': { storage: 'documents' }
+  }
+})
+
 describe('Drizzle serialization of records', () => {
   let client: PGlite
   let storageDir: string
   let app: Application
   let hono: ReturnType<typeof createHono>
   let bookId: number
+  let genreId: number
+  let imprintId: number
 
   beforeAll(async () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
@@ -58,9 +82,19 @@ describe('Drizzle serialization of records', () => {
     })
     await app.setup()
     const adapter = createDrizzleAdapter(app, {
-      models: { Book },
+      models: { Book, Genre, Imprint, WildcardBook },
       createDatabase: relations => drizzle({ client, relations })
     })
+    const [genre] = await adapter.db
+      .insert(genres)
+      .values({ name: 'Novel' })
+      .returning()
+    genreId = genre.id
+    const [imprint] = await adapter.db
+      .insert(imprints)
+      .values({ name: 'Penguin' })
+      .returning()
+    imprintId = imprint.id
     const [book] = await adapter.db
       .insert(books)
       .values({
@@ -69,6 +103,7 @@ describe('Drizzle serialization of records', () => {
         slug: 'emma',
         revision: [1, 0],
         internalNote: 'Not for readers',
+        imprintId,
         // Drizzle reads and writes dates as midnight in UTC:
         releasedOn: new Date('1815-12-23'),
         documents: [
@@ -132,7 +167,18 @@ describe('Drizzle serialization of records', () => {
                   books: rows,
                   meta: { count: rows.length }
                 })
-              }
+              },
+              'get plain-book': async () => ({
+                book: await fetchRecord(Book, bookId, {
+                  properties: {
+                    id: true,
+                    name: true,
+                    internalNote: true,
+                    createdAt: true,
+                    documents: true
+                  }
+                })
+              })
             }
           })
         ]
@@ -251,5 +297,97 @@ describe('Drizzle serialization of records', () => {
     expect(Symbol.for('@ditojs/drizzle/serialize/records') in globalThis).toBe(
       false
     )
+  })
+
+  it('serializes marked rows in plain controllers and JSON.stringify() without mutating live rows or double-formatting', async () => {
+    // Plain defineController() returning fetchRecord() without wrapper:
+    const { body } = await request('GET', 'custom/plain-book')
+    expect(body.book).not.toHaveProperty('internalNote')
+    expect(body.book.createdAt).toBe('1815-12-23')
+    expect(body.book.documents[0]).toMatchObject({
+      key: 'emma.pdf',
+      url: 'http://localhost/e/m/emma.pdf',
+      signature: expect.any(String)
+    })
+
+    // JSON.stringify() outside HTTP strips hidden, formats dates, signs assets,
+    // without mutating the live row:
+    const row = await fetchRecord(Book, bookId, {
+      properties: {
+        id: true,
+        name: true,
+        internalNote: true,
+        createdAt: true,
+        documents: true
+      }
+    })
+    const firstJson = JSON.parse(JSON.stringify(row))
+    const secondJson = JSON.parse(JSON.stringify(row))
+    expect(firstJson).not.toHaveProperty('internalNote')
+    expect(firstJson.createdAt).toBe('1815-12-23')
+    expect(firstJson.documents[0]).toMatchObject({
+      key: 'emma.pdf',
+      url: 'http://localhost/e/m/emma.pdf',
+      signature: expect.any(String)
+    })
+    expect(secondJson).toStrictEqual(firstJson)
+    // Live row remains unmutated:
+    expect(row.internalNote).toBe('Not for readers')
+    expect(row.createdAt).toBeInstanceOf(Date)
+    expect(row.documents[0]).not.toHaveProperty('signature')
+
+    // Models whose serialization plan has no work do not get a `toJSON`:
+    const genre = await fetchRecord(Genre, genreId)
+    expect('toJSON' in genre).toBe(false)
+
+    // Calling serializeResult() then JSON.stringify() does not double-format:
+    const storage = app.getStorage('documents')!
+    const signSpy = vi.spyOn(storage, 'signAssetFile')
+    serializeResult(app, row)
+    const afterSerialize = JSON.parse(JSON.stringify(row))
+    serializeResult(app, row)
+    expect(afterSerialize).toStrictEqual(firstJson)
+    // Signed once per asset file (3 files: emma.pdf, emma.epub, emma.png):
+    expect(signSpy).toHaveBeenCalledTimes(3)
+    signSpy.mockRestore()
+
+    // Wildcard asset roots clone before signing, leaving live rows intact:
+    const wildcard = await fetchRecord(WildcardBook, bookId, {
+      properties: { id: true, documents: true }
+    })
+    const wildcardJson = JSON.parse(JSON.stringify(wildcard))
+    expect(wildcardJson.documents[0]).toMatchObject({
+      key: 'emma.pdf',
+      signature: expect.any(String)
+    })
+    expect(wildcard.documents[0]).not.toHaveProperty('signature')
+
+    // Nested relation arrays format child rows without mutating them:
+    const imprint = await fetchRecord(Imprint, imprintId, {
+      with: {
+        books: {
+          properties: {
+            id: true,
+            name: true,
+            internalNote: true,
+            createdAt: true,
+            documents: true
+          }
+        }
+      }
+    })
+    const imprintJson = JSON.parse(JSON.stringify(imprint))
+    expect(imprintJson.books[0]).not.toHaveProperty('internalNote')
+    expect(imprintJson.books[0].createdAt).toBe('1815-12-23')
+    expect(imprint.books[0].internalNote).toBe('Not for readers')
+
+    // serializeResult() passes non-objects through and skips shared arrays:
+    expect(serializeResult(app, null)).toBeNull()
+    const rows = await fetchRecords(Book, {
+      properties: { id: true, name: true, internalNote: true }
+    })
+    const shared = serializeResult(app, { rows, again: rows })
+    expect(shared.rows).toBe(shared.again)
+    expect(shared.rows[0]).not.toHaveProperty('internalNote')
   })
 })

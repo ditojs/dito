@@ -9,13 +9,11 @@ import type {
   UserSource,
   UsersAdapter
 } from '@ditojs/auth'
-import { clone } from '@ditojs/utils'
 import { convertSchema, getIssueMessage } from '@ditojs/schema'
 import { createValidationError, type DitoEnv } from '@ditojs/server'
 import type { DrizzleAdapter } from './adapter.ts'
 import { parseId } from './controller.ts'
 import { findMany } from './loader.ts'
-import { serializeRow } from './serialize.ts'
 import { resolveShape } from './shapes.ts'
 import type { AnyModel, DrizzleDb, Row, Shape } from './types.ts'
 
@@ -227,20 +225,19 @@ export function createUserSource<U extends AuthUser = AuthUser>(
     }
   }
 
-  // Attach a non-enumerable `toJSON()` so returning `{ user }` from
-  // `@ditojs/auth` actions strips `hidden` (including `hash`), formats dates,
-  // signs assets, and drops keys added only for auth, while `@ditojs/auth`
-  // can still read `user.hash` and `user.lastLogin` in JS:
+  // `markRecords()` already attaches a non-enumerable `toJSON()` that strips
+  // `hidden` (including `hash`), formats dates, and signs assets without
+  // mutating the live user. Wrap it to also drop auth columns added beyond
+  // `find.properties` (`userModel` always has `hidden` `hash`, so `toJSON`
+  // is always present):
   const wrapUser = (row: Row | undefined, addedKeys: string[]): U | null => {
     if (!row) return null
+    const baseToJson = row.toJSON as () => Row
     Object.defineProperty(row, 'toJSON', {
       enumerable: false,
       configurable: true,
       value() {
-        // `serializeRow()` formats in place, so clone deeply to keep `hash`,
-        // `lastLogin`, nested dates, and assets intact on the live user object
-        // for `@ditojs/auth`:
-        const serialized = serializeRow(adapter.app, userModel, clone(this))
+        const serialized = baseToJson.call(this)
         for (const key of addedKeys) {
           delete serialized[key]
         }
