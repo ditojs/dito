@@ -105,6 +105,21 @@ export function createUserSource(
   }
   const { minPasswordLength = defaultUserSettings.minPasswordLength } = options
   const { username, hash, lastLogin } = properties
+  // `UserMixin` stores the hash and the last login under these names:
+  if (
+    hash !== defaultUserSettings.properties.hash ||
+    lastLogin !== defaultUserSettings.properties.lastLogin
+  ) {
+    throw new Error(
+      `The users of '${model.name}' store their hash in 'hash' and their ` +
+      `last login in 'lastLogin'.`
+    )
+  }
+  if (!(username in model.definition.properties)) {
+    throw new Error(
+      `Unknown property '${username}' on user model '${model.name}'.`
+    )
+  }
   adapter.setUserSettings(model, { properties, minPasswordLength })
   // Logins and sessions read these of each user, also where `find` leaves
   // them out:

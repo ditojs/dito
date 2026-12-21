@@ -146,11 +146,8 @@ controllers and their relation sub-controllers via `ModelVariables` and
   `properties: { username, hash, lastLogin }`.
 - Declare the username property in `static properties` (and `declare` its
   TypeScript property, as [`UserMixin`](api/server/model.md#usermixin) no
-  longer adds or types `username`), remove `static options.usernameProperty`
-  and `passwordProperty`, and move any `password` override on the model to
-  `minPasswordLength` in `createUsers()`.
-- With `@ditojs/objection`, move `createUsers()` calls before `app.setup()`,
-  see [`createUsers()`](api/server/auth.md#createusers).
+  longer adds or types `username`), and remove
+  `static options.usernameProperty` and `passwordProperty`.
 
 ```js
 // Before (9.1):
@@ -174,5 +171,4 @@ const customers = createUsers(Customer, {
   session: { expiresAfter: '24h' },
   properties: { username: 'email' }
 })
-await app.setup()
 ```

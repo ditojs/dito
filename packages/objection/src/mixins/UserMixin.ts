@@ -25,28 +25,22 @@ export const UserMixin = mixin<ModelClass>(
       #password: unknown = undefined
       #passwordHash: string | null = null
 
-      static get properties(): PlainObject {
-        const {
-          properties: { hash, lastLogin },
-          minPasswordLength
-        } = this.adapter.getUserSettings(this)
-        return {
-          // `password` isn't stored, but this is required for validation:
-          password: {
-            type: 'string',
-            computed: true,
-            minLength: minPasswordLength
-          },
+      static properties: PlainObject = {
+        // `password` isn't stored, but this is required for validation:
+        password: {
+          type: 'string',
+          computed: true,
+          minLength: 8
+        },
 
-          [hash]: {
-            type: 'string',
-            hidden: true
-          },
+        hash: {
+          type: 'string',
+          hidden: true
+        },
 
-          [lastLogin]: {
-            type: 'timestamp',
-            nullable: true
-          }
+        lastLogin: {
+          type: 'timestamp',
+          nullable: true
         }
       }
 
@@ -73,10 +67,7 @@ export const UserMixin = mixin<ModelClass>(
       }
 
       async $verifyPassword(password: unknown) {
-        const {
-          properties: { hash }
-        } = this.constructor.adapter.getUserSettings(this.constructor)
-        return verifyPassword(password, this[hash])
+        return verifyPassword(password, this.hash)
       }
 
       // @override
@@ -101,15 +92,12 @@ export const UserMixin = mixin<ModelClass>(
       // @override
       $parseJson(json: PlainObject, options: ModelOptions = {}) {
         const { trusted = false } = options
-        const {
-          properties: { hash }
-        } = this.constructor.adapter.getUserSettings(this.constructor)
         // Hashes are only set through the password property, or come from the
         // database:
-        if (!trusted && json[hash] !== undefined) {
+        if (!trusted && json.hash !== undefined) {
           throw new ValidationError({
             type: 'BodyValidation',
-            message: `Unable to change '${hash}', change 'password' instead.`
+            message: `Unable to change 'hash', change 'password' instead.`
           })
         }
         return super.$parseJson(json, options)
@@ -149,29 +137,10 @@ export const UserMixin = mixin<ModelClass>(
 
       static setup() {
         super.setup()
-        const {
-          properties: { username, hash },
-          minPasswordLength
-        } = this.adapter.getUserSettings(this)
-        if (!(username in this.definition.properties)) {
+        // Models that define `hash` again replace the property:
+        if (!this.definition.properties.hash.hidden) {
           throw new Error(
-            `Unknown property '${username}' on user model '${this.name}'.`
-          )
-        }
-        if (
-          this.definition.properties.password.minLength !==
-          minPasswordLength
-        ) {
-          throw new Error(
-            `Unable to redeclare 'password' on '${
-              this.name
-            }': use \`minPasswordLength\` in \`createUsers()\`.`
-          )
-        }
-        // Models that define the hash property again replace the property:
-        if (!this.definition.properties[hash].hidden) {
-          throw new Error(
-            `Unable to use '${hash}' of '${this.name}' without \`hidden\`.`
+            `Unable to use 'hash' of '${this.name}' without \`hidden\`.`
           )
         }
         Object.defineProperty(this.prototype, 'password', {
@@ -184,7 +153,7 @@ export const UserMixin = mixin<ModelClass>(
           set(this: any, password: string) {
             this.#password = password
             if (typeof password === 'string') {
-              this[hash] = this.#passwordHash = bcrypt.hashSync(
+              this.hash = this.#passwordHash = bcrypt.hashSync(
                 password,
                 hashRounds
               )

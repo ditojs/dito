@@ -449,11 +449,6 @@ export class ObjectionAdapter<$Models extends Models = Models>
 
   /** @internal */
   setUserSettings(model: ModelClass, settings: Partial<UserSettings>) {
-    if (model.isInitialized) {
-      throw new Error(
-        `Unable to create users for '${model.name}' after it has been set up.`
-      )
-    }
     if (this.#userSettings.has(model)) {
       throw new Error(`Unable to create users for '${model.name}' twice.`)
     }
@@ -469,13 +464,6 @@ export class ObjectionAdapter<$Models extends Models = Models>
 
   /** @internal */
   setCredentialModel(model: ModelClass, credentialModel: ModelClass) {
-    if (model.isInitialized) {
-      throw new Error(
-        `Unable to set credentials for '${
-          model.name
-        }' after it has been set up.`
-      )
-    }
     const current = this.#userSettings.get(model) ?? defaultUserSettings
     this.#userSettings.set(model, { ...current, credentialModel })
   }
