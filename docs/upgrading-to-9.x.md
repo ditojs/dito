@@ -1,16 +1,7 @@
 # Upgrading to 9.x
 
-## Dependencies
-
-- **Hono 5:** `@ditojs/server`, `@ditojs/auth`, `@ditojs/objection`, and
-  `@ditojs/drizzle` now require peer dependency `hono` `^5.0.3` (up from
-  `^4.13.14`). Applications must upgrade to Hono 5 (including apps serving
-  `@ditojs/admin/server`, which depends on `@ditojs/server`).
-- **Objection.js:** `@ditojs/objection` now requires peer dependency `objection`
-  `^4.4.6`.
-- **Sass 2:** `@ditojs/build` updated `sass` to `^2.1.0` (up from `^1.108.2`).
-  Check your stylesheets against the
-  [Dart Sass 2.0 changelog](https://github.com/sass/dart-sass/blob/main/CHANGELOG.md#200).
+This guide describes how to upgrade an app from Dito.js 8.1.0 to 9.x.
+[`CHANGELOG.md`](../CHANGELOG.md) lists all changes.
 
 ## Application adapters
 
@@ -24,6 +15,8 @@ Adapters are now registered explicitly on `Application` instead of receiving
   `ApplicationServices` and `ApplicationStorages`):
 
   ```ts
+  import type { ObjectionAdapter } from '@ditojs/objection'
+
   declare module '@ditojs/app' {
     interface ApplicationAdapters {
       main: ObjectionAdapter
@@ -31,12 +24,8 @@ Adapters are now registered explicitly on `Application` instead of receiving
   }
   ```
 
-- **`createObjectionAdapter(options)` and `new ObjectionAdapter(options)`:**
-  Remove the leading `app` argument and pass the adapter to
-  `new Application({ adapters: { ... } })`.
-- **`createDrizzleAdapter({ models, database, ... })`:** Remove the leading
-  `app` argument, rename `createDatabase` to `database`, and pass the adapter
-  to `new Application({ adapters: { ... } })`.
+- **`createObjectionAdapter(options)`:** Remove the leading `app` argument and
+  pass the adapter to `new Application({ adapters: { ... } })`.
 - **`createApi({ controllers, users })`:** Derives its adapter from its model
   controllers or `users`, see
   [`createApi()`](api/server/controllers.md#createapi).
@@ -44,11 +33,19 @@ Adapters are now registered explicitly on `Application` instead of receiving
   and no longer takes an `adapter` option, see
   [`createUsers()`](api/server/auth.md#createusers).
 
+`adapter.app`, `Model.app`, and `model.$app` throw until the adapter is passed
+to `new Application({ adapters })`, and `createUsers()` needs the user model
+registered with an adapter, so create the adapter first.
+
 ```js
-// Before (8.x):
+// Before (8.1):
 const app = new Application({ config, services })
 export const adapter = createObjectionAdapter(app, { knex: config.knex, models })
-const users = createUsers(User, { adapter, secrets, session: { expiresAfter: '24h' } })
+const users = createUsers(User, {
+  adapter,
+  secrets,
+  session: { model: Session, expiresAfter: '24h' }
+})
 hono.route('/api', createApi({ controllers, adapter, users }))
 
 // After (9.x):
@@ -60,14 +57,29 @@ hono.route('/api', createApi({ controllers, users }))
 
 ## Unified `dito` CLI
 
-The `dito` CLI binary moved from `@ditojs/objection` (and `@ditojs/drizzle`)
-to `@ditojs/app` so applications running one or more adapters share a single
-command without binary collisions.
+The `dito` CLI binary moved from `@ditojs/objection` to `@ditojs/app`. Make
+sure `@ditojs/app` is a direct dependency of your project, as it is now the
+only package providing the `dito` binary.
 
-Every command now takes the path to the module exporting the `Application`
-instance (instead of `./src/server/adapter.js` or `./config/index.js`). Because
-adapters are passed to `new Application({ adapters })`, importing `app.js`
-automatically makes all configured adapters available to the CLI.
+Every command now takes the path to the module whose default export is the
+`Application` instance (instead of `./src/server/adapter.js` or
+`./config/index.js`). Keep the application in its own module, separate from the
+server entry point (see
+[A first application](guide/server/index.md#a-first-application)), so CLI
+commands can import it without starting the server:
+
+```js
+// src/server/app.js
+import { Application } from '@ditojs/app'
+import { createObjectionAdapter } from '@ditojs/objection'
+import config from '../../config/index.js'
+import * as models from './models/index.js'
+
+export const adapter = createObjectionAdapter({ knex: config.knex, models })
+const app = new Application({ config, adapters: { main: adapter } })
+
+export default app
+```
 
 Update your `package.json` scripts:
 
@@ -90,10 +102,10 @@ Update your `package.json` scripts:
 ```
 
 When an application configures multiple adapters (for example
-`adapters: { main, legacy }` during an incremental migration), pass
-`--adapter=<key>` (using a key from `app.adapters`) to scope any command or
-`dito console` session to one adapter. In a multi-adapter `console` session,
-all adapters are available on `adapters.<key>`.
+`adapters: { main, legacy }`), pass `--adapter=<name>` (matching a key in
+`app.adapters`) to scope any command or `dito console` session to one adapter.
+In a multi-adapter `console` session, all adapters are available on
+`adapters.<name>`.
 
 ## Typed model controller variables
 
@@ -101,7 +113,7 @@ The variables added by model controllers (`model`, `createQuery()`,
 `fetchRecords()`, `id`, `fetchRecord()`, and `parentId`) are no longer on the
 global `DitoVariables` interface; they are now typed only inside model
 controllers and their relation sub-controllers via `ModelVariables` and
-`RelationVariables` (exported by `@ditojs/objection` and `@ditojs/drizzle`):
+`RelationVariables` (exported by `@ditojs/objection`):
 
 - Type reusable mixins that read model controller variables with
   `defineMixin<ModelVariables>({ ... })` (or `MixinDefinition<ModelVariables>`),
@@ -116,24 +128,24 @@ controllers and their relation sub-controllers via `ModelVariables` and
 ## Users, credential, and asset models
 
 - **`usernameColumn` vs `UserMixin.options.usernameProperty`:** `createUsers()`
-  now accepts `usernameColumn`, `hashColumn`, and `lastLoginColumn` for user
-  models whose columns do not use the default names `username`, `hash`, and
-  `lastLogin`. With `@ditojs/objection`, `usernameColumn` only configures
-  authentication (login, sessions, and confirmed-access username-change checks);
-  `UserMixin`'s model schema still reads `static options = { usernameProperty }`.
-  For an Objection user model that uses `email` as its username, set
-  `static options = { usernameProperty: 'email' }` on the model (which
-  `createUsers()` picks up automatically); only pass `usernameColumn` in
-  `createUsers()` if auth should use a different property than
-  `usernameProperty` (or when using `@ditojs/drizzle`).
+  now accepts `usernameColumn`, `hashColumn`, and `lastLoginColumn`. With
+  `@ditojs/objection`, `hashColumn` and `lastLoginColumn` only accept the
+  defaults (`'hash'` and `'lastLogin'`) and throw otherwise; `usernameColumn`
+  only configures authentication (login, sessions, and confirmed-access
+  username-change checks), while `UserMixin`'s model schema still reads
+  `static options = { usernameProperty }`. For an Objection user model that
+  uses `email` as its username, set `static options = { usernameProperty: 'email' }`
+  on the model (which `createUsers()` picks up automatically); only pass
+  `usernameColumn` in `createUsers()` if auth should use a different property
+  than `usernameProperty`.
 - **Credential model lookup:** `createUsers()` defaults `session.model` to
-  `Session` and `credentials: true` to `Credential`, and accepts
-  `credentials: { model }` to name a custom credential model. Without a
-  `credentials` option, Objection now looks up only a model named `Credential`
-  (8.0 auto-discovered any single `CredentialMixin` model). Apps whose
-  credential model has another name must pass `credentials: { model }` to
-  `createUsers()`, or deleting a user leaves its credentials behind.
+  `Session`; `credentials: true` requires a model named `Credential`, otherwise
+  pass `credentials: { model }`. Without a `credentials` option, Objection now
+  looks up only a model named `Credential` (8.1 auto-discovered any single
+  `CredentialMixin` model), so apps whose credential model has another name
+  must pass `credentials: { model }` or deleting a user leaves its credentials
+  behind. The unused `UserMixin.credentialClass` static property is removed.
 - **Asset model startup check:** `createObjectionAdapter()` accepts
   `assets: { model }` to name a custom asset model (defaulting to `Asset`).
   Passing an `assets` option without an `Asset` model or `assets.model` now
-  throws at startup (8.0 skipped asset handling silently).
+  throws at startup (8.1 skipped asset handling silently).
