@@ -42,7 +42,8 @@ const volumesTable = pgTable('volumes', {
   seriesId: integer('series_id')
     .notNull()
     .references(() => seriesTable.id, { onDelete: 'cascade' }),
-  name: text('name').notNull()
+  name: text('name').notNull(),
+  secret: text('secret')
 })
 
 const seriesSchema = { seriesTable, volumesTable }
@@ -67,7 +68,13 @@ const Series = defineModel({
   ownedRelations: ['volumes']
 })
 
-const Volume = defineModel({ schema: seriesSchema, table: 'volumesTable' })
+const Volume = defineModel({
+  schema: seriesSchema,
+  table: 'volumesTable',
+  properties: {
+    secret: { hidden: true }
+  }
+})
 
 describe('Drizzle graph saves', () => {
   let client: PGlite
@@ -364,7 +371,8 @@ describe('Drizzle graph saves of cycles', () => {
       CREATE TABLE volumes (
         id SERIAL PRIMARY KEY,
         series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
-        name TEXT NOT NULL
+        name TEXT NOT NULL,
+        secret TEXT
       );
     `)
     const app = new Application({ config: { log: false } })
@@ -385,7 +393,7 @@ describe('Drizzle graph saves of cycles', () => {
             authorize: true,
             graph: true,
             find: { with: { volumes: true } },
-            actions: { post: true }
+            actions: { 'post': true, 'patch :id': true }
           })
         ]
       })
@@ -421,5 +429,34 @@ describe('Drizzle graph saves of cycles', () => {
     const [dune, chapterhouse] = body.volumes
     expect(body.firstVolumeId).toBe(dune.id)
     expect(body.latestVolumeId).toBe(chapterhouse.id)
+  })
+
+  it('does not let __proto__ keys inject unstripped nested relation data on graph PATCH', async () => {
+    const { status, body } = await send('series', {
+      name: 'Foundation',
+      volumes: [{ name: 'Foundation' }]
+    })
+    expect(status).toBe(201)
+    const [volume] = body.volumes
+
+    const rawPatch = await hono.fetch(
+      new Request(`http://localhost/api/series/${body.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: `{"__proto__":{"volumes":[{"id":${
+          volume.id
+        },"name":"Tampered","secret":"leaked"}]}}`
+      })
+    )
+    expect(rawPatch.status).toBe(200)
+
+    const { rows } = await client.query<{
+      name: string
+      secret: string | null
+    }>(
+      'SELECT name, secret FROM volumes WHERE id = $1',
+      [volume.id]
+    )
+    expect(rows[0]).toEqual({ name: 'Foundation', secret: null })
   })
 })

@@ -150,7 +150,7 @@ async function planNode(
   if (!ctx.graph) return node
 
   for (const [name, relation] of Object.entries(model.relations)) {
-    if (!(name in body) || body[name] === undefined) continue
+    if (!Object.hasOwn(body, name) || body[name] === undefined) continue
     // Never let nested relation payloads override a structural parent binding
     // or a controller-enforced parent foreign key:
     if (relation.hasForeignKey && lockedKeys.has(relation.from)) {

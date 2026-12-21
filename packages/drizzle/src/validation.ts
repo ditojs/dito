@@ -196,6 +196,7 @@ async function validateNode(
   const columnData: Row = {}
   for (const [key, value] of Object.entries(data)) {
     if (
+      key !== '__proto__' &&
       !relationNames.has(key) &&
       !Object.hasOwn(model.sqlProperties, key) &&
       !Object.hasOwn(model.getProperties, key) &&
@@ -265,7 +266,7 @@ async function validateNode(
   // Validate nested relations when in graph mode.
   if (options.graph) {
     for (const [name, relation] of Object.entries(model.relations)) {
-      if (!(name in data) || data[name] === undefined) continue
+      if (!Object.hasOwn(data, name) || data[name] === undefined) continue
       const val = data[name]
       if (relation.many && !relation.through) {
         if (!Array.isArray(val)) {

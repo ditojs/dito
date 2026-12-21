@@ -60,11 +60,13 @@ function getUserChanges(
   return [
     ...(isUser && id != null ? [{ model, id, data }] : []),
     ...Object.values(model.relations).flatMap(({ name, model: related }) =>
-      asArray(data[name])
-        .filter(isObject)
-        .flatMap((row: Row) =>
-          getUserChanges(adapter, related, row[related.idColumn], row)
-        )
+      Object.hasOwn(data, name)
+        ? asArray(data[name])
+            .filter(isObject)
+            .flatMap((row: Row) =>
+              getUserChanges(adapter, related, row[related.idColumn], row)
+            )
+        : []
     )
   ]
 }
