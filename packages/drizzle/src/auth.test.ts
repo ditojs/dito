@@ -1276,14 +1276,14 @@ describe('confirmed access to the users of model controllers', () => {
     hasUsers = true,
     adapter: apiAdapter = adapter,
     usersAdapter,
-    usernameColumn,
+    properties,
     controllers = []
   }: {
     reconfirmAfter?: number
     hasUsers?: boolean
     adapter?: DrizzleAdapter
     usersAdapter?: DrizzleAdapter
-    usernameColumn?: string
+    properties?: { username?: string; hash?: string; lastLogin?: string }
     controllers?: ControllerDefinition[]
   } = {}) => {
     const {
@@ -1302,7 +1302,7 @@ describe('confirmed access to the users of model controllers', () => {
         secrets: ['session-secret-0123456789abcdef'],
         session: { model: SessionModel, expiresAfter: '1h', secure: false },
         reconfirmAfter,
-        usernameColumn
+        properties
       })
     } finally {
       EditorModel.adapter = previousAdapter
@@ -1454,7 +1454,7 @@ describe('confirmed access to the users of model controllers', () => {
 
   it('is needed for the username that createUsers() names', async () => {
     // Editors that log in by their names:
-    const request = createClient({ usernameColumn: 'name' })
+    const request = createClient({ properties: { username: 'name' } })
     const patch = async (body: object) =>
       (await request('PATCH', `editors/${bob.id}`, body)).status
     expect(await patch({ name: 'Bo' })).toBe(401)
@@ -1814,7 +1814,7 @@ describe('confirmed access to the users of model controllers', () => {
       expect(res.status).toBe(400)
     })
 
-    it('writes passwords into a custom hashColumn', async () => {
+    it('writes passwords into a custom hash property', async () => {
       const customUsersTable = pgTable('custom_users', {
         id: serial('id').primaryKey(),
         username: text('username').notNull().unique(),
@@ -1858,7 +1858,7 @@ describe('confirmed access to the users of model controllers', () => {
         const customUsers = createUsers(CustomUser, {
           secrets: ['custom-secret-0123456789abcdef'],
           session: { model: CustomSession, expiresAfter: '1h', secure: false },
-          hashColumn: 'passwordHash'
+          properties: { hash: 'passwordHash' }
         })
         const customHono = createHono({ csrf: false })
         customHono.route(
@@ -1935,43 +1935,53 @@ describe('confirmed access to the users of model controllers', () => {
           adapters: { main: dupAdapter }
         })
         await dupApp.setup()
-        // Missing columns throw:
+        // Missing properties throw:
         expect(() =>
           dupAdapter.createUserSource(ValidUser, undefined, {
-            usernameColumn: 'missing',
-            hashColumn: 'passwordHash',
-            lastLoginColumn: 'signedInAt'
+            properties: {
+              username: 'missing',
+              hash: 'passwordHash',
+              lastLogin: 'signedInAt'
+            }
           })
-        ).toThrow(`Unknown column 'missing' on user model 'ValidUser'.`)
+        ).toThrow(`Unknown property 'missing' on user model 'ValidUser'.`)
         expect(() =>
           dupAdapter.createUserSource(ValidUser, undefined, {
-            usernameColumn: 'email',
-            hashColumn: 'missingHash',
-            lastLoginColumn: 'signedInAt'
+            properties: {
+              username: 'email',
+              hash: 'missingHash',
+              lastLogin: 'signedInAt'
+            }
           })
-        ).toThrow(`Unknown column 'missingHash' on user model 'ValidUser'.`)
+        ).toThrow(`Unknown property 'missingHash' on user model 'ValidUser'.`)
         expect(() =>
           dupAdapter.createUserSource(ValidUser, undefined, {
-            usernameColumn: 'email',
-            hashColumn: 'passwordHash',
-            lastLoginColumn: 'missingLogin'
+            properties: {
+              username: 'email',
+              hash: 'passwordHash',
+              lastLogin: 'missingLogin'
+            }
           })
-        ).toThrow(`Unknown column 'missingLogin' on user model 'ValidUser'.`)
-        // Unhidden hash column throws:
+        ).toThrow(`Unknown property 'missingLogin' on user model 'ValidUser'.`)
+        // Unhidden hash property throws:
         expect(() =>
           dupAdapter.createUserSource(UnhiddenUser, undefined, {
-            usernameColumn: 'email',
-            hashColumn: 'passwordHash',
-            lastLoginColumn: 'signedInAt'
+            properties: {
+              username: 'email',
+              hash: 'passwordHash',
+              lastLogin: 'signedInAt'
+            }
           })
         ).toThrow(
           "Unable to use 'passwordHash' of 'UnhiddenUser' without `hidden`."
         )
 
         const source = dupAdapter.createUserSource(ValidUser, undefined, {
-          usernameColumn: 'email',
-          hashColumn: 'passwordHash',
-          lastLoginColumn: 'signedInAt'
+          properties: {
+            username: 'email',
+            hash: 'passwordHash',
+            lastLogin: 'signedInAt'
+          }
         })
         await dupAdapter.db.insert(dupUsersTable).values([
           { email: 'dup@example.com', passwordHash: 'h1', meta: 'first' },

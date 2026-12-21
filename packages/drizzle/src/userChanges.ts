@@ -5,7 +5,7 @@ import type { DrizzleAdapter } from './adapter.ts'
 import { findKeysById } from './loader.ts'
 import { getRecordModel } from './serialize.ts'
 import type { Model, Row } from './types.ts'
-import { getUserColumns } from './users.ts'
+import { getUserSettings } from './users.ts'
 
 interface UserChange {
   model: Model
@@ -34,11 +34,11 @@ export async function checkUserChanges(
     ({ model }) => !loginModel || model === loginModel
   )
   for (const { model, id, data } of changes) {
-    const { usernameColumn } = getUserColumns(adapter, model)!
-    const username = data[usernameColumn]
+    const { username: usernameProperty } = getUserSettings(adapter, model)!
+    const username = data[usernameProperty]
     const hasUsername = async () => {
-      const stored = await findKeysById(database, model, id, [usernameColumn])
-      return stored?.[usernameColumn] === username
+      const stored = await findKeysById(database, model, id, [usernameProperty])
+      return stored?.[usernameProperty] === username
     }
     if (
       data.password !== undefined ||
@@ -56,7 +56,7 @@ function getUserChanges(
   id: unknown,
   data: Row
 ): UserChange[] {
-  const isUser = !!getUserColumns(adapter, model)
+  const isUser = !!getUserSettings(adapter, model)
   return [
     ...(isUser && id != null ? [{ model, id, data }] : []),
     ...Object.values(model.relations).flatMap(({ name, model: related }) =>

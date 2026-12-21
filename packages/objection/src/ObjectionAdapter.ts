@@ -50,7 +50,9 @@ import { DatabaseError } from './errors/index.ts'
 import {
   createCredentials,
   createSessionStore,
-  createUserSource
+  createUserSource,
+  defaultUserSettings,
+  type UserSettings
 } from './users.ts'
 import type {
   Id,
@@ -194,6 +196,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
   #hasAssetsOption = false
   #logOption: NonNullable<ObjectionAdapterOptions['log']>
   #transactions = new WeakSet<object>()
+  #userSettings = new WeakMap<ModelClass, UserSettings>()
 
   declare knex: Knex.Knex
   declare models: $Models
@@ -430,6 +433,52 @@ export class ObjectionAdapter<$Models extends Models = Models>
     model,
     credentialModel
   ) => createCredentials(this, model, credentialModel)
+
+  /** @internal */
+  getUserSettings(model: ModelClass): UserSettings {
+    for (
+      let current: ModelClass | null = model;
+      current && current !== Model;
+      current = Object.getPrototypeOf(current)
+    ) {
+      const settings = this.#userSettings.get(current)
+      if (settings) return settings
+    }
+    return defaultUserSettings
+  }
+
+  /** @internal */
+  setUserSettings(model: ModelClass, settings: Partial<UserSettings>) {
+    if (model.isInitialized) {
+      throw new Error(
+        `Unable to create users for '${model.name}' after it has been set up.`
+      )
+    }
+    if (this.#userSettings.has(model)) {
+      throw new Error(`Unable to create users for '${model.name}' twice.`)
+    }
+    this.#userSettings.set(model, {
+      ...defaultUserSettings,
+      ...settings,
+      properties: {
+        ...defaultUserSettings.properties,
+        ...settings.properties
+      }
+    })
+  }
+
+  /** @internal */
+  setCredentialModel(model: ModelClass, credentialModel: ModelClass) {
+    if (model.isInitialized) {
+      throw new Error(
+        `Unable to set credentials for '${
+          model.name
+        }' after it has been set up.`
+      )
+    }
+    const current = this.#userSettings.get(model) ?? defaultUserSettings
+    this.#userSettings.set(model, { ...current, credentialModel })
+  }
 
   getModel(name: string) {
     return (

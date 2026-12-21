@@ -13,12 +13,14 @@ import type {
   SessionModel,
   UserModel
 } from './models/index.ts'
+import type { ModelClass } from './models/Model.ts'
 import type { UserModelClass } from './mixins/UserMixin.ts'
 import { CredentialMixin } from './mixins/CredentialMixin.ts'
 import { hasMixin } from '@ditojs/utils'
 import type { QueryBuilder } from './query/index.ts'
 import type { Knex } from 'knex'
 import { getRecordId } from './getRecordId.ts'
+import type { PlainObject } from './types.ts'
 import {
   applyShape,
   getCheckShape,
@@ -26,47 +28,27 @@ import {
   type Shape
 } from './shapes.ts'
 
-type UserRecord = InstanceType<typeof UserModel> & AuthUser
-
-// The properties of the usernames of the users that `createUsers()` creates,
-// for the checks of their changes:
-const usernameProperties = new WeakMap<typeof Model, string>()
-
-export function getUsernameProperty(model: typeof Model): string {
-  return (
-    usernameProperties.get(model) ??
-    model.definition.options.usernameProperty
-  )
-}
-// The minimum password lengths of each user model, per adapter:
-const minPasswordLengths = new WeakMap<
-  ObjectionAdapter,
-  WeakMap<typeof Model, number>
->()
-
-export function getMinPasswordLength(
-  adapter: ObjectionAdapter | undefined,
-  model: typeof Model
-): number | undefined {
-  return adapter && minPasswordLengths.get(adapter)?.get(model)
+export interface UserSettings {
+  properties: {
+    username: string
+    hash: string
+    lastLogin: string
+  }
+  minPasswordLength: number
+  credentialModel: ModelClass | null
 }
 
-// The credential models of each user model, per adapter:
-const credentialModels = new WeakMap<
-  ObjectionAdapter,
-  WeakMap<typeof Model, typeof Model>
->()
-
-export function getCredentialClass(
-  adapter: ObjectionAdapter | undefined,
-  userClass: UserModelClass
-): typeof Model | null {
-  if (!adapter) return null
-  const configured = credentialModels.get(adapter)?.get(userClass)
-  if (configured) return configured
-  const fallback = adapter.getModel('Credential')
-  return fallback && hasMixin(fallback, CredentialMixin) ? fallback : null
+export const defaultUserSettings: UserSettings = {
+  properties: {
+    username: 'username',
+    hash: 'hash',
+    lastLogin: 'lastLogin'
+  },
+  minPasswordLength: 8,
+  credentialModel: null
 }
+
+type UserRecord = InstanceType<typeof UserModel> & AuthUser & PlainObject
 
 type CredentialRecord = InstanceType<typeof CredentialModel> & Credential
 
@@ -114,35 +96,16 @@ export function createUserSource(
   adapter: ObjectionAdapter,
   model: typeof UserModel,
   find: Shape | string = {},
-  {
-    usernameColumn,
-    hashColumn,
-    lastLoginColumn,
-    minPasswordLength
-  }: Parameters<UsersAdapter['createUserSource']>[2] = {},
+  options: Parameters<UsersAdapter['createUserSource']>[2] = {},
   getTransaction: () => Knex.Transaction | undefined = () => undefined
 ): UserSource<UserRecord> {
-  // `UserMixin` stores the hash and the last login under these names:
-  if (
-    hashColumn && hashColumn !== 'hash' ||
-    lastLoginColumn && lastLoginColumn !== 'lastLogin'
-  ) {
-    throw new Error(
-      `The users of '${model.name}' store their hash in 'hash' and their ` +
-      `last login in 'lastLogin'.`
-    )
+  const properties = {
+    ...defaultUserSettings.properties,
+    ...options.properties
   }
-  const { usernameProperty: defaultProperty, passwordProperty } =
-    model.definition.options
-  const usernameProperty = usernameColumn ?? defaultProperty
-  usernameProperties.set(model, usernameProperty)
-  if (minPasswordLength !== undefined) {
-    const lengthsByModel = minPasswordLengths.get(adapter) ?? new WeakMap()
-    minPasswordLengths.set(adapter, lengthsByModel)
-    lengthsByModel.set(model, minPasswordLength)
-  } else {
-    minPasswordLengths.get(adapter)?.delete(model)
-  }
+  const { minPasswordLength = defaultUserSettings.minPasswordLength } = options
+  const { username, hash, lastLogin } = properties
+  adapter.setUserSettings(model, { properties, minPasswordLength })
   // Logins and sessions read these of each user, also where `find` leaves
   // them out:
   const getShape = (): Shape => {
@@ -153,9 +116,9 @@ export function createUserSource(
           properties: {
             ...shape.properties,
             ...getCheckShape(model).properties,
-            [usernameProperty]: true,
-            hash: true,
-            lastLogin: true
+            [username]: true,
+            [hash]: true,
+            [lastLogin]: true
           }
         }
       : shape
@@ -178,29 +141,26 @@ export function createUserSource(
       return user ?? null
     },
 
-    async findByUsername(username) {
-      const user = await createQuery().findOne(usernameProperty, username)
+    async findByUsername(value) {
+      const user = await createQuery().findOne(username, value)
       return user ?? null
     },
 
-    getUsername: user => user[usernameProperty as keyof UserRecord] as string,
+    getUsername: user => user[username],
 
-    getHash: user => user.hash,
+    getHash: user => user[hash],
 
-    getLastLogin: user => user.lastLogin,
+    getLastLogin: user => user[lastLogin],
 
-    verifyPassword: (user, password) =>
-      user.$verifyPassword(password as string),
+    verifyPassword: (user, password) => user.$verifyPassword(password),
 
     // The password property validates the password and sets its hash:
     async setPassword(user, password) {
-      await user
-        .$query(getTransaction())
-        .patch({ [passwordProperty]: password })
+      await user.$query(getTransaction()).patch({ password })
     },
 
-    async setLastLogin(user, lastLogin) {
-      await user.$query(getTransaction()).patch({ lastLogin })
+    async setLastLogin(user, value) {
+      await user.$query(getTransaction()).patch({ [lastLogin]: value })
     }
   }
 }
@@ -225,10 +185,7 @@ export function createCredentials(
       'with `CredentialMixin`.'
     )
   }
-  // Deleted users delete their credentials through this per-adapter mapping:
-  const modelsByUserClass = credentialModels.get(adapter) ?? new WeakMap()
-  credentialModels.set(adapter, modelsByUserClass)
-  modelsByUserClass.set(userClass, credentialModel)
+  adapter.setCredentialModel(userClass, credentialModel)
   const createQuery = (transaction?: Knex.Transaction) =>
     credentialModel.query(transaction) as QueryBuilder<CredentialRecord>
   const findByUser = (

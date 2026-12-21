@@ -43,8 +43,9 @@ const users = createUsers(User, {
 
 Sets up one kind of users: a model with its sessions and credentials. The
 [`UsersAdapter`](#usersadapter) is derived from `model.adapter`, so register
-`model` with its adapter before calling `createUsers()`. Returns
-[`Users`](#users).
+`model` with its adapter before calling `createUsers()`. With
+`createObjectionAdapter()`, call `createUsers()` at most once per model, before
+`app.setup()`. Returns [`Users`](#users).
 
 | Parameter | Type                                        | Description                                                                                                                                                                            |
 | --------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -52,32 +53,32 @@ Sets up one kind of users: a model with its sessions and credentials. The
 | `options` | [`CreateUsersOptions`](#createusersoptions) | Required.                                                                                                                                                                              |
 
 Throws if `model.adapter` is missing (the model is not registered with an
-adapter), if `secrets` is empty, if `session.expiresAfter` isn't a valid
-duration, if a default `Session` or `Credential` model is missing, and with a
-`credentials.model` that can't store them: with `createObjectionAdapter()`, one
-without [`CredentialMixin`](./model.md#credentialmixin).
+adapter), if called twice for the same model or after `model` has been set up
+with `createObjectionAdapter()`, if `secrets` is empty, if
+`session.expiresAfter` isn't a valid duration, if a default `Session` or
+`Credential` model is missing, and with a `credentials.model` that can't store
+them: with `createObjectionAdapter()`, one without
+[`CredentialMixin`](./model.md#credentialmixin).
 
 ### CreateUsersOptions
 
-| Option                 | Type                    | Description                                                                                                                                                                                                                                                                                                                                              |
-| ---------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `find`                 | shape                   | Which users log in and have sessions, and what is loaded of them, as the adapter says it: with `createObjectionAdapter()`, a [shape](./controllers.md#shapes) or the name of one, without the function form. Its `properties` also load the id, the username, the password hash and `lastLogin`.                                                         |
-| `secrets`              | `string[]`              | The secrets that sign the session cookie, the cookies of [`setSignedCookie()`](#users) and the links of password resets. The first one signs, and all of them verify, so secrets can rotate. Required.                                                                                                                                                   |
-| `session.model`        | class                   | The model that stores the sessions, as the adapter knows it: with `createObjectionAdapter()`, a model with [`SessionMixin`](./model.md#sessionmixin). By default, the model named `Session`.                                                                                                                                                             |
-| `session.expiresAfter` | `number \| string`      | The lifetime of sessions, in milliseconds or as a duration such as `'24h'`. Required.                                                                                                                                                                                                                                                                    |
-| `session.cookieName`   | `string`                | The name of the session cookie. By default, the lowercased name of the user model and `.sess`, such as `admin.sess`.                                                                                                                                                                                                                                     |
-| `session.secure`       | `boolean`               | Whether browsers only send the session cookie and those of [`setSignedCookie()`](#users) over HTTPS. By default, if the request is one.                                                                                                                                                                                                                  |
-| `credentials`          | `boolean \| { model? }` | Enables the credentials of the users beyond their password, which passkeys and TOTP need. `true` uses the model named `Credential`; `{ model }` names another, as the adapter knows it (with `createObjectionAdapter()`, a model with [`CredentialMixin`](./model.md#credentialmixin)). Without it, users log in with their password only.               |
-| `usernameColumn`       | `string`                | The column of the users that holds the username they log in with, `'username'` by default. With `createObjectionAdapter()`, overrides the property used for auth (login, sessions, change checks); `UserMixin`'s model schema still comes from `static options = { usernameProperty }`, so set `usernameProperty` on the model for columns like `email`. |
-| `hashColumn`           | `string`                | The column of the users that holds the hash of their password, `'hash'` by default. `createObjectionAdapter()` only takes `'hash'`.                                                                                                                                                                                                                      |
-| `lastLoginColumn`      | `string`                | The column of the users that holds the time of their last login, `'lastLogin'` by default. `createObjectionAdapter()` only takes `'lastLogin'`.                                                                                                                                                                                                          |
-| `minPasswordLength`    | `number`                | Minimum length for new passwords, checked on model writes, `setPassword()` of the built-in adapters, and password change/reset actions, never at login. Without it, the user model's own minimum holds (`8` by default in Objection and Drizzle); a custom `UserSource` validates its own passwords.                                                     |
-| `name`                 | `string`                | The name that browsers and authenticator apps show, such as the app's name. Passkeys and TOTP throw without it.                                                                                                                                                                                                                                          |
-| `passkeys`             | `boolean \| object`     | Routes the [passkey actions](#passkey-actions). `true` uses the defaults of the options below. Throws without `credentials`.                                                                                                                                                                                                                             |
-| `totp`                 | `object`                | Routes the [TOTP actions](#totp-actions). Throws without `credentials`.                                                                                                                                                                                                                                                                                  |
-| `passwordReset`        | `object`                | Routes the [password reset actions](#password-reset-actions).                                                                                                                                                                                                                                                                                            |
-| `reconfirmAfter`       | `number \| string`      | How long logins and `'post confirm-access'` confirm the access, in milliseconds or as a duration, `'10m'` by default, see [Confirmed access](../../guide/server/users.md#confirmed-access).                                                                                                                                                              |
-| `afterLogin`           | `(context) => unknown`  | Called after each login through the actions, also with a passkey or a code, with the context of the request and the logged-in user as its `user`. May be asynchronous. If it throws, the login fails and the session ends.                                                                                                                               |
+| Option                 | Type                               | Description                                                                                                                                                                                                                                                                                                                                |
+| ---------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `find`                 | shape                              | Which users log in and have sessions, and what is loaded of them, as the adapter says it: with `createObjectionAdapter()`, a [shape](./controllers.md#shapes) or the name of one, without the function form. Its `properties` also load the id, the username, the password hash and `lastLogin`.                                           |
+| `secrets`              | `string[]`                         | The secrets that sign the session cookie, the cookies of [`setSignedCookie()`](#users) and the links of password resets. The first one signs, and all of them verify, so secrets can rotate. Required.                                                                                                                                     |
+| `session.model`        | class                              | The model that stores the sessions, as the adapter knows it: with `createObjectionAdapter()`, a model with [`SessionMixin`](./model.md#sessionmixin). By default, the model named `Session`.                                                                                                                                               |
+| `session.expiresAfter` | `number \| string`                 | The lifetime of sessions, in milliseconds or as a duration such as `'24h'`. Required.                                                                                                                                                                                                                                                      |
+| `session.cookieName`   | `string`                           | The name of the session cookie. By default, the lowercased name of the user model and `.sess`, such as `admin.sess`.                                                                                                                                                                                                                       |
+| `session.secure`       | `boolean`                          | Whether browsers only send the session cookie and those of [`setSignedCookie()`](#users) over HTTPS. By default, if the request is one.                                                                                                                                                                                                    |
+| `credentials`          | `boolean \| { model? }`            | Enables the credentials of the users beyond their password, which passkeys and TOTP need. `true` uses the model named `Credential`; `{ model }` names another, as the adapter knows it (with `createObjectionAdapter()`, a model with [`CredentialMixin`](./model.md#credentialmixin)). Without it, users log in with their password only. |
+| `properties`           | `{ username?, hash?, lastLogin? }` | The JS property names on the user model that hold the username, password hash, and last-login timestamp, defaulting to `'username'`, `'hash'`, and `'lastLogin'`. With `createObjectionAdapter()`, the model declares `properties.username` while `UserMixin` adds `properties.hash` and `properties.lastLogin`.                           |
+| `minPasswordLength`    | `number`                           | Minimum length for new passwords, checked on model writes, `setPassword()` of the built-in adapters, and password change/reset actions, never at login. Defaults to `8` in Objection and Drizzle; a custom `UserSource` validates its own passwords.                                                                                       |
+| `name`                 | `string`                           | The name that browsers and authenticator apps show, such as the app's name. Passkeys and TOTP throw without it.                                                                                                                                                                                                                            |
+| `passkeys`             | `boolean \| object`                | Routes the [passkey actions](#passkey-actions). `true` uses the defaults of the options below. Throws without `credentials`.                                                                                                                                                                                                               |
+| `totp`                 | `object`                           | Routes the [TOTP actions](#totp-actions). Throws without `credentials`.                                                                                                                                                                                                                                                                    |
+| `passwordReset`        | `object`                           | Routes the [password reset actions](#password-reset-actions).                                                                                                                                                                                                                                                                              |
+| `reconfirmAfter`       | `number \| string`                 | How long logins and `'post confirm-access'` confirm the access, in milliseconds or as a duration, `'10m'` by default, see [Confirmed access](../../guide/server/users.md#confirmed-access).                                                                                                                                                |
+| `afterLogin`           | `(context) => unknown`             | Called after each login through the actions, also with a passkey or a code, with the context of the request and the logged-in user as its `user`. May be asynchronous. If it throws, the login fails and the session ends.                                                                                                                 |
 
 `passkeys`:
 
@@ -265,10 +266,13 @@ interface UsersAdapter<Find = any> {
   createUserSource(
     model: any,
     find?: Find,
-    columns?: {
-      usernameColumn?: string
-      hashColumn?: string
-      lastLoginColumn?: string
+    options?: {
+      properties?: {
+        username?: string
+        hash?: string
+        lastLogin?: string
+      }
+      minPasswordLength?: number
     }
   ): UserSource<any>
   createCredentials(model: any, credentialModel?: any): Credentials
@@ -297,9 +301,9 @@ interface UserSource<U extends AuthUser = AuthUser> {
 | ------------------ | ------------------------------------------------------------------------------------------------------------------- |
 | `name`             | The users' prefix in sessions and credentials, as in `'<name>-<id>'`, e.g. the name of the model. It has no hyphen. |
 | `findById()`       | Resolves to `null` for ids that can't be of a user, as of tampered tokens.                                          |
-| `getUsername()`    | Reads the username column (`usernameColumn`) from `user`.                                                           |
-| `getHash()`        | Optional. Reads the password hash column (`hashColumn`) from `user`, falling back to `user.hash`.                   |
-| `getLastLogin()`   | Optional. Reads the last-login column (`lastLoginColumn`) from `user`, falling back to `user.lastLogin`.            |
+| `getUsername()`    | Reads the username property (`properties.username`) from `user`.                                                    |
+| `getHash()`        | Optional. Reads the password hash property (`properties.hash`) from `user`, falling back to `user.hash`.            |
+| `getLastLogin()`   | Optional. Reads the last-login property (`properties.lastLogin`) from `user`, falling back to `user.lastLogin`.     |
 | `verifyPassword()` | Compares passwords also for users without one, so that the response time doesn't tell them apart.                   |
 | `setPassword()`    | Stores the hash of the password at once, and sets it on `user`.                                                     |
 | `setLastLogin()`   | Stores the value at once, and sets it on `user`.                                                                    |

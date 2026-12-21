@@ -1,6 +1,12 @@
+import { createUsers } from '@ditojs/auth'
 import type { ModelProperties } from '@ditojs/objection'
 import { HttpError } from '@ditojs/server'
-import { Model, TimestampedModel, UserMixin } from '@ditojs/objection'
+import {
+  Model,
+  SessionModel,
+  TimestampedModel,
+  UserMixin
+} from '@ditojs/objection'
 import {
   createTestApp,
   createTestDatabase,
@@ -34,6 +40,8 @@ class Shelf extends TimestampedModel {
   }
 }
 
+class Session extends SessionModel {}
+
 // Users that log in with their email.
 class Librarian extends UserMixin(TimestampedModel) {
   declare id: number
@@ -41,10 +49,6 @@ class Librarian extends UserMixin(TimestampedModel) {
   declare hash: string
   declare isActive: boolean
   declare roles: string[]
-
-  static override options = {
-    usernameProperty: 'email'
-  }
 
   static override properties: ModelProperties = {
     email: {
@@ -72,21 +76,31 @@ class Account extends Model {
   }
 }
 
-// Users that log in with a pin, set up through their base class too.
+// Users with a custom minPasswordLength, set up through their base class too.
 class Patron extends UserMixin(Account) {
+  declare id: number
+  declare username: string
   declare hash: string
 
-  static override options = {
-    passwordProperty: 'pin'
-  }
-
-  // The model of the app says how long its passwords have to be:
   static override properties: ModelProperties = {
-    pin: { type: 'string', computed: true, minLength: 4 }
+    username: {
+      type: 'string',
+      required: true
+    }
   }
 }
 
-const app = createTestApp({ models: { Shelf, Librarian, Patron } })
+const app = createTestApp({ models: { Session, Shelf, Librarian, Patron } })
+createUsers(Librarian, {
+  secrets: ['test-secret'],
+  session: { expiresAfter: '1h' },
+  properties: { username: 'email' }
+})
+createUsers(Patron, {
+  secrets: ['test-secret'],
+  session: { expiresAfter: '1h' },
+  minPasswordLength: 4
+})
 
 function createLibrarian(json: Record<string, any>) {
   return Librarian.fromJson(json)
@@ -184,13 +198,16 @@ describe('UserMixin', () => {
       expect(await alice.$verifyPassword('Open Sesame')).toBe(false)
     })
 
-    it('hashes passwords of other `passwordProperty` names', async () => {
-      const patron = Patron.fromJson({ username: 'carol', pin: '1234' } as any)
+    it('respects custom minPasswordLength from createUsers()', async () => {
+      const patron = Patron.fromJson({
+        username: 'carol',
+        password: '1234'
+      } as any)
       expect(patron.hash).toMatch(/^\$2[aby]\$10\$/)
-      expect((patron as any).pin).toBeUndefined()
+      expect(patron.password).toBeUndefined()
       expect(await patron.$verifyPassword('1234')).toBe(true)
       expect(() =>
-        Patron.fromJson({ username: 'dave', pin: '123' } as any)
+        Patron.fromJson({ username: 'dave', password: '123' } as any)
       ).toThrow(HttpError)
     })
 
@@ -254,6 +271,7 @@ describe('UserMixin', () => {
   it('refuses models that send the hash to clients', async () => {
     class Guest extends UserMixin(Model) {
       static override properties: ModelProperties = {
+        username: { type: 'string', required: true },
         hash: { type: 'string', maxLength: 60 }
       }
     }

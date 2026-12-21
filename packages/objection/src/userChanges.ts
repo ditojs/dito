@@ -1,8 +1,8 @@
 import type {} from '@ditojs/auth'
 import { HttpError, type HandlerContext } from '@ditojs/server'
 import type { Model } from './models/index.ts'
-import { asArray, isObject } from '@ditojs/utils'
-import { getUsernameProperty } from './users.ts'
+import { asArray, hasMixin, isObject } from '@ditojs/utils'
+import { UserMixin } from './mixins/UserMixin.ts'
 
 interface UserChange {
   model: typeof Model
@@ -24,15 +24,16 @@ export async function checkUserChanges(
     ({ model }) => !loginModel || model === loginModel
   )
   for (const { model, id, data } of changes) {
-    const { passwordProperty } = model.definition.options
-    const usernameProperty = getUsernameProperty(model)
+    const {
+      properties: { username: usernameProperty }
+    } = model.adapter.getUserSettings(model)
     const username = data[usernameProperty]
     const hasUsername = async () => {
       const stored = await model.query(database).findById(id as any)
       return (stored as any)?.[usernameProperty] === username
     }
     if (
-      data[passwordProperty] !== undefined ||
+      data.password !== undefined ||
       username !== undefined && !(await hasUsername())
     ) {
       if (!session) throw new HttpError(401)
@@ -46,7 +47,7 @@ function getUserChanges(
   id: unknown,
   data: any
 ): UserChange[] {
-  const isUser = !!model.definition.options.passwordProperty
+  const isUser = hasMixin(model, UserMixin)
   return [
     ...(isUser && id != null ? [{ model, id, data }] : []),
     // Objection types the relations, with its own model classes:

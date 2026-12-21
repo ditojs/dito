@@ -12,9 +12,10 @@ On the server, users store their roles, and controllers authorize by them:
 import { Model, UserMixin } from '@ditojs/objection'
 import { defineModelController } from '@ditojs/objection'
 
-// `UserMixin` adds `username` and `password`:
+// `UserMixin` adds `password`, `hash` and `lastLogin`:
 export class User extends UserMixin(Model) {
   static properties = {
+    username: { type: 'string', required: true },
     roles: {
       type: 'array',
       items: { type: 'string', enum: ['editor', 'sales', 'admin'] },

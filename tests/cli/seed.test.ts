@@ -33,7 +33,11 @@ describe('unified CLI seeding and commands with Objection and Drizzle', () => {
     await fs.mkdir(path.join(basePath, 'seeds'))
 
     // Objection adapter with Member (UserMixin) + Note:
-    class Member extends UserMixin(Model) {}
+    class Member extends UserMixin(Model) {
+      static properties = {
+        username: { type: 'string', required: true }
+      }
+    }
     class Note extends Model {
       static properties = { text: { type: 'string' } }
     }

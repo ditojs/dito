@@ -14,7 +14,7 @@ import type { DrizzleAdapter } from './adapter.ts'
 import { getAssetFiles } from './assets.ts'
 import { removedProp } from './delta.ts'
 import type { DrizzleDb, Model, Row } from './types.ts'
-import { createPasswordSchema, getUserColumns } from './users.ts'
+import { createPasswordSchema, getUserSettings } from './users.ts'
 
 interface ValidateOptions {
   patch: boolean
@@ -55,7 +55,7 @@ export function getValidators(
   { patch, validateGraph = false, trustedAssets = false }: ValidateOptions,
   filledKeys: string[] = []
 ): Validators {
-  const minPasswordLength = getUserColumns(adapter, model)?.minPasswordLength
+  const minPasswordLength = getUserSettings(adapter, model)?.minPasswordLength
   const kind = [
     patch ? 'patch' : 'insert',
     validateGraph,

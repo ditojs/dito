@@ -23,7 +23,7 @@ import {
 import { scheduleGraphWrites } from './graphSchedule.ts'
 import { createNotFoundError } from './model.ts'
 import { buildWhere } from './shapes.ts'
-import { deleteCredentials, getUserColumns, hashPassword } from './users.ts'
+import { deleteCredentials, getUserSettings, hashPassword } from './users.ts'
 import { validateGraphData } from './validation.ts'
 import {
   createVersionConflictError,
@@ -48,7 +48,7 @@ interface SaveContext extends PlanContext {
   passwordChanges: {
     model: Model
     id: string | number
-    hashColumn: string
+    hashProperty: string
     hash: string
   }[]
 }
@@ -134,12 +134,12 @@ export function stripWritableData(
 ): Row {
   const out: Row = {}
   const hidden = new Set(model.hidden)
-  const hashColumn = getUserColumns(adapter, model)?.hashColumn
+  const hashProperty = getUserSettings(adapter, model)?.hash
   for (const [key, value] of Object.entries(data)) {
     if (key === '__proto__') continue
     if (hidden.has(key)) continue
     // Only the server writes the hashes of users:
-    if (key === hashColumn) continue
+    if (key === hashProperty) continue
     // Forms send computed properties back, which nobody writes:
     if (Object.hasOwn(model.sqlProperties, key)) continue
     if (Object.hasOwn(model.getProperties, key)) continue
@@ -159,7 +159,7 @@ export function stripWritableData(
       if (
         relation.hasForeignKey && (
           hidden.has(relation.from) ||
-          relation.from === hashColumn ||
+          relation.from === hashProperty ||
           relation.from === model.versionProperty
         )
       ) {
@@ -552,17 +552,17 @@ async function writeUpdate(
   let row: Row
   if (Object.keys(changes).length > 0) {
     collectRowAssetDiff(ctx, model, stored, changes)
-    const hashColumn = getUserColumns(adapter, model)?.hashColumn
+    const hashProperty = getUserSettings(adapter, model)?.hash
     if (
-      hashColumn &&
-      hashColumn in changes &&
-      typeof changes[hashColumn] === 'string'
+      hashProperty &&
+      hashProperty in changes &&
+      typeof changes[hashProperty] === 'string'
     ) {
       ctx.passwordChanges.push({
         model,
         id: id as string | number,
-        hashColumn,
-        hash: changes[hashColumn]
+        hashProperty,
+        hash: changes[hashProperty]
       })
     }
     if (model.timestamps) {
@@ -827,10 +827,10 @@ async function applyPassword(
   values: Row,
   input: Row
 ): Promise<string | null> {
-  const userColumns = getUserColumns(adapter, model)
-  if (userColumns && typeof input.password === 'string') {
+  const settings = getUserSettings(adapter, model)
+  if (settings && typeof input.password === 'string') {
     const hash = await hashPassword(input.password)
-    values[userColumns.hashColumn] = hash
+    values[settings.hash] = hash
     return hash
   }
   return null
@@ -842,8 +842,8 @@ function flushPasswordChanges(ctx: SaveContext) {
   const session = tryGetContext<{ Variables: { session?: Session } }>()?.var
     .session
   if (session) {
-    for (const { model, id, hashColumn, hash } of ctx.passwordChanges) {
-      session.refreshFingerprint(model.name, { id, [hashColumn]: hash })
+    for (const { model, id, hashProperty, hash } of ctx.passwordChanges) {
+      session.refreshFingerprint(model.name, { id, [hashProperty]: hash })
     }
   }
 }

@@ -17,6 +17,7 @@ export const scenario = {
       secrets: ['passkeys-secret'],
       session: { model: Session, expiresAfter: '24h' },
       credentials: { model: Credential },
+      minPasswordLength: 6,
       name: 'Example',
       // The passkeys belong to the domain of the requests, `localhost`:
       passkeys: true,

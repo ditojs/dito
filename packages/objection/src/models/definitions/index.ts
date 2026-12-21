@@ -6,7 +6,7 @@ import assets from './assets.ts'
 import hooks from './hooks.ts'
 
 export default {
-  // Export options first, as other definitions may rely on them, e.g. UserMixin
+  // Export options first, as other definitions may rely on them.
   options,
   properties,
   relations,

@@ -274,7 +274,7 @@ export function checkUsers(client: PGlite) {
   return createUsers(Customer, {
     secrets: ['secret'],
     session: { model: Customer, expiresAfter: '1h' },
-    usernameColumn: 'email',
+    properties: { username: 'email' },
     afterLogin: ({ user }) => {
       const email: string = user.email
       // @ts-expect-error: the users have no columns that their table hasn't.
