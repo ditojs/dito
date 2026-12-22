@@ -1,5 +1,4 @@
 ### Behaviour changes
 
-- **objection:** `$verifyPassword()` now also runs a dummy bcrypt comparison
-  for non-string passwords (matching `@ditojs/auth` and `@ditojs/drizzle`
-  timing) and accepts plain strings only (rejecting boxed `String` objects).
+- **objection:** `$verifyPassword()` only accepts plain strings, and takes as
+  long for other values as for wrong passwords.

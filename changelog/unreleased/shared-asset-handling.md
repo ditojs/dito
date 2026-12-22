@@ -1,31 +1,21 @@
 ### Behaviour changes
 
-- **server:** Renamed the `Adapter` interface to `ApiAdapter`.
-- **app:** Untrusted keyless files at asset paths now throw `AssetError`
-  (`Invalid asset file`) instead of `Invalid asset signature` or
-  `Invalid asset key` in both Objection and Drizzle.
-- **drizzle:** Keyless values at asset paths are now rejected by the asset check
-  (`AssetError`) instead of a schema error on `key`.
-- **objection:** `addForeignAssets()` now skips unknown files without `data`
-  or `url` and files pointing at the target storage's own URL, so model saves
-  reject released assets with `Unable to reference released asset` instead of
+- **server:** The interface `Adapter` is now called `ApiAdapter`.
+- **app, objection, drizzle:** Files without a `key` from clients are rejected
+  with `Invalid asset file`, instead of errors about their signature or key.
+- **objection:** Saving a file that was released in the meantime fails with
+  `Unable to reference released asset`, instead of
   `Unable to import asset from foreign source`.
-- **objection:** `stop()` now returns a promise that awaits any in-flight
-  expired-record cleanup.
+- **objection:** `stop()` of the adapter returns a promise, which waits for a
+  running cleanup of expired records.
 
 ### Fixes
 
-- **app:** Non-object values at asset paths now throw an `AssetError`
-  (`Invalid asset file`) instead of a `TypeError`.
-- **objection:** `addForeignAssets()` now enforces `maxSize` on inline
-  `file.data` imports, throws `AssetError` (`Unknown storage`) when copying from
-  a missing source storage, and cancels response bodies on failed or oversized
-  fetches.
-- **objection:** Expired-record cleanup now skips interval ticks while a
-  previous run is still in progress.
-- **drizzle:** Unsigned foreign imports of a file already stored under the same
-  key in the same storage now reuse the existing asset when the bytes are
-  identical, `addForeignAssets()` replaces claimed file attributes (such as
-  `width` or `profile`) with those of the stored file and drops any client
-  `signature`, and keyless or invalid values at free-form JSON asset paths are
-  rejected instead of skipped.
+- **app:** Values that aren't objects at asset paths respond with 400 instead
+  of 500.
+- **objection:** `maxSize` also applies to imported files with inline `data`.
+- **objection:** The cleanup of expired records no longer starts while the last
+  one is still running.
+- **drizzle:** Imports reuse a stored file with the same key and content, take
+  attributes such as `width` from the stored file instead of the client, and
+  reject invalid files in free-form JSON.
