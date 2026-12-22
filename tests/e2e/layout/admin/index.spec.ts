@@ -312,4 +312,15 @@ test.describe('layout', () => {
     expect(last.y).toBeCloseTo(first.y, 1)
     expect(last.x + last.width).toBeCloseTo(row.x + row.width, 1)
   })
+
+  test('places multiselects of half the width side by side', async ({
+    page,
+    url
+  }) => {
+    await page.goto(`${url}/admin/widgets`)
+    const material = (await page.getByPlaceholder('Material').boundingBox())!
+    const finish = (await page.getByPlaceholder('Finish').boundingBox())!
+    expect(finish.y).toBe(material.y)
+    expect(finish.x).toBeGreaterThan(material.x + material.width)
+  })
 })

@@ -601,6 +601,9 @@ $tag-margin: 2px;
     @include ellipsis;
 
     flex: 1 0 4em;
+    // Inputs don't get narrower than 20 characters unless their width is in
+    // percent, which would keep multiselects from fitting their `width`:
+    width: 100%;
     min-width: 0;
     padding: $input-padding;
     border: 0;
