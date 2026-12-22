@@ -1,14 +1,23 @@
 import { getTableName, or, sql } from 'drizzle-orm'
 import type { PgColumn } from 'drizzle-orm/pg-core'
 import {
+  clone,
+  getValueAtDataPath,
+  isPlainObject,
+  isString,
   mapConcurrently,
   normalizeDataPath,
-  parseDataPath
+  parseDataPath,
+  setValueAtDataPath
 } from '@ditojs/utils'
-import type { AssetFile } from '@ditojs/app'
-import { escapeLike, getAssetFiles } from '@ditojs/app/internal'
+import type { AssetFile, Storage } from '@ditojs/app'
+import {
+  escapeLike,
+  formatDatabaseFile,
+  getAssetFiles
+} from '@ditojs/app/internal'
 import type { DrizzleAdapter } from './adapter.ts'
-import type { AssetFieldConfig, DrizzleDb, Row } from './types.ts'
+import type { AssetFieldConfig, DrizzleDb, Model, Row } from './types.ts'
 
 export interface AssetReference {
   key: string
@@ -92,6 +101,10 @@ export async function getAssetReferences(
           (!storage || config.storage === storage) &&
           (!keySet || keySet.has(file.key))
         ) {
+          const targetStorage = adapter.app.getStorage(config.storage)
+          if (targetStorage) {
+            setFileUrl(targetStorage, file)
+          }
           references.push({
             key: file.key,
             file,
@@ -158,4 +171,85 @@ export function getAssetConfig(
     }
   }
   return assetConfig
+}
+
+// Only objects with a key are files, not the empty ones of forms:
+export function isAssetFile(value: unknown): value is AssetFile {
+  return isPlainObject(value) && isString(value.key)
+}
+
+export function setFileUrl(storage: Storage, file: unknown) {
+  if (isAssetFile(file)) {
+    const url = storage.getFileUrl(file)
+    if (url) {
+      file.url = url
+    } else {
+      delete file.url
+    }
+  }
+}
+
+export function setAssetRowUrls(adapter: DrizzleAdapter, rows: Row[]) {
+  for (const row of rows) {
+    if (typeof row.storage === 'string' && row.file != null) {
+      const storage = adapter.app.getStorage(row.storage)
+      if (storage) {
+        setFileUrl(storage, row.file)
+      }
+    }
+  }
+}
+
+// Set the current storage `url` on the asset files of loaded or returned rows,
+// replacing or removing any stale stored `url` while keeping files plain:
+export function setAssetUrls(model: Model, rows: Row[]) {
+  const { adapter } = model
+  if (adapter && rows.length > 0) {
+    if (adapter.assetModel === model) {
+      setAssetRowUrls(adapter, rows)
+    }
+    const dataPaths = Object.keys(model.assets)
+    if (dataPaths.length > 0) {
+      for (const row of rows) {
+        for (const { file, dataPath } of getAssetFiles(row, dataPaths)) {
+          const storage = adapter.app.getStorage(model.assets[dataPath].storage)
+          if (storage) {
+            setFileUrl(storage, file)
+          }
+        }
+      }
+    }
+  }
+}
+
+// Strip `url` and `signature` from asset files before writing, cloning only
+// the columns that hold files so caller and hook data stay untouched:
+export function formatDatabaseRow(model: Model, values: Row): Row {
+  const dataPaths = Object.keys(model.assets)
+  const entries = [
+    ...(
+      model.adapter?.assetModel === model && values.file != null
+        ? [{ file: values.file, path: 'file' }]
+        : []
+    ),
+    ...(dataPaths.length > 0 ? getAssetFiles(values, dataPaths) : [])
+  ].filter(({ file }) => isString(file?.key))
+  if (entries.length > 0) {
+    const result: Row = { ...values }
+    const cloned = new Set<string>()
+    for (const { path } of entries) {
+      const [column] = parseDataPath(path)
+      if (!cloned.has(column)) {
+        cloned.add(column)
+        result[column] = clone(values[column])
+      }
+      setValueAtDataPath(
+        result,
+        path,
+        formatDatabaseFile(getValueAtDataPath(result, path))
+      )
+    }
+    return result
+  }
+  return values
 }

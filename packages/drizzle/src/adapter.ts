@@ -21,11 +21,16 @@ import {
   type AssetFileObject,
   type Storage
 } from '@ditojs/app'
-import { Adapter, type AssetOptions } from '@ditojs/app/internal'
+import {
+  Adapter,
+  formatDatabaseFile,
+  type AssetOptions
+} from '@ditojs/app/internal'
 import type { UsersAdapter } from '@ditojs/auth'
 import {
   getAssetConfig,
   getAssetReferences,
+  setAssetRowUrls,
   type AssetReference
 } from './assets.ts'
 import { setupModels, type ModelsRelations } from './relations.ts'
@@ -84,6 +89,8 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
   declare models: Record<string, AnyModel>
   formats: Record<string, z.ZodType>
   assets: AssetsStore | null
+  /** @internal */
+  assetModel: AnyModel | null
 
   constructor({
     models,
@@ -101,6 +108,7 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
         '`createDrizzleAdapter()`.'
       )
     }
+    this.assetModel = assetModel
     this.#assetsTable = assetModel?.table
     this.#assetColumns = this.#assetsTable
       ? (getColumns(this.#assetsTable) as Record<string, PgColumn>)
@@ -110,7 +118,7 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
     this.db = database(setupModels(models))
     this.#databases = new WeakSet<object>([this.db])
     this.assets = this.#assetsTable
-      ? createAssetsStore(this.#assetsTable)
+      ? createAssetsStore(this, this.#assetsTable)
       : null
     // Attach the adapter and compile rules so models work before `app.setup()`:
     for (const model of Object.values(this.models)) {
@@ -211,12 +219,14 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
   }
 
   // @override
-  protected override _listAssets(
+  protected override async _listAssets(
     transaction: DrizzleDb,
     { forUpdate }: { forUpdate: boolean }
   ): Promise<AssetRow[]> {
     const query = transaction.select().from(this.#assetsTable!)
-    return forUpdate ? query.for('update') : query
+    const rows: AssetRow[] = await (forUpdate ? query.for('update') : query)
+    setAssetRowUrls(this, rows)
+    return rows
   }
 
   // @override
@@ -232,7 +242,7 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
   }
 
   // @override
-  protected override _findUnusedAssets(
+  protected override async _findUnusedAssets(
     transaction: DrizzleDb,
     {
       unusedBefore,
@@ -258,11 +268,13 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
         : undefined
     )
     // Make concurrent writes that reference these assets wait:
-    return transaction
+    const rows: AssetRow[] = await transaction
       .select()
       .from(this.#assetsTable!)
       .where(and(eq(columns.count, 0), ageCondition))
       .for('update')
+    setAssetRowUrls(this, rows)
+    return rows
   }
 
   // @override
@@ -357,7 +369,10 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
   }
 }
 
-function createAssetsStore(table: PgTable): AssetsStore {
+function createAssetsStore(
+  adapter: DrizzleAdapter,
+  table: PgTable
+): AssetsStore {
   const columns = getColumns(table) as Record<string, PgColumn>
   return {
     async findByKey(tx, key) {
@@ -365,6 +380,9 @@ function createAssetsStore(table: PgTable): AssetsStore {
         .select()
         .from(table)
         .where(eq(columns.key, key))
+      if (row) {
+        setAssetRowUrls(adapter, [row])
+      }
       return row ?? null
     },
 
@@ -372,19 +390,14 @@ function createAssetsStore(table: PgTable): AssetsStore {
       if (files.length === 0) return
       const now = new Date()
       await tx.insert(table).values(
-        files.map(
-          ({
-            signature: _signature,
-            ...file
-          }: AssetFile | AssetFileObject) => ({
-            key: file.key,
-            storage,
-            file,
-            count,
-            createdAt: now,
-            updatedAt: now
-          })
-        )
+        files.map((file: AssetFile | AssetFileObject) => ({
+          key: file.key,
+          storage,
+          file: formatDatabaseFile(file),
+          count,
+          createdAt: now,
+          updatedAt: now
+        }))
       )
     },
 

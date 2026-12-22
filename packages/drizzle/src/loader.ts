@@ -6,6 +6,7 @@ import {
   checkUnboundedMaxRows,
   type OrderEntry
 } from '@ditojs/server/internal'
+import { setAssetUrls } from './assets.ts'
 import { markRecords } from './serialize.ts'
 import {
   buildOrderBy,
@@ -516,13 +517,14 @@ function selectPath(model: Model, selection: Selection, path: string) {
   }
 }
 
-// Sets the computed properties of the rows, and marks them as the records
-// that the serializer formats.
+// Sets the current asset urls and computed properties of the rows, and marks
+// them as the records that the serializer formats.
 function setComputedProperties(
   model: Model,
   rows: Row[],
   { computed }: Selection
 ) {
+  setAssetUrls(model, rows)
   markRecords(model, rows)
   for (const row of rows) {
     for (const name of computed) {

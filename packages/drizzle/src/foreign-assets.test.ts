@@ -288,7 +288,7 @@ describe('foreign assets', () => {
           size: Buffer.byteLength('copied-content')
         })
         expect(cover.key).not.toBe(stored.key)
-        expect(cover.url).toBe(`https://cdn.example/target/${cover.key}`)
+        expect(cover.url).toBeUndefined()
         expect(cover.signature).toBeUndefined()
 
         // Bytes copied to target, source untouched:
@@ -396,8 +396,7 @@ describe('foreign assets', () => {
           key: file.key,
           name: 'inline.txt',
           type: 'text/plain',
-          size: Buffer.byteLength('inline-secret'),
-          url: `https://cdn.example/target/${file.key}`
+          size: Buffer.byteLength('inline-secret')
         })
         expect(
           (await target.readFile(book.cover as AssetFile)).toString()
@@ -552,8 +551,7 @@ describe('foreign assets', () => {
           key,
           name: 'local.txt',
           type: 'text/plain',
-          size: 9,
-          url: `https://cdn.example/target/${key}`
+          size: 9
         })
         expect(
           (await target.readFile(book.cover as AssetFile)).toString()

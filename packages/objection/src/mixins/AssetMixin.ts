@@ -1,7 +1,7 @@
 import type { Constructor } from 'type-fest'
 import { mixin } from '@ditojs/utils'
 import { TimestampedMixin } from './TimestampedMixin.ts'
-import { formatDatabaseFile } from '../utils/asset.ts'
+import { formatDatabaseFile } from '@ditojs/app/internal'
 import type { ModelClass, ModelOptions } from '../models/Model.ts'
 import type { AssetFileObject } from '@ditojs/app'
 import type { PlainObject, SchemaObject } from '../types.ts'
