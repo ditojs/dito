@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { sql } from 'drizzle-orm'
+import { jsonb, pgTable, serial, text } from 'drizzle-orm/pg-core'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { Application, AssetFile } from '@ditojs/app'
@@ -670,5 +671,172 @@ describe('Record functions', () => {
     expect(res.status).toBe(200)
     expect(directRow).toEqual({ id, name: 'Authorized Book' })
     expect(wrappedRow).toEqual({ id, internalNote: 'auth-secret' })
+  })
+
+  it('trusts stored assets with old URLs in validateRecord without weakening saves', async () => {
+    const privateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-priv-'))
+    const publicDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-pub-'))
+    const localClient = await PGlite.create()
+    try {
+      const itemsTable = pgTable('items', {
+        id: serial('id').primaryKey(),
+        name: text('name').notNull(),
+        documents: jsonb('documents').$type<any[]>().notNull().default([]),
+        cover: jsonb('cover'),
+        embedded: jsonb('embedded')
+      })
+      const localSchema = { itemsTable, assets: schema.assets }
+      await localClient.exec(`
+        ${ddl}
+        CREATE TABLE items (
+          id SERIAL PRIMARY KEY,
+          name TEXT NOT NULL,
+          documents JSONB NOT NULL DEFAULT '[]'::jsonb,
+          cover JSONB,
+          embedded JSONB
+        );
+      `)
+      const Attachment = defineModel({
+        schema: localSchema,
+        table: 'itemsTable',
+        assets: {
+          'documents/*': { storage: 'publicFiles' }
+        },
+        properties: {
+          documents: {
+            type: 'array',
+            items: { type: 'asset' },
+            nullable: true
+          }
+        }
+      })
+      const StoredItem = defineModel({
+        schema: localSchema,
+        table: 'itemsTable',
+        assets: {
+          'documents/*': { storage: 'privateFiles' },
+          'cover': { storage: 'publicFiles' }
+        },
+        properties: {
+          name: { required: true },
+          documents: {
+            type: 'array',
+            items: { type: 'asset' },
+            nullable: true
+          },
+          cover: { type: 'asset', nullable: true },
+          embedded: { type: 'Attachment', nullable: true }
+        }
+      })
+      const LocalAsset = defineModel({ schema: localSchema, table: 'assets' })
+      const localAdapter = createDrizzleAdapter({
+        models: { Item: StoredItem, Attachment, Asset: LocalAsset },
+        assets: { model: LocalAsset },
+        deleteExpiredRecordsEvery: false,
+        database: relations => drizzle({ client: localClient, relations })
+      })
+      const localApp = new Application({
+        config: {
+          log: false,
+          app: { keys: ['validate-stored-assets-key'] },
+          storages: {
+            privateFiles: {
+              type: 'disk',
+              path: privateDir,
+              public: false
+            },
+            publicFiles: {
+              type: 'disk',
+              path: publicDir,
+              public: true,
+              url: 'http://localhost/public/'
+            }
+          }
+        },
+        adapters: { main: localAdapter }
+      })
+      await localApp.setup()
+
+      const oldPrivateFile = {
+        key: 'ab-old-private.pdf',
+        name: 'old.pdf',
+        type: 'application/pdf',
+        size: 12,
+        url: 'https://legacy.example.com/private/old.pdf'
+      }
+      const oldPublicFile = {
+        key: 'cd-old-public.png',
+        name: 'cover.png',
+        type: 'image/png',
+        size: 34,
+        url: 'https://legacy.example.com/public/cover.png'
+      }
+      const { rows } = await localClient.query<{ id: number }>(
+        `INSERT INTO items (name, documents, cover)
+         VALUES ($1, $2, $3) RETURNING id`,
+        [
+          'Legacy Item',
+          JSON.stringify([oldPrivateFile]),
+          JSON.stringify(oldPublicFile)
+        ]
+      )
+      const loaded = await fetchRecord(StoredItem, rows[0].id)
+
+      // 1. Stored record with old URLs on private and public storage validates:
+      await expect(
+        validateRecord(StoredItem, loaded, { patch: true })
+      ).resolves.toBeTruthy()
+
+      // 2. Server-side save with foreign URL inside model-typed JSON is still
+      //    refused when not in `allowedImports`:
+      await expect(
+        insertRecord(StoredItem, {
+          name: 'Nested Foreign',
+          embedded: {
+            name: 'Inner',
+            documents: [
+              {
+                key: 'ef-foreign.txt',
+                name: 'foreign.txt',
+                type: 'text/plain',
+                size: 5,
+                url: 'https://blocked.example.com/foreign.txt'
+              }
+            ]
+          }
+        })
+      ).rejects.toThrow(/Invalid asset signature/)
+
+      // 3. Client PATCH with missing or forged signature is still refused:
+      const controller = defineModelController({
+        path: 'items',
+        model: StoredItem,
+        authorize: true,
+        actions: { 'patch :id': true }
+      })
+      const hono = createHono({ csrf: false })
+      hono.route('/api', createApi({ controllers: [controller] }))
+      for (const file of [
+        { key: 'gh-unsigned.png', name: 'a.png', type: 'image/png', size: 10 },
+        {
+          key: 'gh-forged.png',
+          name: 'a.png',
+          type: 'image/png',
+          size: 10,
+          signature: '0'.repeat(64)
+        }
+      ]) {
+        const res = await hono.request(`/api/items/${rows[0].id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cover: file })
+        })
+        expect(res.status).toBe(400)
+      }
+    } finally {
+      await localClient.close()
+      await fs.rm(privateDir, { recursive: true, force: true })
+      await fs.rm(publicDir, { recursive: true, force: true })
+    }
   })
 })
