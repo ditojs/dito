@@ -9,7 +9,7 @@ import type { Users } from '@ditojs/auth'
 import {
   createApi,
   createHono,
-  type Adapter,
+  type ApiAdapter,
   type ControllerDefinition
 } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
@@ -88,7 +88,7 @@ export async function createDrizzleTestApp(
 
 // The application, along with the adapter of its models, Objection's or
 // Drizzle's:
-type ServedApp = Application & { adapter: Adapter }
+type ServedApp = Application & { adapter: ApiAdapter }
 
 interface ServeTestAppOptions<TApp extends ServedApp = TestApp> {
   host?: string

@@ -68,7 +68,7 @@ Turns controllers into a Hono app, for `hono.route('/api', api)`. Returns
 | ---------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `controllers`    | `ControllerDefinition[] \| Record<string, unknown>` | A list of [controllers](#definecontroller), or an object such as a module namespace, of which only the plain objects with a string `path` count. Required.                                                                                                                 |
 | `users`          | `{ middleware?, getUser }`                          | The users of the API, such as the result of `createUsers()`, see [Auth](./auth.md). `middleware` is Hono middleware, one or a list, that runs first on every action. `getUser(c)` returns the signed-in [`User`](#user) of the request, or `null`; it may be asynchronous. |
-| `adapter`        | [`Adapter`](#adapter)                               | The database of the API, such as [`createObjectionAdapter()`](#createobjectionadapter). Derived automatically from the API's model controllers, or from `users` when there are none; pass it explicitly only for APIs without model controllers.                           |
+| `adapter`        | [`ApiAdapter`](#apiadapter)                         | The database of the API, such as [`createObjectionAdapter()`](#createobjectionadapter). Derived automatically from the API's model controllers, or from `users` when there are none; pass it explicitly only for APIs without model controllers.                           |
 | `normalizePaths` | `boolean`                                           | Hyphenates static path segments (`relatedBooks` → `related-books`), leaving parameters such as `:parentId` unchanged. Default: `true`. Pass `false` to keep paths as written.                                                                                              |
 | `onError`        | [`ReportError`](#reporterror)                       | Called with each error that responds with 500 or above, with those of [other libraries](#httperror), and with the errors of [`afterCommit()`](#aftercommit) callbacks. Default: logs with `error()` of the request's `logger`, and without one with `console.error()`.     |
 
@@ -99,10 +99,10 @@ For each request of an action, these run in order:
 The middleware of an API only runs on its own actions. Paths that no action
 matches go on to the routes of the app that follow.
 
-### Adapter
+### ApiAdapter
 
 ```ts
-interface Adapter {
+interface ApiAdapter {
   connect?: (c: DitoContext) => unknown | Promise<unknown>
   transact?: <T>(c: DitoContext, fn: () => Promise<T>) => Promise<T>
   toHttpError?: (context: ErrorContext) => HttpError | undefined

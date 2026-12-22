@@ -8,10 +8,13 @@ import {
   mapValues
 } from '@ditojs/utils'
 import { AssetFile, type Storage } from '@ditojs/app'
-import { isUnverifiedImport, setUnverifiedImport } from '@ditojs/app/internal'
+import {
+  getAssetFiles,
+  isUnverifiedImport,
+  setUnverifiedImport
+} from '@ditojs/app/internal'
 import { createValidationError } from '@ditojs/server'
 import type { DrizzleAdapter } from './adapter.ts'
-import { getAssetFiles } from './assets.ts'
 import { removedProp } from './delta.ts'
 import type { DrizzleDb, Model, Row } from './types.ts'
 import { createPasswordSchema, getUserSettings } from './users.ts'
@@ -483,17 +486,18 @@ function convertAssetFiles(
   data: Row,
   trusted: boolean
 ) {
-  if (Object.keys(model.assets).length === 0) {
+  const dataPaths = Object.keys(model.assets)
+  if (dataPaths.length === 0) {
     return { columnInput: data, assetFiles: null }
   }
   // Hand `AssetFile` instances through `clone()` untouched so their prototype
   // and hidden `data` buffer survive for `Storage.convertAssetFile()`:
-  const transferables = getAssetFiles(model, data)
+  const transferables = getAssetFiles(data, dataPaths)
     .map(entry => entry.file)
     .filter(file => file instanceof AssetFile)
   const converted = clone(data, { transferables })
   const assetFiles: { path: string; file: AssetFile; storage: Storage }[] = []
-  for (const { file, path, dataPath } of getAssetFiles(model, converted)) {
+  for (const { file, path, dataPath } of getAssetFiles(converted, dataPaths)) {
     // The adapter checked on setup that the app has the storage:
     const storage = adapter.app.getStorage(model.assets[dataPath].storage)!
     // Foreign URLs still go through signature/allowForeign checks even for

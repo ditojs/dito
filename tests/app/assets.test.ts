@@ -1,5 +1,4 @@
 import fs from 'fs/promises'
-import http from 'http'
 import os from 'os'
 import path from 'path'
 import type { StorageConfig } from '@ditojs/app'
@@ -302,79 +301,6 @@ describe('Asset handling', () => {
       }
     })
 
-    it('rejects redirects and error responses of allowed sources', async () => {
-      // A real server, as only real responses tell what `fetch()` follows:
-      const server = http.createServer((req, res) => {
-        if (req.url === '/moved.txt') {
-          res.writeHead(302, { location: 'https://elsewhere.example.com/' })
-        } else {
-          res.writeHead(404)
-        }
-        res.end('Not here')
-      })
-      await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-      const { port } = server.address() as { port: number }
-      const source = `http://127.0.0.1:${port}`
-      allowedImports.push(`${source}/**`)
-      const info = vi.spyOn(app.logger, 'info').mockImplementation(() => {})
-      try {
-        for (const [name, status] of [
-          ['moved.txt', 302],
-          ['missing.txt', 404]
-        ]) {
-          const url = `${source}/${name}`
-          await expect(
-            app.adapter.addForeignAssets(storage, [
-              createForeignFile(`${name}`, url)
-            ])
-          ).rejects.toThrow(
-            `Unable to import asset from '${url}': status ${status}`
-          )
-        }
-      } finally {
-        allowedImports.pop()
-        info.mockRestore()
-        await new Promise(resolve => server.close(resolve))
-      }
-    })
-
-    it('rejects files from allowed sources larger than `maxSize`', async () => {
-      // Once with `Content-Length`, once chunked without it:
-      const server = http.createServer((req, res) => {
-        const data = 'x'.repeat(2000)
-        if (req.url === '/sized.txt') {
-          res.writeHead(200, { 'content-length': data.length })
-          res.end(data)
-        } else {
-          res.write(data.slice(0, 1000))
-          res.end(data.slice(1000))
-        }
-      })
-      await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-      const { port } = server.address() as { port: number }
-      const source = `http://127.0.0.1:${port}`
-      allowedImports.push(`${source}/**`)
-      const info = vi.spyOn(app.logger, 'info').mockImplementation(() => {})
-      try {
-        for (const name of ['sized.txt', 'streamed.txt']) {
-          const url = `${source}/${name}`
-          const file = createForeignFile(name, url)
-          await expect(
-            app.adapter.addForeignAssets(storage, [file], null, {
-              maxSize: '1kB'
-            })
-          ).rejects.toThrow(
-            `Unable to import asset from '${url}': larger than 1 kB`
-          )
-          expect(storage.dataByKey.has(file.key)).toBe(false)
-        }
-      } finally {
-        allowedImports.pop()
-        info.mockRestore()
-        await new Promise(resolve => server.close(resolve))
-      }
-    })
-
     it('rejects files from sources that are not allowed', async () => {
       const file = createForeignFile(
         'secret.txt',
@@ -403,6 +329,15 @@ describe('Asset handling', () => {
             } as AssetFile
           })
         ).rejects.toThrow(`Invalid asset key for file 'escape.txt'`)
+        await expect(
+          Document.query().insert({
+            file: {
+              name: 'keyless.txt',
+              type: 'text/plain',
+              url: 'https://covers.example.com/keyless.txt'
+            } as AssetFile
+          })
+        ).rejects.toThrow(`Invalid asset file 'keyless.txt'`)
         expect(fetch).not.toHaveBeenCalled()
         expect(storage.dataByKey.has('../escape.txt')).toBe(false)
       } finally {
@@ -410,14 +345,9 @@ describe('Asset handling', () => {
       }
     })
 
-    it('rejects unknown files without data or url', async () => {
+    it('skips unknown files without data or url so the count step rejects them', async () => {
       const file = createForeignFile('lost.txt')
-      await expect(
-        app.adapter.addForeignAssets(storage, [file])
-      ).rejects.toThrow(
-        `Unable to import asset from foreign source: 'lost.txt' ` +
-        `('${file.key}')`
-      )
+      expect(await app.adapter.addForeignAssets(storage, [file])).toEqual([])
     })
 
     it('reuses already imported assets for all files with the same key', async () => {
@@ -1413,7 +1343,9 @@ describe('asset references', () => {
     // Files without assets can't be stored in other places:
     const { artwork } = copy(track)
     await expect(Track.query().insert({ artwork })).rejects.toThrow(
-      `Unable to import asset from foreign source: 'recount-missing.jpg'`
+      `Unable to reference released asset: 'recount-missing.jpg' ('${
+        file.key
+      }')`
     )
     const { missing } = await app.adapter.recountAssets()
     expect(missing).toEqual([

@@ -1425,16 +1425,14 @@ describe('confirmed access to the users of model controllers', () => {
 
   it('is needed for all users when the model of the login is unknown', async () => {
     // A source of users that hands out copies of the records it loads:
-    const usersAdapter: DrizzleAdapter = {
-      ...adapter,
-      createUserSource(model, find) {
-        const source = adapter.createUserSource(model, find)
-        return {
-          ...source,
-          async findById(id) {
-            const user = await source.findById(id)
-            return user && { ...user }
-          }
+    const usersAdapter: DrizzleAdapter = Object.create(adapter)
+    usersAdapter.createUserSource = (model, find) => {
+      const source = adapter.createUserSource(model, find)
+      return {
+        ...source,
+        async findById(id) {
+          const user = await source.findById(id)
+          return user && { ...user }
         }
       }
     }

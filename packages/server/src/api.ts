@@ -28,7 +28,7 @@ import {
   queryValidation
 } from './errors.ts'
 import type {
-  Adapter,
+  ApiAdapter,
   ControllerDefinition,
   CreateApiOptions,
   Authorize,
@@ -60,7 +60,7 @@ export function createApi({
   ).flatMap(definition => flattenControllers(definition))
   // Derive the API's adapter from its model controllers (or `users` when there
   // are no model controllers), and refuse to mix adapters across controllers:
-  const adapters = new Set<Adapter>()
+  const adapters = new Set<ApiAdapter>()
   if (explicitAdapter) adapters.add(explicitAdapter)
   for (const definition of definitions) {
     const controllerAdapter = getControllerAdapter(definition)
@@ -72,7 +72,7 @@ export function createApi({
       '`createApi()` for each adapter.'
     )
   }
-  const adapter: Adapter = (
+  const adapter: ApiAdapter = (
     [...adapters][0] ??
     (users && getControllerAdapter(users)) ?? {}
   )

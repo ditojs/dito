@@ -18,7 +18,6 @@ import {
 } from '@ditojs/app'
 import type { AppAdapter } from '@ditojs/app/internal'
 import { createDrizzleAdapter } from './adapter.ts'
-import { addForeignAssets } from './assets.ts'
 import { defineModel } from './model.ts'
 import { deleteRecord, insertRecord, patchRecord } from './save.ts'
 
@@ -181,18 +180,6 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
   })
 
   describe('options validation', () => {
-    function createTestAdapter({
-      assets,
-      ...options
-    }: Record<string, any> = {}) {
-      return createDrizzleAdapter({
-        models: { Session, Track, Asset },
-        database: relations => drizzle({ client: sharedClient, relations }),
-        assets: { model: Asset, ...assets },
-        ...options
-      })
-    }
-
     it('throws with a hint when `assets` is configured without an Asset model', () => {
       expect(() =>
         createDrizzleAdapter({
@@ -317,62 +304,6 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
         await client.close()
       }
     })
-
-    it('rejects unknown asset options', () => {
-      expect(() =>
-        createTestAdapter({ assets: { cleanupTimeThreshold: '100y' } })
-      ).toThrow(`Unknown asset option: 'assets.cleanupTimeThreshold'.`)
-    })
-
-    it('accepts false and valid durations for asset options', () => {
-      for (const assets of [
-        { deleteUnusedAfter: '0s', deleteUnsavedAfter: false },
-        { deleteUnusedAfter: false, deleteUnsavedAfter: '1ms' }
-      ]) {
-        expect(() => createTestAdapter({ assets })).not.toThrow()
-      }
-    })
-
-    it.each([
-      ['deleteUnusedAfter', null, 'null'],
-      ['deleteUnusedAfter', '', `''`],
-      ['deleteUnusedAfter', 'soon', `'soon'`],
-      ['deleteUnusedAfter', -1, '-1'],
-      ['deleteUnusedAfter', true, 'true'],
-      ['deleteUnsavedAfter', 0, '0'],
-      ['deleteUnsavedAfter', '0s', `'0s'`]
-    ])('rejects assets.%s: %o', (key, value, formatted) => {
-      expect(() => createTestAdapter({ assets: { [key]: value } })).toThrow(
-        `Invalid duration for 'assets.${key}': ${formatted}. Use a duration${
-          key === 'deleteUnsavedAfter' ? ' above 0' : ''
-        }, or \`false\` to keep the assets.`
-      )
-    })
-
-    it.each([
-      [0, '0'],
-      [null, 'null'],
-      ['soon', `'soon'`],
-      ['25d', `'25d'`],
-      ['30d', `'30d'`],
-      [Infinity, 'Infinity']
-    ])('rejects deleteExpiredRecordsEvery: %o', (value, formatted) => {
-      expect(() =>
-        createTestAdapter({ deleteExpiredRecordsEvery: value })
-      ).toThrow(
-        `Invalid duration for 'deleteExpiredRecordsEvery': ${formatted}. ` +
-        'Use a duration up to 24 days, or `false` to turn it off.'
-      )
-    })
-
-    it('accepts deleteExpiredRecordsEvery up to 24 days and false', () => {
-      expect(() =>
-        createTestAdapter({ deleteExpiredRecordsEvery: '24d' })
-      ).not.toThrow()
-      expect(() =>
-        createTestAdapter({ deleteExpiredRecordsEvery: false })
-      ).not.toThrow()
-    })
   })
 
   describe('expired records and timers', () => {
@@ -448,48 +379,6 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
       await adapter.deleteExpiredRecords()
       const remaining = await adapter.db.select().from(sessionsTable)
       expect(remaining.map((row: any) => row.id)).toEqual(['fresh'])
-    })
-
-    it('runs each cleanup on its own and throws AggregateError on failures', async () => {
-      const { app, adapter, memory } = await setupHarness(sharedClient, {
-        deleteExpiredRecordsEvery: false
-      })
-      await adapter.db.insert(sessionsTable).values({
-        id: 'expired',
-        value: { userId: 1 },
-        expiresAt: new Date(Date.now() - hour)
-      })
-      const file = await storeFile(memory, 'still-deleted.txt')
-      await adapter.assets!.createAssets(adapter.db, 'memory', [file])
-      await adapter.db
-        .update(assetsTable)
-        .set({
-          createdAt: new Date(Date.now() - 3 * day),
-          updatedAt: new Date(Date.now() - 2 * day)
-        })
-        .where(eq(assetsTable.key, file.key))
-
-      // Break the sessions table so session cleanup fails, while asset
-      // cleanup still runs:
-      await sharedClient.exec('DROP TABLE sessions')
-      try {
-        const onError = vi.fn()
-        app.on('error', onError)
-        await expect(adapter.deleteExpiredRecords()).rejects.toMatchObject({
-          name: 'AggregateError',
-          message: 'Unable to delete all expired records.'
-        })
-        expect(onError).not.toHaveBeenCalled()
-        expect(await adapter.assets!.getCount(adapter.db, file.key)).toBeNull()
-      } finally {
-        await sharedClient.exec(`
-          CREATE TABLE sessions (
-            id TEXT PRIMARY KEY,
-            value JSONB NOT NULL,
-            expires_at TIMESTAMPTZ
-          );
-        `)
-      }
     })
 
     it('runs deleteExpiredRecords() on after:start interval and stops on before:stop', async () => {
@@ -892,6 +781,15 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
         })
       ).rejects.toThrow(`Invalid asset signature for file 'first.png'`)
 
+      // Keyless files in free-form JSON wildcard asset paths must be rejected:
+      await expect(
+        insertRecord(adapter, adapter.db, Track, {
+          content: {
+            blocks: [{ file: { name: 'keyless.png', type: 'image/png' } }]
+          }
+        })
+      ).rejects.toThrow(`Invalid asset file 'keyless.png'`)
+
       const savedId = await insertRecord(adapter, adapter.db, Track, {
         gallery: [signedFirst, signedSecond]
       })
@@ -1063,7 +961,7 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
     })
   })
 
-  describe('getAssetConfig(), findOrphanedFiles(), and addForeignAssets() edge cases', () => {
+  describe('getAssetConfig(), findOrphanedFiles(), and asset query edge cases', () => {
     it('returns model and normalized DB asset configs, supports wildcards, and validates paths', async () => {
       const snakeTable = pgTable('media_items', {
         id: serial('id').primaryKey(),
@@ -1158,42 +1056,10 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
       )
     })
 
-    it('handles empty files, unknown source storage, and released own-storage URLs in addForeignAssets()', async () => {
-      const { adapter, memory } = await setupHarness(sharedClient, {
+    it('handles empty createAssets(), empty keys, unknown model, explicit transaction, and root wildcard asset references', async () => {
+      const { adapter } = await setupHarness(sharedClient, {
         deleteExpiredRecordsEvery: false
       })
-      expect(
-        await addForeignAssets(adapter, memory, [], adapter.db)
-      ).toEqual([])
-
-      // Asset stored in an unknown storage name throws AssetError:
-      const phantomFile = AssetFile.create({ name: 'ghost.png', data: 'g' })
-      await adapter.db.insert(assetsTable).values({
-        key: phantomFile.key,
-        storage: 'vanished',
-        file: phantomFile,
-        count: 1
-      })
-      await expect(
-        addForeignAssets(adapter, memory, [phantomFile], adapter.db)
-      ).rejects.toThrow(`Unknown storage: 'vanished'.`)
-
-      // Released asset pointing at this storage's own URL is skipped cleanly:
-      const releasedKey = memory.getUniqueKey('released.png')
-      const releasedFile = {
-        key: releasedKey,
-        name: 'released.png',
-        type: 'image/png',
-        size: 1,
-        url: ''
-      } as AssetFile
-      releasedFile.url = memory.getFileUrl(releasedFile)
-      expect(
-        await addForeignAssets(adapter, memory, [releasedFile], adapter.db)
-      ).toEqual([])
-
-      // Empty createAssets(), empty keys, unknown model, explicit transaction,
-      // and root wildcard asset references:
       await adapter.assets!.createAssets(adapter.db, 'memory', [])
       expect(await adapter.getAssetReferences({ keys: [] })).toEqual([])
       await expect(

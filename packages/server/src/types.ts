@@ -239,7 +239,7 @@ export type Transact = <T>(
 
 // The database of an app, such as `createObjectionAdapter()`. An API uses
 // the parts that it finds.
-export interface Adapter {
+export interface ApiAdapter {
   // The database handle of a request, as `c.var.database`.
   connect?: (
     c: DitoContext
@@ -280,7 +280,7 @@ export interface CreateApiOptions {
     // The signed-in user of the request, or null.
     getUser: (c: DitoContext) => User | null | Promise<User | null>
   }
-  adapter?: Adapter
+  adapter?: ApiAdapter
   // Hyphenates static path segments (`relatedBooks` -> `related-books`), on by
   // default. Pass `false` to keep the paths as written.
   normalizePaths?: boolean

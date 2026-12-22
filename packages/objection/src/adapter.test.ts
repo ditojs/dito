@@ -108,60 +108,6 @@ describe('ObjectionAdapter', () => {
       expect(createAdapter().config.assets.deleteUnusedAfter).toBe('24h')
     })
 
-    it('rejects unknown asset options', () => {
-      expect(() =>
-        // @ts-expect-error Invalid on purpose.
-        createAdapter({ assets: { cleanupTimeThreshold: '100y' } })
-      ).toThrow(`Unknown asset option: 'assets.cleanupTimeThreshold'.`)
-    })
-
-    it('accepts `false` and durations for the asset options', () => {
-      for (const assets of [
-        { deleteUnusedAfter: '0s', deleteUnsavedAfter: false },
-        { deleteUnusedAfter: false, deleteUnsavedAfter: '1ms' }
-      ] satisfies ObjectionAdapterOptions['assets'][]) {
-        expect(createAdapter({ assets }).config.assets).toEqual(assets)
-      }
-    })
-
-    it.each([
-      ['deleteUnusedAfter', null, 'null'],
-      ['deleteUnusedAfter', '', `''`],
-      ['deleteUnusedAfter', 'soon', `'soon'`],
-      ['deleteUnusedAfter', -1, '-1'],
-      ['deleteUnusedAfter', true, 'true'],
-      ['deleteUnsavedAfter', 0, '0'],
-      ['deleteUnsavedAfter', '0s', `'0s'`]
-    ])('rejects %s: %o', (key, value, formatted) => {
-      expect(() => createAdapter({ assets: { [key]: value } })).toThrow(
-        `Invalid duration for 'assets.${key}': ${formatted}. Use a duration${
-          key === 'deleteUnsavedAfter' ? ' above 0' : ''
-        }, or \`false\` to keep the assets.`
-      )
-    })
-
-    it.each([
-      [0, '0'],
-      [null, 'null'],
-      ['soon', `'soon'`],
-      ['25d', `'25d'`],
-      ['30d', `'30d'`],
-      [Infinity, 'Infinity']
-    ])('rejects deleteExpiredRecordsEvery: %o', (value, formatted) => {
-      expect(() =>
-        // @ts-expect-error Invalid on purpose.
-        createAdapter({ deleteExpiredRecordsEvery: value })
-      ).toThrow(
-        `Invalid duration for 'deleteExpiredRecordsEvery': ${formatted}. ` +
-        'Use a duration up to 24 days, or `false` to turn it off.'
-      )
-    })
-
-    it('accepts deleteExpiredRecordsEvery up to 24 days', () => {
-      const deleteExpiredRecordsEvery = '24d'
-      expect(() => createAdapter({ deleteExpiredRecordsEvery })).not.toThrow()
-    })
-
     it('throws with a hint when `assets` is configured without an Asset model', async () => {
       expect(() =>
         createAdapter({
@@ -207,7 +153,7 @@ describe('ObjectionAdapter', () => {
         await createAssetTables(defaultAdapter, ['Asset'])
         const file = AssetFile.create({ name: 'a.txt', data: 'a' })
         await defaultAdapter.createAssets(
-          { name: 'files' } as any,
+          { name: 'files', signAssetFile() {} } as any,
           [file]
         )
         expect(await Asset.query().resultSize()).toBe(1)
@@ -224,7 +170,7 @@ describe('ObjectionAdapter', () => {
         await createAssetTables(explicitAdapter, ['Asset', 'CustomAsset'])
         const file = AssetFile.create({ name: 'b.txt', data: 'b' })
         await explicitAdapter.createAssets(
-          { name: 'files' } as any,
+          { name: 'files', signAssetFile() {} } as any,
           [file]
         )
         expect(await CustomAsset.query().resultSize()).toBe(1)

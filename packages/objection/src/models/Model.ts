@@ -11,7 +11,6 @@ import {
   equals,
   parseDataPath,
   normalizeDataPath,
-  getEntriesAtDataPath,
   groupBy,
   assignDeeply,
   formatPlainDate,
@@ -19,7 +18,7 @@ import {
   mapConcurrently
 } from '@ditojs/utils'
 import { QueryBuilder } from '../query/index.ts'
-import { EventEmitter } from '@ditojs/app/internal'
+import { EventEmitter, getAssetFiles } from '@ditojs/app/internal'
 import { formatDatabaseFile } from '../utils/asset.ts'
 import { formatJson } from '../utils/json.ts'
 import { KnexHelper } from '../lib/KnexHelper.ts'
@@ -1279,26 +1278,7 @@ const Implementation = class Model extends ObjectionModel {
     json: PlainObject,
     dataPaths = Object.keys(this.definition.assets!)
   ) {
-    const files: { file: AssetFile; path: string; dataPath: string }[] = []
-    // Overlapping data paths can reach the same location: it belongs to the
-    // first data path that reaches it.
-    const filePaths = new Set()
-    for (const dataPath of dataPaths) {
-      // Wildcard data paths (e.g. `**.file`) expand to multiple concrete
-      // paths, each with its own location. Ignore data paths that don't
-      // resolve, e.g. missing parents.
-      const entries = getEntriesAtDataPath(json, dataPath, noop)
-      for (const [path, value] of Object.entries(entries)) {
-        for (const [index, file] of asArray(value).entries()) {
-          const filePath = isArray(value) ? `${path}/${index}` : path
-          if (file && !filePaths.has(filePath)) {
-            filePaths.add(filePath)
-            files.push({ file, path: filePath, dataPath })
-          }
-        }
-      }
-    }
-    return files
+    return getAssetFiles(json, dataPaths)
   }
 
   static _forEachAssetFile(
@@ -1529,8 +1509,6 @@ function loadAssetDataPaths(query: QueryBuilder, dataPaths: string[]) {
     query
   )
 }
-
-const noop = () => {}
 
 function assignDefaults(data: unknown, parsed: unknown) {
   if (

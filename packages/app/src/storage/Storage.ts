@@ -5,7 +5,12 @@ import multer from 'multer'
 import picomatch from 'picomatch'
 import { PassThrough } from 'stream'
 import { readMediaAttributes } from 'leather'
-import { hyphenate, isString, toPromiseCallback } from '@ditojs/utils'
+import {
+  hyphenate,
+  isPlainObject,
+  isString,
+  toPromiseCallback
+} from '@ditojs/utils'
 import {
   AssetFile,
   isUnverifiedImport,
@@ -226,6 +231,9 @@ export class Storage<
 
   convertAssetFile(file: Partial<AssetFileObject>, { trusted = false } = {}) {
     const isInstance = file instanceof AssetFile
+    if (!isInstance && !isPlainObject(file)) {
+      throw new AssetError('Invalid asset file')
+    }
     // Files from allowed sources keep their `url`, as imports fetch their data
     // from it. `AssetFile` instances that are converted again keep theirs, as
     // they can be such imports.
@@ -237,6 +245,13 @@ export class Storage<
       )
     )
     if (!trusted && !isInstance) {
+      if (!isString(file.key)) {
+        throw new AssetError(
+          isString(file.name)
+            ? `Invalid asset file '${file.name}'`
+            : 'Invalid asset file'
+        )
+      }
       if (!this.verifyAssetFile(file)) {
         if (!shouldKeepUrl) {
           throw new AssetError(

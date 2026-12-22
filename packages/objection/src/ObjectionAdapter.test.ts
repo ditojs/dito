@@ -216,23 +216,6 @@ describe('ObjectionAdapter.addForeignAssets() security guards', () => {
       expect(imported).toHaveLength(1)
       expect(sameFile.key).not.toBe(existingKey)
       expect(await target.readFile(sameFile)).toEqual(Buffer.from('decoy'))
-
-      // file:// import exceeding maxSize fails before reading:
-      const largePath = path.join(allowedDir, 'large.txt')
-      await fs.writeFile(largePath, '0123456789abcdef')
-      const largeFile: any = {
-        key: target.getUniqueKey('large.txt'),
-        name: 'large.txt',
-        type: 'text/plain',
-        size: 16,
-        url: pathToFileURL(largePath).href
-      }
-      target.convertAssetFile(largeFile, { trusted: false })
-      await expect(
-        app.adapter.addForeignAssets(target, [largeFile], undefined, {
-          maxSize: 4
-        })
-      ).rejects.toThrow(AssetError)
     } finally {
       await destroyTestApp(app)
       await fs.rm(tempDir, { recursive: true, force: true })

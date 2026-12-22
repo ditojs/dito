@@ -2,7 +2,7 @@ export type {
   ActionDefinition,
   ActionSettings,
   Actions,
-  Adapter,
+  ApiAdapter,
   Authorize,
   ControllerDefinition,
   CreateApiOptions,

@@ -1,4 +1,4 @@
-import { defineMixin, type Adapter, type User } from '@ditojs/server'
+import { defineMixin, type ApiAdapter, type User } from '@ditojs/server'
 import { setControllerAdapter } from '@ditojs/server/internal'
 import type { Credentials } from './credentials.ts'
 import { login, setPassword, verifyLogin } from './passwords.ts'
@@ -35,7 +35,7 @@ interface ModelContext {
 // The part of an ORM's adapter that stores users, such as
 // `createObjectionAdapter()`, with the model classes of the ORM and its
 // way to say which users to find.
-export interface UsersAdapter<Find = any> extends Adapter {
+export interface UsersAdapter<Find = any> extends ApiAdapter {
   createSessionStore(model?: any): SessionStore
   createUserSource(
     model: any,

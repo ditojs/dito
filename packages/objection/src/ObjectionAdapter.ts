@@ -1,5 +1,4 @@
 import util from 'util'
-import fs from 'fs/promises'
 import path from 'path'
 import Knex from 'knex'
 import pico from 'picocolors'
@@ -11,16 +10,13 @@ import {
   asArray,
   isPlainObject,
   clone,
-  assignDeeply,
   parseDataPath,
   normalizeDataPath,
   groupBy,
-  mapConcurrently,
-  parseFileSize,
-  formatFileSize
+  mapConcurrently
 } from '@ditojs/utils'
 import type { UsersAdapter } from '@ditojs/auth'
-import { HttpError, type Adapter } from '@ditojs/server'
+import { HttpError, type ApiAdapter } from '@ditojs/server'
 import {
   AssetError,
   type Application,
@@ -28,14 +24,8 @@ import {
   type Storage
 } from '@ditojs/app'
 import {
-  checkDuration,
-  findAppOrphanedFiles,
-  getAllAssetKeys,
-  getAllAssetReferences,
-  getDuration,
-  isUnverifiedImport,
-  resolveFileUrl,
-  subtractDuration,
+  Adapter,
+  escapeLike,
   type AppAdapter
 } from '@ditojs/app/internal'
 import {
@@ -187,11 +177,9 @@ export function createObjectionAdapter<$Models extends Models = Models>(
 }
 
 export class ObjectionAdapter<$Models extends Models = Models>
-  implements Adapter, UsersAdapter<Shape | string>, AppAdapter
+  extends Adapter<Knex.Knex.Transaction, Asset, AssetReference>
+  implements ApiAdapter, UsersAdapter<Shape | string>
 {
-  #app?: Application
-  #deleteExpiredRecordsInterval?: NodeJS.Timeout
-  #expiryInterval: number | false
   #assetModel?: ModelClass
   #hasAssetsOption = false
   #logOption: NonNullable<ObjectionAdapterOptions['log']>
@@ -218,6 +206,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
     deleteExpiredRecordsEvery = '1h'
   }: ObjectionAdapterOptions<$Models> = {}) {
     const { model: assetModel, ...assetConfig } = assets ?? {}
+    super({ assets: assetConfig, deleteExpiredRecordsEvery })
     this.#assetModel = assetModel
     this.#hasAssetsOption = assets !== undefined
     this.#logOption = log
@@ -225,37 +214,8 @@ export class ObjectionAdapter<$Models extends Models = Models>
       knex,
       formats,
       log,
-      assets: assignDeeply({}, defaultAssetOptions, assetConfig)
+      assets: this._assetOptions
     }
-    // Fail loudly on unknown or invalid asset options, as falling back to the
-    // defaults would delete files that apps mean to keep:
-    for (const [key, value] of Object.entries<number | string | false>(
-      this.config.assets
-    )) {
-      if (!(key in defaultAssetOptions)) {
-        throw new Error(`Unknown asset option: 'assets.${key}'.`)
-      }
-      // Unsaved uploads need time for their form to be saved:
-      const isUnsaved = key === 'deleteUnsavedAfter'
-      checkDuration(`assets.${key}`, value, {
-        min: isUnsaved ? 1 : 0,
-        allowFalse: true,
-        usage: `Use a duration${
-          isUnsaved ? ' above 0' : ''
-        }, or \`false\` to keep the assets.`
-      })
-    }
-    this.#expiryInterval = checkDuration(
-      'deleteExpiredRecordsEvery',
-      deleteExpiredRecordsEvery,
-      {
-        min: 1,
-        // Node fires intervals above about 24.8 days every millisecond:
-        max: getDuration('24d')!,
-        allowFalse: true,
-        usage: 'Use a duration up to 24 days, or `false` to turn it off.'
-      }
-    )
     this.models = Object.create(null)
     this.setupKnex()
     if (models) {
@@ -270,23 +230,10 @@ export class ObjectionAdapter<$Models extends Models = Models>
     }
   }
 
-  get app(): Application {
-    if (!this.#app) {
-      throw new Error(
-        'Unable to use the adapter before it is passed to an Application.'
-      )
-    }
-    return this.#app
-  }
-
   /** @internal */
-  attach(app: Application) {
-    if (this.#app) {
-      throw new Error(
-        'Unable to attach an adapter to more than one Application.'
-      )
-    }
-    this.#app = app
+  // @override
+  override attach(app: Application) {
+    super.attach(app)
     this.config.log = app.config.log.silent ? {} : this.#logOption
     if (this.config.log.sql && Boolean(this.knex)) {
       this.setupKnexLogging()
@@ -298,28 +245,6 @@ export class ObjectionAdapter<$Models extends Models = Models>
   /** @internal */
   setup() {
     return this.setupModels()
-  }
-
-  /** @internal */
-  start() {
-    clearInterval(this.#deleteExpiredRecordsInterval)
-    this.#deleteExpiredRecordsInterval = undefined
-    if (this.#expiryInterval !== false) {
-      // Nobody awaits the timer, so we emit its errors:
-      this.#deleteExpiredRecordsInterval = setInterval(
-        () =>
-          this.deleteExpiredRecords().catch(error =>
-            this.app.emit('error', error)
-          ),
-        this.#expiryInterval
-      ).unref()
-    }
-  }
-
-  /** @internal */
-  stop() {
-    clearInterval(this.#deleteExpiredRecordsInterval)
-    this.#deleteExpiredRecordsInterval = undefined
   }
 
   /** @internal */
@@ -367,9 +292,9 @@ export class ObjectionAdapter<$Models extends Models = Models>
       createMigration(this, name, ...modelNames)
   }
 
-  connect: Adapter['connect'] = () => this.knex
+  connect: ApiAdapter['connect'] = () => this.knex
 
-  transact: Adapter['transact'] = async (c, fn) => {
+  transact: ApiAdapter['transact'] = async (c, fn) => {
     const { app } = this
     const { database, session, logger } = c.var
     try {
@@ -400,7 +325,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
     }
   }
 
-  toHttpError: Adapter['toHttpError'] = ({ error }) => {
+  toHttpError: ApiAdapter['toHttpError'] = ({ error }) => {
     // Models convert the errors of their queries, but errors of knex and of
     // failed commits come straight from the database driver:
     const databaseError = error instanceof Error && wrapError(error)
@@ -423,7 +348,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
     columns
   ) =>
     createUserSource(this, model, find, columns, () => {
-      const transaction = this.#app?.requestLocals.transaction
+      const transaction = this._app?.requestLocals.transaction
       return transaction && this.#transactions.has(transaction)
         ? transaction
         : undefined
@@ -485,8 +410,8 @@ export class ObjectionAdapter<$Models extends Models = Models>
   }
 
   addModels(models: Models | ModelClass[]) {
-    if (this.#app) {
-      this.#app.fixModuleClassNames(models)
+    if (this._app) {
+      this._app.fixModuleClassNames(models)
     }
     models = Object.values(models)
     const registry: Models = this.models
@@ -504,7 +429,7 @@ export class ObjectionAdapter<$Models extends Models = Models>
     for (const modelClass of models) {
       modelClass.configure(this)
     }
-    if (this.#app) {
+    if (this._app) {
       this.logModels(models)
     }
   }
@@ -691,30 +616,17 @@ export class ObjectionAdapter<$Models extends Models = Models>
     return Object.keys(obj)[0]
   }
 
-  async deleteExpiredRecords() {
-    // Delete the records of each model on its own, so that one failing doesn't
-    // stop the others, and throw their errors together:
-    const errors: unknown[] = []
+  // @override
+  protected override _getExpiredRecordCleanups() {
     const assetModel = this.#getAssetModel()
-    let releasedAssets = false
-    for (const modelClass of Object.values(this.models)) {
-      if (modelClass === assetModel) releasedAssets = true
-      try {
-        await modelClass.deleteExpiredRecords()
-      } catch (error) {
-        errors.push(error)
-      }
+    const models = Object.values(this.models)
+    const cleanups: (() => Promise<unknown>)[] = models.map(
+      modelClass => () => modelClass.deleteExpiredRecords()
+    )
+    if (assetModel && !models.includes(assetModel)) {
+      cleanups.push(() => this.releaseUnusedAssets())
     }
-    if (assetModel && !releasedAssets) {
-      try {
-        await this.releaseUnusedAssets()
-      } catch (error) {
-        errors.push(error)
-      }
-    }
-    if (errors.length > 0) {
-      throw new AggregateError(errors, 'Unable to delete all expired records.')
-    }
+    return cleanups
   }
 
   // Assets handling
@@ -727,7 +639,102 @@ export class ObjectionAdapter<$Models extends Models = Models>
     return model
   }
 
-  async createAssets(
+  // @override
+  protected override _hasAssets() {
+    return !!this.#getAssetModel()
+  }
+
+  // @override
+  protected override async _findAssetByKey(
+    transaction: Knex.Knex.Transaction | null,
+    key: string
+  ) {
+    return (
+      ((await this.#getAssetModel()!.query(transaction).findOne('key', key)) as
+        Asset | undefined) ?? null
+    )
+  }
+
+  // @override
+  protected override async _listAssets(
+    transaction: Knex.Knex.Transaction,
+    { forUpdate }: { forUpdate: boolean }
+  ) {
+    const query = this.#getAssetModel()!.query(
+      transaction
+    ) as QueryBuilder<Asset>
+    return await (forUpdate ? query.forUpdate() : query)
+  }
+
+  // @override
+  protected override async _updateAssetCount(
+    transaction: Knex.Knex.Transaction,
+    asset: Asset,
+    count: number
+  ) {
+    await this.#getAssetModel()!
+      .query(transaction)
+      .findById(asset.id)
+      .patch({ count })
+  }
+
+  // @override
+  protected override async _findUnusedAssets(
+    transaction: Knex.Knex.Transaction,
+    {
+      unusedBefore,
+      unsavedBefore
+    }: { unusedBefore: Date | null; unsavedBefore: Date | null }
+  ) {
+    return (
+      (await this.#getAssetModel()!
+        .query(transaction)
+        .where('count', 0)
+        .andWhere((query: QueryBuilder) => {
+          // Assets that lost their last reference:
+          if (unusedBefore) {
+            query.orWhere((query: QueryBuilder) =>
+              query
+                .where('updatedAt', '!=', ref('createdAt'))
+                .andWhere('updatedAt', '<=', unusedBefore)
+            )
+          }
+          // Assets that were uploaded but never saved, protected from being
+          // deleted right away when `deleteUnusedAfter` is 0:
+          if (unsavedBefore) {
+            query.orWhere((query: QueryBuilder) =>
+              query
+                .where('updatedAt', '=', ref('createdAt'))
+                .andWhere('updatedAt', '<=', unsavedBefore)
+            )
+          }
+        })
+        // Make concurrent writes that reference these assets wait:
+        .forUpdate()) as Asset[]
+    )
+  }
+
+  // @override
+  protected override async _deleteAssetsByKeys(
+    transaction: Knex.Knex.Transaction,
+    keys: string[]
+  ) {
+    await this.#getAssetModel()!
+      .query(transaction)
+      .delete()
+      .whereIn('key', keys)
+  }
+
+  // @override
+  protected override _withAssetTransaction<T>(
+    transaction: Knex.Knex.Transaction | null,
+    callback: (transaction: Knex.Knex.Transaction) => Promise<T>
+  ) {
+    return this.#getAssetModel()!.transaction(transaction, callback)
+  }
+
+  // @override
+  override async createAssets(
     storage: Storage,
     files: Pick<AssetFile, 'key'>[],
     count = 0,
@@ -735,16 +742,18 @@ export class ObjectionAdapter<$Models extends Models = Models>
   ): Promise<DitoModel[]> {
     const AssetModel = this.#getAssetModel()
     if (AssetModel) {
-      // Shallow-clone file objects to avoid mutating the originals, since
-      // $parseJson() → convertAssetFile() deletes the signature.
-      // The originals may still be needed (e.g. sent as upload response).
-      // Shallow clone is sufficient as file objects are flat (scalar values).
-      const assets = files.map(file => ({
-        key: file.key,
-        file: { ...file },
-        storage: storage.name,
-        count
-      }))
+      // Sign files so imported ones pass verification on insert, and
+      // shallow-clone them so `$parseJson()` -> `convertAssetFile()` deletes
+      // `signature` on the clone rather than on the caller's file object:
+      const assets = files.map(file => {
+        storage.signAssetFile(file)
+        return {
+          key: file.key,
+          file: { ...file },
+          storage: storage.name,
+          count
+        }
+      })
       // NOTE: With the index signature that models have inside dito, the
       // types of `insert()` take the array for a single model:
       return AssetModel.query(transaction).insert(
@@ -797,156 +806,6 @@ export class ObjectionAdapter<$Models extends Models = Models>
           changeCount(removedFiles, -1)
         ])
       }
-    }
-    return importedFiles
-  }
-
-  async addForeignAssets(
-    storage: Storage,
-    files: AssetFile[],
-    transaction: Knex.Knex.Transaction | null = null,
-    config: Partial<ModelAsset> = {}
-  ) {
-    const { maxSize } = config
-    const importedFiles: AssetFile[] = []
-    const AssetModel = this.#getAssetModel()
-    if (AssetModel) {
-      const maxBytes = maxSize ? parseFileSize(maxSize) : Infinity
-      // Find missing assets (copied from another system), and add them.
-      const filesByKey = groupBy(files, file => file.key)
-      await mapConcurrently(
-        Object.entries(filesByKey),
-        async ([key, files]) => {
-          const asset = await AssetModel.query(transaction).findOne('key', key)
-          const hasUnverifiedImport = files.some(file =>
-            isUnverifiedImport(file)
-          )
-          const reuseAsset = (assetFile: AssetFile) => {
-            for (const file of files) {
-              Object.assign(file, assetFile)
-              if (!assetFile.url) delete file.url
-            }
-          }
-          if (asset?.storage !== storage.name || hasUnverifiedImport) {
-            const [file] = files // Pick the first file
-            let importedFile: AssetFile
-            if (asset && asset.storage !== storage.name) {
-              if (hasUnverifiedImport) {
-                throw new AssetError(
-                  `Invalid asset signature for file '${file.name ?? file.key}'`
-                )
-              }
-              // Copy assets of other storages, under a new key since keys are
-              // unique across all storages:
-              this.app.logger.info(
-                `Asset ${
-                  pico.green(`'${file.name}'`)
-                } is from storage ${
-                  pico.green(`'${asset.storage}'`)
-                }, copying to storage ${
-                  pico.green(`'${storage.name}'`)
-                }...`
-              )
-              checkImportSize(
-                `Unable to copy asset '${file.name}' to storage '${
-                  storage.name
-                }'`,
-                asset.file.size,
-                maxBytes
-              )
-              const data = await this.app.getStorage(asset.storage)!.readFile(
-                asset.file
-              )
-              importedFile = await storage.addFile(
-                { ...asset.file, key: storage.getUniqueKey(asset.file.name) },
-                data,
-                config
-              )
-            } else if (file.data || file.url) {
-              let { data } = file
-              if (!data) {
-                // Files without data have a url here:
-                const url = file.url!
-                if (!storage.isImportSourceAllowed(url)) {
-                  throw new AssetError(
-                    `Unable to import asset from foreign source: '${
-                      file.name
-                    }' ('${
-                      url
-                    }'): The source needs to be explicitly allowed.`
-                  )
-                }
-                this.app.logger.info(
-                  `Asset ${
-                    pico.green(`'${file.name}'`)
-                  } is from a foreign source, fetching from ${
-                    pico.green(`'${url}'`)
-                  } and adding to storage ${
-                    pico.green(`'${storage.name}'`)
-                  }...`
-                )
-                if (url.startsWith('file://')) {
-                  const fileUrl = new URL(resolveFileUrl(url))
-                  const { size } = await fs.stat(fileUrl)
-                  checkImportSize(
-                    `Unable to import asset from '${url}'`,
-                    size,
-                    maxBytes
-                  )
-                  data = await fs.readFile(fileUrl)
-                  checkImportSize(
-                    `Unable to import asset from '${url}'`,
-                    data.length,
-                    maxBytes
-                  )
-                } else {
-                  data = await fetchImport(url, maxBytes)
-                }
-              }
-              if (asset) {
-                // Reuse the existing asset when the fetched bytes match:
-                const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data)
-                if (buffer.equals(await storage.readFile(asset.file))) {
-                  reuseAsset(asset.file)
-                  return
-                }
-              }
-              const targetFile = asset
-                ? { ...file, key: storage.getUniqueKey(file.name) }
-                : file
-              importedFile = await storage.addFile(targetFile, data, config)
-            } else {
-              throw new AssetError(
-                `Unable to import asset from foreign source: '${
-                  file.name
-                }' ('${
-                  file.key
-                }')`
-              )
-            }
-            // Sign the imported foreign file so it passes verification when
-            // createAssets() triggers $parseJson() → convertAssetFile().
-            storage.signAssetFile(importedFile)
-            await this.createAssets(storage, [importedFile], 0, transaction)
-            importedFiles.push(importedFile)
-            // Merge back the changed file properties into the actual file
-            // objects, so that the data from the static model hook can be
-            // used directly for the actual running query.
-            for (const file of files) {
-              Object.assign(file, importedFile)
-              // Files of private storages have no `url`.
-              if (!importedFile.url) delete file.url
-            }
-          } else {
-            // Asset is from a foreign source, but was already imported and can
-            // be reused. See above for an explanation of this merge.
-            reuseAsset(asset.file)
-            // NOTE: No need to add `file` to `importedFiles`, since it's
-            // already been imported to the storage before.
-          }
-        },
-        { concurrency: storage.concurrency }
-      )
     }
     return importedFiles
   }
@@ -1079,256 +938,13 @@ export class ObjectionAdapter<$Models extends Models = Models>
     })
     return references
   }
-
-  async recountAssets({
-    dryRun = false,
-    transaction = null
-  }: {
-    dryRun?: boolean
-    transaction?: Knex.Knex.Transaction | null
-  } = {}) {
-    const changed: { asset: Asset; count: number }[] = []
-    const missing: { key: string; references: AssetReference[] }[] = []
-    const lost: { key: string; references: AssetReference[] }[] = []
-    const AssetModel = this.#getAssetModel()
-    if (AssetModel) {
-      await AssetModel.transaction(transaction, async trx => {
-        // Lock the assets before counting, so that concurrent writes either
-        // are counted or change the counts after the recount:
-        const query = AssetModel.query(trx) as QueryBuilder<Asset>
-        const assets = await (dryRun ? query : query.forUpdate())
-        const referencesByKey = groupBy(
-          (await getAllAssetReferences(this.app, {
-            transaction: trx,
-            adapter: this
-          })) as AssetReference[],
-          'key'
-        )
-        for (const asset of assets) {
-          const count = referencesByKey[asset.key]?.length ?? 0
-          if (count !== asset.count) {
-            changed.push({ asset, count })
-            if (!dryRun) {
-              await AssetModel.query(trx).findById(asset.id).patch({ count })
-            }
-          }
-        }
-        // Create the missing assets of referenced files that are still stored,
-        // skipping keys already tracked by another adapter's asset table:
-        const assetKeys = new Set(assets.map(asset => asset.key))
-        const otherAssetKeys = await getAllAssetKeys(this.app, {
-          exclude: this
-        })
-        const storedKeysByStorage: Record<string, Set<string>> = {}
-        for (const [key, references] of Object.entries(referencesByKey)) {
-          if (!assetKeys.has(key) && !otherAssetKeys.has(key)) {
-            const storage = this.app.getStorage(references[0].storage)!
-            const storedKeys = (storedKeysByStorage[storage.name] ||= new Set(
-              await storage.listKeys()
-            ))
-            if (storedKeys.has(key)) {
-              missing.push({ key, references })
-              if (!dryRun) {
-                const file = { ...references[0].file }
-                storage.signAssetFile(file)
-                await this.createAssets(
-                  storage,
-                  [file],
-                  references.length,
-                  trx
-                )
-              }
-            } else {
-              lost.push({ key, references })
-            }
-          }
-        }
-      })
-    }
-    return { changed, missing, lost }
-  }
-
-  async releaseUnusedAssets({
-    olderThan = null,
-    transaction = null,
-    concurrency = 8
-  }: {
-    olderThan?: number | string | false | null
-    transaction?: Knex.Knex.Transaction | null
-    concurrency?: number
-  } = {}) {
-    const AssetModel = this.#getAssetModel()
-    const { assets } = this.config
-    // Fail on invalid durations like the asset options, as they would delete
-    // all unused assets:
-    if (olderThan !== null) {
-      checkDuration('olderThan', olderThan, {
-        min: 0,
-        allowFalse: true,
-        usage: 'Use a duration, or `false` to keep the assets.'
-      })
-    }
-    // Calculate the date math in JS instead of SQL, as there is no easy
-    // cross-SQL way to do `now() - interval X hours`:
-    const getDate = (duration: number | string | false) =>
-      duration === false ? null : subtractDuration(new Date(), duration)
-    const unusedDate = getDate(olderThan ?? assets.deleteUnusedAfter)
-    const unsavedDate = getDate(olderThan ?? assets.deleteUnsavedAfter)
-    if (AssetModel && (unusedDate || unsavedDate)) {
-      return AssetModel.transaction(transaction, async trx => {
-        const orphanedAssets = await AssetModel.query(trx)
-          .where('count', 0)
-          .andWhere((query: QueryBuilder) => {
-            // Assets that lost their last reference:
-            if (unusedDate) {
-              query.orWhere((query: QueryBuilder) =>
-                query
-                  .where('updatedAt', '!=', ref('createdAt'))
-                  .andWhere('updatedAt', '<=', unusedDate)
-              )
-            }
-            // Assets that were uploaded but never saved, protected from being
-            // deleted right away when `deleteUnusedAfter` is 0:
-            if (unsavedDate) {
-              query.orWhere((query: QueryBuilder) =>
-                query
-                  .where('updatedAt', '=', ref('createdAt'))
-                  .andWhere('updatedAt', '<=', unsavedDate)
-              )
-            }
-          })
-          // Make concurrent writes that reference these assets wait:
-          .forUpdate()
-        const unusedAssets: DitoModel[] = []
-        if (orphanedAssets.length > 0) {
-          // Counts can be too low, e.g. after writes that skip the model hooks,
-          // so only release the assets that no data references anymore, and
-          // correct the counts of the others:
-          const referencesByKey = groupBy(
-            (await getAllAssetReferences(this.app, {
-              keys: orphanedAssets.map((asset: DitoModel) => asset.key),
-              transaction: trx,
-              adapter: this
-            })) as AssetReference[],
-            'key'
-          )
-          for (const asset of orphanedAssets) {
-            const count = referencesByKey[asset.key]?.length
-            if (count) {
-              this.app.logger.warn(
-                `Asset ${
-                  pico.green(`'${asset.file.name}'`)
-                } has ${count} references but a count of 0, correcting it.`
-              )
-              await AssetModel.query(trx).findById(asset.id).patch({ count })
-            } else {
-              unusedAssets.push(asset)
-            }
-          }
-        }
-        if (unusedAssets.length > 0) {
-          const unusedKeys = await mapConcurrently(
-            unusedAssets,
-            async (asset: DitoModel) => {
-              try {
-                await this.app.getStorage(asset.storage)!.removeFile(asset.file)
-              } catch (error) {
-                this.app.emit('error', error)
-                asset.error = error
-              }
-              return asset.key
-            },
-            { concurrency }
-          )
-          await AssetModel.query(trx).delete().whereIn('key', unusedKeys)
-        }
-        return unusedAssets
-      })
-    }
-    return []
-  }
-
-  async findOrphanedFiles({
-    storages = Object.keys(this.app.storages),
-    olderThan = '24h',
-    remove = false,
-    concurrency = 8
-  }: {
-    storages?: string[]
-    olderThan?: number | string
-    remove?: boolean
-    concurrency?: number
-  } = {}) {
-    // Fail on invalid durations, as some would count as 0:
-    checkDuration('olderThan', olderThan, {
-      min: 0,
-      usage: 'Use a duration.'
-    })
-    if (!this.#getAssetModel()) {
-      return []
-    }
-    return findAppOrphanedFiles(this.app, {
-      storages,
-      olderThan,
-      remove,
-      concurrency
-    })
-  }
 }
 
 const seedGraphOptions = { relations: { '*': { added: 'insert' } } } as const
-
-const defaultAssetOptions = {
-  // Only delete unused assets that haven't seen changes for this long, or
-  // `false` to keep them:
-  deleteUnusedAfter: '24h',
-  // Unsaved assets got uploaded but never stored in a model, e.g. when the
-  // admin uploads a file but doesn't save the form. This must not be `0`, or
-  // uploads would be deleted before their form is saved:
-  deleteUnsavedAfter: '24h'
-}
 
 function missingAssetModelError() {
   return new Error(
     "No model 'Asset': add one, or set `assets.model` in " +
     '`createObjectionAdapter()`.'
   )
-}
-
-// Escape the wildcards of `like` patterns, with `!` as the escape character:
-function escapeLike(string: string) {
-  return string.replace(/[!%_]/g, '!$&')
-}
-
-// Imports follow no redirects, which could leave the allowed sources, store no
-// error pages, and give up on slow sources, which hold the transaction open:
-async function fetchImport(url: string, maxBytes: number) {
-  const response = await fetch(url, {
-    redirect: 'manual',
-    signal: AbortSignal.timeout(30_000)
-  })
-  const message = `Unable to import asset from '${url}'`
-  if (!response.ok) {
-    throw new AssetError(`${message}: status ${response.status}`)
-  }
-  const length = response.headers.get('content-length')
-  if (length) {
-    checkImportSize(message, +length, maxBytes)
-  }
-  // Without or with a wrong `Content-Length`, stop reading at the limit:
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for await (const chunk of response.body ?? []) {
-    size += chunk.length
-    checkImportSize(message, size, maxBytes)
-    chunks.push(chunk)
-  }
-  // `fs.writeFile()` expects a Buffer, not a Uint8Array.
-  return Buffer.concat(chunks)
-}
-
-function checkImportSize(message: string, size: number, maxBytes: number) {
-  if (size > maxBytes) {
-    throw new AssetError(`${message}: larger than ${formatFileSize(maxBytes)}`)
-  }
 }

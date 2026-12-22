@@ -1,9 +1,29 @@
-import { mapConcurrently } from '@ditojs/utils'
+import fs from 'node:fs/promises'
+import pico from 'picocolors'
+import { groupBy, mapConcurrently, parseFileSize } from '@ditojs/utils'
 import type { Application } from './app/Application.ts'
+import {
+  checkImportSize,
+  fetchImport,
+  mergeAssetFile,
+  validateAssetOptions,
+  type AssetOptions,
+  type AssetRecord
+} from './assets.ts'
 import { AssetError } from './errors/AssetError.ts'
-import type { AssetFile } from './storage/AssetFile.ts'
-import { generatedKeyRegExp } from './storage/Storage.ts'
-import { checkDuration, subtractDuration } from './utils/duration.ts'
+import {
+  isUnverifiedImport,
+  type AssetFile,
+  type AssetFileObject
+} from './storage/AssetFile.ts'
+import { generatedKeyRegExp, type Storage } from './storage/Storage.ts'
+import type { PlainObject } from './types.ts'
+import { resolveFileUrl } from './utils/asset.ts'
+import {
+  checkDuration,
+  getDuration,
+  subtractDuration
+} from './utils/duration.ts'
 
 export interface AppAssetReference {
   key: string
@@ -15,10 +35,13 @@ export interface AppAssetReference {
   config: Record<string, any>
 }
 
-export interface AppRecountResult {
-  changed: { asset: any; count: number }[]
-  missing: { key: string; references: AppAssetReference[] }[]
-  lost: { key: string; references: AppAssetReference[] }[]
+export interface AppRecountResult<
+  Asset = any,
+  Reference extends AppAssetReference = AppAssetReference
+> {
+  changed: { asset: Asset; count: number }[]
+  missing: { key: string; references: Reference[] }[]
+  lost: { key: string; references: Reference[] }[]
 }
 
 export interface AppOrphanedFile {
@@ -64,6 +87,449 @@ export interface AppAdapter {
     string,
     (app: Application, ...args: string[]) => Promise<boolean>
   >
+}
+
+export interface AdapterOptions {
+  assets?: AssetOptions
+  deleteExpiredRecordsEvery?: string | number | false
+}
+
+export abstract class Adapter<
+  Tx = any,
+  Asset extends AssetRecord = AssetRecord,
+  Reference extends AppAssetReference = AppAssetReference
+> implements AppAdapter {
+  #expiryInterval: number | false
+  #expiryTimer?: NodeJS.Timeout
+  #expiryRunning?: Promise<void>
+
+  protected _app?: Application
+  protected _assetOptions: Required<AssetOptions>
+  declare models: Record<string, any>
+
+  constructor({
+    assets,
+    deleteExpiredRecordsEvery = '1h'
+  }: AdapterOptions = {}) {
+    this._assetOptions = validateAssetOptions(assets)
+    this.#expiryInterval = checkDuration(
+      'deleteExpiredRecordsEvery',
+      deleteExpiredRecordsEvery,
+      {
+        min: 1,
+        // Node fires intervals above about 24.8 days every millisecond:
+        max: getDuration('24d')!,
+        allowFalse: true,
+        usage: 'Use a duration up to 24 days, or `false` to turn it off.'
+      }
+    )
+  }
+
+  get app(): Application {
+    if (!this._app) {
+      throw new Error(
+        'Unable to use the adapter before it is passed to an Application.'
+      )
+    }
+    return this._app
+  }
+
+  // @overridable
+  attach(app: Application) {
+    if (this._app) {
+      throw new Error(
+        'Unable to attach an adapter to more than one Application.'
+      )
+    }
+    this._app = app
+  }
+
+  start() {
+    clearInterval(this.#expiryTimer)
+    this.#expiryTimer = undefined
+    if (this.#expiryInterval !== false) {
+      // Nobody awaits the timer, so we emit its errors and skip ticks while a
+      // previous run is still in progress:
+      this.#expiryTimer = setInterval(() => {
+        if (this.#expiryRunning) return
+        this.#expiryRunning = this.deleteExpiredRecords()
+          .catch(error => this.app.emit('error', error))
+          .finally(() => {
+            this.#expiryRunning = undefined
+          })
+      }, this.#expiryInterval).unref()
+    }
+  }
+
+  async stop() {
+    clearInterval(this.#expiryTimer)
+    this.#expiryTimer = undefined
+    await this.#expiryRunning
+  }
+
+  async deleteExpiredRecords() {
+    // Delete the records of each source on its own, so that one failing doesn't
+    // stop the others, and throw their errors together:
+    const errors: unknown[] = []
+    for (const cleanup of this._getExpiredRecordCleanups()) {
+      try {
+        await cleanup()
+      } catch (error) {
+        errors.push(error)
+      }
+    }
+    if (errors.length > 0) {
+      throw new AggregateError(errors, 'Unable to delete all expired records.')
+    }
+  }
+
+  abstract createAssets(
+    storage: Storage,
+    files: (AssetFile | AssetFileObject)[],
+    count?: number,
+    transaction?: Tx | null
+  ): Promise<unknown>
+
+  async addForeignAssets(
+    storage: Storage,
+    files: AssetFile[],
+    transaction: Tx | null = null,
+    config: PlainObject = {},
+    onImported?: (file: AssetFile) => void
+  ): Promise<AssetFile[]> {
+    const importedFiles: AssetFile[] = []
+    if (this._hasAssets() && files.length > 0) {
+      const maxBytes = config.maxSize ? parseFileSize(config.maxSize) : Infinity
+      const filesByKey = groupBy(files, file => file.key)
+      await mapConcurrently(
+        Object.entries(filesByKey),
+        async ([key, group]) => {
+          const asset = await this._findAssetByKey(transaction, key)
+          const hasUnverifiedImport = group.some(file =>
+            isUnverifiedImport(file)
+          )
+          const mergeFiles = (source: AssetFile | AssetFileObject) => {
+            for (const entry of group) {
+              mergeAssetFile(entry, source)
+            }
+          }
+          if (asset?.storage !== storage.name || hasUnverifiedImport) {
+            const [file] = group
+            let importedFile: AssetFile
+            if (asset && asset.storage !== storage.name) {
+              if (hasUnverifiedImport) {
+                throw new AssetError(
+                  `Invalid asset signature for file '${file.name ?? file.key}'`
+                )
+              }
+              // Copy assets of other storages under a new key since keys are
+              // unique across all storages:
+              this.app.logger.info(
+                `Asset ${
+                  pico.green(`'${file.name}'`)
+                } is from storage ${
+                  pico.green(`'${asset.storage}'`)
+                }, copying to storage ${
+                  pico.green(`'${storage.name}'`)
+                }...`
+              )
+              checkImportSize(
+                `Unable to copy asset '${file.name}' to storage '${
+                  storage.name
+                }'`,
+                asset.file.size,
+                maxBytes
+              )
+              const sourceStorage = this.app.getStorage(asset.storage)
+              if (!sourceStorage) {
+                throw new AssetError(`Unknown storage: '${asset.storage}'.`)
+              }
+              const data = await sourceStorage.readFile(asset.file)
+              importedFile = await storage.addFile(
+                { ...asset.file, key: storage.getUniqueKey(asset.file.name) },
+                data,
+                config
+              )
+            } else if (file.data || file.url) {
+              let { data } = file
+              if (!data) {
+                const url = file.url!
+                if (!storage.isImportSourceAllowed(url)) {
+                  // Files pointing at this storage's own URL were released;
+                  // let the count step report the released-asset error.
+                  if (url === storage.getFileUrl(file)) return
+                  throw new AssetError(
+                    `Unable to import asset from foreign source: '${
+                      file.name
+                    }' ('${
+                      url
+                    }'): The source needs to be explicitly allowed.`
+                  )
+                }
+                this.app.logger.info(
+                  `Asset ${
+                    pico.green(`'${file.name}'`)
+                  } is from a foreign source, fetching from ${
+                    pico.green(`'${url}'`)
+                  } and adding to storage ${
+                    pico.green(`'${storage.name}'`)
+                  }...`
+                )
+                if (url.startsWith('file://')) {
+                  const fileUrl = new URL(resolveFileUrl(url))
+                  const { size } = await fs.stat(fileUrl)
+                  checkImportSize(
+                    `Unable to import asset from '${url}'`,
+                    size,
+                    maxBytes
+                  )
+                  data = await fs.readFile(fileUrl)
+                  checkImportSize(
+                    `Unable to import asset from '${url}'`,
+                    data.length,
+                    maxBytes
+                  )
+                } else {
+                  data = await fetchImport(url, maxBytes)
+                }
+              } else {
+                checkImportSize(
+                  `Unable to import asset '${file.name}'`,
+                  Buffer.byteLength(data),
+                  maxBytes
+                )
+              }
+              if (asset) {
+                // Reuse the existing asset when the fetched bytes match:
+                const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data)
+                if (buffer.equals(await storage.readFile(asset.file))) {
+                  mergeFiles(asset.file)
+                  return
+                }
+              }
+              // When an unsigned client import collides with an existing key
+              // in this storage with different bytes, import under a fresh key
+              // instead of overwriting the existing asset:
+              const targetFile = asset
+                ? { ...file, key: storage.getUniqueKey(file.name) }
+                : { ...file }
+              importedFile = await storage.addFile(targetFile, data, config)
+            } else {
+              // Files without data or URL are previously uploaded assets whose
+              // row was released; let the count step report that error.
+              return
+            }
+            await this.createAssets(storage, [importedFile], 0, transaction)
+            importedFiles.push(importedFile)
+            onImported?.(importedFile)
+            // Merge the imported file properties back into the file objects so
+            // the upcoming DB write and reference counts use the stored asset:
+            mergeFiles(importedFile)
+          } else {
+            // Asset is already stored in this storage and can be reused:
+            mergeFiles(asset.file)
+          }
+        },
+        { concurrency: storage.concurrency }
+      )
+    }
+    return importedFiles
+  }
+
+  async recountAssets({
+    dryRun = false,
+    transaction = null
+  }: {
+    dryRun?: boolean
+    transaction?: Tx | null
+  } = {}): Promise<AppRecountResult<Asset, Reference>> {
+    const changed: { asset: Asset; count: number }[] = []
+    const missing: { key: string; references: Reference[] }[] = []
+    const lost: { key: string; references: Reference[] }[] = []
+    if (this._hasAssets()) {
+      await this._withAssetTransaction(transaction, async activeTransaction => {
+        // Lock the assets before counting, so that concurrent writes either
+        // are counted or change the counts after the recount:
+        const assets = await this._listAssets(activeTransaction, {
+          forUpdate: !dryRun
+        })
+        const referencesByKey = groupBy(
+          (await getAllAssetReferences(this.app, {
+            transaction: activeTransaction,
+            adapter: this
+          })) as Reference[],
+          reference => reference.key
+        )
+        for (const asset of assets) {
+          const count = referencesByKey[asset.key]?.length ?? 0
+          if (count !== Number(asset.count)) {
+            changed.push({ asset, count })
+            if (!dryRun) {
+              await this._updateAssetCount(activeTransaction, asset, count)
+            }
+          }
+        }
+        // Create the missing assets of referenced files that are still stored,
+        // skipping keys already tracked by another adapter's asset table:
+        const assetKeys = new Set(assets.map(asset => asset.key))
+        const otherAssetKeys = await getAllAssetKeys(this.app, {
+          exclude: this
+        })
+        const storedKeysByStorage: Record<string, Set<string>> = {}
+        for (const [key, references] of Object.entries(referencesByKey)) {
+          if (!assetKeys.has(key) && !otherAssetKeys.has(key)) {
+            const storage = this.app.getStorage(references[0].storage)!
+            const storedKeys = (storedKeysByStorage[storage.name] ||= new Set(
+              await storage.listKeys()
+            ))
+            if (storedKeys.has(key)) {
+              missing.push({ key, references })
+              if (!dryRun) {
+                await this.createAssets(
+                  storage,
+                  [{ ...references[0].file } as AssetFileObject],
+                  references.length,
+                  activeTransaction
+                )
+              }
+            } else {
+              lost.push({ key, references })
+            }
+          }
+        }
+      })
+    }
+    return { changed, missing, lost }
+  }
+
+  async releaseUnusedAssets({
+    olderThan = null,
+    transaction = null,
+    concurrency = 8
+  }: {
+    olderThan?: number | string | false | null
+    transaction?: Tx | null
+    concurrency?: number
+  } = {}): Promise<Asset[]> {
+    // Fail on invalid durations like the asset options, as they would delete
+    // all unused assets:
+    if (olderThan !== null) {
+      checkDuration('olderThan', olderThan, {
+        min: 0,
+        allowFalse: true,
+        usage: 'Use a duration, or `false` to keep the assets.'
+      })
+    }
+    // Calculate the date math in JS instead of SQL, as there is no easy
+    // cross-SQL way to do `now() - interval X hours`:
+    const getDate = (duration: number | string | false) =>
+      duration === false ? null : subtractDuration(new Date(), duration)
+    const unusedBefore = getDate(
+      olderThan ?? this._assetOptions.deleteUnusedAfter
+    )
+    const unsavedBefore = getDate(
+      olderThan ?? this._assetOptions.deleteUnsavedAfter
+    )
+    if (this._hasAssets() && (unusedBefore || unsavedBefore)) {
+      return this._withAssetTransaction(
+        transaction,
+        async activeTransaction => {
+          const orphanedAssets = await this._findUnusedAssets(
+            activeTransaction,
+            { unusedBefore, unsavedBefore }
+          )
+          const unusedAssets: Asset[] = []
+          if (orphanedAssets.length > 0) {
+            // Counts can be too low, e.g. after writes that skip the model
+            // hooks, so only release the assets that no data references
+            // anymore, and correct the counts of the others:
+            const referencesByKey = groupBy(
+              await getAllAssetReferences(this.app, {
+                keys: orphanedAssets.map(asset => asset.key),
+                transaction: activeTransaction,
+                adapter: this
+              }),
+              'key'
+            )
+            for (const asset of orphanedAssets) {
+              const count = referencesByKey[asset.key]?.length
+              if (count) {
+                this.app.logger.warn(
+                  `Asset ${
+                    pico.green(`'${asset.file.name}'`)
+                  } has ${count} references but a count of 0, correcting it.`
+                )
+                await this._updateAssetCount(activeTransaction, asset, count)
+              } else {
+                unusedAssets.push(asset)
+              }
+            }
+          }
+          if (unusedAssets.length > 0) {
+            const unusedKeys = await mapConcurrently(
+              unusedAssets,
+              async asset => {
+                try {
+                  await this.app
+                    .getStorage(asset.storage)!
+                    .removeFile(asset.file)
+                } catch (error) {
+                  this.app.emit('error', error)
+                  asset.error = error
+                }
+                return asset.key
+              },
+              { concurrency }
+            )
+            await this._deleteAssetsByKeys(activeTransaction, unusedKeys)
+          }
+          return unusedAssets
+        }
+      )
+    }
+    return []
+  }
+
+  async findOrphanedFiles(
+    options?: Parameters<typeof findAppOrphanedFiles>[1]
+  ): Promise<AppOrphanedFile[]> {
+    return this._hasAssets() ? findAppOrphanedFiles(this.app, options) : []
+  }
+
+  protected abstract _hasAssets(): boolean
+
+  protected abstract _findAssetByKey(
+    transaction: Tx | null,
+    key: string
+  ): Promise<Asset | null>
+
+  protected abstract _listAssets(
+    transaction: Tx,
+    options: { forUpdate: boolean }
+  ): Promise<Asset[]>
+
+  protected abstract _updateAssetCount(
+    transaction: Tx,
+    asset: Asset,
+    count: number
+  ): Promise<void>
+
+  protected abstract _findUnusedAssets(
+    transaction: Tx,
+    options: { unusedBefore: Date | null; unsavedBefore: Date | null }
+  ): Promise<Asset[]>
+
+  protected abstract _deleteAssetsByKeys(
+    transaction: Tx,
+    keys: string[]
+  ): Promise<void>
+
+  protected abstract _withAssetTransaction<T>(
+    transaction: Tx | null,
+    callback: (transaction: Tx) => Promise<T>
+  ): Promise<T>
+
+  protected abstract _getExpiredRecordCleanups(): (() => Promise<unknown>)[]
 }
 
 // Unions `getAssetReferences()` across all adapters on `app`, deduplicating

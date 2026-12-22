@@ -7,7 +7,8 @@ import type {
 } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import type { AnyRelation, Schema } from 'drizzle-orm/relations'
-import type { Application, AssetFile } from '@ditojs/app'
+import type { Application, AssetFile, AssetFileObject } from '@ditojs/app'
+import type { AssetRecord } from '@ditojs/app/internal'
 import type { RequestContext } from '@ditojs/server'
 import type {
   Schema as PropertySchema,
@@ -310,12 +311,14 @@ export interface Model<
 
 export type AnyModel = Model
 
+export type AssetRow = Row & AssetRecord
+
 export interface AssetsStore {
-  findByKey(tx: DrizzleDb, key: string): Promise<Row | null>
+  findByKey(tx: DrizzleDb, key: string): Promise<AssetRow | null>
   createAssets(
     tx: DrizzleDb,
     storage: string,
-    files: AssetFile[],
+    files: (AssetFile | AssetFileObject)[],
     count?: number
   ): Promise<void>
   incrementCounts(tx: DrizzleDb, files: AssetFile[]): Promise<void>

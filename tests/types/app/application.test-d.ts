@@ -7,6 +7,7 @@ import {
   useApp
 } from '@ditojs/app'
 import {
+  type AssetModel,
   type AssetReference,
   type CredentialModel,
   type Model,
@@ -64,7 +65,7 @@ describe('Application', () => {
       Promise<Model[]>
     >()
     expectTypeOf<ReturnType<Adapter['releaseUnusedAssets']>>().toEqualTypeOf<
-      Promise<Model[]>
+      Promise<AssetModel[]>
     >()
     expectTypeOf<Adapter['releaseUnusedAssets']>().toBeCallableWith({
       olderThan: 0
