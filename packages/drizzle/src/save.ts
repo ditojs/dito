@@ -13,6 +13,7 @@ import type { AssetFile, Storage } from '@ditojs/app'
 import { getAssetFiles } from '@ditojs/app/internal'
 import type { Session } from '@ditojs/auth'
 import type { DrizzleAdapter } from './adapter.ts'
+import { formatDatabaseRow, setAssetUrls } from './assets.ts'
 import {
   createControlPropError,
   removedProp
@@ -68,6 +69,7 @@ export async function loadStoredGraph(
     .from(model.table)
     .where(eq(model.getColumn(model.idColumn), id))
   if (!row) return undefined
+  setAssetUrls(model, [row])
   const visited = new Map<Model, Set<unknown>>()
   await loadStoredRelations(tx, model, row, visited)
   return row
@@ -111,6 +113,7 @@ async function loadStoredRelations(
         .select()
         .from(child.table)
         .where(and(eq(child.getColumn(to), row[from]), relationWhere))
+      setAssetUrls(child, children)
       for (const childRow of children) {
         await loadStoredRelations(tx, child, childRow, visited)
       }
@@ -123,7 +126,10 @@ async function loadStoredRelations(
           .from(child.table)
           .where(and(eq(child.getColumn(to), row[from]), relationWhere))
       }
-      if (found) await loadStoredRelations(tx, child, found, visited)
+      if (found) {
+        setAssetUrls(child, [found])
+        await loadStoredRelations(tx, child, found, visited)
+      }
       row[name] = found ?? null
     }
   }
@@ -286,6 +292,9 @@ export async function patchRecord(
             .where(eq(model.getColumn(model.idColumn), id))
         )[0]
     if (!stored) throw createNotFoundError(model, id)
+    if (!hasRelations) {
+      setAssetUrls(model, [stored])
+    }
 
     checkRemoved(model, input, delta)
     const validated = await validateGraphData(adapter, tx, model, input, {
@@ -510,7 +519,11 @@ async function writeInsert(
   })
   await importForeignAssets(ctx, model, values)
   collectRowAssetDiff(ctx, model, undefined, values)
-  const [row] = await tx.insert(model.table).values(values).returning()
+  const [row] = await tx
+    .insert(model.table)
+    .values(formatDatabaseRow(model, values))
+    .returning()
+  setAssetUrls(model, [row])
   await model.hooks['after:insert']?.({
     items: [row],
     inputs: [input],
@@ -588,13 +601,14 @@ async function writeUpdate(
         : undefined
     const [updated] = await tx
       .update(model.table)
-      .set(changes)
+      .set(formatDatabaseRow(model, changes))
       .where(and(eq(model.getColumn(model.idColumn), id), versionCondition))
       .returning()
     if (!updated) {
       if (versionCondition) throw createVersionConflictError()
       throw createNotFoundError(model, id)
     }
+    setAssetUrls(model, [updated])
     row = { ...stored, ...updated }
   } else {
     row = stored

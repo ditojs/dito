@@ -4,10 +4,10 @@ import {
   getEntriesAtDataPath,
   isArray,
   isPlainObject,
-  isString,
   parseDataPath
 } from '@ditojs/utils'
 import type { Application, AssetFile, Storage } from '@ditojs/app'
+import { isAssetFile, setFileUrl } from './assets.ts'
 import type { AnyModel, Model, Row } from './types.ts'
 
 // What serializing a model has to do, built once per model. Relations are
@@ -233,16 +233,6 @@ function serializeValue(
 // runs when it loads them, and `Model#_signAssetFiles()` when it formats them.
 function formatFile(storage: Storage, file: AssetFile) {
   delete file.signature
-  const url = storage.getFileUrl(file)
-  if (url) {
-    file.url = url
-  } else {
-    delete file.url
-  }
+  setFileUrl(storage, file)
   storage.signAssetFile(file)
-}
-
-// Only objects with a key are files, not the empty ones of forms:
-function isAssetFile(value: unknown): value is AssetFile {
-  return isPlainObject(value) && isString(value.key)
 }

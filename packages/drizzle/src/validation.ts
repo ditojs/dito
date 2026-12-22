@@ -20,6 +20,7 @@ import {
 } from '@ditojs/app/internal'
 import { createValidationError } from '@ditojs/server'
 import type { DrizzleAdapter } from './adapter.ts'
+import { formatDatabaseRow } from './assets.ts'
 import { removedProp } from '@ditojs/server/internal'
 import type { DrizzleDb, Model, ModelRelation, Row } from './types.ts'
 import { createPasswordSchema, getUserSettings } from './users.ts'
@@ -645,18 +646,10 @@ function isBareReference(value: Row, key: string) {
 }
 
 function getColumnAssetPaths(model: Model, key: string): string[] {
-  return Object.keys(model.assets).filter(
-    dataPath => parseDataPath(dataPath)[0] === key
-  )
-}
-
-function stripAssetMeta(key: string, value: unknown, dataPaths: string[]) {
-  const wrapper = { [key]: clone(value) }
-  for (const { file } of getAssetFiles(wrapper, dataPaths)) {
-    delete file.url
-    delete file.signature
-  }
-  return wrapper[key]
+  return Object.keys(model.assets).filter(dataPath => {
+    const root = parseDataPath(dataPath)[0]
+    return root === key || root.includes('*')
+  })
 }
 
 // The values that differ from those of the stored row. Timestamp strings equal
@@ -685,8 +678,8 @@ export function getChanges(model: Model, stored: Row, values: Row): Row {
         if (
           !hasInlineData &&
           equals(
-            stripAssetMeta(key, value, assetPaths),
-            stripAssetMeta(key, current, assetPaths)
+            formatDatabaseRow(model, { [key]: value })[key],
+            formatDatabaseRow(model, { [key]: current })[key]
           )
         ) {
           return false

@@ -973,10 +973,7 @@ describe('Graphs of records', () => {
       .select()
       .from(editions)
       .where(eq(editions.bookId, id))
-    expect(stored.cover).toStrictEqual({
-      ...cover,
-      url: storage.getFileUrl(cover)
-    })
+    expect(stored.cover).toStrictEqual(cover)
   })
 
   it('takes the keys of records from their relations', async () => {

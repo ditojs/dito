@@ -30,7 +30,7 @@ export {
   type UploadConfig,
   type UploadContext
 } from './uploads.ts'
-export { resolveFileUrl } from './utils/asset.ts'
+export { formatDatabaseFile, resolveFileUrl } from './utils/asset.ts'
 export {
   addDuration,
   checkDuration,

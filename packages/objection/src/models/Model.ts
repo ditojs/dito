@@ -18,8 +18,11 @@ import {
   mapConcurrently
 } from '@ditojs/utils'
 import { QueryBuilder } from '../query/index.ts'
-import { EventEmitter, getAssetFiles } from '@ditojs/app/internal'
-import { formatDatabaseFile } from '../utils/asset.ts'
+import {
+  EventEmitter,
+  formatDatabaseFile,
+  getAssetFiles
+} from '@ditojs/app/internal'
 import { formatJson } from '../utils/json.ts'
 import { KnexHelper } from '../lib/KnexHelper.ts'
 import { convertRelations } from '../schema/index.ts'
