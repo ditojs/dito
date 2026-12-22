@@ -126,6 +126,6 @@ export async function validateRecord(
     patch,
     graph: true,
     validateGraph: true,
-    trustedAssets: true
+    trustedAssets: 'all'
   })
 }

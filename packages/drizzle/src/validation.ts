@@ -19,12 +19,14 @@ import { removedProp } from '@ditojs/server/internal'
 import type { DrizzleDb, Model, Row } from './types.ts'
 import { createPasswordSchema, getUserSettings } from './users.ts'
 
+type TrustedAssets = boolean | 'all'
+
 interface ValidateOptions {
   patch: boolean
   graph: boolean
   validateGraph?: boolean
   insertRelated?: boolean
-  trustedAssets?: boolean
+  trustedAssets?: TrustedAssets
 }
 
 interface Issue {
@@ -130,7 +132,7 @@ export function getValidators(
 function createModelType(
   adapter: DrizzleAdapter,
   model: Model,
-  trustedAssets: boolean
+  trustedAssets: TrustedAssets
 ) {
   return z.looseObject({}).transform(async (data, payload) => {
     const issues: Issue[] = []
@@ -484,7 +486,7 @@ function convertAssetFiles(
   adapter: DrizzleAdapter,
   model: Model,
   data: Row,
-  trusted: boolean
+  trusted: TrustedAssets
 ) {
   const dataPaths = Object.keys(model.assets)
   if (dataPaths.length === 0) {
@@ -502,12 +504,15 @@ function convertAssetFiles(
     const storage = adapter.app.getStorage(model.assets[dataPath].storage)!
     // Foreign URLs still go through signature/allowForeign checks even for
     // server-side saves, so only trust stored assets without a URL or whose
-    // URL belongs to one of the app's storages (including cross-storage copy):
+    // URL belongs to one of the app's storages (including cross-storage copy).
+    // `validateRecord()` imports nothing, so `'all'` trusts every stored URL:
     const isTrusted = (
-      trusted && (
-        !file.url ||
-        Object.values(adapter.app.storages).some(
-          candidate => file.url === candidate.getFileUrl(file)
+      trusted === 'all' || (
+        trusted && (
+          !file.url ||
+          Object.values(adapter.app.storages).some(
+            candidate => file.url === candidate.getFileUrl(file)
+          )
         )
       )
     )
