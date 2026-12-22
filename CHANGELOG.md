@@ -3,6 +3,65 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 9.2.0 (2026-12-22)
+
+### Behaviour changes
+
+- **server:** The interface `Adapter` is now called `ApiAdapter`.
+- **app, objection, drizzle:** Files without a `key` from clients are rejected
+  with `Invalid asset file`, instead of errors about their signature or key.
+- **objection:** User models declare their username property themselves, and
+  `static options.usernameProperty` and `passwordProperty` are gone, see
+  [Upgrading from 9.1 to 9.2](docs/upgrading-to-9.x.md#upgrading-from-91-to-92).
+- **objection:** `createUsers()` throws if it is called twice for the same
+  model.
+- **objection:** Saving a file that was released in the meantime fails with
+  `Unable to reference released asset`, instead of
+  `Unable to import asset from foreign source`.
+- **objection:** `stop()` of the adapter returns a promise, which waits for a
+  running cleanup of expired records.
+- **objection:** The shape key `query` is now called `modify`, without an
+  alias: rename it in `find`, `static shapes` and `find()`, see
+  [Upgrading from 9.1 to 9.2](docs/upgrading-to-9.x.md#upgrading-from-91-to-92).
+- **objection:** Invalid `range`, `order` and other list parameters throw an
+  `HttpError` with status 400 instead of a `QueryBuilderError`, and `order`
+  rejects additional words.
+- **objection:** `$verifyPassword()` only accepts plain strings, and takes as
+  long for other values as for wrong passwords.
+- **auth, objection, drizzle:** `createUsers()` takes
+  `properties: { username, hash, lastLogin }` instead of `usernameColumn`,
+  `hashColumn` and `lastLoginColumn`, see
+  [Upgrading from 9.1 to 9.2](docs/upgrading-to-9.x.md#upgrading-from-91-to-92).
+- **drizzle:** Custom `get :id` actions respond with 404 for records that
+  `find` of the controller doesn't find, as the other record actions do.
+
+### New
+
+- **objection:** Names of filters can contain other characters than letters,
+  digits and underscores, such as `created-at`.
+
+### Fixes
+
+- **app:** Values that aren't objects at asset paths respond with 400 instead
+  of 500.
+- **objection:** Imports of unsigned files, such as content pasted from another
+  environment, reuse a stored file with the same key and content, instead of
+  storing a copy.
+- **objection:** `maxSize` also applies to imported files with inline `data`.
+- **objection:** The cleanup of expired records no longer starts while the last
+  one is still running.
+- **objection:** The default `get :id` runs one query instead of two.
+- **objection:** Properties of `type: 'asset'` holding a single asset are
+  stored and read as JSON also on databases without JSON columns, such as
+  SQLite.
+- **auth:** `aaguids` is `^0.0.76`, which names newer passkey authenticators.
+- **admin:** Multiselects get as narrow as their `width`, so that two of
+  `width: '1/2'` fit next to each other in the sidebar.
+- **build:** `sass` is `^2.2.0`.
+- **drizzle:** Imports reuse a stored file with the same key and content, take
+  attributes such as `width` from the stored file instead of the client, and
+  reject invalid files in free-form JSON.
+
 ## 9.1.0 (2026-12-21)
 
 ### Behaviour changes
