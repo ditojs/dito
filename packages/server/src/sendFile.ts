@@ -17,7 +17,7 @@ export interface SendFileOptions {
 // which routes outside of APIs don't have.
 export function sendFile(
   c: Context<DitoEnv>,
-  body: BodyInit | AsyncIterable<Uint8Array>,
+  body: BodyInit | Uint8Array | AsyncIterable<Uint8Array>,
   { filename, type, inline }: SendFileOptions = {}
 ) {
   if (body instanceof Readable) {
