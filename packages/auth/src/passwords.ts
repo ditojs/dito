@@ -2,7 +2,26 @@ import bcrypt from 'bcryptjs'
 import { findSession } from './sessions.ts'
 import type { AuthUser, UserSource } from './users.ts'
 
+// Cost of password hashes and the constant-time dummy hash:
+export const hashRounds = 10
+
 let dummyHash: Promise<string> | null = null
+
+// Compare against a dummy hash for users without a password (e.g. invited
+// users) and non-string passwords so response timing does not distinguish them.
+// Plain strings only; `String` objects are rejected.
+export async function verifyPassword(
+  password: unknown,
+  hash?: string | null
+): Promise<boolean> {
+  dummyHash ??= bcrypt.hash('', hashRounds)
+  const isValid = typeof password === 'string'
+  const matched = await bcrypt.compare(
+    isValid ? password : '',
+    (isValid && hash) || (await dummyHash)
+  )
+  return isValid && !!hash && matched
+}
 
 // Resolve to the user with the username and password, or to null. Compare the
 // passwords of unknown users against a dummy hash, so that the response time
@@ -19,14 +38,9 @@ export async function verifyLogin<U extends AuthUser>(
       : null
   if (user) {
     return (await source.verifyPassword(user, password)) ? user : null
-  } else {
-    dummyHash ??= bcrypt.hash('', 10)
-    await bcrypt.compare(
-      typeof password === 'string' ? password : '',
-      await dummyHash
-    )
-    return null
   }
+  await verifyPassword(password)
+  return null
 }
 
 // Log in a stored user. The time of the login ends password reset links.

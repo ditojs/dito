@@ -8,6 +8,7 @@ import type {
   UserSource,
   UsersAdapter
 } from '@ditojs/auth'
+import { hashRounds, verifyPassword } from '@ditojs/auth/internal'
 import { convertSchema, getIssueMessage } from '@ditojs/schema'
 import { createValidationError } from '@ditojs/server'
 import type { DrizzleAdapter } from './adapter.ts'
@@ -15,10 +16,6 @@ import { parseId } from './controller.ts'
 import { findMany } from './loader.ts'
 import { resolveShape } from './shapes.ts'
 import type { AnyModel, DrizzleDb, Row, Shape } from './types.ts'
-
-// Cost of password hashes and the constant-time dummy hash:
-const hashRounds = 10
-let dummyHash: Promise<string> | null = null
 
 export function createPasswordSchema(minLength: number) {
   return { type: 'string', minLength } as const
@@ -72,21 +69,6 @@ async function validatePassword(
 
 export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, hashRounds)
-}
-
-// Compare against a dummy hash for users without a password (e.g. invited
-// users) and non-string passwords so response timing does not distinguish them:
-export async function verifyPassword(
-  password: unknown,
-  hash?: string | null
-): Promise<boolean> {
-  dummyHash ??= bcrypt.hash('', hashRounds)
-  if (typeof password !== 'string') {
-    await bcrypt.compare('', await dummyHash)
-    return false
-  }
-  const matched = await bcrypt.compare(password, hash || (await dummyHash))
-  return matched && !!hash
 }
 
 // The properties of the models that are users, as the sources of each adapter
