@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs'
-import { hasMixin, mixin, isString } from '@ditojs/utils'
+import { hashRounds, verifyPassword } from '@ditojs/auth/internal'
+import { hasMixin, mixin } from '@ditojs/utils'
 import { AuthenticationError, ValidationError } from '@ditojs/app'
 import type * as objection from 'objection'
 import type { Knex } from 'knex'
@@ -190,21 +191,4 @@ function getCredentialModel(modelClass: ModelClass) {
   if (credentialModel) return credentialModel
   const fallback = adapter.getModel('Credential')
   return fallback && hasMixin(fallback, CredentialMixin) ? fallback : null
-}
-
-// The cost of the password hashes, also of the dummy one:
-const hashRounds = 10
-let dummyHash: string | null = null
-
-// Compare against a dummy hash for unknown users and users without a password,
-// e.g. invited ones, so that the time of the answer doesn't tell which
-// usernames exist. Passwords that aren't strings are just wrong:
-async function verifyPassword(password: unknown, hash?: string | null) {
-  dummyHash ??= await bcrypt.hash('', hashRounds)
-  return (
-    isString(password) &&
-    // `isString()` also accepts `String` objects, which bcrypt converts:
-    (await bcrypt.compare(password as string, hash || dummyHash)) &&
-    !!hash
-  )
 }

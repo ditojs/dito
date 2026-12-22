@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import { generateSignedCookie } from 'hono/cookie'
 import { createApi, type ControllerDefinition } from '@ditojs/server'
 import type { Credential, Credentials } from '../credentials.ts'
+import { verifyPassword } from '../passwords.ts'
 import {
   createSessions,
   type SessionStore,
@@ -163,9 +164,7 @@ export function createSource(
     getUsername: user => user.username,
     getHash: user => user.hash,
     getLastLogin: user => user.lastLogin,
-    verifyPassword: async ({ hash }, password) => (
-      hash !== null && bcrypt.compare(String(password), hash)
-    ),
+    verifyPassword: ({ hash }, password) => verifyPassword(password, hash),
     async setPassword(user, password) {
       user.hash = await hashPassword(password)
     },

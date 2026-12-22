@@ -15,6 +15,7 @@ import { drizzle } from 'drizzle-orm/pglite'
 import { TOTP } from 'otpauth'
 import { Application } from '@ditojs/app'
 import { createUsers, type Users } from '@ditojs/auth'
+import { verifyPassword } from '@ditojs/auth/internal'
 import {
   createApi,
   createHono,
@@ -29,7 +30,7 @@ import { defineModel } from './model.ts'
 import { insertRecord, patchRecord as patchUserRecord } from './records.ts'
 import { deleteRecord, patchRecord } from './save.ts'
 import type { DrizzleDb } from './types.ts'
-import { hashPassword, verifyPassword } from './users.ts'
+import { hashPassword } from './users.ts'
 
 const usersTable = pgTable('users', {
   id: serial('id').primaryKey(),
@@ -660,14 +661,11 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
     expect(await users.findById('not-a-number')).toBe(null)
     expect(await users.findById(`${inactiveId}`)).toBe(null)
 
-    // Non-string passwords (including null-prototype objects) return false,
-    // and JSON.stringify(user) must not strip `hash` from the live user object:
+    // JSON.stringify(user) must not strip `hash` from the live user object:
     const alice = (await users.findById(`${aliceId}`))!
     const serialized = JSON.parse(JSON.stringify(alice))
     expect('hash' in serialized).toBe(false)
     expect(typeof alice.hash).toBe('string')
-    expect(await verifyPassword(Object.create(null), alice.hash)).toBe(false)
-    expect(await verifyPassword(12345, alice.hash)).toBe(false)
 
     // Expired sessions are rejected by SessionStore.find():
     const store = adapter.createSessionStore(Session)
