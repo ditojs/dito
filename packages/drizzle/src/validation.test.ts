@@ -857,6 +857,7 @@ describe('Graphs of records', () => {
       Book,
       id,
       {
+        name: 'Updated',
         published: true,
         editions: [{ id: saved.editions[0].id, name: 'Second' }]
       },
