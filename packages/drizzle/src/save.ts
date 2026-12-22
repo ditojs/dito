@@ -628,11 +628,12 @@ async function applyLinkChange(ctx: SaveContext, change: PlannedLinkChange) {
     resolvedItems.set(targetKey, item.extras)
   }
 
-  const removedKeys = ctx.delta
-    ? deltaRemovedKeys
-    : stored
-        .filter(link => !resolvedItems.has(link[to]))
-        .map(link => link[to])
+  const removedKeys =
+    ctx.delta && relation.many
+      ? deltaRemovedKeys
+      : stored
+          .filter(link => !resolvedItems.has(link[to]))
+          .map(link => link[to])
 
   if (removedKeys.length > 0) {
     await tx

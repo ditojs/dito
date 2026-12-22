@@ -16,7 +16,7 @@ import {
 import { createValidationError } from '@ditojs/server'
 import type { DrizzleAdapter } from './adapter.ts'
 import { removedProp } from '@ditojs/server/internal'
-import type { DrizzleDb, Model, Row } from './types.ts'
+import type { DrizzleDb, Model, ModelRelation, Row } from './types.ts'
 import { createPasswordSchema, getUserSettings } from './users.ts'
 
 type TrustedAssets = boolean | 'all'
@@ -396,68 +396,40 @@ async function validateNode(
           })
         }
       } else if (relation.through) {
-        if (!Array.isArray(val)) {
-          issues.push({
-            message: 'must be a list',
-            code: 'invalid_type',
-            path: [...path, name]
-          })
-        } else {
-          const { extras } = relation.through
-          const out: Row[] = []
-          for (let i = 0; i < val.length; i++) {
-            const item = val[i]
-            if (!item || typeof item !== 'object') {
-              issues.push({
-                message: 'must be a reference object',
-                code: 'invalid_type',
-                path: [...path, name, i]
-              })
-              continue
-            }
-            if (item[removedProp] || typeof item['#ref'] === 'string') {
-              out.push(item)
-              continue
-            }
-            if (options.insertRelated) {
-              const targetData = Object.fromEntries(
-                Object.entries(item).filter(([key]) => !extras.includes(key))
+        if (relation.many) {
+          if (!Array.isArray(val)) {
+            issues.push({
+              message: 'must be a list',
+              code: 'invalid_type',
+              path: [...path, name]
+            })
+          } else {
+            const out: Row[] = []
+            for (let i = 0; i < val.length; i++) {
+              const validatedItem = await validateThroughItem(
+                adapter,
+                relation,
+                val[i],
+                options,
+                [...path, name, i],
+                issues
               )
-              if (!isBareReference(targetData, relation.to)) {
-                const validatedTarget = await validateNode(
-                  adapter,
-                  relation.model,
-                  targetData,
-                  { ...options, patch: false },
-                  [...path, name, i],
-                  issues
-                )
-                const extraValues = Object.fromEntries(
-                  extras.filter(key => key in item).map(key => [key, item[key]])
-                )
-                out.push({ ...validatedTarget, ...extraValues })
-                continue
-              }
+              if (validatedItem) out.push(validatedItem)
             }
-            if (item[relation.to] == null) {
-              issues.push({
-                message: 'must be a reference object',
-                code: 'invalid_type',
-                path: [...path, name, i]
-              })
-              continue
-            }
-            const parsedKey = await validateReferenceKey(
-              adapter,
-              relation.model,
-              relation.to,
-              item[relation.to],
-              [...path, name, i],
-              issues
-            )
-            out.push({ ...item, [relation.to]: parsedKey })
+            parsed[name] = out
           }
-          parsed[name] = out
+        } else if (val === null) {
+          parsed[name] = null
+        } else {
+          const validatedItem = await validateThroughItem(
+            adapter,
+            relation,
+            val,
+            options,
+            [...path, name],
+            issues
+          )
+          if (validatedItem) parsed[name] = validatedItem
         }
       }
     }
@@ -520,6 +492,67 @@ function convertAssetFiles(
     assetFiles.push({ path, file, storage })
   }
   return { columnInput: converted, assetFiles }
+}
+
+async function validateThroughItem(
+  adapter: DrizzleAdapter,
+  relation: ModelRelation,
+  item: unknown,
+  options: ValidateOptions,
+  itemPath: PropertyKey[],
+  issues: Issue[]
+): Promise<Row | null> {
+  if (!isPlainObject(item)) {
+    issues.push({
+      message: 'must be a reference object',
+      code: 'invalid_type',
+      path: itemPath
+    })
+    return null
+  }
+  if (
+    (relation.many && item[removedProp]) ||
+    typeof item['#ref'] === 'string'
+  ) {
+    return item
+  }
+  const { extras } = relation.through!
+  if (options.insertRelated) {
+    const targetData = Object.fromEntries(
+      Object.entries(item).filter(([key]) => !extras.includes(key))
+    )
+    if (!isBareReference(targetData, relation.to)) {
+      const validatedTarget = await validateNode(
+        adapter,
+        relation.model,
+        targetData,
+        { ...options, patch: false },
+        itemPath,
+        issues
+      )
+      const extraValues = Object.fromEntries(
+        extras.filter(key => key in item).map(key => [key, item[key]])
+      )
+      return { ...validatedTarget, ...extraValues }
+    }
+  }
+  if (item[relation.to] == null) {
+    issues.push({
+      message: 'must be a reference object',
+      code: 'invalid_type',
+      path: itemPath
+    })
+    return null
+  }
+  const parsedKey = await validateReferenceKey(
+    adapter,
+    relation.model,
+    relation.to,
+    item[relation.to],
+    itemPath,
+    issues
+  )
+  return { ...item, [relation.to]: parsedKey }
 }
 
 async function validateReferenceKey(

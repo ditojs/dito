@@ -511,10 +511,15 @@ async function planLinks(
   parentNode: GraphNode,
   relation: ModelRelation,
   stored: Row[],
-  incoming: Row[]
+  incoming: Row[] | Row | null
 ) {
   const { extras } = relation.through!
-  const activeItems = incoming.filter(item => !item[removedProp])
+  const list = relation.many
+    ? (incoming as Row[])
+    : incoming
+      ? [incoming as Row]
+      : []
+  const activeItems = list.filter(item => !item[removedProp])
   const items: PlannedLinkItem[] = []
 
   for (const item of activeItems) {
@@ -544,9 +549,10 @@ async function planLinks(
     }
   }
 
-  const deltaRemovedKeys = ctx.delta
-    ? incoming.filter(item => item[removedProp]).map(item => item[relation.to])
-    : []
+  const deltaRemovedKeys =
+    ctx.delta && relation.many
+      ? list.filter(item => item[removedProp]).map(item => item[relation.to])
+      : []
 
   state.linkChanges.push({
     parentNode,
