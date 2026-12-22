@@ -14,7 +14,12 @@ The server consists of five packages:
 | `@ditojs/auth`      | Users who log in, and their sessions.                                                                                                                    |
 | `@ditojs/schema`    | The keywords of the schemas of model properties, and their conversion to Zod schemas, which `@ditojs/objection` uses.                                    |
 
-They build on these libraries:
+[`@ditojs/drizzle`](../../../packages/drizzle/README.md) takes the place of
+`@ditojs/objection` in apps on [Drizzle ORM](https://orm.drizzle.team). It's
+the future of Dito.js and in active development. This guide describes
+`@ditojs/objection`.
+
+The five packages build on these libraries:
 
 - [Hono](https://hono.dev/) handles HTTP. `createHono()` returns a Hono app,
   so any Hono middleware works with it.
