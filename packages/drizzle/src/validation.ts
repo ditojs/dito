@@ -3,9 +3,14 @@ import { z } from 'zod'
 import { convertSchema, getIssueMessage } from '@ditojs/schema'
 import {
   clone,
+  equals,
   getValueAtDataPath,
+  isArray,
+  isDate,
   isPlainObject,
-  mapValues
+  mapValues,
+  parseDataPath,
+  pickBy
 } from '@ditojs/utils'
 import { AssetFile, type Storage } from '@ditojs/app'
 import {
@@ -27,6 +32,7 @@ interface ValidateOptions {
   validateGraph?: boolean
   insertRelated?: boolean
   trustedAssets?: TrustedAssets
+  stored?: Row
 }
 
 interface Issue {
@@ -162,7 +168,16 @@ export async function validateGraphData(
 ): Promise<Row> {
   const issues: Issue[] = []
   const validated = await databases.run(database, () =>
-    validateNode(adapter, model, data, options, [], issues)
+    validateNode(
+      adapter,
+      model,
+      data,
+      options,
+      [],
+      issues,
+      undefined,
+      options.stored
+    )
   )
   if (issues.length > 0) {
     throw createValidationError(issues, {
@@ -181,7 +196,8 @@ async function validateNode(
   path: PropertyKey[],
   issues: Issue[],
   // The key of owned records that refers to their owner:
-  ownerKey?: string
+  ownerKey?: string,
+  stored?: Row
 ): Promise<Row> {
   // Add the issues of a Zod error, at their path within the node. Those of
   // models in properties keep their codes in `params`:
@@ -213,60 +229,82 @@ async function validateNode(
       columnData[key] = value
     }
   }
-  const { columnInput, assetFiles } = convertAssetFiles(
-    adapter,
-    model,
-    columnData,
-    options.trustedAssets ?? false
-  )
 
-  // Inserts don't need the keys that the save fills in: the one of the owner,
-  // and in graphs those of the records that the data relates.
-  const filledKeys = options.patch
-    ? []
-    : [
-        ...(ownerKey ? [ownerKey] : []),
-        ...(options.graph ? Object.values(model.relations) : [])
-          .filter(
-            ({ name, hasForeignKey }) => (
-              hasForeignKey && isPlainObject(data[name])
+  // In graph patches, compare against the stored row before validation fills
+  // defaults: skip unchanged rows, and keep only changed columns on changed
+  // rows so defaults never write into untouched columns.
+  const changedKeys =
+    options.graph && options.patch && stored
+      ? new Set(Object.keys(getChanges(model, stored, columnData)))
+      : null
+
+  let parsed: Row = {}
+  let parsedColumns: Row = {}
+  let record: z.ZodType | null = null
+  if (!changedKeys || changedKeys.size > 0) {
+    const { columnInput, assetFiles } = convertAssetFiles(
+      adapter,
+      model,
+      columnData,
+      options.trustedAssets ?? false
+    )
+
+    // Inserts don't need the keys that the save fills in: the one of the owner,
+    // and in graphs those of the records that the data relates.
+    const filledKeys = options.patch
+      ? []
+      : [
+          ...(ownerKey ? [ownerKey] : []),
+          ...(options.graph ? Object.values(model.relations) : [])
+            .filter(
+              ({ name, hasForeignKey }) => (
+                hasForeignKey && isPlainObject(data[name])
+              )
             )
-          )
-          .map(relation => relation.from)
-      ]
-  const { columns, record } = getValidators(
-    adapter,
-    model,
-    options,
-    filledKeys
-  )
-  const result = await columns.safeParseAsync(columnInput, {
-    error: getIssueMessage
-  })
-  const parsed: Row = result.success
-    ? { ...(result.data as Row) }
-    : { ...columnInput }
-  if (!result.success) {
-    addIssues(result.error)
-  }
-  if (assetFiles) {
-    // Zod object schemas return plain objects, stripping the `AssetFile`
-    // prototype and its hidden `data` buffer; restore the `AssetFile`
-    // instance with the parsed fields:
-    for (const { path: assetPath, file, storage } of assetFiles) {
-      const parsedFile = getValueAtDataPath(parsed, assetPath)
-      if (parsedFile && typeof parsedFile === 'object' && parsedFile !== file) {
-        AssetFile.convert(parsedFile, storage)
-        if (isUnverifiedImport(file)) {
-          setUnverifiedImport(parsedFile)
-        }
-        if (file.data) {
-          parsedFile.data = file.data
+            .map(relation => relation.from)
+        ]
+    const validators = getValidators(adapter, model, options, filledKeys)
+    record = validators.record
+    const result = await validators.columns.safeParseAsync(columnInput, {
+      error: getIssueMessage
+    })
+    const validatedColumns: Row = result.success
+      ? { ...(result.data as Row) }
+      : { ...columnInput }
+    if (!result.success) {
+      addIssues(result.error)
+    }
+    if (assetFiles) {
+      // Zod object schemas return plain objects, stripping the `AssetFile`
+      // prototype and its hidden `data` buffer; restore the `AssetFile`
+      // instance with the parsed fields:
+      for (const { path: assetPath, file, storage } of assetFiles) {
+        const parsedFile = getValueAtDataPath(validatedColumns, assetPath)
+        if (
+          parsedFile &&
+          typeof parsedFile === 'object' &&
+          parsedFile !== file
+        ) {
+          AssetFile.convert(parsedFile, storage)
+          if (isUnverifiedImport(file)) {
+            setUnverifiedImport(parsedFile)
+          }
+          if (file.data) {
+            parsedFile.data = file.data
+          }
         }
       }
     }
+    parsedColumns = { ...validatedColumns }
+    parsed = changedKeys
+      ? pickBy(
+          validatedColumns,
+          (_value, key) => changedKeys.has(key) || key === model.idColumn
+        )
+      : { ...validatedColumns }
+  } else if (model.idColumn in columnData) {
+    parsed[model.idColumn] = columnData[model.idColumn]
   }
-  const parsedColumns: Row = { ...parsed }
   if ('#id' in data) parsed['#id'] = data['#id']
   if ('#ref' in data) parsed['#ref'] = data['#ref']
 
@@ -285,6 +323,14 @@ async function validateNode(
           continue
         }
         const childModel = relation.model
+        const storedChildren = isArray(stored?.[name])
+          ? new Map(
+              (stored[name] as Row[]).map(row => [
+                row[childModel.idColumn],
+                row
+              ])
+            )
+          : null
         const out: Row[] = []
         for (let i = 0; i < val.length; i++) {
           const item = val[i]
@@ -327,7 +373,8 @@ async function validateNode(
               { ...options, patch: isChildPatch },
               [...path, name, i],
               issues,
-              relation.to
+              relation.to,
+              storedChildren?.get(item[childModel.idColumn])
             )
           )
         }
@@ -347,6 +394,11 @@ async function validateNode(
             !options.insertRelated &&
             val[childModel.idColumn] != null
           )
+          const existingChild = stored?.[name]
+          const storedChild =
+            existingChild?.[childModel.idColumn] === val[childModel.idColumn]
+              ? existingChild
+              : undefined
           parsed[name] = await validateNode(
             adapter,
             childModel,
@@ -354,7 +406,8 @@ async function validateNode(
             { ...options, patch: isChildPatch },
             [...path, name],
             issues,
-            relation.hasForeignKey ? undefined : relation.to
+            relation.hasForeignKey ? undefined : relation.to,
+            storedChild
           )
         }
       } else if (!relation.owned && relation.hasForeignKey) {
@@ -589,4 +642,57 @@ async function validateReferenceKey(
 function isBareReference(value: Row, key: string) {
   const keys = Object.keys(value)
   return keys.length === 1 && keys[0] === key && value[key] != null
+}
+
+function getColumnAssetPaths(model: Model, key: string): string[] {
+  return Object.keys(model.assets).filter(
+    dataPath => parseDataPath(dataPath)[0] === key
+  )
+}
+
+function stripAssetMeta(key: string, value: unknown, dataPaths: string[]) {
+  const wrapper = { [key]: clone(value) }
+  for (const { file } of getAssetFiles(wrapper, dataPaths)) {
+    delete file.url
+    delete file.signature
+  }
+  return wrapper[key]
+}
+
+// The values that differ from those of the stored row. Timestamp strings equal
+// stored `Date`s (date-only strings stay distinct, as they parse as local
+// midnight elsewhere), and asset files equal when everything but `url` and
+// `signature` matches:
+export function getChanges(model: Model, stored: Row, values: Row): Row {
+  return Object.fromEntries(
+    Object.entries(values).filter(([key, value]) => {
+      if (value === undefined) return false
+      const current = stored[key]
+      if (equals(value, current)) return false
+      if (
+        isDate(current) &&
+        typeof value === 'string' &&
+        value.includes('T') &&
+        Date.parse(value) === current.getTime()
+      ) {
+        return false
+      }
+      const assetPaths = getColumnAssetPaths(model, key)
+      if (assetPaths.length > 0) {
+        const hasInlineData = getAssetFiles({ [key]: value }, assetPaths).some(
+          ({ file }) => file instanceof AssetFile && file.data != null
+        )
+        if (
+          !hasInlineData &&
+          equals(
+            stripAssetMeta(key, value, assetPaths),
+            stripAssetMeta(key, current, assetPaths)
+          )
+        ) {
+          return false
+        }
+      }
+      return true
+    })
+  )
 }

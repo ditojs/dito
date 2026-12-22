@@ -2,10 +2,17 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
-import { integer, pgTable, serial, text } from 'drizzle-orm/pg-core'
+import {
+  integer,
+  jsonb,
+  pgTable,
+  serial,
+  text,
+  timestamp
+} from 'drizzle-orm/pg-core'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
-import { Application } from '@ditojs/app'
+import { Application, AssetFile } from '@ditojs/app'
 import { createApi, createHono } from '@ditojs/server'
 import { createDrizzleAdapter, type DrizzleAdapter } from './adapter.ts'
 import { defineModelController } from './controller.ts'
@@ -460,6 +467,389 @@ describe('Drizzle graph saves of cycles', () => {
       [volume.id]
     )
     expect(rows[0]).toEqual({ name: 'Foundation', secret: null })
+  })
+})
+
+describe('unchanged graph patches', () => {
+  const articlesTable = pgTable('articles', {
+    id: serial('id').primaryKey(),
+    title: text('title').notNull(),
+    slug: text('slug'),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    settings: jsonb('settings').$type<Record<string, any>>().notNull(),
+    cover: jsonb('cover'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+  })
+
+  const chaptersTable = pgTable('chapters', {
+    id: serial('id').primaryKey(),
+    articleId: integer('article_id')
+      .notNull()
+      .references(() => articlesTable.id, { onDelete: 'cascade' }),
+    heading: text('heading').notNull(),
+    meta: jsonb('meta').$type<Record<string, any>>().notNull()
+  })
+
+  const articleSchema = { articlesTable, chaptersTable }
+  const hookEvents: string[] = []
+  const queries: string[] = []
+
+  const Chapter = defineModel({
+    schema: articleSchema,
+    table: 'chaptersTable',
+    properties: {
+      heading: { type: 'string', required: true, minLength: 3 },
+      meta: {
+        type: 'object',
+        properties: {
+          visible: { type: 'boolean', default: true }
+        }
+      }
+    },
+    hooks: {
+      'before:update'({ items }) {
+        hookEvents.push(`chapter:before:update:${items[0].id}`)
+      }
+    }
+  })
+
+  const Article = defineModel({
+    schema: articleSchema,
+    table: 'articlesTable',
+    timestamps: true,
+    assets: {
+      cover: { storage: 'media' }
+    },
+    relations: r => ({
+      chapters: r.many.chaptersTable({
+        from: r.articlesTable.id,
+        to: r.chaptersTable.articleId
+      })
+    }),
+    ownedRelations: ['chapters'],
+    properties: {
+      title: { type: 'string', required: true },
+      slug: { type: 'string', nullable: true },
+      publishedAt: { type: 'timestamp', nullable: true },
+      updatedAt: { version: true },
+      settings: {
+        type: 'object',
+        properties: {
+          scale: { type: 'number', default: 1 },
+          labels: { type: 'array', default: [], items: { type: 'string' } }
+        }
+      },
+      cover: { type: 'asset', nullable: true }
+    },
+    hooks: {
+      'before:update'({ items }) {
+        hookEvents.push(`article:before:update:${items[0].id}`)
+        if ('title' in items[0]) {
+          items[0].slug = String(items[0].title).toLowerCase()
+        }
+      },
+      'after:update'({ items }) {
+        hookEvents.push(`article:after:update:${items[0].id}`)
+      }
+    }
+  })
+
+  let client: PGlite
+  let storageDir: string
+  let app: Application
+  let hono: ReturnType<typeof createHono>
+
+  const send = async (
+    method: string,
+    urlPath: string,
+    body?: unknown,
+    headers: Record<string, string> = {}
+  ) => {
+    const response = await hono.fetch(
+      new Request(`http://localhost/api/${urlPath}`, {
+        method,
+        headers: {
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...headers
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+      })
+    )
+    const text = await response.text()
+    return {
+      status: response.status,
+      headers: response.headers,
+      body: text ? JSON.parse(text) : undefined
+    }
+  }
+
+  beforeAll(async () => {
+    storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-graph-unch-'))
+    client = await PGlite.create()
+    await client.exec(`
+      CREATE TABLE articles (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL,
+        slug TEXT,
+        published_at TIMESTAMPTZ,
+        settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+        cover JSONB,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE TABLE chapters (
+        id SERIAL PRIMARY KEY,
+        article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+        heading TEXT NOT NULL,
+        meta JSONB NOT NULL DEFAULT '{}'::jsonb
+      );
+    `)
+    const adapter = createDrizzleAdapter({
+      models: { Article, Chapter },
+      database: relations =>
+        drizzle({
+          client,
+          relations,
+          logger: { logQuery: query => queries.push(query) }
+        })
+    })
+    app = new Application({
+      config: {
+        log: false,
+        app: { keys: ['unchanged-graph-test-key'] },
+        storages: {
+          media: {
+            type: 'disk',
+            path: storageDir,
+            public: true,
+            url: 'http://localhost/media/'
+          }
+        }
+      },
+      adapters: { main: adapter }
+    })
+    await app.setup()
+    hono = createHono({ csrf: false })
+    hono.route(
+      '/api',
+      createApi({
+        controllers: [
+          defineModelController({
+            path: 'articles',
+            model: Article,
+            authorize: true,
+            graph: true,
+            find: {
+              with: {
+                chapters: { orderBy: { id: 'asc' } }
+              }
+            },
+            actions: { 'get :id': true, 'patch :id': true }
+          })
+        ]
+      })
+    )
+  })
+
+  beforeEach(async () => {
+    hookEvents.length = 0
+    queries.length = 0
+    await client.exec('TRUNCATE chapters, articles RESTART IDENTITY CASCADE')
+  })
+
+  afterAll(async () => {
+    await client.close()
+    await fs.rm(storageDir, { recursive: true, force: true })
+  })
+
+  async function seedArticle({
+    chapters = [{ heading: 'Intro', meta: {} }]
+  }: {
+    chapters?: { heading: string; meta: Record<string, any> }[]
+  } = {}) {
+    const storage = app.getStorage('media')!
+    const storedFile = await storage.addFile(
+      AssetFile.create({
+        name: 'cover.png',
+        type: 'image/png',
+        data: Buffer.from('png')
+      }),
+      Buffer.from('png')
+    )
+    const { url: _url, signature: _sig, ...dbFile } = storedFile
+    const oldTs = '2025-01-15T10:00:00.000Z'
+    const { rows } = await client.query<{ id: number }>(
+      `INSERT INTO articles
+         (title, slug, published_at, settings, cover, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id`,
+      [
+        'Alpha',
+        'alpha',
+        oldTs,
+        JSON.stringify({}),
+        JSON.stringify(dbFile),
+        oldTs,
+        oldTs
+      ]
+    )
+    const articleId = rows[0].id
+    for (const ch of chapters) {
+      await client.query(
+        `INSERT INTO chapters (article_id, heading, meta) VALUES ($1, $2, $3)`,
+        [articleId, ch.heading, JSON.stringify(ch.meta)]
+      )
+    }
+    return { articleId, oldTs, dbFile }
+  }
+
+  it('skips validation, hooks, and updates for unchanged nested defaults, dates, and files', async () => {
+    const { articleId, oldTs } = await seedArticle()
+    const loaded = await send('GET', `articles/${articleId}`)
+    expect(loaded.status).toBe(200)
+
+    queries.length = 0
+    hookEvents.length = 0
+    const res = await send('PATCH', `articles/${articleId}`, loaded.body)
+    expect(res.status).toBe(200)
+    expect(hookEvents).toEqual([])
+    expect(queries.filter(q => /^\s*update\b/i.test(q))).toEqual([])
+
+    const { rows } = await client.query<{
+      settings: Record<string, any>
+      updated_at: Date
+    }>('SELECT settings, updated_at FROM articles WHERE id = $1', [articleId])
+    expect(rows[0].settings).toEqual({})
+    expect(rows[0].updated_at.toISOString()).toBe(oldTs)
+  })
+
+  it('writes only the changed column plus hook-set columns and nextVersion without filling untouched defaults', async () => {
+    const { articleId } = await seedArticle()
+    const loaded = await send('GET', `articles/${articleId}`)
+    const version = loaded.headers.get('Dito-Record-Version')!
+
+    const res = await send(
+      'PATCH',
+      `articles/${articleId}`,
+      { ...loaded.body, title: 'Beta' },
+      { 'Dito-Record-Version': version }
+    )
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Dito-Record-Version')).not.toBe(version)
+
+    const { rows } = await client.query<{
+      title: string
+      slug: string
+      settings: Record<string, any>
+    }>('SELECT title, slug, settings FROM articles WHERE id = $1', [articleId])
+    expect(rows[0]).toEqual({ title: 'Beta', slug: 'beta', settings: {} })
+  })
+
+  it('lets an unchanged invalid child pass while rejecting a changed invalid child and deleting removed ones', async () => {
+    // 'x' violates `minLength: 3` on Chapter.heading:
+    const { articleId } = await seedArticle({
+      chapters: [
+        { heading: 'x', meta: {} },
+        { heading: 'Keep', meta: {} },
+        { heading: 'Remove', meta: {} }
+      ]
+    })
+    const loaded = await send('GET', `articles/${articleId}`)
+    const [invalidChild, keepChild] = loaded.body.chapters
+
+    // Unchanged invalid child does not block parent edit, child edit or delete:
+    const ok = await send('PATCH', `articles/${articleId}`, {
+      ...loaded.body,
+      title: 'Updated',
+      chapters: [invalidChild, { ...keepChild, heading: 'Kept' }]
+    })
+    expect(ok.status).toBe(200)
+    const { rows: afterOk } = await client.query<{ heading: string }>(
+      'SELECT heading FROM chapters WHERE article_id = $1 ORDER BY id',
+      [articleId]
+    )
+    expect(afterOk.map(r => r.heading)).toEqual(['x', 'Kept'])
+
+    // Changing the invalid child to another invalid value fails validation:
+    const bad = await send('PATCH', `articles/${articleId}`, {
+      ...ok.body,
+      chapters: [{ ...invalidChild, heading: 'y' }, ok.body.chapters[1]]
+    })
+    expect(bad.status).toBe(400)
+  })
+
+  it('writes only the version and runs root hooks on unchanged saves with Dito-Record-Version', async () => {
+    const { articleId, oldTs } = await seedArticle()
+    const loaded = await send('GET', `articles/${articleId}`)
+    const version = loaded.headers.get('Dito-Record-Version')!
+
+    queries.length = 0
+    hookEvents.length = 0
+    const res = await send('PATCH', `articles/${articleId}`, loaded.body, {
+      'Dito-Record-Version': version
+    })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Dito-Record-Version')).not.toBe(version)
+    expect(hookEvents).toEqual([
+      `article:before:update:${articleId}`,
+      `article:after:update:${articleId}`
+    ])
+    const updates = queries.filter(q => /^\s*update\b/i.test(q))
+    expect(updates).toHaveLength(1)
+    expect(updates[0]).toContain('"articles"')
+
+    const { rows: articleRows } = await client.query<{
+      settings: Record<string, any>
+      updated_at: Date
+    }>('SELECT settings, updated_at FROM articles WHERE id = $1', [articleId])
+    expect(articleRows[0].settings).toEqual({})
+    expect(articleRows[0].updated_at.toISOString()).not.toBe(oldTs)
+
+    const { rows: chapterRows } = await client.query<{
+      meta: Record<string, any>
+    }>('SELECT meta FROM chapters WHERE article_id = $1', [articleId])
+    expect(chapterRows[0].meta).toEqual({})
+  })
+
+  it('does not treat a date-only string as equal to a UTC midnight timestamp', async () => {
+    const { articleId } = await seedArticle()
+    await client.query(
+      'UPDATE articles SET published_at = $1 WHERE id = $2',
+      ['2025-01-15T00:00:00.000Z', articleId]
+    )
+    const loaded = await send('GET', `articles/${articleId}`)
+
+    hookEvents.length = 0
+    const res = await send('PATCH', `articles/${articleId}`, {
+      ...loaded.body,
+      publishedAt: '2025-01-15'
+    })
+    expect(res.status).toBe(200)
+    expect(hookEvents).toEqual([
+      `article:before:update:${articleId}`,
+      `article:after:update:${articleId}`
+    ])
+  })
+
+  it('still refuses forged or unsigned files that differ from the stored file', async () => {
+    const { articleId, dbFile } = await seedArticle()
+    const loaded = await send('GET', `articles/${articleId}`)
+
+    for (const forged of [
+      { ...dbFile, key: 'zz-other-key.png' },
+      { ...dbFile, name: 'tampered.png' }
+    ]) {
+      const res = await send('PATCH', `articles/${articleId}`, {
+        ...loaded.body,
+        cover: forged
+      })
+      expect(res.status).toBe(400)
+    }
   })
 })
 

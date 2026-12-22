@@ -27,7 +27,7 @@ import { scheduleGraphWrites } from './graphSchedule.ts'
 import { createNotFoundError } from './model.ts'
 import { buildWhere } from './shapes.ts'
 import { deleteCredentials, getUserSettings, hashPassword } from './users.ts'
-import { validateGraphData } from './validation.ts'
+import { getChanges, validateGraphData } from './validation.ts'
 import {
   createVersionConflictError,
   getChangedVersion,
@@ -291,7 +291,8 @@ export async function patchRecord(
     const validated = await validateGraphData(adapter, tx, model, input, {
       patch: true,
       graph,
-      trustedAssets: !fromClient
+      trustedAssets: !fromClient,
+      ...(graph && { stored })
     })
     if (nextVersion) Object.assign(validated, nextVersion)
 
@@ -532,7 +533,7 @@ async function writeUpdate(
   const { tx, adapter } = ctx
   await applyPassword(adapter, model, values, input)
   // Graphs only save the rows whose values change, as Objection's `OnlyNeeded`:
-  if (ctx.graph && isEmpty(getChanges(stored, values))) {
+  if (ctx.graph && isEmpty(getChanges(model, stored, values))) {
     return stored
   }
   const id = stored[model.idColumn]
@@ -551,7 +552,7 @@ async function writeUpdate(
   })
   const { [model.idColumn]: _id, ...afterHook } = hookItem
   await importForeignAssets(ctx, model, afterHook)
-  const changes = getChanges(stored, afterHook)
+  const changes = getChanges(model, stored, afterHook)
   let row: Row
   if (Object.keys(changes).length > 0) {
     collectRowAssetDiff(ctx, model, stored, changes)
@@ -728,13 +729,6 @@ async function deleteRow(ctx: SaveContext, model: Model, stored: Row) {
       return adapter.app
     }
   })
-}
-
-// The values that differ from those of the stored row:
-function getChanges(stored: Row, values: Row) {
-  return Object.fromEntries(
-    Object.entries(values).filter(([key, value]) => !equals(value, stored[key]))
-  )
 }
 
 // Only the lists of deltas hold removed rows, which they mark with `true`:
