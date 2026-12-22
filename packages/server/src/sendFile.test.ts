@@ -22,6 +22,11 @@ describe('sendFile()', () => {
           inline: true
         })
       },
+      'get buffer': context => {
+        // As `readFile()` of storages types it, wider than `Buffer.from()`:
+        const buffer: Buffer = Buffer.from('a,b')
+        return sendFile(context, buffer, { filename: 'export.csv' })
+      },
       'get quotes': context =>
         sendFile(context, 'data', { filename: `Font's (Bold)*.otf` }),
       'get unknown': context =>
@@ -72,6 +77,11 @@ describe('sendFile()', () => {
     expect(response.headers.get('Content-Disposition')).toBe(
       `attachment; filename="export.csv"; filename*=UTF-8''export.csv`
     )
+  })
+
+  it('answers with the data of a buffer', async () => {
+    const response = await app.request('/api/files/buffer')
+    expect(await response.text()).toBe('a,b')
   })
 
   it('answers as an attachment without options', async () => {
