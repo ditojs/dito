@@ -7,10 +7,10 @@ version, see the upgrade guides in `docs/`.
 
 **Drizzle is the future of Dito.js.** The new `@ditojs/drizzle` runs models,
 controllers, uploads and users on [Drizzle ORM](https://orm.drizzle.team). It's
-in active development, and Lineto is moving to it as the first app.
-`@ditojs/objection` keeps working in 9.x, so apps can switch when they're
-ready. See the [README of `@ditojs/drizzle`](packages/drizzle/README.md) for
-how it works and how it differs from Objection.js:
+in active development. `@ditojs/objection` keeps working in 9.x, so apps can
+switch when they're ready. See the
+[README of `@ditojs/drizzle`](packages/drizzle/README.md) for how it works and
+how it differs from Objection.js:
 
 - Models are plain declarations on top of a typed Drizzle schema, instead of
   classes.
