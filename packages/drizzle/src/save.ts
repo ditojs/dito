@@ -10,9 +10,9 @@ import {
   isPlainObject
 } from '@ditojs/utils'
 import type { AssetFile, Storage } from '@ditojs/app'
+import { getAssetFiles } from '@ditojs/app/internal'
 import type { Session } from '@ditojs/auth'
 import type { DrizzleAdapter } from './adapter.ts'
-import { addForeignAssets, getAssetFiles } from './assets.ts'
 import { createControlPropError, removedProp } from './delta.ts'
 import {
   planGraph,
@@ -676,7 +676,7 @@ async function deleteRow(ctx: SaveContext, model: Model, stored: Row) {
   })
 
   // Record assets removed by this deletion.
-  for (const { file } of getAssetFiles(model, stored)) {
+  for (const { file } of getAssetFiles(stored, Object.keys(model.assets))) {
     ctx.removedAssetKeys.push(file.key)
   }
 
@@ -784,16 +784,16 @@ async function importForeignAssets(
   values: Row
 ) {
   const { adapter, tx } = ctx
-  if (!adapter.assets || Object.keys(model.assets).length === 0) return
-  const entries = getAssetFiles(model, values)
+  const dataPaths = Object.keys(model.assets)
+  if (!adapter.assets || dataPaths.length === 0) return
+  const entries = getAssetFiles(values, dataPaths)
   if (entries.length === 0) return
   for (const [dataPath, group] of Object.entries(
     groupBy(entries, 'dataPath')
   )) {
     const config = model.assets[dataPath]
     const storage = adapter.app.getStorage(config.storage)!
-    await addForeignAssets(
-      adapter,
+    await adapter.addForeignAssets(
       storage,
       group.map(entry => entry.file),
       tx,
@@ -854,14 +854,15 @@ function collectRowAssetDiff(
   stored: Row | undefined,
   incoming: Row
 ) {
-  if (Object.keys(model.assets).length === 0) return
+  const dataPaths = Object.keys(model.assets)
+  if (dataPaths.length === 0) return
 
   const remaining = stored
-    ? getAssetFiles(model, stored).map(({ file }) => file.key)
+    ? getAssetFiles(stored, dataPaths).map(({ file }) => file.key)
     : []
   const nextFiles = getAssetFiles(
-    model,
-    stored ? { ...stored, ...incoming } : incoming
+    stored ? { ...stored, ...incoming } : incoming,
+    dataPaths
   ).map(({ file }) => file)
   for (const file of nextFiles) {
     const index = remaining.indexOf(file.key)

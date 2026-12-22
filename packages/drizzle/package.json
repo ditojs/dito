@@ -30,7 +30,6 @@
     "@ditojs/schema": "workspace:^",
     "@ditojs/utils": "workspace:^",
     "bcryptjs": "^3.0.3",
-    "multer": "^2.5.0",
     "picocolors": "^1.1.1"
   },
   "peerDependencies": {
@@ -46,7 +45,6 @@
     "@ditojs/auth": "workspace:^",
     "@ditojs/server": "workspace:^",
     "@electric-sql/pglite": "^0.6.3",
-    "@types/multer": "^2.3.0",
     "drizzle-kit": "1.0.0-rc.6",
     "drizzle-orm": "1.0.0-rc.6",
     "hono": "^5.0.3",

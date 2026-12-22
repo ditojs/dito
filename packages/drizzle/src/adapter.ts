@@ -1,31 +1,38 @@
 import type { z } from 'zod'
-import { eq, sql } from 'drizzle-orm'
+import {
+  and,
+  eq,
+  getColumns,
+  getTableName,
+  inArray,
+  lt,
+  lte,
+  ne,
+  or,
+  sql
+} from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
-import { getColumns, getTableName } from 'drizzle-orm'
 import { groupBy } from '@ditojs/utils'
 import { tryGetContext } from 'hono/context-storage'
-import { HttpError, type Adapter, type DitoEnv } from '@ditojs/server'
+import { HttpError, type ApiAdapter, type DitoEnv } from '@ditojs/server'
 import {
   AssetError,
-  type Application,
-  type AssetFile
+  type AssetFile,
+  type AssetFileObject,
+  type Storage
 } from '@ditojs/app'
+import { Adapter, type AssetOptions } from '@ditojs/app/internal'
 import type { UsersAdapter } from '@ditojs/auth'
 import {
-  createAssetMaintenance,
-  validateAssetOptions,
-  type AssetMaintenance,
-  type AssetOptions
+  getAssetConfig,
+  getAssetReferences,
+  type AssetReference
 } from './assets.ts'
-import {
-  createExpiredRecordsCleanup,
-  validateExpiryOption,
-  type ExpiredRecordsCleanup
-} from './expiry.ts'
 import { setupModels, type ModelsRelations } from './relations.ts'
 import { seedModel } from './seed.ts'
 import type {
   AnyModel,
+  AssetRow,
   AssetsStore,
   DrizzleDb,
   Shape
@@ -54,212 +61,300 @@ export interface DrizzleAdapterOptions<
   formats?: Record<string, z.ZodType>
 }
 
-export interface DrizzleAdapter<
-  TDb extends { transaction: DrizzleDb } = DrizzleDb
->
-  extends Adapter,
-    UsersAdapter<Shape | string>,
-    AssetMaintenance,
-    ExpiredRecordsCleanup {
-  app: Application
-  db: TDb
-  models: Record<string, AnyModel>
-  formats: Record<string, z.ZodType>
-  assets: AssetsStore | null
-  /** @internal */
-  attach(app: Application): void
-  /** @internal */
-  setup(): void
-  /** @internal */
-  start(): void
-  /** @internal */
-  stop(): Promise<void>
-  /** @internal */
-  getTableName(modelName: string): string
-  /** @internal */
-  getAssetKeys(): Promise<string[] | null>
-  /** @internal */
-  seedModel(modelName: string, data: unknown): Promise<unknown[]>
-  /** @internal */
-  getConsoleContext(): {
-    globals?: Record<string, unknown>
-    examples?: string[]
-  }
-  /** @internal */
-  getRequestDatabase(): DrizzleDb
-}
-
-// Creates a `@ditojs/server`-compatible `Adapter` backed by Drizzle (pg or
+// Creates a `@ditojs/server`-compatible `ApiAdapter` backed by Drizzle (pg or
 // PGlite).
 export function createDrizzleAdapter<
   TModels extends Record<string, AnyModel>,
   TDb extends { transaction: DrizzleDb }
->({
-  models,
-  database,
-  assets: assetsOptions,
-  deleteExpiredRecordsEvery = '1h',
-  formats = {}
-}: DrizzleAdapterOptions<TModels, TDb>): DrizzleAdapter<TDb> {
-  const { model: explicitAssetModel, ...assetConfig } = assetsOptions ?? {}
-  const assetOptions = validateAssetOptions(assetConfig)
-  const assetModel = explicitAssetModel ?? models.Asset ?? null
-  if (assetsOptions && !assetModel) {
-    throw new Error(
-      "No model 'Asset': add one, or set `assets.model` in " +
-      '`createDrizzleAdapter()`.'
-    )
-  }
-  const assetsTable = assetModel?.table
-  const expiryInterval = validateExpiryOption(deleteExpiredRecordsEvery)
-  const db = database(setupModels(models))
-  const databases = new WeakSet<object>([db])
-  const assets: AssetsStore | null = assetsTable
-    ? createAssetsStore(assetsTable)
-    : null
+>(options: DrizzleAdapterOptions<TModels, TDb>): DrizzleAdapter<TDb> {
+  return new DrizzleAdapter(options)
+}
+
+export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
+  extends Adapter<DrizzleDb, AssetRow, AssetReference>
+  implements ApiAdapter, UsersAdapter<Shape | string>
+{
+  #assetsTable?: PgTable
+  #assetColumns: Record<string, PgColumn> | null = null
+  #databases: WeakSet<object>
   // The models of the sessions of all users, whose expired ones are deleted:
-  const sessionModels = new Set<AnyModel>()
-  let app: Application | undefined
-  const { deleteExpiredRecords, start, stop } = createExpiredRecordsCleanup(
-    () => adapter,
-    {
-      sessionModels,
-      assetsTable,
-      interval: expiryInterval
-    }
-  )
+  #sessionModels = new Set<AnyModel>()
 
-  const adapter: DrizzleAdapter<TDb> = {
-    get app(): Application {
-      if (!app) {
-        throw new Error(
-          'Unable to use the adapter before it is passed to an Application.'
-        )
-      }
-      return app
-    },
-    db,
+  db: TDb
+  declare models: Record<string, AnyModel>
+  formats: Record<string, z.ZodType>
+  assets: AssetsStore | null
+
+  constructor({
     models,
-    formats,
-    assets,
-    ...createAssetMaintenance(() => adapter, {
-      assetsTable,
-      assetOptions
-    }),
-    deleteExpiredRecords,
+    database,
+    assets: assetsOptions,
+    deleteExpiredRecordsEvery = '1h',
+    formats = {}
+  }: DrizzleAdapterOptions<any, TDb>) {
+    const { model: explicitAssetModel, ...assetConfig } = assetsOptions ?? {}
+    super({ assets: assetConfig, deleteExpiredRecordsEvery })
+    const assetModel = explicitAssetModel ?? models.Asset ?? null
+    if (assetsOptions && !assetModel) {
+      throw new Error(
+        "No model 'Asset': add one, or set `assets.model` in " +
+        '`createDrizzleAdapter()`.'
+      )
+    }
+    this.#assetsTable = assetModel?.table
+    this.#assetColumns = this.#assetsTable
+      ? (getColumns(this.#assetsTable) as Record<string, PgColumn>)
+      : null
+    this.models = models
+    this.formats = formats
+    this.db = database(setupModels(models))
+    this.#databases = new WeakSet<object>([this.db])
+    this.assets = this.#assetsTable
+      ? createAssetsStore(this.#assetsTable)
+      : null
+    // Attach the adapter and compile rules so models work before `app.setup()`:
+    for (const model of Object.values(this.models)) {
+      model.adapter = this
+      getValidators(this, model, { patch: false, graph: false })
+    }
+  }
 
-    attach(application) {
-      if (app) {
-        throw new Error(
-          'Unable to attach an adapter to more than one Application.'
-        )
-      }
-      app = application
-    },
-
-    setup() {
-      const target = adapter.app
-      for (const model of Object.values(models)) {
-        for (const [path, { storage }] of Object.entries(model.assets)) {
-          if (!target.getStorage(storage)) {
-            throw new Error(
-              `Unknown storage of the assets '${path}' of the model ` +
-              `'${model.name}': '${storage}'.`
-            )
-          }
+  /** @internal */
+  setup() {
+    const { app } = this
+    for (const model of Object.values(this.models)) {
+      for (const [path, { storage }] of Object.entries(model.assets)) {
+        if (!app.getStorage(storage)) {
+          throw new Error(
+            `Unknown storage of the assets '${path}' of the model ` +
+            `'${model.name}': '${storage}'.`
+          )
         }
       }
-    },
+    }
+  }
 
-    start,
-    stop,
+  /** @internal */
+  getTableName(modelName: string) {
+    return Object.hasOwn(this.models, modelName)
+      ? getTableName(this.models[modelName].table)
+      : modelName
+  }
 
-    getTableName: modelName =>
-      Object.hasOwn(models, modelName)
-        ? getTableName(models[modelName].table)
-        : modelName,
+  /** @internal */
+  async getAssetKeys() {
+    if (!this.#assetsTable || !this.#assetColumns) return null
+    const rows: { key: string }[] = await (this.db as DrizzleDb)
+      .select({ key: this.#assetColumns.key })
+      .from(this.#assetsTable)
+    return rows.map(row => row.key)
+  }
 
-    async getAssetKeys() {
-      if (!assetsTable) return null
-      const keyCol = (getColumns(assetsTable) as Record<string, PgColumn>).key
-      const rows: { key: string }[] = await (db as DrizzleDb)
-        .select({ key: keyCol })
-        .from(assetsTable)
-      return rows.map(row => row.key)
-    },
+  /** @internal */
+  seedModel(modelName: string, data: unknown) {
+    return seedModel(this, modelName, data)
+  }
 
-    seedModel: (modelName, data) => seedModel(adapter, modelName, data),
-
-    getConsoleContext: () => ({
-      globals: { db },
+  /** @internal */
+  getConsoleContext() {
+    return {
+      globals: { db: this.db },
       examples: [
         ' db.select().from(User.table)',
         ' db.query.users.findMany()'
       ]
-    }),
-
-    getRequestDatabase() {
-      const current = tryGetContext<DitoEnv>()?.var.database
-      return current && databases.has(current) ? current : db
-    },
-
-    createSessionStore: model => {
-      const sessionModel = model ?? models.Session
-      if (!sessionModel) {
-        throw new Error(
-          "No model 'Session': add one, or set `session.model` in " +
-          '`createUsers()`.'
-        )
-      }
-      const store = createSessionStore(adapter, sessionModel)
-      sessionModels.add(sessionModel)
-      return store
-    },
-    createUserSource: (model, find, columns) =>
-      createUserSource(adapter, model, find, columns),
-    createCredentials: (model, credentialModel) =>
-      createCredentials(adapter, model, credentialModel),
-
-    connect: () => db,
-
-    transact: async (c, fn) => {
-      const previous = c.var.database
-      const active = previous && databases.has(previous) ? previous : db
-      try {
-        return await active.transaction(async (tx: DrizzleDb) => {
-          databases.add(tx)
-          c.set('database', tx)
-          return fn()
-        })
-      } finally {
-        c.set('database', previous)
-      }
-    },
-
-    // The server answers all other errors, such as the `ResponseError`s of
-    // `@ditojs/app`, by their status:
-    toHttpError: ({ error }) => {
-      if (!error) return undefined
-      // Drizzle wraps the errors of the driver, which hold their code:
-      const { code, message } = ((error as any)?.cause ?? error) as {
-        code?: string
-        message?: string
-      }
-      const [status, type] =
-        code && Object.hasOwn(databaseErrors, code) ? databaseErrors[code] : []
-      // Postgres' message, as Objection sends it, names the constraint but
-      // not the stored values of the conflict, unlike its `detail`:
-      return status
-        ? new HttpError(status, { type, message, cause: error })
-        : undefined
     }
   }
-  // Attach the adapter and compile rules so models work before `app.setup()`:
-  for (const model of Object.values(models)) {
-    model.adapter = adapter
-    getValidators(adapter, model, { patch: false, graph: false })
+
+  /** @internal */
+  getRequestDatabase(): DrizzleDb {
+    const current = tryGetContext<DitoEnv>()?.var.database
+    return current && this.#databases.has(current) ? current : this.db
   }
-  return adapter
+
+  getAssetConfig(options?: Parameters<typeof getAssetConfig>[1]) {
+    return getAssetConfig(this, options)
+  }
+
+  getAssetReferences(options?: Parameters<typeof getAssetReferences>[1]) {
+    return getAssetReferences(this, options)
+  }
+
+  // @override
+  override async createAssets(
+    storage: Storage,
+    files: (AssetFile | AssetFileObject)[],
+    count = 0,
+    transaction: DrizzleDb | null = null
+  ) {
+    if (this.assets) {
+      await this.assets.createAssets(
+        transaction ?? this.db,
+        storage.name,
+        files,
+        count
+      )
+    }
+  }
+
+  // @override
+  protected override _hasAssets() {
+    return !!this.assets
+  }
+
+  // @override
+  protected override _findAssetByKey(
+    transaction: DrizzleDb | null,
+    key: string
+  ) {
+    return this.assets!.findByKey(transaction ?? this.db, key)
+  }
+
+  // @override
+  protected override _listAssets(
+    transaction: DrizzleDb,
+    { forUpdate }: { forUpdate: boolean }
+  ): Promise<AssetRow[]> {
+    const query = transaction.select().from(this.#assetsTable!)
+    return forUpdate ? query.for('update') : query
+  }
+
+  // @override
+  protected override async _updateAssetCount(
+    transaction: DrizzleDb,
+    asset: AssetRow,
+    count: number
+  ) {
+    await transaction
+      .update(this.#assetsTable!)
+      .set({ count, updatedAt: new Date() })
+      .where(eq(this.#assetColumns!.key, asset.key))
+  }
+
+  // @override
+  protected override _findUnusedAssets(
+    transaction: DrizzleDb,
+    {
+      unusedBefore,
+      unsavedBefore
+    }: { unusedBefore: Date | null; unsavedBefore: Date | null }
+  ): Promise<AssetRow[]> {
+    const columns = this.#assetColumns!
+    const ageCondition = or(
+      // Assets that lost their last reference:
+      unusedBefore
+        ? and(
+            ne(columns.updatedAt, columns.createdAt),
+            lte(columns.updatedAt, unusedBefore)
+          )
+        : undefined,
+      // Assets that were uploaded but never saved, protected from being
+      // deleted right away when `deleteUnusedAfter` is 0:
+      unsavedBefore
+        ? and(
+            eq(columns.updatedAt, columns.createdAt),
+            lte(columns.updatedAt, unsavedBefore)
+          )
+        : undefined
+    )
+    // Make concurrent writes that reference these assets wait:
+    return transaction
+      .select()
+      .from(this.#assetsTable!)
+      .where(and(eq(columns.count, 0), ageCondition))
+      .for('update')
+  }
+
+  // @override
+  protected override async _deleteAssetsByKeys(
+    transaction: DrizzleDb,
+    keys: string[]
+  ) {
+    await transaction
+      .delete(this.#assetsTable!)
+      .where(inArray(this.#assetColumns!.key, keys))
+  }
+
+  // @override
+  protected override _withAssetTransaction<T>(
+    transaction: DrizzleDb | null,
+    callback: (transaction: DrizzleDb) => Promise<T>
+  ): Promise<T> {
+    return transaction ? callback(transaction) : this.db.transaction(callback)
+  }
+
+  // @override
+  protected override _getExpiredRecordCleanups() {
+    const cleanups: (() => Promise<unknown>)[] = [...this.#sessionModels].map(
+      sessionModel => () =>
+        (this.db as DrizzleDb)
+          .delete(sessionModel.table)
+          .where(lt(sessionModel.getColumn('expiresAt'), new Date()))
+    )
+    if (this._hasAssets()) {
+      cleanups.push(() => this.releaseUnusedAssets())
+    }
+    return cleanups
+  }
+
+  createSessionStore: UsersAdapter['createSessionStore'] = model => {
+    const sessionModel = model ?? this.models.Session
+    if (!sessionModel) {
+      throw new Error(
+        "No model 'Session': add one, or set `session.model` in " +
+        '`createUsers()`.'
+      )
+    }
+    const store = createSessionStore(this, sessionModel)
+    this.#sessionModels.add(sessionModel)
+    return store
+  }
+
+  createUserSource: UsersAdapter<Shape | string>['createUserSource'] = (
+    model,
+    find,
+    options
+  ) => createUserSource(this, model, find, options)
+
+  createCredentials: UsersAdapter['createCredentials'] = (
+    model,
+    credentialModel
+  ) => createCredentials(this, model, credentialModel)
+
+  connect: ApiAdapter['connect'] = () => this.db
+
+  transact: ApiAdapter['transact'] = async (c, fn) => {
+    const previous = c.var.database
+    const active =
+      previous && this.#databases.has(previous) ? previous : this.db
+    try {
+      return await active.transaction(async (tx: DrizzleDb) => {
+        this.#databases.add(tx)
+        c.set('database', tx)
+        return fn()
+      })
+    } finally {
+      c.set('database', previous)
+    }
+  }
+
+  // The server answers all other errors, such as the `ResponseError`s of
+  // `@ditojs/app`, by their status:
+  toHttpError: ApiAdapter['toHttpError'] = ({ error }) => {
+    if (!error) return undefined
+    // Drizzle wraps the errors of the driver, which hold their code:
+    const { code, message } = ((error as any)?.cause ?? error) as {
+      code?: string
+      message?: string
+    }
+    const [status, type] =
+      code && Object.hasOwn(databaseErrors, code) ? databaseErrors[code] : []
+    // Postgres' message, as Objection sends it, names the constraint but not
+    // the stored values of the conflict, unlike its `detail`:
+    return status
+      ? new HttpError(status, { type, message, cause: error })
+      : undefined
+  }
 }
 
 function createAssetsStore(table: PgTable): AssetsStore {
@@ -277,14 +372,19 @@ function createAssetsStore(table: PgTable): AssetsStore {
       if (files.length === 0) return
       const now = new Date()
       await tx.insert(table).values(
-        files.map(({ signature: _signature, ...file }: AssetFile) => ({
-          key: file.key,
-          storage,
-          file,
-          count,
-          createdAt: now,
-          updatedAt: now
-        }))
+        files.map(
+          ({
+            signature: _signature,
+            ...file
+          }: AssetFile | AssetFileObject) => ({
+            key: file.key,
+            storage,
+            file,
+            count,
+            createdAt: now,
+            updatedAt: now
+          })
+        )
       )
     },
 

@@ -7,7 +7,7 @@ import type {
 import { HTTPException } from 'hono/http-exception'
 import { isBoolean, isNumber, isPlainObject, isString } from '@ditojs/utils'
 import { createRequestContext } from './context.ts'
-import type { Adapter, ReportError } from './types.ts'
+import type { ApiAdapter, ReportError } from './types.ts'
 
 // Errors respond with JSON: `{ type, message, status, code, errors }`. Those
 // with a status of 500 or above and those of other libraries also go to
@@ -141,7 +141,7 @@ export function createErrorHandler({
   toHttpError
 }: {
   onError?: ReportError
-  toHttpError?: Adapter['toHttpError']
+  toHttpError?: ApiAdapter['toHttpError']
 } = {}): ErrorHandler {
   return async (error, c) => {
     const context = createRequestContext(c, { error })

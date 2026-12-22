@@ -112,12 +112,12 @@ describe('Storage: asset key signature verification', () => {
       expect(() => {
         // @ts-expect-error Invalid on purpose.
         storage.convertAssetFile(file, { trusted: false })
-      }).toThrow(`Invalid asset key for file 'x.txt'`)
+      }).toThrow(`Invalid asset file 'x.txt'`)
       const other = { key, name: 'x.txt', url: 'https://other.com/x.txt' }
       expect(() => {
         // @ts-expect-error Invalid on purpose.
         storage.convertAssetFile(other, { trusted: false })
-      }).toThrow(`Invalid asset signature for file 'x.txt'`)
+      }).toThrow(`Invalid asset file 'x.txt'`)
     }
   })
 
@@ -306,6 +306,36 @@ describe('Storage: public files', () => {
     const file = { name: 'legacy.txt' }
     storage.convertAssetFile(file, { trusted: true })
     expect(file).not.toHaveProperty('url')
+  })
+
+  it('rejects non-object values for trusted and untrusted conversions', () => {
+    const storage = createMemoryStorage()
+    for (const value of ['not-a-file', 123, []]) {
+      expect(() =>
+        storage.convertAssetFile(value as any, { trusted: false })
+      ).toThrow('Invalid asset file')
+      expect(() =>
+        storage.convertAssetFile(value as any, { trusted: true })
+      ).toThrow('Invalid asset file')
+    }
+  })
+
+  it('rejects untrusted files without a string key', () => {
+    const storage = createMemoryStorage({
+      allowedImports: ['https://example.com/**']
+    })
+    expect(() =>
+      storage.convertAssetFile({ name: 'missing.txt' }, { trusted: false })
+    ).toThrow(`Invalid asset file 'missing.txt'`)
+    expect(() =>
+      storage.convertAssetFile(
+        { name: 'missing.txt', url: 'https://example.com/missing.txt' },
+        { trusted: false }
+      )
+    ).toThrow(`Invalid asset file 'missing.txt'`)
+    expect(() =>
+      storage.convertAssetFile({ key: 123 as any }, { trusted: false })
+    ).toThrow('Invalid asset file')
   })
 
   it('replaces the urls of converted files with its own', () => {

@@ -22,7 +22,6 @@ import { createApi, createHono, HttpError } from '@ditojs/server'
 import { createDrizzleAdapter } from './adapter.ts'
 import { defineModelController, parseId } from './controller.ts'
 import { checkDuration } from '@ditojs/app/internal'
-import { createExpiredRecordsCleanup } from './expiry.ts'
 import { defineFilter } from './filters.ts'
 import { findKeysById, findMany } from './loader.ts'
 import { defineModel } from './model.ts'
@@ -165,49 +164,6 @@ describe('PR #990 review fixes', () => {
       expect(() =>
         checkDuration('test', {} as any, { min: 1, usage: 'bad' })
       ).toThrow(/Invalid duration/)
-    })
-
-    it('prevents overlapping expiry runs, clears prior timer, and awaits stop', async () => {
-      let calls = 0
-      let releaseFirst!: () => void
-      let cleanup!: ReturnType<typeof createExpiredRecordsCleanup>
-      const firstStarted = new Promise<void>(resolve => {
-        const fakeAdapter = {
-          app: new Application({ config: { log: false } }),
-          deleteExpiredRecords: () => {
-            calls++
-            if (calls === 1) {
-              resolve()
-              return new Promise<void>(r => {
-                releaseFirst = r
-              })
-            }
-            return Promise.resolve()
-          }
-        } as any
-        cleanup = createExpiredRecordsCleanup(() => fakeAdapter, {
-          sessionModels: new Set(),
-          interval: 15
-        })
-      })
-
-      // Repeated `start()` should clear the prior timer rather than leak:
-      cleanup.start()
-      cleanup.start()
-      await firstStarted
-      // Wait for at least two more interval ticks while first run is in-flight:
-      await new Promise(r => setTimeout(r, 45))
-      expect(calls).toBe(1)
-
-      let stopped = false
-      const stopPromise = cleanup.stop().then(() => {
-        stopped = true
-      })
-      await new Promise(r => setTimeout(r, 15))
-      expect(stopped).toBe(false)
-      releaseFirst()
-      await stopPromise
-      expect(stopped).toBe(true)
     })
   })
 

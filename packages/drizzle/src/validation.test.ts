@@ -238,7 +238,7 @@ describe('Rules of columns', () => {
       documents: [{ name: 'x' }]
     })
     expect(notFiles.status).toBe(400)
-    expect(notFiles.body.errors['documents/0/key']).toBeDefined()
+    expect(notFiles.body.message).toBe(`Invalid asset file 'x'`)
   })
 
   it('preserves the unverified-import flag across Zod asset parsing', async () => {

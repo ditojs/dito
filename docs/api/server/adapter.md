@@ -400,7 +400,7 @@ the names normalized when `normalizeDbNames` is set (default:
 ## Internal members
 
 `logModels()` and `setupKnexLogging()`, and the members that implement
-[`Adapter`](controllers.md#adapter) and
+[`ApiAdapter`](controllers.md#apiadapter) and
 [`UsersAdapter`](auth.md#usersadapter), are internal helpers, and not part of
 the types.
 

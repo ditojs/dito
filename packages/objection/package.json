@@ -31,7 +31,6 @@
     "@ditojs/utils": "workspace:^",
     "bcryptjs": "^3.0.3",
     "eventemitter2": "^6.4.9",
-    "multer": "^2.5.0",
     "picocolors": "^1.1.1",
     "type-fest": "^6.0.3"
   },
@@ -48,7 +47,6 @@
     "@ditojs/app": "workspace:^",
     "@ditojs/auth": "workspace:^",
     "@ditojs/server": "workspace:^",
-    "@types/multer": "^2.3.0",
     "@types/node": "^26.6.12",
     "hono": "^5.0.3",
     "knex": "^3.3.0",

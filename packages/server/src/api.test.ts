@@ -12,7 +12,7 @@ import {
   defineController,
   defineMixin,
   HttpError,
-  type Adapter,
+  type ApiAdapter,
   type CreateApiOptions,
   type Authorize,
   type ControllerDefinition,
@@ -40,7 +40,7 @@ const editor: User = { id: 2, roles: ['editor'] }
 type Users = NonNullable<CreateApiOptions['users']>
 
 interface SetupOptions
-  extends Partial<CreateApiOptions>, Partial<Adapter>, Partial<Users> {
+  extends Partial<CreateApiOptions>, Partial<ApiAdapter>, Partial<Users> {
   user?: User | null
 }
 
@@ -2610,7 +2610,7 @@ describe('controllers of a module', () => {
 describe('adapters', () => {
   it('derives connect, transact, and toHttpError from a model controller and shares it with plain controllers', async () => {
     const { transact, log } = createTransaction()
-    const adapter: Adapter = {
+    const adapter: ApiAdapter = {
       connect: () => 'db-main',
       transact,
       toHttpError: ({ error }) =>
@@ -2668,8 +2668,8 @@ describe('adapters', () => {
   })
 
   it('throws when two model controllers use different adapters', () => {
-    const adapterA: Adapter = { connect: () => 'a' }
-    const adapterB: Adapter = { connect: () => 'b' }
+    const adapterA: ApiAdapter = { connect: () => 'a' }
+    const adapterB: ApiAdapter = { connect: () => 'b' }
     const fonts = setControllerAdapter(
       defineController({
         path: 'fonts',
@@ -2693,8 +2693,8 @@ describe('adapters', () => {
   })
 
   it('throws when an explicit adapter conflicts with a model controller adapter', () => {
-    const adapterA: Adapter = { connect: () => 'a' }
-    const adapterB: Adapter = { connect: () => 'b' }
+    const adapterA: ApiAdapter = { connect: () => 'a' }
+    const adapterB: ApiAdapter = { connect: () => 'b' }
     const fonts = setControllerAdapter(
       defineController({
         path: 'fonts',
@@ -2712,7 +2712,7 @@ describe('adapters', () => {
   })
 
   it('accepts an explicit adapter matching the controller adapter or with only plain controllers', async () => {
-    const adapter: Adapter = { connect: () => 'db-explicit' }
+    const adapter: ApiAdapter = { connect: () => 'db-explicit' }
     const fonts = setControllerAdapter(
       defineController({
         path: 'fonts',
@@ -2746,7 +2746,7 @@ describe('adapters', () => {
 
   it('derives connect, transact, and toHttpError from users when there are no model controllers', async () => {
     const { transact, log } = createTransaction()
-    const adapter: Adapter = {
+    const adapter: ApiAdapter = {
       connect: () => 'db-users',
       transact,
       toHttpError: ({ error }) =>

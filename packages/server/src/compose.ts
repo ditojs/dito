@@ -4,7 +4,7 @@ import { extendContext } from './context.ts'
 import type {
   ActionSettings,
   Actions,
-  Adapter,
+  ApiAdapter,
   Authorize,
   ControllerDefinition,
   Handler,
@@ -154,18 +154,18 @@ const CONTROLLER_ADAPTER: unique symbol = Symbol.for('@ditojs/server/adapter')
 
 export function setControllerAdapter<T extends object>(
   target: T,
-  getAdapter: () => Adapter | undefined
+  getAdapter: () => ApiAdapter | undefined
 ): T {
   return Object.assign(target, { [CONTROLLER_ADAPTER]: getAdapter })
 }
 
-export function getControllerAdapter(target: object): Adapter | undefined {
+export function getControllerAdapter(target: object): ApiAdapter | undefined {
   return hasControllerAdapter(target) ? target[CONTROLLER_ADAPTER]() : undefined
 }
 
 function hasControllerAdapter(
   target: object
-): target is { [CONTROLLER_ADAPTER]: () => Adapter | undefined } {
+): target is { [CONTROLLER_ADAPTER]: () => ApiAdapter | undefined } {
   return CONTROLLER_ADAPTER in target
 }
 

@@ -28,7 +28,8 @@ Adapters are now registered explicitly on `Application` instead of receiving
   pass the adapter to `new Application({ adapters: { ... } })`.
 - **`createApi({ controllers, users })`:** Derives its adapter from its model
   controllers or `users`, see
-  [`createApi()`](api/server/controllers.md#createapi).
+  [`createApi()`](api/server/controllers.md#createapi). The `Adapter` interface
+  exported by `@ditojs/server` is renamed to `ApiAdapter`.
 - **`createUsers(User, options)`:** Derives its adapter from `model.adapter`
   and no longer takes an `adapter` option, see
   [`createUsers()`](api/server/auth.md#createusers).

@@ -107,24 +107,6 @@ async function startFixtureServer() {
         'content-length': String(body.length)
       })
       res.end(body)
-    } else if (url === '/redirect.txt') {
-      res.writeHead(302, { location: '/ok.txt' })
-      res.end()
-    } else if (url === '/missing.txt') {
-      res.writeHead(404, { 'content-type': 'text/plain' })
-      res.end('not found')
-    } else if (url === '/too-large-header.txt') {
-      const body = Buffer.alloc(128, 'a')
-      res.writeHead(200, {
-        'content-type': 'text/plain',
-        'content-length': String(body.length)
-      })
-      res.end(body)
-    } else if (url === '/too-large-stream.txt') {
-      res.writeHead(200, { 'content-type': 'text/plain' })
-      res.write(Buffer.alloc(40, 'b'))
-      res.write(Buffer.alloc(40, 'c'))
-      res.end()
     } else {
       res.writeHead(404)
       res.end()
@@ -501,32 +483,6 @@ describe('foreign assets', () => {
       }
     })
 
-    it('rejects inline AssetFile.data exceeding maxSize', async () => {
-      const harness = await createHarness(sharedClient)
-      try {
-        const { adapter, target } = harness
-        const big = AssetFile.create({
-          name: 'huge.txt',
-          data: Buffer.alloc(100, 'z')
-        })
-
-        await expect(
-          adapter.db.transaction(tx =>
-            insertRecord(
-              adapter,
-              tx,
-              Book,
-              { title: 'Too Big Inline', cover: big },
-              { fromClient: false }
-            )
-          )
-        ).rejects.toThrow(`Unable to import asset 'huge.txt': larger than`)
-        expect(await target.listKeys()).toEqual([])
-      } finally {
-        await harness.cleanup()
-      }
-    })
-
     it('strips client-supplied data so untrusted callers cannot inject file bytes', async () => {
       const harness = await createHarness(sharedClient)
       try {
@@ -739,37 +695,10 @@ describe('foreign assets', () => {
         await fixture.close()
       }
     })
-
-    it('rejects file:// imports that exceed maxSize', async () => {
-      const harness = await createHarness(sharedClient)
-      try {
-        const { adapter, target, allowedDir } = harness
-        const bigPath = path.join(allowedDir, 'big.txt')
-        await fs.writeFile(bigPath, Buffer.alloc(100, 'm'))
-
-        await expect(
-          adapter.db.transaction(tx =>
-            insertRecord(adapter, tx, Book, {
-              title: 'Big Local File',
-              cover: {
-                key: AssetFile.getUniqueKey('big.txt'),
-                name: 'big.txt',
-                type: 'text/plain',
-                size: 100,
-                url: pathToFileURL(bigPath).href
-              }
-            })
-          )
-        ).rejects.toThrow('larger than')
-        expect(await target.listKeys()).toEqual([])
-      } finally {
-        await harness.cleanup()
-      }
-    })
   })
 
   describe('HTTP URL imports', () => {
-    it('imports an allowed HTTP URL through the HTTP controller and enforces status and size limits', async () => {
+    it('imports an allowed HTTP URL through the HTTP controller', async () => {
       const fixture = await startFixtureServer()
       const harness = await createHarness(sharedClient, [
         `${fixture.baseUrl}/**`
@@ -778,7 +707,6 @@ describe('foreign assets', () => {
         const { adapter, target, hono } = harness
         const key = AssetFile.getUniqueKey('ok.txt')
 
-        // 1. Happy path over real HTTP POST /books:
         const okRes = await hono.request('/books', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -807,80 +735,6 @@ describe('foreign assets', () => {
           'remote-hello'
         )
         expect(await adapter.assets!.getCount(adapter.db, key)).toBe(1)
-
-        // 2. Refuses HTTP 302 redirect (never follows redirects):
-        const redirectRes = await hono.request('/books', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            title: 'Redirect Book',
-            cover: {
-              key: AssetFile.getUniqueKey('redirect.txt'),
-              name: 'redirect.txt',
-              type: 'text/plain',
-              size: 12,
-              url: `${fixture.baseUrl}/redirect.txt`
-            }
-          })
-        })
-        expect(redirectRes.status).toBe(400)
-        expect((await redirectRes.json()).message).toContain('status 302')
-
-        // 3. Refuses HTTP 404:
-        const missingRes = await hono.request('/books', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            title: 'Missing Book',
-            cover: {
-              key: AssetFile.getUniqueKey('missing.txt'),
-              name: 'missing.txt',
-              type: 'text/plain',
-              size: 9,
-              url: `${fixture.baseUrl}/missing.txt`
-            }
-          })
-        })
-        expect(missingRes.status).toBe(400)
-        expect((await missingRes.json()).message).toContain('status 404')
-
-        // 4. Refuses oversized Content-Length:
-        const headerLargeRes = await hono.request('/books', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            title: 'Header Large Book',
-            cover: {
-              key: AssetFile.getUniqueKey('large.txt'),
-              name: 'large.txt',
-              type: 'text/plain',
-              size: 128,
-              url: `${fixture.baseUrl}/too-large-header.txt`
-            }
-          })
-        })
-        expect(headerLargeRes.status).toBe(400)
-        expect((await headerLargeRes.json()).message).toContain('larger than')
-
-        // 5. Refuses oversized streamed body without Content-Length:
-        const streamLargeRes = await hono.request('/books', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            title: 'Stream Large Book',
-            cover: {
-              key: AssetFile.getUniqueKey('stream.txt'),
-              name: 'stream.txt',
-              type: 'text/plain',
-              size: 10,
-              url: `${fixture.baseUrl}/too-large-stream.txt`
-            }
-          })
-        })
-        expect(streamLargeRes.status).toBe(400)
-        expect((await streamLargeRes.json()).message).toContain('larger than')
-
-        // Only the one successful import exists in storage:
         expect(await target.listKeys()).toEqual([key])
       } finally {
         await harness.cleanup()
@@ -1159,38 +1013,91 @@ describe('foreign assets', () => {
       }
     })
 
-    it('does not invoke onImported when createAssets() fails after writing to storage', async () => {
+    it('reuses identical unsigned imports under the same key and allocates a new key when content differs', async () => {
       const harness = await createHarness(sharedClient)
       try {
-        const { adapter, target, allowedDir } = harness
-        const filePath = path.join(allowedDir, 'race.txt')
-        await fs.writeFile(filePath, 'race-bytes')
-        const onImported = vi.fn()
-        const createSpy = vi
-          .spyOn(adapter.assets!, 'createAssets')
-          .mockRejectedValueOnce(new Error('duplicate key 23505'))
-        try {
-          const { addForeignAssets } = await import('./assets.ts')
-          await expect(
-            addForeignAssets(
-              adapter,
-              target,
-              [
-                {
-                  key: target.getUniqueKey('race.txt'),
-                  name: 'race.txt',
-                  url: pathToFileURL(filePath).href
-                } as AssetFile
-              ],
-              adapter.db,
-              undefined,
-              onImported
-            )
-          ).rejects.toThrow('duplicate key 23505')
-          expect(onImported).not.toHaveBeenCalled()
-        } finally {
-          createSpy.mockRestore()
-        }
+        const { adapter, target, hono, allowedDir } = harness
+        const sharedPath = path.join(allowedDir, 'shared.txt')
+        await fs.writeFile(sharedPath, 'same content')
+        const sharedUrl = pathToFileURL(sharedPath).href
+        const key = target.getUniqueKey('shared.txt')
+
+        // First unsigned import stores the file under its key:
+        const firstRes = await hono.request('/books', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: 'First Identical Import',
+            cover: {
+              key,
+              name: 'shared.txt',
+              type: 'text/plain',
+              size: 12,
+              url: sharedUrl
+            }
+          })
+        })
+        expect(firstRes.status).toBe(201)
+        const firstBook = await firstRes.json()
+        expect(firstBook.cover.key).toBe(key)
+        expect(await adapter.assets!.getCount(adapter.db, key)).toBe(1)
+
+        // Second unsigned import of the same key with identical bytes reuses
+        // the existing asset:
+        const secondRes = await hono.request('/books', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: 'Second Identical Import',
+            cover: {
+              key,
+              name: 'shared.txt',
+              type: 'text/plain',
+              size: 12,
+              url: sharedUrl
+            }
+          })
+        })
+        expect(secondRes.status).toBe(201)
+        const secondBook = await secondRes.json()
+        expect(secondBook.cover.key).toBe(key)
+        expect(secondBook.cover.url).toBe(`https://cdn.example/target/${key}`)
+        expect(await adapter.assets!.getCount(adapter.db, key)).toBe(2)
+        expect(await target.listKeys()).toEqual([key])
+        expect(await adapter.db.select().from(assetsTable)).toHaveLength(1)
+
+        // Unsigned import of the same key with different bytes allocates a new
+        // key and leaves the original asset untouched:
+        const changedPath = path.join(allowedDir, 'changed.txt')
+        await fs.writeFile(changedPath, 'different content')
+        const thirdRes = await hono.request('/books', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: 'Changed Content Import',
+            cover: {
+              key,
+              name: 'changed.txt',
+              type: 'text/plain',
+              size: 17,
+              url: pathToFileURL(changedPath).href
+            }
+          })
+        })
+        expect(thirdRes.status).toBe(201)
+        const thirdBook = await thirdRes.json()
+        expect(thirdBook.cover.key).not.toBe(key)
+        expect(await adapter.assets!.getCount(adapter.db, key)).toBe(2)
+        expect(
+          await adapter.assets!.getCount(adapter.db, thirdBook.cover.key)
+        ).toBe(1)
+        expect(await adapter.db.select().from(assetsTable)).toHaveLength(2)
+        expect(await target.readFile(thirdBook.cover)).toEqual(
+          Buffer.from('different content')
+        )
+        expect(await target.readFile({ key })).toEqual(
+          Buffer.from('same content')
+        )
       } finally {
         await harness.cleanup()
       }
