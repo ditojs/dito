@@ -1,33 +1,19 @@
-### Breaking changes
-
-- **objection:** Renamed the shape key `query` to `modify` with no alias.
-  Rename `find: { query }` to `find: { modify }` in model controllers, named
-  `static shapes`, and `find()` calls.
-
 ### Behaviour changes
 
-- **objection:** List parameter errors (`range`, `order`, unknown query
-  parameters) now respond with plain 400 `HttpError` instead of
-  `QueryBuilderError`.
-- **objection:** Default `get :id` actions no longer run a redundant existence
-  query before fetching the record; existence checks still run before custom
-  `get :id` handlers and middleware.
-- **objection:** Filter names now match `[^:]+` (allowing hyphenated names) and
-  filters missing `:` respond with `Invalid filter` instead of
-  `Unknown filter: 'undefined'`.
-- **objection:** `order` query parameters now default direction explicitly to
-  `'asc'` and reject extra tokens beyond 3 (`Invalid nulls order`).
-- **objection:** Version lookups now accept string values on the returned
-  record directly instead of re-reading them from the database (only relevant
-  for `timestamp` columns returned as strings by a driver; raw update
-  expressions remain objects and are still re-read).
-- **drizzle:** `get :id` now runs the controller's existence check in
-  `setupVariables` before custom `get :id` handlers and middleware when the
-  controller is a relation or has a `find` filter.
-- **drizzle:** Reading back a record's stored version now also writes it into
-  the returned record when the version property is present on the record.
+- **objection:** The shape key `query` is now called `modify`, without an
+  alias: rename it in `find`, `static shapes` and `find()`, see
+  [Upgrading from 9.1 to 9.2](../../docs/upgrading-to-9.x.md#upgrading-from-91-to-92).
+- **objection:** Invalid `range`, `order` and other list parameters throw an
+  `HttpError` with status 400 instead of a `QueryBuilderError`, and `order`
+  rejects additional words.
+- **drizzle:** Custom `get :id` actions respond with 404 for records that
+  `find` of the controller doesn't find, as the other record actions do.
+
+### New
+
+- **objection:** Names of filters can contain other characters than letters,
+  digits and underscores, such as `created-at`.
 
 ### Fixes
 
-- **objection:** User-change relation lookups and upload asset lookups now guard
-  against inherited prototype properties with `Object.hasOwn()`.
+- **objection:** The default `get :id` runs one query instead of two.

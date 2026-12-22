@@ -142,16 +142,19 @@ controllers and their relation sub-controllers via `ModelVariables` and
 
 ## Upgrading from 9.1 to 9.2
 
-- **Objection shapes (`query` → `modify`):** Rename `query` to `modify` in
-  Objection shapes (`find: { query }` → `find: { modify }`, also in
-  `static shapes` and `find()`). There is no alias.
+- Rename the key `query` of Objection [shapes](api/server/controllers.md#shapes)
+  to `modify`: in `find`, in `static shapes` and in `find()` of queries. There
+  is no alias, and shapes with `query` throw. The `query` of actions, which
+  declares their parameters, stays as it is.
 - Replace `usernameColumn`, `hashColumn`, and `lastLoginColumn` in
   [`createUsers()`](api/server/auth.md#createusersoptions) with
-  `properties: { username, hash, lastLogin }`.
+  `properties: { username, hash, lastLogin }`. With Objection, only `username`
+  can differ from its default, and `createUsers()` is called once per model.
 - Declare the username property in `static properties` (and `declare` its
   TypeScript property, as [`UserMixin`](api/server/model.md#usermixin) no
   longer adds or types `username`), and remove
   `static options.usernameProperty` and `passwordProperty`.
+- Import the type `ApiAdapter` instead of `Adapter` from `@ditojs/server`.
 
 ```js
 // Before (9.1):
