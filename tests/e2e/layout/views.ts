@@ -10,6 +10,16 @@ export const widgets = createWidgetView<Widget>(
   {
     creatable: true,
     columns: { name: { label: 'Name' } },
+    filters: {
+      material: {
+        width: '1/2',
+        fields: { material: { type: 'multiselect', options: ['Wood'] } }
+      },
+      finish: {
+        width: '1/2',
+        fields: { finish: { type: 'multiselect', options: ['Matte'] } }
+      }
+    },
     form: {
       type: 'form',
       tabs: {
