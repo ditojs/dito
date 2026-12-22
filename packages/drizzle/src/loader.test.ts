@@ -26,7 +26,6 @@ import {
 import { findMany } from './loader.ts'
 import { defineModel } from './model.ts'
 import { setupModels } from './relations.ts'
-import { mergeShapes } from './shapes.ts'
 import { serializeResult, serializeRow } from './serialize.ts'
 import type { DrizzleDb, Row, Shape, Where } from './types.ts'
 
@@ -358,22 +357,6 @@ describe('loader and serializer', () => {
     expect(await count({ AND: [] })).toBe(1)
     expect(await count({ NOT: { OR: [] } })).toBe(1)
     expect(await count({ NOT: { AND: [] } })).toBe(0)
-  })
-
-  it('keeps the query of the first shape that the second has none of', () => {
-    const query = async () => []
-    expect(mergeShapes({ query }, { properties: { id: true } }).query).toBe(
-      query
-    )
-    expect(
-      mergeShapes(
-        { where: { published: true } },
-        { properties: { id: true }, where: { sellable: true } }
-      )
-    ).toStrictEqual({
-      properties: { id: true },
-      where: { AND: [{ published: true }, { sellable: true }] }
-    })
   })
 
   it('refuses computed values that depend on each other in a cycle', () => {

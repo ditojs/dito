@@ -107,8 +107,14 @@ describe('QueryBuilder', () => {
     const query = {} as QB
     assertType<QB>(query.find({}))
     assertType<QB>(
-      query.find({ where: { name: 'Ada' }, orderBy: { name: 'asc' } })
+      query.find({
+        where: { name: 'Ada' },
+        orderBy: { name: 'asc' },
+        modify: q => q.limit(1)
+      })
     )
+    // @ts-expect-error - shapes use `modify`, not `query`
+    query.find({ query: () => {} })
     // @ts-expect-error - shapes have no query parameters
     query.find({ order: 'name' })
   })

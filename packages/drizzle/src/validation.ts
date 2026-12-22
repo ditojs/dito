@@ -15,7 +15,7 @@ import {
 } from '@ditojs/app/internal'
 import { createValidationError } from '@ditojs/server'
 import type { DrizzleAdapter } from './adapter.ts'
-import { removedProp } from './delta.ts'
+import { removedProp } from '@ditojs/server/internal'
 import type { DrizzleDb, Model, Row } from './types.ts'
 import { createPasswordSchema, getUserSettings } from './users.ts'
 

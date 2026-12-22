@@ -22,56 +22,16 @@ import {
   sql,
   type SQL
 } from 'drizzle-orm'
-import { isArray, isFunction, isPlainObject, isString } from '@ditojs/utils'
+import { isArray, isFunction, isPlainObject } from '@ditojs/utils'
 import type { PgColumn } from 'drizzle-orm/pg-core'
-import type { RequestContext } from '@ditojs/server'
-import type { Find, Model, OrderDirection, Shape, Where } from './types.ts'
+import {
+  resolveShape as resolveServerShape,
+  type OrderEntry
+} from '@ditojs/server/internal'
+import type { Model, OrderDirection, Shape, Where } from './types.ts'
 
-// The shape that `shape` names among the shapes of `model`, or `shape` itself:
 export function resolveShape(model: Model, shape: Shape | string): Shape {
-  if (isString(shape)) {
-    const { shapes } = model
-    if (!Object.hasOwn(shapes, shape)) {
-      throw new Error(`Unknown shape of the model '${model.name}': '${shape}'.`)
-    }
-    const named = shapes[shape]
-    return isFunction(named) ? named() : named
-  } else {
-    return shape
-  }
-}
-
-export function resolveFind(
-  model: Model,
-  find: Find | undefined,
-  context: RequestContext
-): Shape | undefined {
-  return find === undefined
-    ? undefined
-    : resolveShape(model, isFunction(find) ? find(context) : find)
-}
-
-// Whether the shape finds only some of the records of its model:
-export function hasFilter(shape: Shape | undefined): boolean {
-  return !!(shape?.where || shape?.query)
-}
-
-// The shape of an action with a `find` of its own: the action's shape as it
-// is, within the records that `where` of the controller finds, or its `query`
-// if the action has none. Without a shape, the action takes the one of the
-// controller.
-export function mergeShapes(first: Shape = {}, second?: Shape): Shape {
-  if (!second) return first
-  const where =
-    first.where && second.where
-      ? { AND: [first.where, second.where] }
-      : (second.where ?? first.where)
-  const query = second.query ?? first.query
-  return {
-    ...second,
-    ...(where && { where }),
-    ...(query && { query })
-  }
+  return resolveServerShape(model.name, model.shapes, shape)
 }
 
 // Compiles Dito's plain-data `Where` directly to Drizzle SQL expressions.
@@ -216,11 +176,12 @@ export type { OrderDirection }
 // their join table, which `getColumn` finds.
 export function buildOrderBy(
   model: Model,
-  orderBy?: Record<string, OrderDirection>,
+  orderBy?: Record<string, OrderDirection> | OrderEntry[],
   getColumn: (key: string) => PgColumn | SQL = key => model.getColumn(key)
 ): SQL[] {
   if (!orderBy) return []
-  return Object.entries(orderBy).map(([key, order]) => {
+  const entries = isArray(orderBy) ? orderBy : Object.entries(orderBy)
+  return entries.map(([key, order]) => {
     const col = getColumn(key)
     const parts = order.trim().split(/\s+/)
     const [dir, nulls] = parts

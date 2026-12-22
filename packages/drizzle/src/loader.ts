@@ -1,6 +1,11 @@
 import { and, count, eq, getColumns, inArray, type SQL } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import { HttpError, type RequestContext } from '@ditojs/server'
+import {
+  checkRangeMaxRows,
+  checkUnboundedMaxRows,
+  type OrderEntry
+} from '@ditojs/server/internal'
 import { markRecords } from './serialize.ts'
 import {
   buildOrderBy,
@@ -33,7 +38,7 @@ export interface FindManyOptions {
   shape?: Shape | string
   extraWhere?: Where[]
   scope?: RecordScope
-  orderBy?: Record<string, OrderDirection>
+  orderBy?: Record<string, OrderDirection> | OrderEntry[]
   range?: [number, number]
   limit?: number
   offset?: number
@@ -76,9 +81,7 @@ export async function findMany(
         }]. Expected non-negative integers [start, end] with start <= end.`
       )
     }
-    if (end - start + 1 > maxRows) {
-      throw new HttpError(400, `Unable to list more than ${maxRows} rows.`)
-    }
+    checkRangeMaxRows(range, maxRows)
   }
   if (limit !== undefined) {
     if (!Number.isInteger(limit) || limit < 0) {
@@ -95,14 +98,8 @@ export async function findMany(
       `Invalid \`offset\`: ${offset}. Expected a non-negative integer.`
     )
   }
-  const checkMaxRows = (rows: Row[]) => {
-    if (rows.length > maxRows) {
-      throw new HttpError(
-        400,
-        `Unable to list more than ${maxRows} rows without a \`range\`.`
-      )
-    }
-  }
+  const checkMaxRows = (rows: Row[]) =>
+    checkUnboundedMaxRows(rows.length, maxRows)
   const selection = getSelection(model, shape, scope?.join?.columns)
 
   let rows: Row[]

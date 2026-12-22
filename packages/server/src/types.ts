@@ -119,7 +119,7 @@ export type HandlerContext<
 
 // Hono's context, with the variables of the controller's own context in
 // `c.var`, `c.get()` and `c.set()`, see `RequestContext`:
-type MiddlewareContext<Variables = {}> = DitoContext & {
+export type MiddlewareContext<Variables = {}> = DitoContext & {
   readonly var: Omit<
     ContextVariableMap & DitoVariables,
     VariableKeys<Variables>

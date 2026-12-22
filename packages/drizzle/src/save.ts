@@ -13,7 +13,10 @@ import type { AssetFile, Storage } from '@ditojs/app'
 import { getAssetFiles } from '@ditojs/app/internal'
 import type { Session } from '@ditojs/auth'
 import type { DrizzleAdapter } from './adapter.ts'
-import { createControlPropError, removedProp } from './delta.ts'
+import {
+  createControlPropError,
+  removedProp
+} from '@ditojs/server/internal'
 import {
   planGraph,
   type GraphPlan,

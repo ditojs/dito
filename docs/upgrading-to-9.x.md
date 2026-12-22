@@ -142,6 +142,9 @@ controllers and their relation sub-controllers via `ModelVariables` and
 
 ## Upgrading from 9.1 to 9.2
 
+- **Objection shapes (`query` → `modify`):** Rename `query` to `modify` in
+  Objection shapes (`find: { query }` → `find: { modify }`, also in
+  `static shapes` and `find()`). There is no alias.
 - Replace `usernameColumn`, `hashColumn`, and `lastLoginColumn` in
   [`createUsers()`](api/server/auth.md#createusersoptions) with
   `properties: { username, hash, lastLogin }`.

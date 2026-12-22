@@ -339,31 +339,25 @@ describe('defineModelController()', () => {
       expect((await request('POST', 'authors/9/rename')).status).toBe(404)
     })
 
-    it('checks records by `where` of `find` alone', async () => {
-      let count = 0
+    it('checks records by `where` of `find`, not `modify`', async () => {
       const request = createAuthorsRequest({
         find: {
           where: { name: { like: 'A%' } },
-          // Only runs to load records:
-          query() {
-            count++
-          }
+          modify: query => query.where('id', 0)
         },
         actions: { 'post :id/check': ({ id }) => ({ id }) }
       })
       expect((await request('POST', 'authors/1/check')).data).toEqual({ id: 1 })
       expect((await request('POST', 'authors/2/check')).status).toBe(404)
-      expect(count).toBe(0)
     })
   })
 
-  it('uses the `find` of actions as it is, within `where` of the controller', async () => {
+  it("drops the controller's `modify` when an action supplies its own shape", async () => {
     const request = createAuthorsRequest({
       find: {
         properties: { id: true },
         where: { name: { like: 'A%' } },
-        // Not a restriction for actions with their own `find`:
-        query: query => query.where('id', 0)
+        modify: query => query.where('id', 0)
       },
       actions: {
         'get': true,
