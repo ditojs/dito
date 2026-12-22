@@ -462,3 +462,274 @@ describe('Drizzle graph saves of cycles', () => {
     expect(rows[0]).toEqual({ name: 'Foundation', secret: null })
   })
 })
+
+describe('single through relation saves', () => {
+  const membersTable = pgTable('members', {
+    id: serial('id').primaryKey(),
+    name: text('name').notNull(),
+    version: integer('version').notNull().default(1)
+  })
+
+  const plansTable = pgTable('plans', {
+    id: serial('id').primaryKey(),
+    name: text('name').notNull()
+  })
+
+  const memberPlansTable = pgTable('member_plans', {
+    memberId: integer('member_id')
+      .notNull()
+      .unique()
+      .references(() => membersTable.id, { onDelete: 'cascade' }),
+    planId: integer('plan_id')
+      .notNull()
+      .references(() => plansTable.id, { onDelete: 'cascade' })
+  })
+
+  const schema = { membersTable, plansTable, memberPlansTable }
+
+  const Plan = defineModel({
+    schema,
+    table: 'plansTable',
+    properties: {
+      name: { type: 'string', required: true }
+    }
+  })
+
+  const Member = defineModel({
+    schema,
+    table: 'membersTable',
+    relations: r => ({
+      plan: r.one.plansTable({
+        from: r.membersTable.id.through(r.memberPlansTable.memberId),
+        to: r.plansTable.id.through(r.memberPlansTable.planId)
+      })
+    }),
+    properties: {
+      name: { type: 'string', required: true },
+      version: { type: 'integer', version: true }
+    }
+  })
+
+  const queries: string[] = []
+  let client: PGlite
+  let adapter: DrizzleAdapter
+  let hono: ReturnType<typeof createHono>
+
+  const send = async (
+    method: string,
+    urlPath: string,
+    body?: unknown,
+    version?: string | null
+  ) => {
+    const response = await hono.fetch(
+      new Request(`http://localhost/api/${urlPath}`, {
+        method,
+        headers: {
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...(version ? { 'Dito-Record-Version': version } : {})
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+      })
+    )
+    const text = await response.text()
+    return {
+      status: response.status,
+      version: response.headers.get('Dito-Record-Version'),
+      body: text ? JSON.parse(text) : undefined
+    }
+  }
+
+  beforeAll(async () => {
+    client = await PGlite.create()
+    await client.exec(`
+      CREATE TABLE members (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1
+      );
+      CREATE TABLE plans (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL
+      );
+      CREATE TABLE member_plans (
+        member_id INTEGER NOT NULL UNIQUE REFERENCES members(id) ON DELETE CASCADE,
+        plan_id INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE
+      );
+    `)
+    adapter = createDrizzleAdapter({
+      models: { Member, Plan },
+      database: relations =>
+        drizzle({
+          client,
+          relations,
+          logger: { logQuery: query => queries.push(query) }
+        })
+    })
+    const app = new Application({
+      config: { log: false },
+      adapters: { main: adapter }
+    })
+    await app.setup()
+    hono = createHono({ csrf: false })
+    hono.route(
+      '/api',
+      createApi({
+        controllers: [
+          defineModelController({
+            path: 'members',
+            model: Member,
+            authorize: true,
+            graph: true,
+            delta: true,
+            find: { with: { plan: true } },
+            actions: {
+              'get :id': true,
+              'post': true,
+              'patch :id': true,
+              'delete :id': true
+            }
+          }),
+          defineModelController({
+            path: 'plans',
+            model: Plan,
+            authorize: true,
+            actions: { get: true, post: true }
+          })
+        ]
+      })
+    )
+  })
+
+  beforeEach(async () => {
+    queries.length = 0
+    await client.exec(
+      'TRUNCATE member_plans, members, plans RESTART IDENTITY CASCADE'
+    )
+  })
+
+  afterAll(async () => {
+    await client.close()
+  })
+
+  async function seedPlans() {
+    const a = (await send('POST', 'plans', { name: 'Basic' })).body
+    const b = (await send('POST', 'plans', { name: 'Pro' })).body
+    return { a, b }
+  }
+
+  function linkWrites() {
+    return queries.filter(
+      q => (
+        /\bmember_plans\b/i.test(q) &&
+        /^\s*(insert|update|delete)\b/i.test(q)
+      )
+    )
+  }
+
+  for (const mode of ['whole', 'delta'] as const) {
+    it(`links, keeps, replaces, unlinks, and leaves untouched a single through relation (${
+      mode
+    })`, async () => {
+      const { a, b } = await seedPlans()
+      const created = await send('POST', 'members', {
+        name: 'Ada',
+        plan: null
+      })
+      expect(created.status).toBe(201)
+      expect(created.body.plan).toBeNull()
+      const { id } = created.body
+      let currentVersion = created.version
+
+      const patch = async (data: Record<string, unknown>) => {
+        const res = await send(
+          'PATCH',
+          `members/${id}`,
+          mode === 'delta'
+            ? { '#delta': true, ...data }
+            : { name: 'Ada', ...data },
+          mode === 'delta' ? currentVersion : undefined
+        )
+        if (res.version) currentVersion = res.version
+        return res
+      }
+
+      // 1. Link to plan A:
+      const linked = await patch({ plan: { id: a.id } })
+      expect(linked.status).toBe(200)
+      expect(linked.body.plan).toEqual({ id: a.id, name: 'Basic' })
+
+      // 2. Sending the same record writes nothing to the link table:
+      queries.length = 0
+      const same = await patch({ plan: { id: a.id, name: 'Basic' } })
+      expect(same.status).toBe(200)
+      expect(same.body.plan).toEqual({ id: a.id, name: 'Basic' })
+      expect(linkWrites()).toEqual([])
+
+      // 3. Leaving the relation out changes nothing:
+      queries.length = 0
+      const omitted = await patch({ name: 'Ada Lovelace' })
+      expect(omitted.status).toBe(200)
+      expect(omitted.body.plan).toEqual({ id: a.id, name: 'Basic' })
+      expect(linkWrites()).toEqual([])
+
+      // 4. Replacing with plan B updates the link without deleting plan A:
+      const replaced = await patch({ plan: { id: b.id } })
+      expect(replaced.status).toBe(200)
+      expect(replaced.body.plan).toEqual({ id: b.id, name: 'Pro' })
+      const plansAfterReplace = await send('GET', 'plans')
+      expect(plansAfterReplace.body).toEqual([a, b])
+
+      // 5. Setting to null removes the link without deleting plan B:
+      const unlinked = await patch({ plan: null })
+      expect(unlinked.status).toBe(200)
+      expect(unlinked.body.plan).toBeNull()
+      const plansAfterUnlink = await send('GET', 'plans')
+      expect(plansAfterUnlink.body).toEqual([a, b])
+
+      // 6. Setting null again writes nothing to the link table:
+      queries.length = 0
+      const stillNull = await patch({ plan: null })
+      expect(stillNull.status).toBe(200)
+      expect(stillNull.body.plan).toBeNull()
+      expect(linkWrites()).toEqual([])
+    })
+  }
+
+  it('creates with a linked plan, deletes only the link with parent, and rejects invalid shapes', async () => {
+    const { a, b } = await seedPlans()
+    const created = await send('POST', 'members', {
+      name: 'Grace',
+      plan: { id: a.id }
+    })
+    expect(created.status).toBe(201)
+    expect(created.body.plan).toEqual({ id: a.id, name: 'Basic' })
+
+    // Invalid values (list, primitive, object without id) fail with 400:
+    for (const bad of [[{ id: a.id }], 'bad', {}]) {
+      const res = await send('PATCH', `members/${created.body.id}`, {
+        plan: bad
+      })
+      expect(res.status).toBe(400)
+    }
+
+    // Deleting the member deletes the link row, never the plan:
+    const del = await send('DELETE', `members/${created.body.id}`)
+    expect(del.status).toBe(200)
+    const plansAfterDelete = await send('GET', 'plans')
+    expect(plansAfterDelete.body).toEqual([a, b])
+  })
+
+  it('inserts an inline related record with insertRelated on a single through relation', async () => {
+    const { insertRecord } = await import('./save.ts')
+    const memberId = await insertRecord(
+      adapter,
+      adapter.db,
+      Member,
+      { name: 'Linus', plan: { name: 'Enterprise' } },
+      { graph: true, fromClient: false, insertRelated: true }
+    )
+    const loaded = await send('GET', `members/${memberId}`)
+    expect(loaded.status).toBe(200)
+    expect(loaded.body.plan).toMatchObject({ name: 'Enterprise' })
+  })
+})

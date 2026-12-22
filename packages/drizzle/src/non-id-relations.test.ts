@@ -557,18 +557,21 @@ describe('non-id relations: saves, references, and relation controllers', () => 
     expect(res.body.prevUid).toBe('doc-self')
   })
 
-  it('refuses to save a to-one relation through a join table as a reference', async () => {
+  it('links the record of a to-one relation through a join table by its key', async () => {
+    const before = await db.select().from(tags)
     const res = await req('POST', '/api/documents', {
       uid: 'doc-main-tag',
       title: 'Main Tag',
       mainTag: { slug: 'design' }
     })
-    expect(res.status).toBe(400)
-    const stored = await db
+    expect(res.status).toBe(201)
+    const links = await db
       .select()
-      .from(documents)
-      .where(eq(documents.uid, 'design'))
-    expect(stored.length).toBe(0)
+      .from(documentTags)
+      .where(eq(documentTags.documentUid, 'doc-main-tag'))
+    expect(links).toMatchObject([{ tagSlug: 'design' }])
+    // The record is related, not created:
+    expect(await db.select().from(tags)).toEqual(before)
   })
 
   it('returns the keys that the database defaults for the records that it owns', async () => {
