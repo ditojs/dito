@@ -84,7 +84,7 @@ const hono = createHono()
 hono.route('/api', createApi({ controllers: [books] }))
 ```
 
-`createDrizzleAdapter()` implements both `Adapter` (`@ditojs/server`) and
+`createDrizzleAdapter()` implements both `ApiAdapter` (`@ditojs/server`) and
 `UsersAdapter` (`@ditojs/auth`), derived automatically by
 [`createApi()`](https://github.com/ditojs/dito/blob/main/docs/api/server/controllers.md#createapi)
 and

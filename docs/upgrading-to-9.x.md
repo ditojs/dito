@@ -3,6 +3,14 @@
 This guide describes how to upgrade an app from Dito.js 8.1.0 to 9.x.
 [`CHANGELOG.md`](../CHANGELOG.md) lists all changes.
 
+## Drizzle
+
+Drizzle is the future of Dito.js: `@ditojs/drizzle` runs models, controllers,
+uploads and users on [Drizzle ORM](https://orm.drizzle.team). It's in active
+development. Upgrading to 9.x doesn't need it, as `@ditojs/objection` keeps
+working. Its [README](../packages/drizzle/README.md) describes how to use it
+and [how it differs from `@ditojs/objection`](../packages/drizzle/README.md#differences-from-ditojsobjection).
+
 ## Application adapters
 
 Adapters are now registered explicitly on `Application` instead of receiving

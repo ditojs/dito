@@ -10,7 +10,9 @@ It has two main parts:
 - **Dito.js Server**: the application, storages and services in `@ditojs/app`,
   controllers and the HTTP server in `@ditojs/server`, models, validation,
   model controllers and uploads in `@ditojs/objection`, and users and sessions
-  in `@ditojs/auth`, built on Hono, Objection.js and Knex.js.
+  in `@ditojs/auth`, built on Hono, Objection.js and Knex.js. Its future is
+  [`@ditojs/drizzle`](../packages/drizzle/README.md), which runs models on
+  Drizzle ORM and is in active development.
 - **Dito.js Admin** (`@ditojs/admin`): a Vue.js admin interface built from
   schemas that describe views, lists and forms.
 
