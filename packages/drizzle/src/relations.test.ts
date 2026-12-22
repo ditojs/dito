@@ -20,10 +20,10 @@ import {
   Book,
   books,
   bookGenres,
-  Edition
+  Edition,
+  editions
 } from './test/demo-schema.ts'
 import { defineTextFilter } from './filters.ts'
-import { createRelationController } from './relationController.ts'
 import type { DrizzleDb, Shape } from './types.ts'
 
 describe('Drizzle relation sub-controllers (end-to-end on @ditojs/server + PGlite)', () => {
@@ -543,33 +543,27 @@ describe('Drizzle relation sub-controllers (end-to-end on @ditojs/server + PGlit
       authorize: true,
       actions: { 'get :id': true }
     }
-    const baseCtrl = defineModelController(baseDef)
 
     expect(() =>
-      createRelationController(baseDef, baseCtrl, 'nonexistent', {
-        actions: { get: true }
+      defineModelController({
+        ...baseDef,
+        relations: { nonexistent: { actions: { get: true } } }
       })
     ).toThrow(/Unknown relation: 'nonexistent'/)
     expect(() =>
-      createRelationController(baseDef, baseCtrl, 'imprint', {
-        actions: { get: true }
+      defineModelController({
+        ...baseDef,
+        relations: { imprint: { actions: { get: true } } }
       })
     ).toThrow(/holds a single record/)
 
-    const noAuthDef: ModelControllerDefinition = {
-      model: Book,
-      path: 'books',
-      actions: { 'get :id': true }
-    }
     expect(() =>
-      createRelationController(
-        noAuthDef,
-        defineModelController(noAuthDef),
-        'editions',
-        {
-          actions: { get: true }
-        }
-      )
+      defineModelController({
+        model: Book,
+        path: 'books',
+        actions: { 'get :id': true },
+        relations: { editions: { actions: { get: true } } }
+      })
     ).toThrow(/without `authorize` of its 'get :id'/)
 
     // Writes need the parent's `patch :id`, or an `authorize` of their own:
@@ -649,5 +643,64 @@ describe('Drizzle relation sub-controllers (end-to-end on @ditojs/server + PGlit
     )
     expect(status).toBe(400)
     expect(body.message).toBe(`Missing 'id' to relate 'Genre'.`)
+  })
+
+  it('passes parent params.id to parent find also during relation authorize fetchRecord', async () => {
+    const [edition] = await db
+      .insert(editions)
+      .values({ bookId: bookAId, name: 'Scoped Edition', order: 99 })
+      .returning()
+    const seenIds: string[] = []
+    const app = createHono({ csrf: false })
+    app.route(
+      '/api',
+      createApi({
+        users: { getUser: () => currentUser },
+        controllers: [
+          defineModelController({
+            model: Book,
+            path: 'scoped-books',
+            authorize: true,
+            find: ({ params }) => {
+              seenIds.push(params.id)
+              return { where: { id: Number(params.id), published: true } }
+            },
+            actions: { 'get :id': true },
+            relations: {
+              editions: {
+                actions: {
+                  'get :id': {
+                    authorize: async ({ fetchRecord }) =>
+                      !!(await fetchRecord())
+                  }
+                }
+              }
+            }
+          })
+        ]
+      })
+    )
+    try {
+      currentUser = { id: 1, roles: [] }
+      const ok = await app.fetch(
+        new Request(
+          `http://localhost/api/scoped-books/${bookAId}/editions/${edition.id}`
+        )
+      )
+      expect(ok.status).toBe(200)
+      expect(seenIds.length).toBeGreaterThan(0)
+      expect(seenIds.every(id => id === String(bookAId))).toBe(true)
+
+      const draft = await app.fetch(
+        new Request(
+          `http://localhost/api/scoped-books/${draftBookId}/editions/${
+            edition.id
+          }`
+        )
+      )
+      expect(draft.status).toBe(404)
+    } finally {
+      await db.delete(editions).where(eq(editions.id, edition.id))
+    }
   })
 })

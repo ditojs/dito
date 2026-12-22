@@ -1,5 +1,6 @@
 import type { RequestContext } from '@ditojs/server'
-import { isArray, isFunction, isPlainObject, isString } from '@ditojs/utils'
+import { resolveShape as resolveServerShape } from '@ditojs/server/internal'
+import { isArray, isPlainObject, isString } from '@ditojs/utils'
 import type { Model } from './models/index.ts'
 import type { QueryBuilder } from './query/index.ts'
 
@@ -42,7 +43,7 @@ export interface Shape {
   where?: Where
   orderBy?: Record<string, 'asc' | 'desc'>
   // Changes the query of Objection, for what the data can't say:
-  query?: (query: QueryBuilder<any>) => void
+  modify?: (query: QueryBuilder<any>) => void
 }
 
 // Says what the queries of a model controller find and load, such as only
@@ -69,42 +70,7 @@ const operators: Record<string, string> = {
 
 // The shape that `shape` names among the shapes of `model`, or `shape` itself:
 export function resolveShape(model: typeof Model, shape: Shape | string) {
-  if (isString(shape)) {
-    const { shapes = {} } = model
-    if (!Object.hasOwn(shapes, shape)) {
-      throw new Error(`Unknown shape of the model '${model.name}': '${shape}'.`)
-    }
-    const named = shapes[shape]
-    return isFunction(named) ? named() : named
-  } else {
-    return shape
-  }
-}
-
-export function resolveFind(
-  model: typeof Model,
-  find: Find | undefined,
-  context: RequestContext
-) {
-  return find === undefined
-    ? undefined
-    : resolveShape(model, isFunction(find) ? find(context) : find)
-}
-
-// The shape of an action with a `find` of its own: the action's shape as it
-// is, within the records that `where` of the controller finds. Without one,
-// the action takes the shape of the controller.
-export function mergeShapes(first: Shape = {}, second?: Shape): Shape {
-  return second
-    ? first.where
-      ? {
-          ...second,
-          where: second.where
-            ? { AND: [first.where, second.where] }
-            : first.where
-        }
-      : second
-    : first
+  return resolveServerShape(model.name, model.shapes, shape)
 }
 
 export function applyShape<Q extends QueryBuilder<any>>(
@@ -116,7 +82,7 @@ export function applyShape<Q extends QueryBuilder<any>>(
     with: relations = {},
     where,
     orderBy = {},
-    query: changeQuery,
+    modify,
     ...others
   } = resolveShape(query.modelClass(), shape)
   const [key] = Object.keys(others)
@@ -153,7 +119,7 @@ export function applyShape<Q extends QueryBuilder<any>>(
         applyShape(related, shape)
       })
   }
-  changeQuery?.(query)
+  modify?.(query)
   return query
 }
 

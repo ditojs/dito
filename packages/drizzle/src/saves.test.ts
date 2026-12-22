@@ -209,6 +209,9 @@ describe('saves of model controllers', () => {
               }
             }
           }),
+          define('title-only-books', {
+            find: { properties: { name: true, updatedAt: true } }
+          }),
           define('editions', { model: Edition, graph: true, delta: true }),
           ...[false, true].map(graph =>
             define(`published-books-${graph}`, {
@@ -1165,5 +1168,29 @@ describe('saves of model controllers', () => {
       })
       expect(await getEditionNames()).toEqual(['One', 'Two'])
     })
+  })
+
+  it('fetches default get :id in one query without an extra existence check', async () => {
+    const { id } = await insertBook()
+    await db.update(books).set({ published: true }).where(eq(books.id, id))
+    statements.length = 0
+    const res = await request('GET', `published-books-false/${id}`)
+    expect(res.status).toBe(200)
+    expect(res.data.id).toBe(id)
+    expect(statements.filter(sql => sql.startsWith('select '))).toHaveLength(1)
+  })
+
+  it('sets Location on post from the inserted id even when find omits id', async () => {
+    const res = await request('POST', 'title-only-books', {
+      isbn: 'isbn-title-only',
+      name: 'Title Only',
+      revision: [1, 0]
+    })
+    expect(res.status).toBe(201)
+    expect(res.data.name).toBe('Title Only')
+    expect(res.data.id).toBeUndefined()
+    expect(res.headers.get('location')).toMatch(
+      /^\/api\/title-only-books\/\d+$/
+    )
   })
 })

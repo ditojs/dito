@@ -1,4 +1,9 @@
-import { defineMixin, type RequestContext } from '@ditojs/server'
+import {
+  defineController,
+  defineMixin,
+  type RequestContext
+} from '@ditojs/server'
+import { asArray } from '@ditojs/utils'
 import { Model, TimestampedModel, type ModelProperties } from './index.ts'
 import {
   createTestApp,
@@ -6,6 +11,7 @@ import {
   destroyTestApp
 } from './test/createTestApp.ts'
 import {
+  defineListAction,
   defineModelController,
   type Find,
   type ModelControllerDefinition,
@@ -539,7 +545,7 @@ describe('relations of model controllers', () => {
         find: {
           with: { lines: {} },
           where: { name: { like: 'Open%' } },
-          query: query => query.select('Order.name')
+          modify: query => query.select('Order.name')
         }
       }
     )
@@ -547,10 +553,97 @@ describe('relations of model controllers', () => {
       const { data } = await request('GET', `orders/${first.id}/lines`)
       expect(data).toHaveLength(1)
     })
-    // The parent, then the list:
+    // The parent, then the list (without eager-loading `with` or `modify`):
     expect(selects).toHaveLength(2)
-    expect(selects[0]).toMatch(/^select "Order"."id" from "Order" where /)
+    expect(selects[0]).toMatch(/^select "Order"\."id" from "Order" where /)
     expect(selects[1]).toMatch(/ from "Line" /)
+  })
+
+  it('does not run `find.modify` in existence checks or actions with their own shape', async () => {
+    const request = createOrdersRequest(
+      {},
+      {
+        find: {
+          where: { name: { like: 'Open%' } },
+          with: { lines: true },
+          modify(query) {
+            query.runAfter(result => {
+              for (const record of asArray(result)) {
+                if (record && typeof record === 'object') {
+                  record.lineCount = record.lines.length
+                }
+              }
+              return result
+            })
+          }
+        },
+        actions: {
+          ...actions,
+          'post :id/check': ({ id }) => ({ id }),
+          'get names': defineListAction({ properties: { name: true } })
+        }
+      }
+    )
+
+    const created = await request('POST', 'orders', { name: 'Open Created' })
+    expect(created.status).toBe(201)
+    expect(created.data.lineCount).toBe(0)
+
+    const loaded = await request('GET', `orders/${first.id}`)
+    expect(loaded.status).toBe(200)
+    expect(loaded.data.lineCount).toBe(1)
+
+    const patched = await request('PATCH', `orders/${first.id}`, {
+      name: 'Open 1 updated'
+    })
+    expect(patched.status).toBe(200)
+    expect(patched.data.lineCount).toBe(1)
+
+    const checked = await request('POST', `orders/${first.id}/check`)
+    expect(checked.status).toBe(200)
+    expect(checked.data).toEqual({ id: first.id })
+
+    // Own shape replaces `find.modify`, so `runAfter` does not read missing
+    // `lines`:
+    const names = await request('GET', 'orders/names')
+    expect(names.status).toBe(200)
+    expect(names.data.map(({ name }: Order) => name)).toContain('Open Created')
+
+    const deleted = await request('DELETE', `orders/${created.data.id}`)
+    expect(deleted.status).toBe(200)
+    expect(deleted.data).toEqual({ count: 1 })
+  })
+
+  it('routes `controllers` on the top-level definition only, not on relation definitions', async () => {
+    const request = createOrdersRequest(
+      {
+        lines: {
+          actions: { get: true },
+          controllers: [
+            defineController({
+              path: 'nested',
+              authorize: true,
+              actions: { get: () => ({ nested: true }) }
+            })
+          ]
+        }
+      },
+      {
+        controllers: [
+          defineController({
+            path: 'extra',
+            authorize: true,
+            actions: { get: () => ({ extra: true }) }
+          })
+        ]
+      }
+    )
+    expect((await request('GET', 'orders/extra')).data).toEqual({ extra: true })
+    expect(
+      (await request('GET', `orders/${first.id}/lines/nested`)).status
+    ).toBe(
+      404
+    )
   })
 
   it('only finds parents that `find` of the parent finds', async () => {

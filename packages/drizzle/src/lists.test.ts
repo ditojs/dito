@@ -175,6 +175,16 @@ describe('Drizzle lists of model controllers', () => {
     expect(
       (await res.json()).map(({ name }: { name: string }) => name)
     ).toStrictEqual(['Neuromancer', 'Dune', 'Ulysses', 'Emma'])
+    // Repeated order entries stay a list (first order on the same column wins),
+    // also with `order[]`:
+    const repeated = await get('order=order%20asc&order=order%20desc')
+    expect(
+      (await repeated.json()).map(({ name }: { name: string }) => name)
+    ).toStrictEqual(['Emma', 'Ulysses', 'Dune', 'Neuromancer'])
+    const arrayOrder = await get('order[]=order%20desc&order[]=name%20asc')
+    expect(
+      (await arrayOrder.json()).map(({ name }: { name: string }) => name)
+    ).toStrictEqual(['Neuromancer', 'Dune', 'Ulysses', 'Emma'])
     // Not by hidden columns, or ones that the model doesn't have:
     for (const query of ['order=internalNote', 'order=year']) {
       expect(await getStatus(query)).toBe(400)
@@ -267,6 +277,9 @@ describe('Drizzle lists of model controllers', () => {
     expect(await getStatus('range[]=0,2', { maxRows: 3 })).toBe(200)
     expect(await getStatus('range[]=0&range[]=2', { maxRows: 3 })).toBe(200)
     expect(await getStatus('range[]=0&range[]=3', { maxRows: 3 })).toBe(400)
+    expect(await getStatus('range=0,9999&range[]=0,2', { maxRows: 3 })).toBe(
+      400
+    )
   })
 
   it('only takes `filter`, `order` and `range` from requests', async () => {
@@ -581,12 +594,23 @@ describe('Drizzle lists of model controllers', () => {
     expect(await getStatus('filter=since')).toBe(400)
   })
 
-  it('collects the issues of all filters', async () => {
-    const res = await get('filter=since:"x"&filter=createdAt:"soon"')
+  it('collects the full Zod issues of all filters', async () => {
+    const res = await get('filter=since:1800&filter=createdAt:"soon"', {
+      filters: {
+        ...filters,
+        since: defineFilter({
+          schema: z.number().int().min(1900),
+          where: ({ value }) => ({ order: { gte: value } })
+        })
+      }
+    })
     expect(res.status).toBe(400)
     const { type, errors } = await res.json()
     expect(type).toBe('FilterValidation')
     expect(Object.keys(errors).sort()).toStrictEqual(['createdAt', 'since'])
+    expect(errors.since[0]).toMatchObject({
+      keyword: 'too_small'
+    })
   })
 
   it('awaits filters whose `where` is async', async () => {
@@ -601,5 +625,41 @@ describe('Drizzle lists of model controllers', () => {
     expect(await getNames('filter=before:1900', definition)).toStrictEqual([
       'Emma'
     ])
+  })
+
+  it('checks record existence on get :id before custom handlers run', async () => {
+    const [modernBook] = await adapter.db
+      .select()
+      .from(books)
+      .where(eq(books.name, 'Dune'))
+    const [oldBook] = await adapter.db
+      .select()
+      .from(books)
+      .where(eq(books.name, 'Emma'))
+    const hono = createHono().route(
+      '/api',
+      createApi({
+        controllers: [
+          defineModelController({
+            model: Book,
+            path: 'books',
+            authorize: true,
+            find: { where: { order: { gte: 1950 } } },
+            actions: {
+              'get :id': ({ id }) => ({ id, ok: true })
+            }
+          })
+        ]
+      })
+    )
+    const okRes = await hono.fetch(
+      new Request(`http://localhost/api/books/${modernBook.id}`)
+    )
+    expect(okRes.status).toBe(200)
+    expect(await okRes.json()).toEqual({ id: modernBook.id, ok: true })
+    const missingRes = await hono.fetch(
+      new Request(`http://localhost/api/books/${oldBook.id}`)
+    )
+    expect(missingRes.status).toBe(404)
   })
 })

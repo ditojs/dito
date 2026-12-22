@@ -127,6 +127,33 @@ describe('lists of model controllers', () => {
     expect((await get('books?order=isbn')).status).toBe(400)
   })
 
+  it('keeps all repeated order entries as a list, also with order[]', async () => {
+    const check = async (query: string) => {
+      let captured: QueryBuilder<Book> | undefined
+      const request = createRequest([
+        defineModelController({
+          model: Book,
+          path: 'books',
+          authorize: true,
+          find: {
+            modify(books) {
+              captured = books
+            }
+          },
+          actions: { get: true }
+        })
+      ])
+      expect((await request('GET', `books?${query}`)).status).toBe(200)
+      return captured!.toKnexQuery().toSQL().toNative().sql
+    }
+    expect(await check('order=year%20asc&order=year%20desc')).toContain(
+      'order by "Book"."year" asc, "Book"."year" desc'
+    )
+    expect(await check('order[]=year%20asc&order[]=title%20desc')).toContain(
+      'order by "Book"."year" asc, "Book"."title" desc'
+    )
+  })
+
   it('orders null values as requested', async () => {
     expect(await getTitles('order=addedAt%20asc%20first')).toEqual([
       'Ulysses',
@@ -143,11 +170,16 @@ describe('lists of model controllers', () => {
   })
 
   it('rejects invalid order directions and nulls orders', async () => {
-    for (const query of ['order=year%20up', 'order=year%20asc%20never']) {
+    for (const query of [
+      'order=year%20up',
+      'order=year%20asc%20never',
+      'order=year%20asc%20first%20extra'
+    ]) {
       expect((await get(`books?${query}`)).status).toBe(400)
     }
     const { data } = await get('books?order=year%20up')
     expect(data.message).toBe(`Invalid order direction: 'up'.`)
+    expect(data.type).toBeUndefined()
   })
 
   it('ignores empty order and range parameters', async () => {
@@ -299,7 +331,7 @@ describe('lists of model controllers', () => {
           authorize: true,
           filters: { search: defineTextFilter(['title', 'isbn']) },
           find: {
-            query(novels) {
+            modify(novels) {
               query = novels.resolve([])
             }
           },
@@ -334,8 +366,16 @@ describe('lists of model controllers', () => {
       expect(status).toBe(400)
       expect(data.message).toBe(`Unknown filter: 'before'.`)
       expect(await getStatus('filter=since:1900', {})).toBe(400)
-      expect(await getStatus('filter=since', { filters })).toBe(400)
+      const missingColon = await get('books?filter=since', { filters })
+      expect(missingColon.status).toBe(400)
+      expect(missingColon.data.message).toBe(`Invalid filter: 'since'.`)
       expect(await getStatus('filter=since:"1900', { filters })).toBe(400)
+      // Hyphenated filter names work as well:
+      expect(
+        await getTitles('filter=published-since:1980', {
+          filters: { 'published-since': filters.since }
+        })
+      ).toEqual(['Neuromancer'])
       // Also in the array notation that axios sends:
       expect(await getStatus('filter[]=since:1900', { filters })).toBe(200)
     })
@@ -344,7 +384,8 @@ describe('lists of model controllers', () => {
   it('applies `find` of the controller to all reads', async () => {
     for (const find of [
       modern,
-      (() => ({ where: { year: { gt: 1950 } } })) satisfies Find
+      (() => ({ where: { year: { gt: 1950 } } })) satisfies Find,
+      { modify: query => query.where('year', '>', 1950) } satisfies Find
     ]) {
       expect(await getTitles('order=year', { find })).toEqual([
         'Dune',
@@ -451,6 +492,18 @@ describe('lists of model controllers', () => {
         'Dune',
         'Neuromancer'
       ])
+      // An action with its own shape replaces the controller's `find.modify`:
+      expect(
+        await list('books/titles', {
+          find: { modify: query => query.where('year', '>', 1950) },
+          actions: {
+            'get titles': defineListAction({
+              properties: { title: true },
+              orderBy: { title: 'asc' }
+            })
+          }
+        })
+      ).toEqual(['Dune', 'Emma', 'Neuromancer', 'Ulysses'])
     })
 
     it('applies the parameters of the request', async () => {
@@ -518,10 +571,12 @@ describe('lists of model controllers', () => {
     )
     expect(await getStatus('range=0,2', 3)).toBe(200)
     expect(await getStatus('range=1,4', 3)).toBe(400)
-    // Also in the array notation that axios sends:
+    // Also in the array notation that axios sends, checking the largest range:
     expect(await getStatus('range[]=0,2', 3)).toBe(200)
     expect(await getStatus('range[]=0,3', 3)).toBe(400)
     expect(await getStatus('range[]=0&range[]=3', 3)).toBe(400)
+    expect(await getStatus('range=0,9999&range[]=0,2', 3)).toBe(400)
+    expect(await getStatus('range=0,2&range[]=0,9999', 3)).toBe(400)
     expect(await getStatus('range=0,3', Infinity)).toBe(200)
     expect(await getStatus('', Infinity)).toBe(200)
     // 1000 by default:
@@ -530,7 +585,7 @@ describe('lists of model controllers', () => {
   })
 
   it('keeps the limit that `find` sets, whatever `maxRows` is', async () => {
-    const find: Find = { query: query => query.orderBy('year').limit(3) }
+    const find: Find = { modify: query => query.orderBy('year').limit(3) }
     expect(await getTitles('', { find, maxRows: 2 })).toEqual([
       'Emma',
       'Ulysses',

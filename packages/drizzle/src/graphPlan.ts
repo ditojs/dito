@@ -1,7 +1,7 @@
 import { and, eq, inArray, or } from 'drizzle-orm'
 import { equals, isPlainObject } from '@ditojs/utils'
 import { HttpError } from '@ditojs/server'
-import { removedProp } from './delta.ts'
+import { removedProp } from '@ditojs/server/internal'
 import type { GraphNode, KeyBinding } from './graphSchedule.ts'
 import { createNotFoundError } from './model.ts'
 import { buildWhere } from './shapes.ts'

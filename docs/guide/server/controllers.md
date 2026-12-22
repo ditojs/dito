@@ -649,7 +649,7 @@ of the [shapes of the model](queries.md#named-shapes): `find: 'listed'`.
   `isNull: true` or `isNotNull: true`, such as `{ year: { gte: 2000 } }`.
   `AND` and `OR` take lists of conditions, and `NOT` one.
 - `orderBy` sorts by properties: `{ title: 'asc' }`.
-- `query` is a function that changes the query of Objection, for what the
+- `modify` is a function that changes the query of Objection, for what the
   data can't say, such as joins and computed columns. It runs after the rest.
 
 Shapes are strict: other keys throw, and so do conditions that compare with
@@ -661,7 +661,7 @@ shape. With it, customers only find their own orders, in the
 list, by id, and in `fetchRecord()` of their own actions. Record actions
 respond with 404 for the others, before their handlers run. This check only
 reads the id of the record within `where`, so conditions belong there, not in
-`query`:
+`modify`:
 
 ```js
 export const orders = defineModelController({
@@ -697,7 +697,7 @@ A controller often has more than one list: the one of its `get`, and others
 for the options of a select, or for a part of its records.
 `defineListAction()` declares such a list. It takes a `find` of its own,
 which is used as it is: the list doesn't take over the `properties`, `with`,
-`orderBy` or `query` of the controller. Only the `where` of the controller
+`orderBy` or `modify` of the controller. Only the `where` of the controller
 stays, so the list can only narrow down which records the controller finds:
 
 ```js
