@@ -47,6 +47,19 @@ describe('Drizzle models', () => {
     )
   })
 
+  it('refuses `nullable` properties of columns that never hold null', () => {
+    const define = (rule: { nullable?: boolean; required?: boolean }) =>
+      defineModel({ schema, table: 'genres', properties: { name: rule } })
+
+    expect(() => define({ nullable: true })).toThrow(
+      `The property 'name' of the model of the table 'genres' is ` +
+      '`nullable`, but its column is not.'
+    )
+    // Values that hooks fill in can still be left out:
+    expect(() => define({ required: false })).not.toThrow()
+    expect(() => define({ nullable: false })).not.toThrow()
+  })
+
   it('refuses models of other schemas', () => {
     const Other = defineModel({ schema: { genres }, table: 'genres' })
     expect(() => setup({ Address, Other })).toThrow(

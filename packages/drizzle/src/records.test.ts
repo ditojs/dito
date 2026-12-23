@@ -705,8 +705,7 @@ describe('Record functions', () => {
         properties: {
           documents: {
             type: 'array',
-            items: { type: 'asset' },
-            nullable: true
+            items: { type: 'asset' }
           }
         }
       })
@@ -721,8 +720,7 @@ describe('Record functions', () => {
           name: { required: true },
           documents: {
             type: 'array',
-            items: { type: 'asset' },
-            nullable: true
+            items: { type: 'asset' }
           },
           cover: { type: 'asset', nullable: true },
           embedded: { type: 'Attachment', nullable: true }

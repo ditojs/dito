@@ -131,7 +131,9 @@ export const Book = defineModel({
     cover: { storage: 'covers', maxSize: '5MB', readDimensions: true },
     'documents/*': { storage: 'covers' }
   },
-  // Column validation rules (`@ditojs/schema` keywords) and computed properties:
+  // Computed properties, and what the columns don't say about their values, in
+  // `@ditojs/schema` keywords: the type, `nullable` and `required` come from the
+  // column. Rules can be stricter, but not `nullable` if the column isn't:
   properties: {
     name: { minLength: 1 },
     slug: { pattern: '^[a-z0-9-]+$', required: false },
