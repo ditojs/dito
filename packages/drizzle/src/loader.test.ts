@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
-import { sql } from 'drizzle-orm'
+import { eq, like, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
 import { Application } from '@ditojs/app'
 import { createDrizzleAdapter } from './adapter.ts'
@@ -453,6 +453,50 @@ describe('loader and serializer', () => {
     })
     expect(named.internalNote).toBe('Not for clients')
     expect(serializeRow(app, Book, named)).toStrictEqual({ id: bookId })
+  })
+
+  describe('with more records than Postgres takes parameters', () => {
+    const count = 65536
+    const where = { orderNumber: { like: 'BULK-%' } }
+
+    beforeAll(async () => {
+      await db.execute(sql`
+        insert into orders (order_number)
+        select 'BULK-' || n from generate_series(1, ${count}::integer) n
+      `)
+    })
+
+    afterAll(async () => {
+      await db.delete(orders).where(like(orders.orderNumber, 'BULK-%'))
+    })
+
+    it('loads their relations', async () => {
+      const [last] = await db
+        .select()
+        .from(orders)
+        .where(eq(orders.orderNumber, `BULK-${count}`))
+      await db
+        .insert(orderItems)
+        .values({ orderId: last.id, name: 'Last', price: 1 })
+
+      const rows = (await findMany(db, Order, {
+        shape: { where, with: { orderItems: true }, orderBy: { id: 'asc' } },
+        maxRows: Infinity
+      })) as Row[]
+      expect(rows.length).toBe(count)
+      expect(rows[0].orderItems).toEqual([])
+      expect(rows.at(-1)!.orderItems.map((item: Row) => item.name)).toEqual([
+        'Last'
+      ])
+    })
+
+    it('narrows the records of a query', async () => {
+      const rows = (await findMany(db, Order, {
+        shape: { where, query: database => database.select().from(orders) },
+        maxRows: Infinity
+      })) as Row[]
+      expect(rows.length).toBe(count)
+    })
   })
 
   it('gives db.query of the adapter the relations of the models', async () => {
