@@ -1,6 +1,6 @@
-### Fixes
+### Behaviour changes
 
-- **drizzle:** Store asset files without `url` and `signature`, and add the
-  storage's current `url` when loading records, save hooks and asset lookups.
-  Rows read past Dito's loading functions (such as `db.select()`) have no
-  `url` on newly written files.
+- **drizzle:** Asset files are stored without their `url`. Dito's loading
+  functions, save hooks and asset lookups set the `url` that the storage has
+  now. Rows that apps read directly, such as with `db.select()`, have no `url`
+  on newly saved files.
