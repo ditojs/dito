@@ -1,3 +1,4 @@
+import { isArray, isObject } from '../base/index.ts'
 import { normalizeDataPath } from './normalizeDataPath.ts'
 
 // Collect the values that `path` reaches inside `obj` depth-first by their data
@@ -13,12 +14,12 @@ export function getDeepWildcardEntries(
   entries = new Map<string, unknown>()
 ): Map<string, unknown> {
   const [part, ...pathNested] = path
-  const isObject = isObjectOrArray(obj)
-  const keys = isObject ? Object.keys(obj) : []
+  const isNested = isObject(obj) || isArray(obj)
+  const keys = isNested ? Object.keys(obj) : []
   const collect = (key: string, path: string[]) => {
     const value = obj[key]
     // Plain values hold nothing that the rest of a path could reach:
-    if (path.length === 0 || isObjectOrArray(value)) {
+    if (path.length === 0 || isObject(value) || isArray(value)) {
       getDeepWildcardEntries(value, path, [...prefix, key], entries)
     }
   }
@@ -38,12 +39,8 @@ export function getDeepWildcardEntries(
     for (const key of keys) {
       collect(key, pathNested)
     }
-  } else if (isObject && part in obj) {
+  } else if (isNested && part in obj) {
     collect(part, pathNested)
   }
   return entries
-}
-
-function isObjectOrArray(value: any): boolean {
-  return !!value && typeof value === 'object'
 }
