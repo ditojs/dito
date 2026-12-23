@@ -228,6 +228,7 @@ export function showSecurityDialog(adminContext: AdminContext) {
                         ),
                         readonly: true,
                         lines: 5,
+                        resizable: false,
                         // Textareas have no width of their own to size the
                         // dialog by:
                         width: minDialogWidth

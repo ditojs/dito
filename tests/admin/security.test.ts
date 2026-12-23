@@ -51,7 +51,7 @@ async function openSecurity({
   const admin = await mountAdmin({
     views,
     server: getUrl(),
-    api: { url: '/api/' },
+    api: { url: '/api/', defaults: { textarea: { resizable: true } } },
     capabilities: features
   })
   const request = vi.spyOn(admin.context.api, 'request')
@@ -447,8 +447,10 @@ describe('Security dialog', () => {
       )
       await answerDialog(admin, 'Turn On', { code: totp.generate() })
       const codes = await waitForDialog(admin, 'Done')
-      const backupCodes = codes.find('textarea').element.value.split(/\s+/)
-      expect(backupCodes).toHaveLength(10)
+      const textarea = codes.find('textarea')
+      expect(textarea.element.value.split(/\s+/)).toHaveLength(10)
+      // The codes always fit, also in apps with resizable textareas:
+      expect(textarea.classes()).not.toContain('dito-textarea--resizable')
       await answerDialog(admin, 'Done')
       await vi.waitFor(
         () =>
