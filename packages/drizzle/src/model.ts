@@ -157,6 +157,9 @@ function splitProperties(
         }
       }
     } else if (Object.hasOwn(columns, name)) {
+      if (property.nullable && columns[name].notNull) {
+        fail(name, 'is `nullable`, but its column is not.')
+      }
       rules[name] = property
       if (property.hidden) {
         hidden.push(name)
