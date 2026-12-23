@@ -1,4 +1,4 @@
 ### Fixes
 
-- **drizzle:** `validateRecord()` trusts stored assets regardless of their
-  stored `url`, while client saves and foreign URLs in saves keep their checks.
+- **drizzle:** `validateRecord()` accepts stored files whatever their `url` is.
+  Saves still check the files and foreign URLs that they get.

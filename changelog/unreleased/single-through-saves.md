@@ -1,4 +1,4 @@
 ### Fixes
 
-- **drizzle:** Graph saves accept relations to one record `through` another
-  table, with a reference to link it and `null` to unlink it.
+- **drizzle:** Graph saves support relations to a single record `through`
+  another table: a reference links the record, and `null` unlinks it.
