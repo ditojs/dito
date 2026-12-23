@@ -1,4 +1,4 @@
-import { and, count, eq, getColumns, inArray, type SQL } from 'drizzle-orm'
+import { and, count, eq, getColumns, sql, type SQL } from 'drizzle-orm'
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import { HttpError, type RequestContext } from '@ditojs/server'
 import {
@@ -132,7 +132,7 @@ export async function findMany(
       const matched: { id: unknown }[] = await db
         .select({ id: idColumn })
         .from(model.table)
-        .where(and(inArray(idColumn, [...rowsById.keys()]), whereSql))
+        .where(and(isAnyOf(idColumn, [...rowsById.keys()]), whereSql))
         .orderBy(...orderSql)
       if (orderSql.length > 0) {
         rows = matched.flatMap(({ id }) => rowsById.get(id) ?? [])
@@ -301,7 +301,7 @@ async function loadRelation(
     const results: { row?: Row; link: Row }[] = await query
       .where(
         and(
-          inArray(parentKey, values),
+          isAnyOf(parentKey, values),
           buildWhere(model, relation.where),
           buildWhere(model, shape.where)
         )
@@ -332,6 +332,16 @@ async function loadRelation(
     const group = groups.get(parent[from])
     parent[name] = many ? (group ?? []) : (group?.[0] ?? null)
   }
+}
+
+// Compare with a list in a single parameter, since Postgres takes at most 65535
+// of them in a query, and `inArray()` needs one for each value:
+function isAnyOf(column: PgColumn, values: unknown[]): SQL {
+  const list = sql.param(values, {
+    mapToDriverValue: (values: unknown[]) =>
+      values.map(value => column.mapToDriverValue(value))
+  })
+  return sql`${column} = any(${list})`
 }
 
 function getRelation(model: Model, name: string) {
