@@ -13,10 +13,15 @@ export function getDeepWildcardEntries(
   entries = new Map<string, unknown>()
 ): Map<string, unknown> {
   const [part, ...pathNested] = path
-  const isObject = obj && typeof obj === 'object'
+  const isObject = isObjectOrArray(obj)
   const keys = isObject ? Object.keys(obj) : []
-  const collect = (key: string, path: string[]) =>
-    getDeepWildcardEntries(obj[key], path, [...prefix, key], entries)
+  const collect = (key: string, path: string[]) => {
+    const value = obj[key]
+    // Plain values hold nothing that the rest of a path could reach:
+    if (path.length === 0 || isObjectOrArray(value)) {
+      getDeepWildcardEntries(value, path, [...prefix, key], entries)
+    }
+  }
   if (path.length === 0) {
     entries.set(normalizeDataPath(prefix), obj)
   } else if (part === '**') {
@@ -37,4 +42,8 @@ export function getDeepWildcardEntries(
     collect(part, pathNested)
   }
   return entries
+}
+
+function isObjectOrArray(value: any): boolean {
+  return !!value && typeof value === 'object'
 }
