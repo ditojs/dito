@@ -3,6 +3,34 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 9.2.1 (2026-12-23)
+
+### Behaviour changes
+
+- **drizzle:** Asset files are stored without their `url`. Dito's loading
+  functions, save hooks and asset lookups set the `url` that the storage has
+  now. Rows that apps read directly, such as with `db.select()`, have no `url`
+  on newly saved files.
+
+### Fixes
+
+- **server:** The type of `sendFile()` takes any `Buffer`, such as those of
+  `readFile()` of storages.
+- **drizzle:** Lists of more than 65,535 records load their relations, instead
+  of failing with a database error.
+- **drizzle:** Graph saves support relations to a single record `through`
+  another table: a reference links the record, and `null` unlinks it.
+- **drizzle:** Graph patches only validate the rows that change, and only write
+  their changed columns. Defaults no longer end up in columns that the save
+  doesn't touch.
+- **drizzle:** `validateRecord()` accepts stored files whatever their `url` is.
+  Saves still check the files and foreign URLs that they get.
+
+### Internal
+
+- **utils:** Data paths with `**` skip plain values, which makes loading records
+  with files in rich text faster.
+
 ## 9.2.0 (2026-12-22)
 
 **Drizzle is the future of Dito.js.** The new `@ditojs/drizzle` runs models,

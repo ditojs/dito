@@ -1,6 +1,6 @@
 {
   "name": "@ditojs/objection",
-  "version": "9.2.0",
+  "version": "9.2.1",
   "type": "module",
   "description": "Dito.js Objection – Objection.js models, their validation and controllers for Dito.js",
   "repository": "https://github.com/ditojs/dito/tree/main/packages/objection",
