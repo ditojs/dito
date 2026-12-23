@@ -3,6 +3,19 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 9.2.2 (2026-12-23)
+
+### Behaviour changes
+
+- **drizzle:** `defineModel()` refuses properties that are `nullable: true`
+  while their column is `notNull()`. Their `null` passed validation and only
+  failed in the database.
+
+### Fixes
+
+- **admin:** The backup codes show no resize handle in apps that make their
+  textareas resizable through `api.defaults`.
+
 ## 9.2.1 (2026-12-23)
 
 ### Behaviour changes
