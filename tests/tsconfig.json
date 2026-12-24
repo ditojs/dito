@@ -16,6 +16,7 @@
     "admin/**",
     "e2e/**",
     "utils/admin-app/**",
-    "types/app/from-model-js/**"
+    "types/app/from-model-js/**",
+    "types/drizzle/**"
   ]
 }

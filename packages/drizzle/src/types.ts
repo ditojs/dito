@@ -17,11 +17,12 @@ import type {
 } from '@ditojs/schema'
 import type { DrizzleAdapter } from './adapter.ts'
 import type { ColumnOf, Dialect } from './dialects/index.ts'
+import type { Database } from './register.ts'
 
 export type Row = Record<string, any>
 
 // A Drizzle database or transaction handle (works identically on pg and
-// PGlite).
+// PGlite). What apps see is a `Database` instead, whose type they register.
 export type DrizzleDb = any
 
 export type Operand = string | number | bigint | boolean | Date
@@ -83,7 +84,7 @@ export interface Shape {
   // Loads the records with a query of its own, for what the data can't say,
   // such as joins and `DISTINCT ON`. The relations in `with` are then loaded
   // for them.
-  query?: (db: DrizzleDb, context?: RequestContext) => Promise<Row[]>
+  query?: (db: Database, context?: RequestContext) => Promise<Row[]>
 }
 
 // Says what the queries of a model controller find and load, such as only
@@ -143,7 +144,7 @@ export interface HookContext {
   items: Row[]
   inputs?: Row[]
   stored?: Row[]
-  tx: DrizzleDb
+  tx: Database
   app: Application
 }
 
@@ -163,7 +164,7 @@ export interface ValidateContext {
   adapter: DrizzleAdapter
   // The database that the save runs on: the transaction of its request, one
   // of its own, or the database of the adapter.
-  database: DrizzleDb
+  database: Database
   options: { patch: boolean; async: boolean; graph: boolean }
 }
 
@@ -210,16 +211,48 @@ export interface GetProperty {
   get(row: Row): unknown
 }
 
-// The shapes of a model, whose `properties` and `with` only take names that
-// the model knows. Shapes that also select columns of a join table are written
-// where a relation loads them, not here.
-export type ModelShape<
+// Turns the names in the shapes of a model that it doesn't know into errors.
+// Shapes that also select columns of a join table are written where a relation
+// loads them, not here.
+export type CheckedShape<
+  TShape,
   TProperties extends string,
   TRelations extends string
-> = Omit<Shape, 'properties' | 'with'> & {
-  properties?: { [K in TProperties]?: true }
-  with?: { [K in TRelations]?: Shape | string | true }
+> = TShape extends () => infer TResult
+  ? () => CheckedShape<TResult, TProperties, TRelations>
+  : {
+      properties?: TShape extends { properties?: infer T }
+        ? CheckedNames<T, TProperties>
+        : undefined
+      with?: TShape extends { with?: infer T }
+        ? CheckedNames<T, TRelations>
+        : undefined
+    } & CheckedOptions<TShape>
+
+type CheckedNames<T, TNames extends string> = string extends keyof T
+  ? T
+  : { [K in keyof T]: K extends TNames ? T[K] : never }
+
+// Turns options that shapes don't have into errors, also in the shapes of their
+// relations, which inferred types would otherwise allow.
+type CheckedOptions<TShape> = TShape extends object
+  ? { [K in Exclude<keyof TShape, keyof Shape>]: never } & (TShape extends {
+      with: infer T
+    }
+      ? string extends keyof T
+        ? unknown
+        : { with: { [K in keyof T]: CheckedOptions<T[K]> } }
+      : unknown)
+  : unknown
+
+// Types a property by its definition, and turns keys that the definition
+// doesn't have into errors.
+type CheckedProperty<TProperty, TDefinition> = TDefinition & {
+  [K in Exclude<keyof TProperty, KeyOf<TDefinition>>]: never
 }
+
+// The keys of all members of a union:
+type KeyOf<T> = T extends unknown ? keyof T : never
 
 // The keys of the tables in a schema. Without a schema any key, so that the
 // missing `schema` is reported, not the key.
@@ -240,6 +273,7 @@ export interface ModelDefinition<
   TTableName extends TableKeyOf<TSchema> = TableKeyOf<TSchema>,
   TRelations extends RelationsRecord = RelationsRecord,
   TProperties = Record<string, PropertyDefinition>,
+  TShapes = ModelShapes,
   TTable extends Table = TableOf<TSchema, TTableName>
 > {
   // The schema of the app, and the key of the table of the model in it:
@@ -256,32 +290,42 @@ export interface ModelDefinition<
   // The rules that check the values of columns, by their names, and the
   // values that the database or JavaScript computes, loaded where the
   // `properties` of shapes name them, by their own names:
-  properties?: {
+  properties?: TProperties & {
     [K in keyof TProperties]: K extends keyof TTable['_']['columns']
-      ? ColumnRule<TTable['_']['columns'][K]>
-      : PropertyDefinition<TTable>
+      ? CheckedProperty<
+          TProperties[K],
+          ColumnRule<TTable['_']['columns'][K]>
+        >
+      : CheckedProperty<TProperties[K], PropertyDefinition<TTable>>
   }
-  shapes?: Record<
-    string,
-    | ModelShape<
-        NoInfer<
-          | (keyof TTable['_']['columns'] & string)
-          | (keyof TProperties & string)
-        >,
-        NoInfer<keyof TRelations & string>
-      >
-    | (() => Shape)
-  >
+  shapes?: TShapes & {
+    // The shape itself types what functions return and `query` takes. Where the
+    // names aren't known, also after a mistake, it is all there is to check:
+    [K in keyof TShapes]: string extends K
+      ? Shape | (() => Shape)
+      : (Shape | (() => Shape)) &
+          CheckedShape<
+            TShapes[K],
+            NoInfer<
+              | (keyof TTable['_']['columns'] & string)
+              | (keyof TProperties & string)
+            >,
+            NoInfer<keyof TRelations & string>
+          >
+  }
   validate?: ModelValidate
   hooks?: ModelHooks
 }
 
-// Without type arguments, any model, whatever its table and relations:
+// Without type arguments, any model, whatever its table and relations. The
+// properties and shapes say what its records hold, see `RecordOf`:
 export interface Model<
   TTable extends Table = any,
   TRelations extends RelationsRecord = any,
   TTables extends Schema = any,
-  TTableName extends string = any
+  TTableName extends string = any,
+  TProperties = any,
+  TShapes = any
 > {
   // The schema that the model was defined for, the key of its table in it,
   // and what defines its relations:
@@ -301,7 +345,7 @@ export interface Model<
   readonly assets: Record<string, AssetFieldConfig>
   readonly sqlProperties: Record<string, SQL>
   readonly getProperties: Record<string, GetProperty>
-  readonly shapes: ModelShapes
+  readonly shapes: TShapes
   // The schemas of the columns, with what their rules and columns imply:
   readonly columnSchemas: Record<string, PropertySchema<any, ValidateContext>>
   readonly validate?: ModelValidate
