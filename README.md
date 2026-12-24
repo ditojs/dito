@@ -1,7 +1,7 @@
 # Dito.js
 
 Dito.js is a declarative and modern web framework with a focus on API driven
-development, based on Hono, Objection.js and Vue.js
+development, based on Hono, Drizzle ORM or Objection.js, and Vue.js
 
 Dito.js consists of two main components: **Dito.js Server**, providing all
 classes and methods to build the server architecture, and **Dito.js Admin**, a
@@ -20,8 +20,8 @@ This is then also the reason for the name _Dito.js_ itself:
 > https://www.thefreedictionary.com/ditto
 
 Dito.js was developed at [Lineto](https://lineto.com/) by [Jürg
-Lehni](http://juerglehni.com), and was made available by Lineto in 2018 under
-the MIT license.
+Lehni](http://juerglehni.com) and Pierre-Henri Toussaint, with contributions by
+Jonathan Puckey, and was made available by Lineto in 2018 under the MIT license.
 
 ## Structuring a Dito.js Application
 
