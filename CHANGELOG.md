@@ -3,6 +3,16 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 9.3.0 (2026-12-24)
+
+### New
+
+- **drizzle:** Models also take the tables of MySQL 8, through `mysql2`, see
+  [MySQL](https://github.com/ditojs/dito/blob/main/packages/drizzle/README.md#mysql).
+- **drizzle:** Models also take the tables of SQLite, through `@libsql/client`,
+  see
+  [SQLite](https://github.com/ditojs/dito/blob/main/packages/drizzle/README.md#sqlite).
+
 ## 9.2.2 (2026-12-23)
 
 ### Behaviour changes
