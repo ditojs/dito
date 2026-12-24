@@ -9,8 +9,8 @@ Released in 2018 under the MIT license, with support by https://lineto.com/
 uploads, authentication adapters, asset maintenance, seeds, and CLI commands
 for Dito.js apps running on `@ditojs/server` and `@ditojs/auth`.
 
-It's the package to choose for new apps on PostgreSQL. Existing apps and other
-databases use `@ditojs/objection`, see
+It's the package to choose for new apps on PostgreSQL or SQLite. Existing apps
+and other databases use `@ditojs/objection`, see
 [Drizzle or Objection.js](https://github.com/ditojs/dito/blob/main/docs/guide/server/index.md#drizzle-or-objectionjs).
 
 ## Installation
@@ -26,8 +26,9 @@ pnpm add -D drizzle-kit@1.0.0-rc.6
 
 - **Drizzle ORM 1.0 is still a release candidate.** Install the version above:
   without it, you get 0.45, which doesn't work with `@ditojs/drizzle`.
-- **Only PostgreSQL is supported.** `defineModel()` takes the tables of
-  `drizzle-orm/pg-core`, and saves, filters and seeds use the SQL of PostgreSQL.
+- **PostgreSQL and SQLite are supported.** `defineModel()` takes the tables of
+  `drizzle-orm/pg-core` or `drizzle-orm/sqlite-core`. On SQLite, install
+  `@libsql/client` instead of `pg`, and read about [its differences](#sqlite).
 
 ## Setup
 
@@ -110,9 +111,9 @@ hono.route('/api', createApi({ controllers: [books] }))
 and
 [`createUsers()`](https://github.com/ditojs/dito/blob/main/docs/api/server/auth.md#createusers).
 On setup it validates all model rules, verifies that every storage referenced by
-`model.assets` exists on `app`, and maps PostgreSQL error codes (`23505`,
-`23503`, `23502`, `23514`, `22P02`) to HTTP errors (`@ditojs/server` converts
-`ResponseError` subclasses such as `AssetError` directly).
+`model.assets` exists on `app`, and maps the errors of the database, such as
+violated constraints, to HTTP errors (`@ditojs/server` converts `ResponseError`
+subclasses such as `AssetError` directly).
 
 ## Defining Models
 
@@ -553,8 +554,8 @@ Seed files in `<app.basePath>/seeds` can be `.json`, `.js`, or `.ts`:
 
 - Files named after a model (singular or plural, e.g. `authors.json`,
   `books.ts`) export an object or array of records. They route to the owning
-  adapter, execute in model order, truncate their table
-  (`RESTART IDENTITY CASCADE`), insert through the normal graph save pipeline
+  adapter, execute in model order, empty their table and all that refer to it,
+  restart its ids, insert through the normal graph save pipeline
   (with full validation, `#id` / `#ref` scheduling, hooks, and foreign asset
   imports), and resync serial sequences when explicit ids are provided.
 - Other `.js` / `.ts` files can export a function `(models, adapter) => ...`
@@ -582,10 +583,79 @@ Use `{ withTimezone: true }` on PostgreSQL `timestamp()` columns (such as
 `createdAt`, `updatedAt`, `expiresAt`, and `lastLogin`) so `TIMESTAMPTZ` values
 round-trip cleanly with JavaScript `Date` instances.
 
+## SQLite
+
+SQLite runs through `@libsql/client`, with the database in a file:
+
+```ts
+import { createClient } from '@libsql/client'
+import { drizzle } from 'drizzle-orm/libsql'
+
+const client = createClient({ url: 'file:./data/app.db' })
+await client.execute('PRAGMA journal_mode = WAL')
+
+const adapter = createDrizzleAdapter({
+  models,
+  database: relations => drizzle({ client, relations })
+})
+```
+
+- **The write-ahead log (`WAL`) is needed:** without it, requests that only
+  read can fail with status 503 while a save runs.
+- **Other drivers,** such as `better-sqlite3`, don't support the transactions
+  that saves need, and databases in memory (`:memory:`) can't be read while one
+  runs.
+- **Use one adapter for each database file,** and its `adapter.db` in your own
+  code, since each adapter only knows its own transactions.
+
+Define the columns that Dito.js writes in these modes:
+
+```ts
+import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+
+export const books = sqliteTable('books', {
+  id: integer().primaryKey({ autoIncrement: true }),
+  // Files, and all other objects and lists:
+  cover: text({ mode: 'json' }),
+  published: integer({ mode: 'boolean' }).notNull().default(false),
+  // Versions and the times of assets need the milliseconds:
+  updatedAt: integer({ mode: 'timestamp_ms' }).notNull()
+})
+```
+
+### Transactions
+
+SQLite only lets one transaction write at a time, so the adapter runs them one
+after another, and puts its own writes in the same queue:
+
+- **Write with `db.transaction()`:** a `db.insert()` or `db.batch()` of your own
+  outside of it fails with `SQLITE_BUSY` while a transaction runs.
+- **Keep transactions short:** all other writes wait for them, also while files
+  are imported in a save. After 30 seconds, waiting writes fail with status 503.
+- **What is written inside a transaction is rolled back with it,** also sessions
+  and credentials, which PostgreSQL stores on their own. Actions that check TOTP
+  codes need `transacted: false`, or they fail.
+- **Avoid writing from several processes,** such as seeds beside a running
+  server. After a write that fails with `SQLITE_BUSY`, `@libsql/client` 0.18 can
+  refuse all further ones until the server restarts. If you can't avoid it, set
+  the `timeout` of `createClient()` to more milliseconds than the other process
+  ever writes for. The server stands still while it waits.
+
+### Other differences
+
+|                                       | PostgreSQL                       | SQLite                                     |
+| ------------------------------------- | -------------------------------- | ------------------------------------------ |
+| `ilike` and text filters              | Ignore case                      | Ignore the case of A–Z only                |
+| Order of text                         | By the collation of the database | By the codes of characters, `B` before `a` |
+| Null values without `first` or `last` | Last, first with `desc`          | First, last with `desc`                    |
+| Values of the wrong type              | Refused                          | Stored, unless the table is `STRICT`       |
+| Lists                                 | Array columns, or JSON           | JSON                                       |
+| Dates without a time                  | `date()` columns                 | `text()` columns                           |
+
 ## Differences from `@ditojs/objection`
 
 - **Declarative models and plain rows:** `defineModel()` wraps a Drizzle
-  `pgTable` rather than subclassing a `Model` class. Queries return plain
+  table rather than subclassing a `Model` class. Queries return plain
   objects and run on Drizzle's `db` / `tx`.
 - **Explicit `adapter` for standalone uploads:** `defineUploads(adapter, ...)`
   receives `adapter` explicitly because standalone upload controllers have no

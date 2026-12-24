@@ -1,7 +1,7 @@
-import { PGlite } from '@electric-sql/pglite'
 import { sql } from 'drizzle-orm'
-import { pgTable, serial, text } from 'drizzle-orm/pg-core'
-import { drizzle } from 'drizzle-orm/pglite'
+import { pgTable, serial, text } from './test/tables.ts'
+import * as pg from 'drizzle-orm/pg-core'
+import { integer, sqliteTable } from 'drizzle-orm/sqlite-core'
 import { Application, ResponseError } from '@ditojs/app'
 import { createUsers } from '@ditojs/auth'
 import { createApi, createHono, type Handler } from '@ditojs/server'
@@ -9,14 +9,53 @@ import { createDrizzleAdapter, type DrizzleAdapter } from './adapter.ts'
 import { defineModelController } from './controller.ts'
 import { defineModel } from './model.ts'
 import { Address, Customer, ddl, Genre } from './test/demo-schema.ts'
+import {
+  type TestClient,
+  createTestClient,
+  drizzle,
+  execute,
+  isSQLiteTest
+} from './test/database.ts'
+
+describe('Drizzle adapter models', () => {
+  const pgNotes = pg.pgTable('notes', { id: pg.serial().primaryKey() })
+  const sqliteNotes = sqliteTable('notes', { id: integer().primaryKey() })
+  const schema = { pgNotes, sqliteNotes }
+  const PgNote = defineModel({ schema, table: 'pgNotes' })
+  const SQLiteNote = defineModel({ schema, table: 'sqliteNotes' })
+  const database = () => ({ transaction: () => {} })
+  const message = 'Unable to use models of different databases in one adapter.'
+
+  it('refuses models of different databases', () => {
+    expect(() =>
+      createDrizzleAdapter({
+        models: { PgNote, SQLiteNote },
+        database
+      })
+    ).toThrow(message)
+    expect(() =>
+      createDrizzleAdapter({
+        models: { PgNote },
+        database,
+        assets: { model: SQLiteNote }
+      })
+    ).toThrow(message)
+    const adapter = createDrizzleAdapter({
+      models: { PgNote },
+      database
+    })
+    expect(() => adapter.createSessionStore(SQLiteNote)).toThrow(message)
+    expect(() => adapter.createCredentials(PgNote, SQLiteNote)).toThrow(message)
+  })
+})
 
 describe('Drizzle adapter errors', () => {
-  let client: PGlite
+  let client: TestClient
   let adapter: DrizzleAdapter<any>
   const errors: unknown[] = []
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createDrizzleAdapter({
       models: { Genre, Customer, Address },
@@ -62,7 +101,7 @@ describe('Drizzle adapter errors', () => {
 
   const getCount = async () => {
     const { rows } = await client.query<{ count: number }>(
-      'select count(*)::int as count from customers'
+      'select cast(count(*) as integer) as count from customers'
     )
     return rows[0].count
   }
@@ -74,7 +113,8 @@ describe('Drizzle adapter errors', () => {
   it('answers violations of unique constraints with 409', async () => {
     const { status, body } = await post(async ({ database }) => {
       const insert = () =>
-        database.execute(
+        execute(
+          database,
           sql`insert into customers (email) values ('ada@example.com')`
         )
       await insert()
@@ -84,7 +124,9 @@ describe('Drizzle adapter errors', () => {
     expect(body.type).toBe('UniqueViolationError')
     // As Objection, without the stored values of the conflict:
     expect(body.message).toBe(
-      'duplicate key value violates unique constraint "customers_email_key"'
+      isSQLiteTest
+        ? 'SQLITE_CONSTRAINT: UNIQUE constraint failed: customers.email'
+        : 'duplicate key value violates unique constraint "customers_email_key"'
     )
     expect(JSON.stringify(body)).not.toContain('ada@example.com')
     expect(await getCount()).toBe(0)
@@ -92,7 +134,8 @@ describe('Drizzle adapter errors', () => {
 
   it('answers violations of foreign keys with 409', async () => {
     const { status, body } = await post(({ database }) =>
-      database.execute(
+      execute(
+        database,
         sql`insert into order_items (order_id, name, price)
           values (-1, 'Emma', 10)`
       )
@@ -100,17 +143,20 @@ describe('Drizzle adapter errors', () => {
     expect(status).toBe(409)
     expect(body.type).toBe('ForeignKeyViolationError')
     expect(body.message).toBe(
-      'insert or update on table "order_items" violates foreign key ' +
-      'constraint "order_items_order_id_fkey"'
+      isSQLiteTest
+        ? 'SQLITE_CONSTRAINT: FOREIGN KEY constraint failed'
+        : 'insert or update on table "order_items" violates foreign key ' +
+          'constraint "order_items_order_id_fkey"'
     )
   })
 
   it('answers violations of checks with 400', async () => {
     const { status, body } = await post(async ({ database }) => {
-      await database.execute(
+      await execute(
+        database,
         sql`create temporary table ratings (stars int check (stars > 0))`
       )
-      await database.execute(sql`insert into ratings values (0)`)
+      await execute(database, sql`insert into ratings values (0)`)
     })
     expect(status).toBe(400)
     expect(body.type).toBe('CheckViolationError')
@@ -118,26 +164,30 @@ describe('Drizzle adapter errors', () => {
 
   it('answers values that columns need with 400', async () => {
     const { status, body } = await post(({ database }) =>
-      database.execute(sql`insert into customers (email) values (null)`)
+      execute(database, sql`insert into customers (email) values (null)`)
     )
     expect(status).toBe(400)
     expect(body.type).toBe('NotNullViolationError')
   })
 
-  it('answers values of the wrong type with 400', async () => {
-    const { status, body } = await post(({ database }) =>
-      database.execute(sql`select 'many'::int`)
-    )
-    expect(status).toBe(400)
-    expect(body).toMatchObject({
-      type: 'DataError',
-      message: 'invalid input syntax for type integer: "many"'
-    })
-  })
+  // SQLite converts any text to a number:
+  it.skipIf(isSQLiteTest)(
+    'answers values of the wrong type with 400',
+    async () => {
+      const { status, body } = await post(({ database }) =>
+        execute(database, sql`select 'many'::int`)
+      )
+      expect(status).toBe(400)
+      expect(body).toMatchObject({
+        type: 'DataError',
+        message: 'invalid input syntax for type integer: "many"'
+      })
+    }
+  )
 
   it('keeps the messages of internal database errors from clients', async () => {
     const { status, body } = await post(({ database }) =>
-      database.execute(sql`select * from missing`)
+      execute(database, sql`select * from missing`)
     )
     expect(status).toBe(500)
     expect(body).toStrictEqual({
@@ -187,8 +237,8 @@ describe('Drizzle adapter errors', () => {
 
 describe('Drizzle adapters on Application', () => {
   it('registers two Drizzle adapters under distinct keys on one Application', async () => {
-    const mainClient = await PGlite.create()
-    const analyticsClient = await PGlite.create()
+    const mainClient = await createTestClient()
+    const analyticsClient = await createTestClient()
     try {
       await mainClient.exec(
         'CREATE TABLE items (id SERIAL PRIMARY KEY, name TEXT NOT NULL)'

@@ -28,6 +28,7 @@ import {
   type RecordScope
 } from './loader.ts'
 import { createNotFoundError } from './model.ts'
+import { convertRow } from './dialects/index.ts'
 import { deleteRecord, insertRecord, patchRecord } from './save.ts'
 import { getRecordModel, isRecord } from './serialize.ts'
 import { buildWhere } from './shapes.ts'
@@ -539,11 +540,15 @@ class DrizzleRelationController extends RelationController<
         data,
         where
       )
-      await context.database.insert(table).values({
+      const { dialect } = targetModel
+      const link = convertRow(dialect, table, {
         [from]: getParentKey(context),
         [linkTo]: row[to],
         ...pick(data, extras)
       })
+      await dialect.write(context.database, database =>
+        database.insert(table).values(link)
+      )
       return id
     }
     const { id } = await findRelated(context, targetModel, [], data, where)
@@ -574,11 +579,14 @@ class DrizzleRelationController extends RelationController<
       if (!target) return 0
       const fromCol = this.#linkColumns[from]
       const toCol = this.#linkColumns[linkTo]
-      return targetModel.dialect.deleteRows(
-        context.database,
-        table,
-        and(eq(fromCol, getParentKey(context)), eq(toCol, target[to])),
-        toCol
+      const { dialect } = targetModel
+      return dialect.write(context.database, database =>
+        dialect.deleteRows(
+          database,
+          table,
+          and(eq(fromCol, getParentKey(context)), eq(toCol, target[to])),
+          toCol
+        )
       )
     }
     const scope = await this.getScope(context)

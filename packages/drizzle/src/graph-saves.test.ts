@@ -9,9 +9,7 @@ import {
   serial,
   text,
   timestamp
-} from 'drizzle-orm/pg-core'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
+} from './test/tables.ts'
 import { Application, AssetFile } from '@ditojs/app'
 import { createApi, createHono } from '@ditojs/server'
 import { createDrizzleAdapter, type DrizzleAdapter } from './adapter.ts'
@@ -33,7 +31,8 @@ import {
   Printing,
   printings
 } from './test/demo-schema.ts'
-import type { AnyModel, Find } from './types.ts'
+import type { AnyModel, DrizzleDb, Find, Row } from './types.ts'
+import { type TestClient, createTestClient, drizzle } from './test/database.ts'
 
 // The series of books, which name their first and their latest volume among
 // the volumes that they own:
@@ -84,7 +83,7 @@ const Volume = defineModel({
 })
 
 describe('Drizzle graph saves', () => {
-  let client: PGlite
+  let client: TestClient
   let adapter: DrizzleAdapter
   let storageDir: string
   let hono: ReturnType<typeof createHono>
@@ -109,7 +108,7 @@ describe('Drizzle graph saves', () => {
 
   beforeAll(async () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createDrizzleAdapter({
       models: {
@@ -363,11 +362,11 @@ describe('Drizzle graph saves', () => {
 })
 
 describe('Drizzle graph saves of cycles', () => {
-  let client: PGlite
+  let client: TestClient
   let hono: ReturnType<typeof createHono>
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(`
       CREATE TABLE series (
         id SERIAL PRIMARY KEY,
@@ -559,7 +558,8 @@ describe('unchanged graph patches', () => {
     }
   })
 
-  let client: PGlite
+  let client: TestClient
+  let db: DrizzleDb
   let storageDir: string
   let app: Application
   let hono: ReturnType<typeof createHono>
@@ -590,7 +590,7 @@ describe('unchanged graph patches', () => {
 
   beforeAll(async () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-graph-unch-'))
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(`
       CREATE TABLE articles (
         id SERIAL PRIMARY KEY,
@@ -618,6 +618,7 @@ describe('unchanged graph patches', () => {
           logger: { logQuery: query => queries.push(query) }
         })
     })
+    db = adapter.db
     app = new Application({
       config: {
         log: false,
@@ -683,27 +684,21 @@ describe('unchanged graph patches', () => {
     )
     const { url: _url, signature: _sig, ...dbFile } = storedFile
     const oldTs = '2025-01-15T10:00:00.000Z'
-    const { rows } = await client.query<{ id: number }>(
-      `INSERT INTO articles
-         (title, slug, published_at, settings, cover, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING id`,
-      [
-        'Alpha',
-        'alpha',
-        oldTs,
-        JSON.stringify({}),
-        JSON.stringify(dbFile),
-        oldTs,
-        oldTs
-      ]
-    )
-    const articleId = rows[0].id
-    for (const ch of chapters) {
-      await client.query(
-        `INSERT INTO chapters (article_id, heading, meta) VALUES ($1, $2, $3)`,
-        [articleId, ch.heading, JSON.stringify(ch.meta)]
-      )
+    const date = new Date(oldTs)
+    const [{ id: articleId }] = await db
+      .insert(articlesTable)
+      .values({
+        title: 'Alpha',
+        slug: 'alpha',
+        publishedAt: date,
+        settings: {},
+        cover: dbFile,
+        createdAt: date,
+        updatedAt: date
+      })
+      .returning()
+    for (const chapter of chapters) {
+      await db.insert(chaptersTable).values({ articleId, ...chapter })
     }
     return { articleId, oldTs, dbFile }
   }
@@ -720,12 +715,12 @@ describe('unchanged graph patches', () => {
     expect(hookEvents).toEqual([])
     expect(queries.filter(q => /^\s*update\b/i.test(q))).toEqual([])
 
-    const { rows } = await client.query<{
-      settings: Record<string, any>
-      updated_at: Date
-    }>('SELECT settings, updated_at FROM articles WHERE id = $1', [articleId])
-    expect(rows[0].settings).toEqual({})
-    expect(rows[0].updated_at.toISOString()).toBe(oldTs)
+    const [article] = await db
+      .select()
+      .from(articlesTable)
+      .where(eq(articlesTable.id, articleId))
+    expect(article.settings).toEqual({})
+    expect(article.updatedAt.toISOString()).toBe(oldTs)
   })
 
   it('writes only the changed column plus hook-set columns and nextVersion without filling untouched defaults', async () => {
@@ -742,12 +737,11 @@ describe('unchanged graph patches', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('Dito-Record-Version')).not.toBe(version)
 
-    const { rows } = await client.query<{
-      title: string
-      slug: string
-      settings: Record<string, any>
-    }>('SELECT title, slug, settings FROM articles WHERE id = $1', [articleId])
-    expect(rows[0]).toEqual({ title: 'Beta', slug: 'beta', settings: {} })
+    const [article] = await db
+      .select()
+      .from(articlesTable)
+      .where(eq(articlesTable.id, articleId))
+    expect(article).toMatchObject({ title: 'Beta', slug: 'beta', settings: {} })
   })
 
   it('lets an unchanged invalid child pass while rejecting a changed invalid child and deleting removed ones', async () => {
@@ -769,11 +763,14 @@ describe('unchanged graph patches', () => {
       chapters: [invalidChild, { ...keepChild, heading: 'Kept' }]
     })
     expect(ok.status).toBe(200)
-    const { rows: afterOk } = await client.query<{ heading: string }>(
-      'SELECT heading FROM chapters WHERE article_id = $1 ORDER BY id',
-      [articleId]
-    )
-    expect(afterOk.map(r => r.heading)).toEqual(['x', 'Kept'])
+    const afterOk = await db
+      .select()
+      .from(chaptersTable)
+      .where(eq(chaptersTable.articleId, articleId))
+      .orderBy(chaptersTable.id)
+    expect(afterOk.map((chapter: Row) => chapter.heading)).toEqual([
+      'x', 'Kept'
+    ])
 
     // Changing the invalid child to another invalid value fails validation:
     const bad = await send('PATCH', `articles/${articleId}`, {
@@ -803,25 +800,26 @@ describe('unchanged graph patches', () => {
     expect(updates).toHaveLength(1)
     expect(updates[0]).toContain('"articles"')
 
-    const { rows: articleRows } = await client.query<{
-      settings: Record<string, any>
-      updated_at: Date
-    }>('SELECT settings, updated_at FROM articles WHERE id = $1', [articleId])
-    expect(articleRows[0].settings).toEqual({})
-    expect(articleRows[0].updated_at.toISOString()).not.toBe(oldTs)
+    const [article] = await db
+      .select()
+      .from(articlesTable)
+      .where(eq(articlesTable.id, articleId))
+    expect(article.settings).toEqual({})
+    expect(article.updatedAt.toISOString()).not.toBe(oldTs)
 
-    const { rows: chapterRows } = await client.query<{
-      meta: Record<string, any>
-    }>('SELECT meta FROM chapters WHERE article_id = $1', [articleId])
-    expect(chapterRows[0].meta).toEqual({})
+    const [chapter] = await db
+      .select()
+      .from(chaptersTable)
+      .where(eq(chaptersTable.articleId, articleId))
+    expect(chapter.meta).toEqual({})
   })
 
   it('does not treat a date-only string as equal to a UTC midnight timestamp', async () => {
     const { articleId } = await seedArticle()
-    await client.query(
-      'UPDATE articles SET published_at = $1 WHERE id = $2',
-      ['2025-01-15T00:00:00.000Z', articleId]
-    )
+    await db
+      .update(articlesTable)
+      .set({ publishedAt: new Date('2025-01-15T00:00:00.000Z') })
+      .where(eq(articlesTable.id, articleId))
     const loaded = await send('GET', `articles/${articleId}`)
 
     hookEvents.length = 0
@@ -901,7 +899,7 @@ describe('single through relation saves', () => {
   })
 
   const queries: string[] = []
-  let client: PGlite
+  let client: TestClient
   let adapter: DrizzleAdapter
   let hono: ReturnType<typeof createHono>
 
@@ -930,7 +928,7 @@ describe('single through relation saves', () => {
   }
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(`
       CREATE TABLE members (
         id SERIAL PRIMARY KEY,

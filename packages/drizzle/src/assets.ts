@@ -45,7 +45,7 @@ export async function getAssetReferences(
   const modelNames = models ?? Object.keys(adapter.models)
   const references: AssetReference[] = []
   const keySet = keys && new Set(keys)
-  const database = transaction ?? adapter.db
+  const database = transaction ?? adapter.getCurrentDatabase()
 
   await mapConcurrently(modelNames, async modelName => {
     const model = adapter.models[modelName]

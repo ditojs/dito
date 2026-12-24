@@ -2,8 +2,6 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { eq, sql } from 'drizzle-orm'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
 import { z } from 'zod'
 import { Application } from '@ditojs/app'
 import { createApi, createHono } from '@ditojs/server'
@@ -32,9 +30,15 @@ import {
 import { defineFilter, defineTextFilter } from './filters.ts'
 import { findMany } from './loader.ts'
 import type { DrizzleDb } from './types.ts'
+import {
+  type TestClient,
+  createTestClient,
+  drizzle,
+  isSQLiteTest
+} from './test/database.ts'
 
 describe('Drizzle adapter (end-to-end on @ditojs/server + PGlite)', () => {
-  let client: PGlite
+  let client: TestClient
   let db: DrizzleDb
   let app: Application
   let adapter: DrizzleAdapter
@@ -70,7 +74,7 @@ describe('Drizzle adapter (end-to-end on @ditojs/server + PGlite)', () => {
 
   beforeAll(async () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
 
     const Asset = defineModel({
@@ -529,88 +533,91 @@ describe('Drizzle adapter (end-to-end on @ditojs/server + PGlite)', () => {
     expect(goneAddr.length).toBe(0)
   })
 
-  it('runs complex front query via Drizzle core CTE + window function + split loadRelations()', async () => {
-    // Seed 2 revisions of one book + 1 other book
-    await db.insert(books).values([
-      {
-        isbn: 'isbn-dune',
-        name: 'Dune',
-        slug: 'dune-v1',
-        revision: [1, 0],
-        published: false,
-        order: 2,
-        imprintId,
-        createdAt: new Date('2020-01-01T00:00:00Z')
-      },
-      {
-        isbn: 'isbn-dune',
-        name: 'Dune Revised',
-        slug: 'dune-v2',
-        revision: [2, 0],
-        published: true,
-        order: 1,
-        imprintId,
-        createdAt: new Date('2025-01-01T00:00:00Z')
-      }
-    ])
+  // The query is written for Postgres:
+  it.skipIf(isSQLiteTest)(
+    'runs complex front query via Drizzle core CTE + window function + split loadRelations()',
+    async () => {
+      // Seed 2 revisions of one book + 1 other book
+      await db.insert(books).values([
+        {
+          isbn: 'isbn-dune',
+          name: 'Dune',
+          slug: 'dune-v1',
+          revision: [1, 0],
+          published: false,
+          order: 2,
+          imprintId,
+          createdAt: new Date('2020-01-01T00:00:00Z')
+        },
+        {
+          isbn: 'isbn-dune',
+          name: 'Dune Revised',
+          slug: 'dune-v2',
+          revision: [2, 0],
+          published: true,
+          order: 1,
+          imprintId,
+          createdAt: new Date('2025-01-01T00:00:00Z')
+        }
+      ])
 
-    // Drizzle core SQL escape hatch (`rootQuery`) with CTE + window function +
-    // LEFT JOIN,
-    // combined with split `loadRelations()` for `with`:
-    const rows = (await findMany(db, Book, {
-      shape: {
-        with: { imprint: { properties: { id: true, name: true } } },
-        query: async database => {
-          const refsCte = database.$with('grouped_refs').as(
-            database
+      // Drizzle core SQL escape hatch (`rootQuery`) with CTE + window function
+      // + LEFT JOIN, combined with split `loadRelations()` for `with`:
+      const rows = (await findMany(db, Book, {
+        shape: {
+          with: { imprint: { properties: { id: true, name: true } } },
+          query: async database => {
+            const refsCte = database.$with('grouped_refs').as(
+              database
+                .select({
+                  isbn: books.isbn,
+                  refs: sql<string[]>`array_agg(distinct ${
+                    books.slug
+                  })`.as('refs'),
+                  initiallyCreatedAt: sql<Date>`min(${
+                    books.createdAt
+                  })`.as(
+                    'initially_created_at'
+                  )
+                })
+                .from(books)
+                .groupBy(books.isbn)
+            )
+            return database
+              .with(refsCte)
               .select({
+                id: books.id,
                 isbn: books.isbn,
-                refs: sql<string[]>`array_agg(distinct ${
-                  books.slug
-                })`.as('refs'),
-                initiallyCreatedAt: sql<Date>`min(${
-                  books.createdAt
-                })`.as(
-                  'initially_created_at'
-                )
+                name: books.name,
+                imprintId: books.imprintId,
+                refs: refsCte.refs,
+                initiallyCreatedAt: refsCte.initiallyCreatedAt
               })
               .from(books)
-              .groupBy(books.isbn)
-          )
-          return database
-            .with(refsCte)
-            .select({
-              id: books.id,
-              isbn: books.isbn,
-              name: books.name,
-              imprintId: books.imprintId,
-              refs: refsCte.refs,
-              initiallyCreatedAt: refsCte.initiallyCreatedAt
-            })
-            .from(books)
-            .leftJoin(refsCte, eq(books.isbn, refsCte.isbn))
-            .leftJoin(
-              imprints,
-              eq(books.imprintId, imprints.id)
-            )
-            .where(eq(books.published, true))
-            .orderBy(
-              sql`COALESCE(${imprints.name}, ${books.name})`,
-              sql`${books.order} NULLS LAST`,
-              books.name
-            )
+              .leftJoin(refsCte, eq(books.isbn, refsCte.isbn))
+              .leftJoin(
+                imprints,
+                eq(books.imprintId, imprints.id)
+              )
+              .where(eq(books.published, true))
+              .orderBy(
+                sql`COALESCE(${imprints.name}, ${books.name})`,
+                sql`${books.order} NULLS LAST`,
+                books.name
+              )
+          }
         }
-      }
-    })) as any[]
+      })) as any[]
 
-    expect(rows.length).toBe(1)
-    expect(rows[0].name).toBe('Dune Revised')
-    expect(rows[0].refs.sort()).toStrictEqual(['dune-v1', 'dune-v2'])
-    expect(new Date(rows[0].initiallyCreatedAt).toISOString()).toBe(
-      '2020-01-01T00:00:00.000Z'
-    )
-    expect(rows[0].imprint.name).toBe('Swiss Classics')
-  })
+      expect(rows.length).toBe(1)
+      expect(rows[0].name).toBe('Dune Revised')
+      expect(rows[0].refs.sort()).toStrictEqual(['dune-v1', 'dune-v2'])
+      expect(new Date(rows[0].initiallyCreatedAt).toISOString()).toBe(
+        '2020-01-01T00:00:00.000Z'
+      )
+      expect(rows[0].imprint.name).toBe('Swiss Classics')
+    }
+  )
 
   it('returns Admin-compatible verb-phrase validation errors', async () => {
     const res = await req('POST', '/api/books', {

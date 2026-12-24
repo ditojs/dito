@@ -208,7 +208,27 @@ function splitProperties(
       `model of the table '${tableName}'. Versions are integers or timestamps.`
     )
   }
+  if (versionType === 'object date') {
+    checkTimestamp({ tableName, columns, dialect }, version)
+  }
   return { rules, sqlProperties, getProperties, version, hidden, dates }
+}
+
+// Times that the server compares need to be stored as it writes them:
+export function checkTimestamp(
+  {
+    tableName,
+    columns,
+    dialect
+  }: Pick<Model, 'tableName' | 'columns' | 'dialect'>,
+  name: string
+) {
+  if (columns[name] && !dialect.isPreciseTimestamp(columns[name])) {
+    throw new Error(
+      `Invalid column '${name}' of the table '${tableName}': the time needs ` +
+      `milliseconds, so use the mode 'timestamp_ms'.`
+    )
+  }
 }
 
 function isComputed(

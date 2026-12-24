@@ -6,9 +6,7 @@ import {
   serial,
   text,
   timestamp
-} from 'drizzle-orm/pg-core'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
+} from './test/tables.ts'
 import { isPlainObject } from '@ditojs/utils'
 import {
   Application,
@@ -25,6 +23,7 @@ import { defineModel } from './model.ts'
 import { fetchRecord, fetchRecords } from './records.ts'
 import { deleteRecord, insertRecord, patchRecord } from './save.ts'
 import type { Model, Row } from './types.ts'
+import { type TestClient, createTestClient, drizzle } from './test/database.ts'
 
 class MemoryStorage extends Storage {
   dataByKey = new Map<string, Buffer>()
@@ -87,7 +86,9 @@ const tracksTable = pgTable('tracks', {
 })
 
 const ddl = `
-DROP TABLE IF EXISTS tracks, albums, assets;
+DROP TABLE IF EXISTS tracks;
+DROP TABLE IF EXISTS albums;
+DROP TABLE IF EXISTS assets;
 CREATE TABLE assets (
   id SERIAL PRIMARY KEY,
   key TEXT NOT NULL UNIQUE,
@@ -116,7 +117,7 @@ CREATE TABLE tracks (
 const schema = { assetsTable, albumsTable, tracksTable }
 
 describe('Drizzle stored asset URLs', () => {
-  let client: PGlite
+  let client: TestClient
   let adapter: DrizzleAdapter
   let hono: ReturnType<typeof createHono>
   let publicStorage: MemoryStorage
@@ -146,7 +147,7 @@ describe('Drizzle stored asset URLs', () => {
   })
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
   })
 
   afterAll(async () => {

@@ -8,10 +8,8 @@ import {
   text,
   timestamp,
   uniqueIndex
-} from 'drizzle-orm/pg-core'
+} from './test/tables.ts'
 import { eq } from 'drizzle-orm'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
 import { TOTP } from 'otpauth'
 import { Application } from '@ditojs/app'
 import { createUsers, type Users } from '@ditojs/auth'
@@ -31,6 +29,7 @@ import { insertRecord, patchRecord as patchUserRecord } from './records.ts'
 import { deleteRecord, patchRecord } from './save.ts'
 import type { DrizzleDb } from './types.ts'
 import { hashPassword } from './users.ts'
+import { type TestClient, createTestClient, drizzle } from './test/database.ts'
 
 const usersTable = pgTable('users', {
   id: serial('id').primaryKey(),
@@ -128,7 +127,7 @@ const Credential = defineModel({
 const Guest = defineModel({ schema, table: 'usersTable' })
 
 describe('Drizzle UsersAdapter with @ditojs/auth', () => {
-  let client: PGlite
+  let client: TestClient
   let db: DrizzleDb
   let app: Application
   let adapter: DrizzleAdapter
@@ -167,7 +166,7 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
   }
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
 
     adapter = createDrizzleAdapter({
@@ -349,7 +348,7 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
     await defaultCreds.delete({ id: aliceId }, 'passkey', `${cred.id}`)
 
     // Explicit models win over defaults when both are registered:
-    const altClient = new PGlite()
+    const altClient = await createTestClient()
     await altClient.exec(
       ddl +
       `
@@ -990,7 +989,7 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
         hash: await hashPassword('dana-cross-adapter')
       })
       .returning()
-    const otherClient = await PGlite.create()
+    const otherClient = await createTestClient()
     let otherApp: Application | undefined
     try {
       await otherClient.exec(
@@ -1077,11 +1076,11 @@ describe('Drizzle models of users without createUsers()', () => {
     properties: { hash: { hidden: true } }
   })
 
-  let client: PGlite
+  let client: TestClient
   let adapter: DrizzleAdapter
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createDrizzleAdapter({
       models: { Member, Credential },
@@ -1193,7 +1192,7 @@ describe('confirmed access to the users of model controllers', () => {
     ownedRelations: ['editors', 'reviewers']
   })
 
-  let client: PGlite
+  let client: TestClient
   let adapter: DrizzleAdapter
   let db: DrizzleDb
   let hash: string
@@ -1204,7 +1203,7 @@ describe('confirmed access to the users of model controllers', () => {
   let desk: { id: number }
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(`
       CREATE TABLE desks (id SERIAL PRIMARY KEY, name TEXT NOT NULL);
       CREATE TABLE editors (
@@ -1817,7 +1816,7 @@ describe('confirmed access to the users of model controllers', () => {
         passwordHash: text('password_hash'),
         lastLogin: timestamp('last_login', { withTimezone: true })
       })
-      const customClient = await PGlite.create()
+      const customClient = await createTestClient()
       await customClient.exec(`
         CREATE TABLE custom_users (
           id SERIAL PRIMARY KEY,
@@ -1901,7 +1900,7 @@ describe('confirmed access to the users of model controllers', () => {
         signedInAt: timestamp('signed_in_at', { withTimezone: true }),
         meta: text('meta')
       })
-      const dupClient = await PGlite.create()
+      const dupClient = await createTestClient()
       await dupClient.exec(`
         CREATE TABLE dup_users (
           id SERIAL PRIMARY KEY,
@@ -2001,7 +2000,7 @@ describe('confirmed access to the users of model controllers', () => {
     })
 
     it('enforces createUsers() minPasswordLength on writes, setPassword(), and password action, never at login', async () => {
-      const lenClient = await PGlite.create()
+      const lenClient = await createTestClient()
       await lenClient.exec(`
         CREATE TABLE desks (id SERIAL PRIMARY KEY, name TEXT NOT NULL);
         CREATE TABLE editors (

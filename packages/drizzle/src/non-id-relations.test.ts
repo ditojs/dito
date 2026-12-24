@@ -6,9 +6,7 @@ import {
   serial,
   text,
   uniqueIndex
-} from 'drizzle-orm/pg-core'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
+} from './test/tables.ts'
 import { Application } from '@ditojs/app'
 import { setupModels } from './relations.ts'
 import { createApi, createHono } from '@ditojs/server'
@@ -16,6 +14,12 @@ import { createDrizzleAdapter, type DrizzleAdapter } from './adapter.ts'
 import { defineModelController } from './controller.ts'
 import { defineModel } from './model.ts'
 import type { DrizzleDb } from './types.ts'
+import {
+  type TestClient,
+  createTestClient,
+  drizzle,
+  isSQLiteTest
+} from './test/database.ts'
 
 // Tables exercising non-id relation keys in every direction:
 // - `documents.uid` -> `revisions.document_uid` (owned many, from !== id)
@@ -30,6 +34,10 @@ import type { DrizzleDb } from './types.ts'
 // - `documents.uid` -> `tags.slug` through `document_tags`, as one record
 // - `batches.code` -> `batch_items.batch_code` (owned many, `from` defaulted
 //   by the database)
+
+const randomCode = isSQLiteTest
+  ? 'lower(hex(randomblob(16)))'
+  : 'md5(random()::text)'
 
 const covers = pgTable('covers', {
   id: serial('id').primaryKey(),
@@ -96,7 +104,7 @@ const batches = pgTable('batches', {
   code: text('code')
     .notNull()
     .unique()
-    .default(sql`md5(random()::text)`)
+    .default(sql.raw(randomCode))
 })
 
 const batchItems = pgTable('batch_items', {
@@ -143,7 +151,7 @@ CREATE TABLE document_tags (
 );
 CREATE TABLE batches (
   id SERIAL PRIMARY KEY,
-  code TEXT NOT NULL UNIQUE DEFAULT md5(random()::text)
+  code TEXT NOT NULL UNIQUE DEFAULT (${randomCode})
 );
 CREATE TABLE batch_items (
   id SERIAL PRIMARY KEY,
@@ -233,7 +241,7 @@ const Document = defineModel({
 })
 
 describe('non-id relations: saves, references, and relation controllers', () => {
-  let client: PGlite
+  let client: TestClient
   let db: DrizzleDb
   let app: Application
   let adapter: DrizzleAdapter
@@ -258,7 +266,7 @@ describe('non-id relations: saves, references, and relation controllers', () => 
   }
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createDrizzleAdapter({
       models: {

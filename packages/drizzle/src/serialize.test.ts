@@ -1,8 +1,6 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
 import { Application } from '@ditojs/app'
 import { createApi, createHono, defineController } from '@ditojs/server'
 import * as drizzleExports from './index.ts'
@@ -17,6 +15,12 @@ import {
 } from './index.ts'
 import { markRecords, serializeRow } from './serialize.ts'
 import { books, ddl, genres, imprints, schema } from './test/demo-schema.ts'
+import {
+  type TestClient,
+  createTestClient,
+  drizzle,
+  isSQLiteTest
+} from './test/database.ts'
 
 // Books whose day of publication counts, not its time, and whose documents
 // are one list of assets, with previews of their own:
@@ -56,7 +60,7 @@ const WildcardBook = defineModel({
 })
 
 describe('Drizzle serialization of records', () => {
-  let client: PGlite
+  let client: TestClient
   let storageDir: string
   let app: Application
   let hono: ReturnType<typeof createHono>
@@ -66,7 +70,7 @@ describe('Drizzle serialization of records', () => {
 
   beforeAll(async () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     const adapter = createDrizzleAdapter({
       models: { Book, Genre, Imprint, WildcardBook },
@@ -216,18 +220,22 @@ describe('Drizzle serialization of records', () => {
     ])
   })
 
-  it('formats the columns of dates without marking them', async () => {
-    // Drizzle reads them as midnight in UTC, which is the day before west of
-    // it. The tests run in Zurich, and Node follows changes of `TZ`:
-    const { TZ } = process.env
-    process.env.TZ = 'America/New_York'
-    try {
-      const { body } = await request('GET', 'books')
-      expect(body[0].releasedOn).toBe('1815-12-23')
-    } finally {
-      process.env.TZ = TZ
+  // SQLite has no columns of dates without a time:
+  it.skipIf(isSQLiteTest)(
+    'formats the columns of dates without marking them',
+    async () => {
+      // Drizzle reads them as midnight in UTC, which is the day before west of
+      // it. The tests run in Zurich, and Node follows changes of `TZ`:
+      const { TZ } = process.env
+      process.env.TZ = 'America/New_York'
+      try {
+        const { body } = await request('GET', 'books')
+        expect(body[0].releasedOn).toBe('1815-12-23')
+      } finally {
+        process.env.TZ = TZ
+      }
     }
-  })
+  )
 
   it('formats only the dates that records have', async () => {
     const { body } = await request('GET', 'books/names')

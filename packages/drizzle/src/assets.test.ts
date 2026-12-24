@@ -6,9 +6,7 @@ import {
   serial,
   text,
   timestamp
-} from 'drizzle-orm/pg-core'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
+} from './test/tables.ts'
 import {
   Application,
   AssetError,
@@ -20,6 +18,7 @@ import type { AppAdapter } from '@ditojs/app/internal'
 import { createDrizzleAdapter } from './adapter.ts'
 import { defineModel } from './model.ts'
 import { deleteRecord, insertRecord, patchRecord } from './save.ts'
+import { type TestClient, createTestClient, drizzle } from './test/database.ts'
 
 class MemoryStorage extends Storage {
   dataByKey = new Map<string, Buffer>()
@@ -127,7 +126,7 @@ const day = 24 * 60 * 60 * 1000
 const hour = 60 * 60 * 1000
 
 async function setupHarness(
-  client: PGlite,
+  client: TestClient,
   { assets, ...adapterOptions }: Record<string, any> = {}
 ) {
   await client.exec('TRUNCATE assets, sessions, tracks RESTART IDENTITY')
@@ -168,10 +167,10 @@ async function storeFile(
 }
 
 describe('DrizzleAdapter options, expired records, and asset maintenance', () => {
-  let sharedClient: PGlite
+  let sharedClient: TestClient
 
   beforeAll(async () => {
-    sharedClient = await PGlite.create()
+    sharedClient = await createTestClient()
     await sharedClient.exec(ddl)
   })
 
@@ -220,7 +219,7 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
         schema: altSchema,
         table: 'altAssetsTable'
       })
-      const client = new PGlite()
+      const client = await createTestClient()
       await client.exec(
         ddl +
         `

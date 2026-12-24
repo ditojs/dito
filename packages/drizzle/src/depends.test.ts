@@ -1,5 +1,3 @@
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
 import {
   Book,
   ddl,
@@ -19,6 +17,7 @@ import { findMany } from './loader.ts'
 import { defineModel } from './model.ts'
 import { setupModels } from './relations.ts'
 import type { AnyModel, PropertyDefinition, Row, Shape } from './types.ts'
+import { type TestClient, createTestClient, drizzle } from './test/database.ts'
 
 type Properties = Record<string, PropertyDefinition>
 
@@ -81,7 +80,7 @@ const orderLabel = {
 }
 
 describe('depends on paths through relations', () => {
-  let client: PGlite
+  let client: TestClient
   let queries: string[]
 
   // Sets up the models for each test, so that it fails on its own:
@@ -99,7 +98,7 @@ describe('depends on paths through relations', () => {
     queries.filter(query => query.includes(`from "${table}"`))
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     const db = drizzle({ client })
     const [book] = await db

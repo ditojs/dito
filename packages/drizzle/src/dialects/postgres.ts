@@ -1,8 +1,11 @@
-import { and, eq, ilike, notIlike, sql } from 'drizzle-orm'
+import { ilike, like, notIlike, notLike, sql } from 'drizzle-orm'
 import { getTableConfig, type PgColumn } from 'drizzle-orm/pg-core'
 import type { Dialect } from './index.ts'
+import { returningDialect } from './returning.ts'
 
 export const postgresDialect: Dialect = {
+  ...returningDialect,
+
   getTableConfig,
 
   isDateColumn(column) {
@@ -11,6 +14,25 @@ export const postgresDialect: Dialect = {
 
   isArrayColumn(column: PgColumn) {
     return column.dimensions > 0
+  },
+
+  // Not checked, since apps may rely on what their columns store:
+  isPreciseTimestamp() {
+    return true
+  },
+
+  setupDatabase() {},
+
+  getCurrentDatabase(database) {
+    return database
+  },
+
+  write(database, callback) {
+    return callback(database)
+  },
+
+  convertValue(column, value) {
+    return value
   },
 
   // Compare with a list in a single parameter, since Postgres takes at most
@@ -23,6 +45,8 @@ export const postgresDialect: Dialect = {
     return sql`${column} = any(${list})`
   },
 
+  like,
+  notLike,
   ilike,
   notIlike,
 
@@ -34,49 +58,12 @@ export const postgresDialect: Dialect = {
     return sql`greatest(${value}, ${other})`
   },
 
-  orderNulls(order, column, position) {
-    return position === 'first'
-      ? sql`${order} nulls first`
-      : sql`${order} nulls last`
-  },
-
   offset(query, offset) {
     return query.offset(offset)
   },
 
   lock(query) {
     return query.for('update')
-  },
-
-  async insert(database, { table }, values) {
-    const [row] = await database.insert(table).values(values).returning()
-    return row
-  },
-
-  async update(database, model, id, values, condition) {
-    const [row] = await database
-      .update(model.table)
-      .set(values)
-      .where(and(eq(model.getColumn(model.idColumn), id), condition))
-      .returning()
-    return row
-  },
-
-  async updateRows(database, table, values, where, column) {
-    const rows = await database
-      .update(table)
-      .set(values)
-      .where(where)
-      .returning({ value: column })
-    return rows.length
-  },
-
-  async deleteRows(database, table, where, column) {
-    const rows = await database
-      .delete(table)
-      .where(where)
-      .returning({ value: column })
-    return rows.length
   },
 
   async clearTables(transaction, { table }) {

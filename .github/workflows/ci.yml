@@ -121,8 +121,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      # The app tests run from source and need no build.
-      - run: pnpm test:unit --project node packages/app tests/app
+      # These tests run from source and need no build.
+      - run: pnpm test:unit --project node packages/app packages/drizzle tests/app
 
   e2e:
     runs-on: ubuntu-latest

@@ -11,9 +11,7 @@ import {
   serial,
   text,
   timestamp
-} from 'drizzle-orm/pg-core'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
+} from './test/tables.ts'
 import { Application, AssetFile } from '@ditojs/app'
 import { createApi, createHono } from '@ditojs/server'
 import {
@@ -22,6 +20,7 @@ import {
   defineModelController
 } from './index.ts'
 import { insertRecord, patchRecord } from './save.ts'
+import { type TestClient, createTestClient, drizzle } from './test/database.ts'
 
 // Minimal valid 1x1 PNG (67 bytes):
 const TINY_PNG = Buffer.from(
@@ -124,7 +123,7 @@ async function startFixtureServer() {
 }
 
 async function createHarness(
-  client: PGlite,
+  client: TestClient,
   allowedHttpOrigins: string[] = []
 ) {
   await client.exec('TRUNCATE books, assets RESTART IDENTITY CASCADE;')
@@ -248,10 +247,10 @@ async function seedSourceFile(
 }
 
 describe('foreign assets', () => {
-  let sharedClient: PGlite
+  let sharedClient: TestClient
 
   beforeAll(async () => {
-    sharedClient = await PGlite.create()
+    sharedClient = await createTestClient()
     await sharedClient.exec(ddl)
   })
 

@@ -8,13 +8,11 @@ import {
   inArray,
   isNotNull,
   isNull,
-  like,
   lt,
   lte,
   ne,
   not,
   notInArray,
-  notLike,
   operators,
   or,
   sql,
@@ -79,14 +77,17 @@ export function buildWhere(model: Model, where?: Where): SQL | undefined {
       }
     } else if (isPlainObject(value)) {
       const col = getWhereColumn(model, key)
-      for (const [op, operand] of Object.entries<any>(value)) {
-        if (operand == null) {
+      for (const [op, rawOperand] of Object.entries<any>(value)) {
+        if (rawOperand == null) {
           throw new Error(
             `Invalid value to compare '${key}' with: ${
-              operand
+              rawOperand
             }. Use \`isNull\`.`
           )
         }
+        const operand: any = isArray(rawOperand)
+          ? rawOperand.map(value => model.dialect.convertValue(col, value))
+          : model.dialect.convertValue(col, rawOperand)
         switch (op) {
           case 'eq':
             clauses.push(eq(col, operand))
@@ -107,10 +108,10 @@ export function buildWhere(model: Model, where?: Where): SQL | undefined {
             clauses.push(lte(col, operand))
             break
           case 'like':
-            clauses.push(like(col, operand))
+            clauses.push(model.dialect.like(col, operand))
             break
           case 'notLike':
-            clauses.push(notLike(col, operand))
+            clauses.push(model.dialect.notLike(col, operand))
             break
           case 'ilike':
             clauses.push(model.dialect.ilike(col, operand))
@@ -146,7 +147,8 @@ export function buildWhere(model: Model, where?: Where): SQL | undefined {
           `Invalid value to compare '${key}' with: ${value}. Use \`isNull\`.`
         )
       }
-      clauses.push(eq(getWhereColumn(model, key), value))
+      const col = getWhereColumn(model, key)
+      clauses.push(eq(col, model.dialect.convertValue(col, value)))
     }
   }
   return clauses.length > 1 ? and(...clauses) : clauses[0]

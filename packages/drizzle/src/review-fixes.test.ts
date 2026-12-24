@@ -1,7 +1,6 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { PGlite } from '@electric-sql/pglite'
 import { eq, sql } from 'drizzle-orm'
 import {
   bigserial,
@@ -14,8 +13,7 @@ import {
   serial,
   text,
   timestamp
-} from 'drizzle-orm/pg-core'
-import { drizzle } from 'drizzle-orm/pglite'
+} from './test/tables.ts'
 import { z } from 'zod'
 import { Application } from '@ditojs/app'
 import { createApi, createHono, HttpError } from '@ditojs/server'
@@ -36,6 +34,12 @@ import { buildOrderBy, buildWhere } from './shapes.ts'
 import { patchRecord as patchRowRecord, stripWritableData } from './save.ts'
 import { versionHeader } from './version.ts'
 import type { DrizzleDb, Row } from './types.ts'
+import {
+  type TestClient,
+  createTestClient,
+  drizzle,
+  isSQLiteTest
+} from './test/database.ts'
 
 describe('PR #990 review fixes', () => {
   describe('model, relations, shapes, filters, duration, and expiry unit checks', () => {
@@ -50,7 +54,8 @@ describe('PR #990 review fixes', () => {
     })
     const unitSchema = { unitItems: unitTable, unitOthers: unitOther }
 
-    it('rejects PgDate as a version column and guards prototype keys', () => {
+    // SQLite has no columns of dates without a time:
+    it.skipIf(isSQLiteTest)('rejects PgDate as a version column', () => {
       expect(() =>
         defineModel({
           schema: unitSchema,
@@ -58,7 +63,9 @@ describe('PR #990 review fixes', () => {
           properties: { day: { version: true } }
         })
       ).toThrow(/Invalid version column/)
+    })
 
+    it('guards prototype keys', () => {
       const UnitItem = defineModel({ schema: unitSchema, table: 'unitItems' })
       expect(() => UnitItem.getColumn('toString')).toThrow(/Unknown column/)
     })
@@ -378,7 +385,7 @@ describe('PR #990 review fixes', () => {
       );
     `
 
-    let client: PGlite
+    let client: TestClient
     let storageDir: string
     let app: Application
     let adapter: ReturnType<typeof createDrizzleAdapter>
@@ -566,7 +573,7 @@ describe('PR #990 review fixes', () => {
     })
 
     beforeAll(async () => {
-      client = await PGlite.create()
+      client = await createTestClient()
       await client.exec(rfDdl)
       storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-rf-'))
 
@@ -1304,7 +1311,8 @@ describe('PR #990 review fixes', () => {
           body: JSON.stringify({ name: 'Lost Update' })
         })
       )
-      expect(raced.status).toBe(412)
+      // SQLite refuses the other update while the save runs:
+      expect(raced.status).toBe(isSQLiteTest ? 503 : 412)
 
       // Non-null version CAS race also returns 412:
       outOfBandBump = async () => {
@@ -1416,12 +1424,14 @@ describe('PR #990 review fixes', () => {
       })
       expect(validated.doc.file.key).toBe('k1')
 
-      // `parseId` rejects scientific notation, hex, whitespace, and int32
-      // overflow:
+      // `parseId` rejects scientific notation, hex, whitespace, and overflow,
+      // which SQLite only has beyond the safe integers:
       expect(parseId(Book, '1e2')).toBeNull()
       expect(parseId(Book, '0x10')).toBeNull()
       expect(parseId(Book, ' 5 ')).toBeNull()
-      expect(parseId(Book, '2147483648')).toBeNull()
+      expect(parseId(Book, '2147483648')).toBe(
+        isSQLiteTest ? 2147483648 : null
+      )
       expect(parseId(Book, '99999999999999999999')).toBeNull()
       expect(parseId(Book, '42')).toBe(42)
 
@@ -1592,7 +1602,10 @@ describe('PR #990 review fixes', () => {
         adapter.toHttpError!({ error: { code: 'constructor' } } as any)
       ).toBeUndefined()
       const dataErr = adapter.toHttpError!({
-        error: { code: '22003', message: 'out of range' }
+        error: {
+          code: isSQLiteTest ? 'SQLITE_MISMATCH' : '22003',
+          message: 'out of range'
+        }
       } as any)
       expect(dataErr).toBeInstanceOf(HttpError)
       expect(dataErr!.status).toBe(400)
@@ -1639,16 +1652,17 @@ describe('PR #990 review fixes', () => {
           ]
         }
       ])
+      const toBigId = isSQLiteTest ? Number : BigInt
       await seedModel(adapter, 'BigSerialItem', [])
       const seededBigIds = await seedModel(adapter, 'BigSerialItem', [
-        { id: 10n, name: 'Ten' }
+        { id: toBigId(10), name: 'Ten' }
       ])
-      expect(seededBigIds).toStrictEqual([10n])
+      expect(seededBigIds).toStrictEqual([toBigId(10)])
       const [nextBig] = await db
         .insert(bigSerialItems)
         .values({ name: 'Eleven' })
         .returning()
-      expect(nextBig.id).toBe(11n)
+      expect(nextBig.id).toBe(toBigId(11))
     })
   })
 })

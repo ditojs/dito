@@ -2,8 +2,6 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { eq, sql } from 'drizzle-orm'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
 import { z } from 'zod'
 import { Application } from '@ditojs/app'
 import { createApi, createHono, type User } from '@ditojs/server'
@@ -29,6 +27,7 @@ import {
   Printing
 } from './test/demo-schema.ts'
 import type { Find } from './types.ts'
+import { type TestClient, createTestClient, drizzle } from './test/database.ts'
 
 // The books keep the year of their first edition in `order`:
 const filters = {
@@ -65,14 +64,14 @@ const filters = {
 }
 
 describe('Drizzle lists of model controllers', () => {
-  let client: PGlite
+  let client: TestClient
   let app: Application
   let adapter: DrizzleAdapter
   let storageDir: string
   let user: User | null = null
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
     adapter = createDrizzleAdapter({

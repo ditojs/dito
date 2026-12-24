@@ -47,7 +47,8 @@ export async function readVersion(
   { lock = false } = {}
 ): Promise<Version> {
   const name = model.versionProperty!
-  const query = database
+  const query = model.dialect
+    .getCurrentDatabase(database)
     .select({ [name]: model.getColumn(name) })
     .from(model.table)
     .where(eq(model.getColumn(model.idColumn), id))
