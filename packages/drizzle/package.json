@@ -45,6 +45,7 @@
     "@ditojs/auth": "workspace:^",
     "@ditojs/server": "workspace:^",
     "@electric-sql/pglite": "^0.6.3",
+    "@libsql/client": "^0.18.0",
     "drizzle-kit": "1.0.0-rc.6",
     "drizzle-orm": "1.0.0-rc.6",
     "hono": "^5.0.3",

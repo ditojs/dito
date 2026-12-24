@@ -36,6 +36,7 @@ import {
 } from './assets.ts'
 import type { Dialect } from './dialects/index.ts'
 import { postgresDialect } from './dialects/postgres.ts'
+import { checkTimestamp } from './model.ts'
 import { setupModels, type ModelsRelations } from './relations.ts'
 import { seedModel } from './seed.ts'
 import type {
@@ -112,11 +113,18 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
         '`createDrizzleAdapter()`.'
       )
     }
+    const allModels = Object.values<AnyModel>(models)
+    if (assetModel) allModels.push(assetModel)
     // Without models, there is no table to tell the database by:
-    this.#dialect = (
-      Object.values<AnyModel>(models)[0]?.dialect ??
-      postgresDialect
-    )
+    this.#dialect = allModels[0]?.dialect ?? postgresDialect
+    for (const model of allModels) {
+      this.#checkDatabase(model)
+    }
+    if (assetModel) {
+      // Files that were never saved are told by these times being equal:
+      checkTimestamp(assetModel, 'createdAt')
+      checkTimestamp(assetModel, 'updatedAt')
+    }
     this.assetModel = assetModel
     this.#assetsTable = assetModel?.table
     this.#assetColumns = this.#assetsTable
@@ -125,12 +133,21 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
     this.models = models
     this.formats = formats
     this.db = database(setupModels(models))
+    this.#dialect.setupDatabase(this.db)
     this.#databases = new WeakSet<object>([this.db])
     this.assets = assetModel ? createAssetsStore(this, assetModel) : null
     // Attach the adapter and compile rules so models work before `app.setup()`:
     for (const model of Object.values(this.models)) {
       model.adapter = this
       getValidators(this, model, { patch: false, graph: false })
+    }
+  }
+
+  #checkDatabase(model: AnyModel) {
+    if (model.dialect !== this.#dialect) {
+      throw new Error(
+        'Unable to use models of different databases in one adapter.'
+      )
     }
   }
 
@@ -159,7 +176,7 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
   /** @internal */
   async getAssetKeys() {
     if (!this.#assetsTable || !this.#assetColumns) return null
-    const rows: { key: string }[] = await (this.db as DrizzleDb)
+    const rows: { key: string }[] = await this.getCurrentDatabase()
       .select({ key: this.#assetColumns.key })
       .from(this.#assetsTable)
     return rows.map(row => row.key)
@@ -184,7 +201,16 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
   /** @internal */
   getRequestDatabase(): DrizzleDb {
     const current = tryGetContext<DitoEnv>()?.var.database
-    return current && this.#databases.has(current) ? current : this.db
+    return current && this.#databases.has(current)
+      ? current
+      : this.getCurrentDatabase()
+  }
+
+  // The database outside of the request's transaction, except on databases
+  // where nothing else can write while a transaction runs:
+  /** @internal */
+  getCurrentDatabase(): DrizzleDb {
+    return this.#dialect.getCurrentDatabase(this.db)
   }
 
   getAssetConfig(options?: Parameters<typeof getAssetConfig>[1]) {
@@ -203,11 +229,9 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
     transaction: DrizzleDb | null = null
   ) {
     if (this.assets) {
-      await this.assets.createAssets(
-        transaction ?? this.db,
-        storage.name,
-        files,
-        count
+      const { createAssets } = this.assets
+      await this.#dialect.write(transaction ?? this.db, database =>
+        createAssets(database, storage.name, files, count)
       )
     }
   }
@@ -222,7 +246,10 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
     transaction: DrizzleDb | null,
     key: string
   ) {
-    return this.assets!.findByKey(transaction ?? this.db, key)
+    return this.assets!.findByKey(
+      transaction ?? this.getCurrentDatabase(),
+      key
+    )
   }
 
   // @override
@@ -309,9 +336,11 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
   protected override _getExpiredRecordCleanups() {
     const cleanups: (() => Promise<unknown>)[] = [...this.#sessionModels].map(
       sessionModel => () =>
-        (this.db as DrizzleDb)
-          .delete(sessionModel.table)
-          .where(lt(sessionModel.getColumn('expiresAt'), new Date()))
+        this.#dialect.write(this.db, database =>
+          database
+            .delete(sessionModel.table)
+            .where(lt(sessionModel.getColumn('expiresAt'), new Date()))
+        )
     )
     if (this._hasAssets()) {
       cleanups.push(() => this.releaseUnusedAssets())
@@ -327,6 +356,7 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
         '`createUsers()`.'
       )
     }
+    this.#checkDatabase(sessionModel)
     const store = createSessionStore(this, sessionModel)
     this.#sessionModels.add(sessionModel)
     return store
@@ -341,7 +371,10 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
   createCredentials: UsersAdapter['createCredentials'] = (
     model,
     credentialModel
-  ) => createCredentials(this, model, credentialModel)
+  ) => {
+    if (credentialModel) this.#checkDatabase(credentialModel)
+    return createCredentials(this, model, credentialModel)
+  }
 
   connect: ApiAdapter['connect'] = () => this.db
 

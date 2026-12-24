@@ -2,9 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { sql } from 'drizzle-orm'
-import { jsonb, pgTable, serial, text } from 'drizzle-orm/pg-core'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
+import { jsonb, pgTable, serial, text } from './test/tables.ts'
 import { Application, AssetFile } from '@ditojs/app'
 import { createApi, createHono, HttpError } from '@ditojs/server'
 import {
@@ -20,9 +18,10 @@ import {
 } from './index.ts'
 import { findMany } from './loader.ts'
 import { ddl, schema } from './test/demo-schema.ts'
+import { type TestClient, createTestClient, drizzle } from './test/database.ts'
 
 describe('Record functions', () => {
-  let client: PGlite
+  let client: TestClient
   let storageDir: string
   let app: Application
   let adapter: ReturnType<typeof createDrizzleAdapter>
@@ -164,7 +163,7 @@ describe('Record functions', () => {
 
   beforeAll(async () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-records-'))
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createDrizzleAdapter({
       models: { Book, Edition, Imprint, Asset },
@@ -676,7 +675,7 @@ describe('Record functions', () => {
   it('trusts stored assets with old URLs in validateRecord without weakening saves', async () => {
     const privateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-priv-'))
     const publicDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-pub-'))
-    const localClient = await PGlite.create()
+    const localClient = await createTestClient()
     try {
       const itemsTable = pgTable('items', {
         id: serial('id').primaryKey(),

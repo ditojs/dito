@@ -32,6 +32,12 @@ import {
   timestamp,
   type PgColumn
 } from 'drizzle-orm/pg-core'
+import { drizzle as drizzleSQLite } from 'drizzle-orm/libsql'
+import {
+  integer,
+  sqliteTable,
+  type SQLiteColumn
+} from 'drizzle-orm/sqlite-core'
 import { defineModel } from './model.ts'
 import type { Book } from './test/demo-schema.ts'
 
@@ -222,6 +228,18 @@ describe('Drizzle models in queries', () => {
       .delete(adminModel.table)
       .returning({ id: adminModel.getColumn('id') })
     expectTypeOf(adminModel.getColumn('id')).toEqualTypeOf<PgColumn>()
+  })
+
+  it('takes the columns and tables of SQLite', () => {
+    const notes = sqliteTable('notes', { id: integer().primaryKey() })
+    const model = defineModel({ schema: { notes }, table: 'notes' })
+    const database = drizzleSQLite.mock()
+    database
+      .select({ id: model.getColumn('id') })
+      .from(model.table)
+      .orderBy(model.columns.id)
+    database.delete(model.table).returning({ id: model.getColumn('id') })
+    expectTypeOf(model.getColumn('id')).toEqualTypeOf<SQLiteColumn>()
   })
 
   it('takes the join tables of relations', () => {

@@ -1,6 +1,4 @@
-import { PGlite } from '@electric-sql/pglite'
 import { sql } from 'drizzle-orm'
-import { drizzle } from 'drizzle-orm/pglite'
 import { createDrizzleAdapter } from './adapter.ts'
 import { findMany } from './loader.ts'
 import { defineModel } from './model.ts'
@@ -14,9 +12,10 @@ import {
   schema
 } from './test/demo-schema.ts'
 import type { AnyModel, Row } from './types.ts'
+import { type TestClient, createTestClient, drizzle } from './test/database.ts'
 
 describe('Drizzle models', () => {
-  const setup = (models: Record<string, AnyModel>, client?: PGlite) =>
+  const setup = (models: Record<string, AnyModel>, client?: TestClient) =>
     createDrizzleAdapter({
       models,
       database: relations => drizzle({ client, relations })
@@ -110,10 +109,10 @@ describe('Drizzle models', () => {
   })
 
   describe('with relations that have a `where`', () => {
-    let client: PGlite
+    let client: TestClient
 
     beforeAll(async () => {
-      client = await PGlite.create()
+      client = await createTestClient()
       await client.exec(ddl)
     })
 

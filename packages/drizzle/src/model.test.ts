@@ -6,13 +6,8 @@ import {
   serial,
   text,
   timestamp
-} from 'drizzle-orm/pg-core'
-import {
-  integer as sqliteInteger,
-  sqliteTable
-} from 'drizzle-orm/sqlite-core'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
+} from './test/tables.ts'
+import { int, mysqlTable } from 'drizzle-orm/mysql-core'
 import { Application } from '@ditojs/app'
 import { convertSchema } from '@ditojs/schema'
 import { createApi, createHono } from '@ditojs/server'
@@ -20,6 +15,7 @@ import { createDrizzleAdapter } from './adapter.ts'
 import { defineModelController } from './controller.ts'
 import { defineModel } from './model.ts'
 import { serializeRow } from './serialize.ts'
+import { createTestClient, drizzle } from './test/database.ts'
 
 describe('defineModel primary keys', () => {
   it('accepts a table-level named primary key', () => {
@@ -87,10 +83,10 @@ describe('defineModel primary keys', () => {
 describe('defineModel databases', () => {
   it('refuses tables of unsupported databases', () => {
     const schema = {
-      notes: sqliteTable('notes', { id: sqliteInteger().primaryKey() })
+      notes: mysqlTable('notes', { id: int().primaryKey() })
     }
     expect(() => defineModel({ schema, table: 'notes' })).toThrow(
-      `Unsupported table 'notes': only tables of PostgreSQL.`
+      `Unsupported table 'notes': only tables of PostgreSQL and SQLite.`
     )
   })
 })
@@ -208,7 +204,7 @@ describe('defineModelController adapter lookup', () => {
   const schema = { articles, comments }
 
   it('attaches the adapter on registration and updates it on re-registration', async () => {
-    const client = await PGlite.create()
+    const client = await createTestClient()
     try {
       const Article = defineModel({ schema, table: 'articles' })
       const first = createDrizzleAdapter({
@@ -236,7 +232,7 @@ describe('defineModelController adapter lookup', () => {
       actions: { get: true, post: true }
     })
 
-    const client = await PGlite.create()
+    const client = await createTestClient()
     try {
       await client.exec(
         'CREATE TABLE articles (id SERIAL PRIMARY KEY, title TEXT NOT NULL)'

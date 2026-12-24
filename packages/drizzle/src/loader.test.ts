@@ -1,9 +1,7 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { PGlite } from '@electric-sql/pglite'
 import { eq, like, sql } from 'drizzle-orm'
-import { drizzle } from 'drizzle-orm/pglite'
 import { Application } from '@ditojs/app'
 import { createDrizzleAdapter } from './adapter.ts'
 import {
@@ -28,6 +26,12 @@ import { defineModel } from './model.ts'
 import { setupModels } from './relations.ts'
 import { serializeResult, serializeRow } from './serialize.ts'
 import type { DrizzleDb, Row, Shape, Where } from './types.ts'
+import {
+  type TestClient,
+  createTestClient,
+  drizzle,
+  execute
+} from './test/database.ts'
 
 // Editions that load their book, so that several rows share one book:
 const EditionWithBook = defineModel({
@@ -51,7 +55,7 @@ const models = {
   Address
 }
 
-function createAdapter(client: PGlite) {
+function createAdapter(client: TestClient) {
   return createDrizzleAdapter({
     models,
     database: relations => drizzle({ client, relations })
@@ -59,7 +63,7 @@ function createAdapter(client: PGlite) {
 }
 
 describe('loader and serializer', () => {
-  let client: PGlite
+  let client: TestClient
   let app: Application
   let adapter: ReturnType<typeof createAdapter>
   let db: DrizzleDb
@@ -69,7 +73,7 @@ describe('loader and serializer', () => {
 
   beforeAll(async () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createAdapter(client)
     app = new Application({
@@ -460,10 +464,15 @@ describe('loader and serializer', () => {
     const where = { orderNumber: { like: 'BULK-%' } }
 
     beforeAll(async () => {
-      await db.execute(sql`
-        insert into orders (order_number)
-        select 'BULK-' || n from generate_series(1, ${count}::integer) n
-      `)
+      await execute(
+        db,
+        sql`insert into orders (order_number)
+          with recursive series(n) as (
+            select 1 union all select n + 1 from series
+              where n < cast(${count} as integer)
+          )
+          select 'BULK-' || n from series`
+      )
     })
 
     afterAll(async () => {

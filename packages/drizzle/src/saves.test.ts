@@ -2,8 +2,6 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
 import { Application } from '@ditojs/app'
 import {
   createApi,
@@ -38,6 +36,12 @@ import {
   schema
 } from './test/demo-schema.ts'
 import type { DrizzleDb, Find } from './types.ts'
+import {
+  type TestClient,
+  createTestClient,
+  drizzle,
+  isSQLiteTest
+} from './test/database.ts'
 
 const versionHeader = 'Dito-Record-Version'
 const graphHeader = 'Dito-Record-Graph'
@@ -87,7 +91,7 @@ const actions = {
 } as const
 
 describe('saves of model controllers', () => {
-  let client: PGlite
+  let client: TestClient
   let db: DrizzleDb
   let adapter: DrizzleAdapter
   let hono: ReturnType<typeof createHono>
@@ -131,7 +135,7 @@ describe('saves of model controllers', () => {
 
   beforeAll(async () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createDrizzleAdapter({
       models: {
@@ -725,79 +729,90 @@ describe('saves of model controllers', () => {
       expect(row.name).toBe('C')
     })
 
-    it('accepts checked saves when timestamp versions have microseconds', async () => {
-      const { id } = await insertBook()
-      const url = `books/${id}`
-      const setUpdatedAt = (ts: string) =>
-        client.query(`UPDATE books SET updated_at = $1 WHERE id = $2`, [ts, id])
+    // Dates have milliseconds on SQLite:
+    it.skipIf(isSQLiteTest)(
+      'accepts checked saves when timestamp versions have microseconds',
+      async () => {
+        const { id } = await insertBook()
+        const url = `books/${id}`
+        const setUpdatedAt = (ts: string) =>
+          client.query(`UPDATE books SET updated_at = $1 WHERE id = $2`, [
+            ts,
+            id
+          ])
 
-      // Microsecond timestamp truncated to ms when read into a JS Date:
-      await setUpdatedAt('2026-12-21 14:00:00.123456+00')
-      const version = await loadVersion(url)
-      expect(version[versionHeader]).toBe('"2026-12-21T14:00:00.123Z"')
-      const saved = await request('PATCH', url, { name: 'Micro A' }, version)
-      expect(saved.status).toBe(200)
-      // Stale version still fails with 412:
-      const stale = await request('PATCH', url, { name: 'Micro B' }, version)
-      expect(stale.status).toBe(412)
+        // Microsecond timestamp truncated to ms when read into a JS Date:
+        await setUpdatedAt('2026-12-21 14:00:00.123456+00')
+        const version = await loadVersion(url)
+        expect(version[versionHeader]).toBe('"2026-12-21T14:00:00.123Z"')
+        const saved = await request('PATCH', url, { name: 'Micro A' }, version)
+        expect(saved.status).toBe(200)
+        // Stale version still fails with 412:
+        const stale = await request('PATCH', url, { name: 'Micro B' }, version)
+        expect(stale.status).toBe(412)
 
-      // Upper edge of the same millisecond (.123999) also matches:
-      await setUpdatedAt('2026-12-21 14:00:00.123999+00')
-      const edgeVersion = await loadVersion(url)
-      expect(edgeVersion[versionHeader]).toBe('"2026-12-21T14:00:00.123Z"')
-      const edgeSaved = await request(
-        'PATCH',
-        url,
-        { name: 'Micro Edge' },
-        edgeVersion
-      )
-      expect(edgeSaved.status).toBe(200)
+        // Upper edge of the same millisecond (.123999) also matches:
+        await setUpdatedAt('2026-12-21 14:00:00.123999+00')
+        const edgeVersion = await loadVersion(url)
+        expect(edgeVersion[versionHeader]).toBe('"2026-12-21T14:00:00.123Z"')
+        const edgeSaved = await request(
+          'PATCH',
+          url,
+          { name: 'Micro Edge' },
+          edgeVersion
+        )
+        expect(edgeSaved.status).toBe(200)
 
-      // A timestamp 1ms later (.124000) does not match the .123Z version:
-      await setUpdatedAt('2026-12-21 14:00:00.124000+00')
-      const nextMsStale = await request(
-        'PATCH',
-        url,
-        { name: 'Should Fail' },
-        edgeVersion
-      )
-      expect(nextMsStale.status).toBe(412)
+        // A timestamp 1ms later (.124000) does not match the .123Z version:
+        await setUpdatedAt('2026-12-21 14:00:00.124000+00')
+        const nextMsStale = await request(
+          'PATCH',
+          url,
+          { name: 'Should Fail' },
+          edgeVersion
+        )
+        expect(nextMsStale.status).toBe(412)
 
-      // A row populated by Postgres DEFAULT now() (microseconds) also works:
-      const { rows } = await client.query<{ id: number }>(
-        `INSERT INTO books (isbn, name, slug, revision)
+        // A row populated by Postgres DEFAULT now() (microseconds) also works:
+        const { rows } = await client.query<{ id: number }>(
+          `INSERT INTO books (isbn, name, slug, revision)
          VALUES ('isbn-now', 'Now', 'now', '[1, 0]'::jsonb)
          RETURNING id`
-      )
-      const nowUrl = `books/${rows[0].id}`
-      const nowVersion = await loadVersion(nowUrl)
-      expect(
-        (await request('PATCH', nowUrl, { name: 'Now Updated' }, nowVersion))
-          .status
-      ).toBe(200)
-      expect(
-        (await request('PATCH', nowUrl, { name: 'Now Stale' }, nowVersion))
-          .status
-      ).toBe(412)
-    })
+        )
+        const nowUrl = `books/${rows[0].id}`
+        const nowVersion = await loadVersion(nowUrl)
+        expect(
+          (await request('PATCH', nowUrl, { name: 'Now Updated' }, nowVersion))
+            .status
+        ).toBe(200)
+        expect(
+          (await request('PATCH', nowUrl, { name: 'Now Stale' }, nowVersion))
+            .status
+        ).toBe(412)
+      }
+    )
 
-    it('locks the version that it checks until the save ends', async () => {
-      const { id } = await insertBook()
-      const url = `books/${id}`
-      const version = await loadVersion(url)
-      const getLocks = (run: () => Promise<unknown>) =>
-        collectStatements(run, /^select "updated_at" from .* for update$/)
-      expect(
-        await getLocks(() => request('PATCH', url, { name: 'A' }, version))
-      ).toHaveLength(1)
-      // Neither saves without a version nor reads of it lock the record:
-      expect(
-        await getLocks(async () => {
-          await request('PATCH', url, { name: 'B' })
-          await request('GET', `${url}/record-version`)
-        })
-      ).toEqual([])
-    })
+    // Transactions lock the whole database on SQLite:
+    it.skipIf(isSQLiteTest)(
+      'locks the version that it checks until the save ends',
+      async () => {
+        const { id } = await insertBook()
+        const url = `books/${id}`
+        const version = await loadVersion(url)
+        const getLocks = (run: () => Promise<unknown>) =>
+          collectStatements(run, /^select "updated_at" from .* for update$/)
+        expect(
+          await getLocks(() => request('PATCH', url, { name: 'A' }, version))
+        ).toHaveLength(1)
+        // Neither saves without a version nor reads of it lock the record:
+        expect(
+          await getLocks(async () => {
+            await request('PATCH', url, { name: 'B' })
+            await request('GET', `${url}/record-version`)
+          })
+        ).toEqual([])
+      }
+    )
 
     it('writes the next version when only relations change', async () => {
       const { id, editions } = await insertBook()

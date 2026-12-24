@@ -8,9 +8,7 @@ import {
   serial,
   text,
   timestamp
-} from 'drizzle-orm/pg-core'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
+} from './test/tables.ts'
 import { Application, type AssetFile } from '@ditojs/app'
 import { createApi, createHono, defineController } from '@ditojs/server'
 import { serve } from '@ditojs/server/node'
@@ -21,6 +19,7 @@ import {
   defineUploads,
   type DrizzleAdapter
 } from './index.ts'
+import { type TestClient, createTestClient, drizzle } from './test/database.ts'
 
 const assetsTable = pgTable('assets', {
   id: serial('id').primaryKey(),
@@ -116,7 +115,7 @@ const Article = defineModel({
 
 describe('defineUploads()', () => {
   let directory: string
-  let client: PGlite
+  let client: TestClient
   let app: Application
   let adapter: DrizzleAdapter
   let server: Awaited<ReturnType<typeof serve>>
@@ -125,7 +124,7 @@ describe('defineUploads()', () => {
 
   beforeAll(async () => {
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-uploads-'))
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createDrizzleAdapter({
       models: { Story, Asset },
@@ -439,7 +438,7 @@ describe('defineUploads()', () => {
 
 describe('defineModelController() uploads', () => {
   let directory: string
-  let client: PGlite
+  let client: TestClient
   let app: Application
   let adapter: DrizzleAdapter
   let server: Awaited<ReturnType<typeof serve>>
@@ -449,7 +448,7 @@ describe('defineModelController() uploads', () => {
 
   beforeAll(async () => {
     directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-model-uploads-'))
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createDrizzleAdapter({
       models: { Plain, Article, Asset },

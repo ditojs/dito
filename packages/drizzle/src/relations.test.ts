@@ -2,8 +2,6 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
 import { Application } from '@ditojs/app'
 import { createApi, createHono, type User } from '@ditojs/server'
 import { createDrizzleAdapter, type DrizzleAdapter } from './adapter.ts'
@@ -25,9 +23,10 @@ import {
 } from './test/demo-schema.ts'
 import { defineTextFilter } from './filters.ts'
 import type { DrizzleDb, Shape } from './types.ts'
+import { type TestClient, createTestClient, drizzle } from './test/database.ts'
 
 describe('Drizzle relation sub-controllers (end-to-end on @ditojs/server + PGlite)', () => {
-  let client: PGlite
+  let client: TestClient
   let db: DrizzleDb
   let app: Application
   let adapter: DrizzleAdapter
@@ -65,7 +64,7 @@ describe('Drizzle relation sub-controllers (end-to-end on @ditojs/server + PGlit
 
   beforeAll(async () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
 
     adapter = createDrizzleAdapter({

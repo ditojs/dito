@@ -58,7 +58,7 @@ export interface FindManyOptions {
 // Loads the records of a shape with one query, and each of its relations
 // with one more for the records of all parents, on `db.select()` of Drizzle.
 export async function findMany(
-  db: DrizzleDb,
+  database: DrizzleDb,
   model: Model,
   {
     shape: find = {},
@@ -72,6 +72,7 @@ export async function findMany(
     context
   }: FindManyOptions = {}
 ): Promise<Row[] | { results: Row[]; total: number }> {
+  const db = model.dialect.getCurrentDatabase(database)
   const shape = resolveShape(model, find)
   if (range && (limit !== undefined || offset !== undefined)) {
     throw new Error('Unable to combine `range` with `limit` or `offset`.')
@@ -233,7 +234,7 @@ export async function findById(
 // Finds a record with one row of its id and some of its columns, without its
 // relations, or nothing if it isn't one that the shape finds.
 export async function findKeysById(
-  db: DrizzleDb,
+  database: DrizzleDb,
   model: Model,
   id: unknown,
   keys: string[] = [],
@@ -241,6 +242,7 @@ export async function findKeysById(
   scope?: RecordScope,
   context?: RequestContext
 ): Promise<Row | undefined> {
+  const db = model.dialect.getCurrentDatabase(database)
   const shape = resolveShape(model, find)
   if (shape.query) {
     if (scope) {

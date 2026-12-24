@@ -1,6 +1,4 @@
-import { PGlite } from '@electric-sql/pglite'
 import { sql } from 'drizzle-orm'
-import { drizzle } from 'drizzle-orm/pglite'
 import { Application } from '@ditojs/app'
 import { createDrizzleAdapter } from './adapter.ts'
 import { findMany } from './loader.ts'
@@ -14,6 +12,7 @@ import {
   schema
 } from './test/demo-schema.ts'
 import type { DrizzleDb, Row, Where } from './types.ts'
+import { type TestClient, createTestClient, drizzle } from './test/database.ts'
 
 // Genres, with names that the shapes of the model find:
 const Genre = defineModel({
@@ -50,11 +49,11 @@ const Genre = defineModel({
 let latestId = 0
 
 describe('Drizzle shapes', () => {
-  let client: PGlite
+  let client: TestClient
   let db: DrizzleDb
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     const adapter = createDrizzleAdapter({
       models: { Genre, Customer, Address, Order, OrderItem },
@@ -180,7 +179,7 @@ describe('Drizzle shapes', () => {
   it('finds with SQL, as a value or a function of the table', async () => {
     const { genres } = schema
     expect(
-      await getNames({ RAW: sql`left(${genres.name}, 1) = 'P'` })
+      await getNames({ RAW: sql`substr(${genres.name}, 1, 1) = 'P'` })
     ).toStrictEqual(['Poetry'])
     expect(
       await getNames({

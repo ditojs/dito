@@ -108,7 +108,8 @@ export function createSessionStore(
 
   return {
     async find(id) {
-      const [row] = await adapter.db
+      const [row] = await adapter
+        .getCurrentDatabase()
         .select({ value: valueCol })
         .from(table)
         .where(and(eq(idCol, id), gt(expiresAtCol, new Date())))
@@ -117,26 +118,32 @@ export function createSessionStore(
     },
 
     async insert(id, value, expiresAt) {
-      await adapter.db.insert(table).values({
-        [resolvedModel.idColumn]: id,
-        value,
-        expiresAt
-      })
+      await dialect.write(adapter.db, database =>
+        database.insert(table).values({
+          [resolvedModel.idColumn]: id,
+          value,
+          expiresAt
+        })
+      )
     },
 
     async update(id, value, expiresAt) {
-      const count = await dialect.updateRows(
-        adapter.db,
-        table,
-        { value, expiresAt },
-        eq(idCol, id),
-        idCol
+      const count = await dialect.write(adapter.db, database =>
+        dialect.updateRows(
+          database,
+          table,
+          { value, expiresAt },
+          eq(idCol, id),
+          idCol
+        )
       )
       return count > 0
     },
 
     async delete(id) {
-      await adapter.db.delete(table).where(eq(idCol, id))
+      await dialect.write(adapter.db, database =>
+        database.delete(table).where(eq(idCol, id))
+      )
     }
   }
 }
@@ -265,20 +272,22 @@ export function createUserSource<U extends AuthUser = AuthUser>(
       if (userModel.timestamps) {
         values.updatedAt = new Date()
       }
-      await adapter
-        .getRequestDatabase()
-        .update(userModel.table)
-        .set(values)
-        .where(eq(idCol, user.id))
+      await userModel.dialect.write(adapter.getRequestDatabase(), database =>
+        database
+          .update(userModel.table)
+          .set(values)
+          .where(eq(idCol, user.id))
+      )
       ;(user as Row)[hash] = hashed
     },
 
     async setLastLogin(user, value) {
-      await adapter
-        .getRequestDatabase()
-        .update(userModel.table)
-        .set({ [lastLogin]: value })
-        .where(eq(idCol, user.id))
+      await userModel.dialect.write(adapter.getRequestDatabase(), database =>
+        database
+          .update(userModel.table)
+          .set({ [lastLogin]: value })
+          .where(eq(idCol, user.id))
+      )
       ;(user as Row)[lastLogin] = value
     }
   }
@@ -353,7 +362,8 @@ export function createCredentials(
 
   return {
     async list(user, type) {
-      return adapter.db
+      return adapter
+        .getCurrentDatabase()
         .select()
         .from(table)
         .where(byUserWhere(user, type))
@@ -361,7 +371,8 @@ export function createCredentials(
     },
 
     async findFirst(user, type) {
-      const [row] = await adapter.db
+      const [row] = await adapter
+        .getCurrentDatabase()
         .select()
         .from(table)
         .where(byUserWhere(user, type))
@@ -371,7 +382,8 @@ export function createCredentials(
     },
 
     async findByKey(type, key) {
-      const [row] = await adapter.db
+      const [row] = await adapter
+        .getCurrentDatabase()
         .select()
         .from(table)
         .where(
@@ -386,24 +398,36 @@ export function createCredentials(
     },
 
     async insert(user, type, values) {
-      const inserted = await dialect.insert(adapter.db, resolvedModel, {
-        type,
-        userModel: userModelName,
-        userId: `${user.id}`,
-        key: values.key ?? null,
-        name: values.name ?? null,
-        data: values.data,
-        createdAt: new Date(),
-        lastUsedAt: null
-      })
+      const inserted = await dialect.write(adapter.db, database =>
+        dialect.insert(database, resolvedModel, {
+          type,
+          userModel: userModelName,
+          userId: `${user.id}`,
+          key: values.key ?? null,
+          name: values.name ?? null,
+          data: values.data,
+          createdAt: new Date(),
+          lastUsedAt: null
+        })
+      )
       return inserted as Credential
     },
 
     async update(id, values) {
-      await adapter.db.update(table).set(values).where(eq(idCol, id))
+      await dialect.write(adapter.db, database =>
+        database.update(table).set(values).where(eq(idCol, id))
+      )
     },
 
     async lockFirst(user, type, callback) {
+      // Only happens on databases where no other transaction can run inside:
+      if (adapter.getCurrentDatabase() !== adapter.db) {
+        throw new Error(
+          'Unable to check a credential inside a transaction on SQLite: ' +
+          'failed attempts would be rolled back with it. Set ' +
+          '`transacted: false` on the action.'
+        )
+      }
       return adapter.db.transaction(async (tx: DrizzleDb) => {
         const [credential] = await dialect.lock(
           tx
@@ -429,21 +453,18 @@ export function createCredentials(
     },
 
     async delete(user, type, id) {
-      if (id !== undefined) {
-        const parsedId = parseId(resolvedModel, id)
-        if (parsedId === null) return 0
-        return dialect.deleteRows(
-          adapter.db,
+      const parsedId = id === undefined ? id : parseId(resolvedModel, id)
+      if (parsedId === null) return 0
+      return dialect.write(adapter.db, database =>
+        dialect.deleteRows(
+          database,
           table,
-          and(byUserWhere(user, type), eq(idCol, parsedId)),
+          and(
+            byUserWhere(user, type),
+            parsedId === undefined ? undefined : eq(idCol, parsedId)
+          ),
           idCol
         )
-      }
-      return dialect.deleteRows(
-        adapter.db,
-        table,
-        byUserWhere(user, type),
-        idCol
       )
     }
   }

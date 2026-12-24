@@ -2,8 +2,6 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { eq, inArray } from 'drizzle-orm'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
 import { z } from 'zod'
 import { Application, AssetFile } from '@ditojs/app'
 import { isUnverifiedImport } from '@ditojs/app/internal'
@@ -31,6 +29,12 @@ import {
   schema
 } from './test/demo-schema.ts'
 import type { DrizzleDb, Row } from './types.ts'
+import {
+  type TestClient,
+  createTestClient,
+  drizzle,
+  isSQLiteTest
+} from './test/database.ts'
 
 function createClient(hono: ReturnType<typeof createHono>) {
   return async (method: string, urlPath: string, body?: unknown) => {
@@ -51,7 +55,7 @@ function createClient(hono: ReturnType<typeof createHono>) {
 }
 
 describe('Rules of columns', () => {
-  let client: PGlite
+  let client: TestClient
   let adapter: DrizzleAdapter
   let storageDir: string
   let send: ReturnType<typeof createClient>
@@ -64,7 +68,7 @@ describe('Rules of columns', () => {
 
   beforeAll(async () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createDrizzleAdapter({
       models: { Book, Edition, Printing, Imprint, Genre },
@@ -357,7 +361,7 @@ describe('Rules of columns', () => {
 })
 
 describe('Rules with validate, formats and models', () => {
-  let client: PGlite
+  let client: TestClient
   let adapter: DrizzleAdapter
   let send: ReturnType<typeof createClient>
 
@@ -407,7 +411,7 @@ describe('Rules with validate, formats and models', () => {
   })
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createDrizzleAdapter({
       models: { Labelled, Unique, Shelf },
@@ -551,7 +555,7 @@ describe('Rules with validate, formats and models', () => {
 })
 
 describe('Rules that the types of columns imply', () => {
-  let client: PGlite
+  let client: TestClient
   let adapter: DrizzleAdapter
   let PrintRun: ReturnType<typeof definePrintRun>
   let LooseRun: ReturnType<typeof definePrintRun>
@@ -586,7 +590,7 @@ describe('Rules that the types of columns imply', () => {
   }
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     PrintRun = definePrintRun()
     // Postgres takes UUIDs of any version:
@@ -615,31 +619,35 @@ describe('Rules that the types of columns imply', () => {
     expect(errors.unitCost[0].message).toBe('must be a number')
   })
 
-  it('checks array columns as lists of their items', async () => {
-    const data = {
-      formats: ['hardcover', 'paperback'],
-      finishes: ['matte'],
-      inkCodes: ['C', 'MYK']
+  // SQLite has no columns of lists:
+  it.skipIf(isSQLiteTest)(
+    'checks array columns as lists of their items',
+    async () => {
+      const data = {
+        formats: ['hardcover', 'paperback'],
+        finishes: ['matte'],
+        inkCodes: ['C', 'MYK']
+      }
+      const stored = await getStored(await insert(data))
+      expect(stored).toMatchObject(data)
+
+      const errors = await getErrors({
+        formats: [1],
+        finishes: ['shiny'],
+        inkCodes: ['CMYK']
+      })
+      expect(errors['formats/0'][0].message).toBe('must be a string')
+      expect(errors['finishes/0'][0].message).toBe(
+        'must be one of the allowed values'
+      )
+      expect(errors['inkCodes/0'][0].message).toBe(
+        'must be at most 3 characters long'
+      )
+
+      const noList = await getErrors({ formats: 'hardcover' })
+      expect(noList.formats[0].message).toBe('must be a list')
     }
-    const stored = await getStored(await insert(data))
-    expect(stored).toMatchObject(data)
-
-    const errors = await getErrors({
-      formats: [1],
-      finishes: ['shiny'],
-      inkCodes: ['CMYK']
-    })
-    expect(errors['formats/0'][0].message).toBe('must be a string')
-    expect(errors['finishes/0'][0].message).toBe(
-      'must be one of the allowed values'
-    )
-    expect(errors['inkCodes/0'][0].message).toBe(
-      'must be at most 3 characters long'
-    )
-
-    const noList = await getErrors({ formats: 'hardcover' })
-    expect(noList.formats[0].message).toBe('must be a list')
-  })
+  )
 
   it('requires the lists of array columns, or takes null for them', async () => {
     const errors = await getErrors({ finishes: null })
@@ -662,34 +670,39 @@ describe('Rules that the types of columns imply', () => {
     expect(errors['sheets/0/1'][0].message).toBe('must be a whole number')
   })
 
-  it('checks the formats of dates, times and UUIDs in strings', async () => {
-    const data = {
-      printedOn: '2026-03-01',
-      pressTime: '14:30:00',
-      batchUid: '0190a5c2-7b1e-7c3a-9f4d-2b6e8a1c5d70'
+  // SQLite has no columns of these types:
+  it.skipIf(isSQLiteTest)(
+    'checks the formats of dates, times and UUIDs in strings',
+    async () => {
+      const data = {
+        printedOn: '2026-03-01',
+        pressTime: '14:30:00',
+        batchUid: '0190a5c2-7b1e-7c3a-9f4d-2b6e8a1c5d70'
+      }
+      const stored = await getStored(
+        await insert({ ...run, ...data, approvedAt: '2026-03-01T14:30:00Z' })
+      )
+      expect(stored).toMatchObject(data)
+      expect(new Date(stored.approvedAt).toISOString()).toBe(
+        '2026-03-01T14:30:00.000Z'
+      )
+
+      const errors = await getErrors({
+        ...run,
+        printedOn: '1 March',
+        pressTime: 'noon',
+        approvedAt: 'yesterday',
+        batchUid: 'batch-1'
+      })
+      expect(errors.printedOn[0].message).toBe('must be a valid date')
+      expect(errors.pressTime[0].message).toBe('must be a valid time')
+      expect(errors.approvedAt[0].message).toBe('must be a valid date and time')
+      expect(errors.batchUid[0].message).toBe('must be a valid UUID')
     }
-    const stored = await getStored(
-      await insert({ ...run, ...data, approvedAt: '2026-03-01T14:30:00Z' })
-    )
-    expect(stored).toMatchObject(data)
-    expect(new Date(stored.approvedAt).toISOString()).toBe(
-      '2026-03-01T14:30:00.000Z'
-    )
+  )
 
-    const errors = await getErrors({
-      ...run,
-      printedOn: '1 March',
-      pressTime: 'noon',
-      approvedAt: 'yesterday',
-      batchUid: 'batch-1'
-    })
-    expect(errors.printedOn[0].message).toBe('must be a valid date')
-    expect(errors.pressTime[0].message).toBe('must be a valid time')
-    expect(errors.approvedAt[0].message).toBe('must be a valid date and time')
-    expect(errors.batchUid[0].message).toBe('must be a valid UUID')
-  })
-
-  it('lets rules name other formats', async () => {
+  // SQLite has no columns of UUIDs:
+  it.skipIf(isSQLiteTest)('lets rules name other formats', async () => {
     const batchUid = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
     const errors = await getErrors({ ...run, batchUid })
     expect(errors.batchUid[0].message).toBe('must be a valid UUID')
@@ -702,7 +715,7 @@ describe('Rules that the types of columns imply', () => {
 })
 
 describe('Graphs of records', () => {
-  let client: PGlite
+  let client: TestClient
   let app: Application
   let adapter: DrizzleAdapter
   let storageDir: string
@@ -779,7 +792,7 @@ describe('Graphs of records', () => {
 
   beforeAll(async () => {
     storageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-drizzle-'))
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createAdapter()
     app = new Application({
@@ -1068,7 +1081,7 @@ describe('Graphs of records', () => {
 })
 
 describe('Columns that saves fill in', () => {
-  let client: PGlite
+  let client: TestClient
   let adapter: DrizzleAdapter
 
   const Proof = defineModel({
@@ -1121,7 +1134,7 @@ describe('Columns that saves fill in', () => {
   }
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createDrizzleAdapter({
       models: { Proof, DatedProof, SignedProof, Order },
@@ -1270,42 +1283,46 @@ describe('Columns that saves fill in', () => {
     expect(+stored.updatedAt).toBeGreaterThanOrEqual(start)
   })
 
-  it('refuses versions that are neither integers nor timestamps', () => {
-    expect(() =>
-      defineModel({
-        schema,
-        table: 'proofs',
-        properties: { text: { version: true } }
-      })
-    ).toThrow(
-      `Invalid version column 'text' of type 'string' in the model of the ` +
-      `table 'proofs'. Versions are integers or timestamps.`
-    )
-    // Numbers that aren't integers don't count up by one:
-    expect(() =>
-      defineModel({
+  // SQLite has no columns of these types:
+  it.skipIf(isSQLiteTest)(
+    'refuses versions that are neither integers nor timestamps',
+    () => {
+      expect(() =>
+        defineModel({
+          schema,
+          table: 'proofs',
+          properties: { text: { version: true } }
+        })
+      ).toThrow(
+        `Invalid version column 'text' of type 'string' in the model of the ` +
+        `table 'proofs'. Versions are integers or timestamps.`
+      )
+      // Numbers that aren't integers don't count up by one:
+      expect(() =>
+        defineModel({
+          schema,
+          table: 'printRuns',
+          properties: { unitCost: { version: true } }
+        })
+      ).toThrow(
+        `Invalid version column 'unitCost' of type 'number' in the model of ` +
+        `the table 'printRuns'. Versions are integers or timestamps.`
+      )
+      expect(() =>
+        defineModel({
+          schema,
+          table: 'printRuns',
+          properties: { printedOn: { version: true } }
+        })
+      ).toThrow(`Invalid version column 'printedOn' of type 'string date'`)
+      const dated = defineModel({
         schema,
         table: 'printRuns',
-        properties: { unitCost: { version: true } }
+        properties: { approvedAt: { version: true } }
       })
-    ).toThrow(
-      `Invalid version column 'unitCost' of type 'number' in the model of ` +
-      `the table 'printRuns'. Versions are integers or timestamps.`
-    )
-    expect(() =>
-      defineModel({
-        schema,
-        table: 'printRuns',
-        properties: { printedOn: { version: true } }
-      })
-    ).toThrow(`Invalid version column 'printedOn' of type 'string date'`)
-    const dated = defineModel({
-      schema,
-      table: 'printRuns',
-      properties: { approvedAt: { version: true } }
-    })
-    expect(dated.versionProperty).toBe('approvedAt')
-  })
+      expect(dated.versionProperty).toBe('approvedAt')
+    }
+  )
 
   it('refuses models with more than one version property', () => {
     expect(() =>
@@ -1333,8 +1350,8 @@ describe('Columns that saves fill in', () => {
 })
 
 describe('The database of validate()', () => {
-  let client: PGlite
-  let otherClient: PGlite
+  let client: TestClient
+  let otherClient: TestClient
   let adapter: DrizzleAdapter
   let send: ReturnType<typeof createClient>
 
@@ -1374,9 +1391,9 @@ describe('The database of validate()', () => {
   }
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
-    otherClient = await PGlite.create()
+    otherClient = await createTestClient()
     await otherClient.exec(ddl)
     adapter = createDrizzleAdapter({
       models: { UniqueGenre },
@@ -1451,37 +1468,49 @@ describe('The database of validate()', () => {
     expect(errors.name[0].message).toBe('is taken')
 
     await insertRecord(adapter, adapter.db, UniqueGenre, { name: 'Essay' })
-    expect(validations.at(-1)!.database).toBe(adapter.db)
-  })
-
-  it('is the own database of each of the saves that run at once', async () => {
-    // PGlite has one connection, so another database stands for a second
-    // transaction that is open at the same time:
-    const other = drizzle({ client: otherClient })
-    await adapter.db.insert(genres).values({ name: 'Crime' })
-    await other.insert(genres).values({ name: 'Poetry' })
-
-    const [crime, otherPoetry, poetry, otherCrime] = await Promise.allSettled([
-      insertRecord(adapter, adapter.db, UniqueGenre, { name: 'Crime' }),
-      insertRecord(adapter, other, UniqueGenre, { name: 'Poetry' }),
-      insertRecord(adapter, adapter.db, UniqueGenre, { name: 'Poetry' }),
-      insertRecord(adapter, other, UniqueGenre, { name: 'Crime' })
-    ])
-    for (const taken of [crime, otherPoetry]) {
-      expect(taken).toMatchObject({
-        status: 'rejected',
-        reason: { errors: { name: [{ message: 'is taken' }] } }
-      })
+    const { database } = validations.at(-1)!
+    if (isSQLiteTest) {
+      // Saves always run in a transaction there:
+      expect(database).not.toBe(adapter.db)
+    } else {
+      expect(database).toBe(adapter.db)
     }
-    expect(poetry.status).toBe('fulfilled')
-    expect(otherCrime.status).toBe('fulfilled')
-    // The `validate()` of the model runs after those of its properties, when
-    // the other save has started:
-    const getFoundNames = (database: unknown) =>
-      validations.slice(-2).find(saved => saved.database === database)?.names
-    expect(getFoundNames(adapter.db)).toContain('Crime')
-    expect(getFoundNames(other)).toStrictEqual(['Poetry'])
-    const others = await other.select().from(genres)
-    expect(others.map(genre => genre.name)).toStrictEqual(['Poetry', 'Crime'])
   })
+
+  // Each save has a transaction of its own on SQLite:
+  it.skipIf(isSQLiteTest)(
+    'is the own database of each of the saves that run at once',
+    async () => {
+      // PGlite has one connection, so another database stands for a second
+      // transaction that is open at the same time:
+      const other = drizzle({ client: otherClient })
+      await adapter.db.insert(genres).values({ name: 'Crime' })
+      await other.insert(genres).values({ name: 'Poetry' })
+
+      const [crime, otherPoetry, poetry, otherCrime] = await Promise.allSettled(
+        [
+          insertRecord(adapter, adapter.db, UniqueGenre, { name: 'Crime' }),
+          insertRecord(adapter, other, UniqueGenre, { name: 'Poetry' }),
+          insertRecord(adapter, adapter.db, UniqueGenre, { name: 'Poetry' }),
+          insertRecord(adapter, other, UniqueGenre, { name: 'Crime' })
+        ]
+      )
+      for (const taken of [crime, otherPoetry]) {
+        expect(taken).toMatchObject({
+          status: 'rejected',
+          reason: { errors: { name: [{ message: 'is taken' }] } }
+        })
+      }
+      expect(poetry.status).toBe('fulfilled')
+      expect(otherCrime.status).toBe('fulfilled')
+      // The `validate()` of the model runs after those of its properties, when
+      // the other save has started:
+      const getFoundNames = (database: unknown) =>
+        validations.slice(-2).find(saved => saved.database === database)?.names
+      expect(getFoundNames(adapter.db)).toContain('Crime')
+      expect(getFoundNames(other)).toStrictEqual(['Poetry'])
+      const others = await other.select().from(genres)
+      expect(others.map(genre => genre.name)).toStrictEqual(['Poetry', 'Crime'])
+    }
+  )
 })

@@ -22,6 +22,7 @@ import { getAssetFiles } from '@ditojs/app/internal'
 import type { Session } from '@ditojs/auth'
 import type { DrizzleAdapter } from './adapter.ts'
 import { formatDatabaseRow, setAssetUrls } from './assets.ts'
+import { convertRow } from './dialects/index.ts'
 import {
   createControlPropError,
   removedProp
@@ -211,7 +212,7 @@ export function stripWritableData(
 
 export async function insertRecord(
   adapter: DrizzleAdapter,
-  tx: DrizzleDb,
+  database: DrizzleDb,
   model: Model,
   rawBody: Row,
   {
@@ -226,43 +227,51 @@ export async function insertRecord(
     forcedValues?: Row
   } = {}
 ): Promise<any> {
-  const input = fromClient
-    ? stripWritableData(adapter, model, rawBody, { isPatch: false, graph })
-    : { ...rawBody }
-  if (forcedValues) Object.assign(input, forcedValues)
-  checkRemoved(model, input, false)
-  const validated = await validateGraphData(adapter, tx, model, input, {
-    patch: false,
-    graph,
-    insertRelated,
-    trustedAssets: !fromClient
-  })
+  return model.dialect.write(database, async tx => {
+    const input = fromClient
+      ? stripWritableData(adapter, model, rawBody, { isPatch: false, graph })
+      : { ...rawBody }
+    if (forcedValues) Object.assign(input, forcedValues)
+    checkRemoved(model, input, false)
+    const validated = await validateGraphData(adapter, tx, model, input, {
+      patch: false,
+      graph,
+      insertRelated,
+      trustedAssets: !fromClient
+    })
 
-  const ctx: SaveContext = {
-    adapter,
-    tx,
-    graph,
-    delta: false,
-    fromClient,
-    insertRelated,
-    addedAssetFiles: [],
-    removedAssetKeys: [],
-    importedFiles: [],
-    deletedIds: new Map(),
-    passwordChanges: []
-  }
+    const ctx: SaveContext = {
+      adapter,
+      tx,
+      graph,
+      delta: false,
+      fromClient,
+      insertRelated,
+      addedAssetFiles: [],
+      removedAssetKeys: [],
+      importedFiles: [],
+      deletedIds: new Map(),
+      passwordChanges: []
+    }
 
-  return runSave(ctx, async () => {
-    const row = await saveGraph(ctx, model, undefined, validated, forcedValues)
-    await flushAssetCounts(ctx)
-    await flushDeletedCredentials(ctx)
-    return row[model.idColumn]
+    return runSave(ctx, async () => {
+      const row = await saveGraph(
+        ctx,
+        model,
+        undefined,
+        validated,
+        forcedValues
+      )
+      await flushAssetCounts(ctx)
+      await flushDeletedCredentials(ctx)
+      return row[model.idColumn]
+    })
   })
 }
 
 export async function patchRecord(
   adapter: DrizzleAdapter,
-  tx: DrizzleDb,
+  database: DrizzleDb,
   model: Model,
   id: any,
   rawBody: Row,
@@ -282,88 +291,92 @@ export async function patchRecord(
     checkedVersion?: Version
   } = {}
 ): Promise<any> {
-  const input = fromClient
-    ? stripWritableData(adapter, model, rawBody, { isPatch: true, graph })
-    : { ...rawBody }
-  // Empty deltas change nothing, so keep the version:
-  if (!delta || !isEmpty(input)) {
-    const hasRelations = (
-      graph &&
-      Object.keys(model.relations).some(name => name in input)
-    )
-    const stored = hasRelations
-      ? await loadStoredGraph(tx, model, id)
-      : (
-          await tx
-            .select()
-            .from(model.table)
-            .where(eq(model.getColumn(model.idColumn), id))
-        )[0]
-    if (!stored) throw createNotFoundError(model, id)
-    if (!hasRelations) {
-      setAssetUrls(model, [stored])
-    }
+  return model.dialect.write(database, async tx => {
+    const input = fromClient
+      ? stripWritableData(adapter, model, rawBody, { isPatch: true, graph })
+      : { ...rawBody }
+    // Empty deltas change nothing, so keep the version:
+    if (!delta || !isEmpty(input)) {
+      const hasRelations = (
+        graph &&
+        Object.keys(model.relations).some(name => name in input)
+      )
+      const stored = hasRelations
+        ? await loadStoredGraph(tx, model, id)
+        : (
+            await tx
+              .select()
+              .from(model.table)
+              .where(eq(model.getColumn(model.idColumn), id))
+          )[0]
+      if (!stored) throw createNotFoundError(model, id)
+      if (!hasRelations) {
+        setAssetUrls(model, [stored])
+      }
 
-    checkRemoved(model, input, delta)
-    const validated = await validateGraphData(adapter, tx, model, input, {
-      patch: true,
-      graph,
-      trustedAssets: !fromClient,
-      ...(graph && { stored })
-    })
-    if (nextVersion) Object.assign(validated, nextVersion)
+      checkRemoved(model, input, delta)
+      const validated = await validateGraphData(adapter, tx, model, input, {
+        patch: true,
+        graph,
+        trustedAssets: !fromClient,
+        ...(graph && { stored })
+      })
+      if (nextVersion) Object.assign(validated, nextVersion)
+
+      const ctx: SaveContext = {
+        adapter,
+        tx,
+        graph,
+        delta,
+        fromClient,
+        insertRelated: false,
+        checkedVersion,
+        addedAssetFiles: [],
+        removedAssetKeys: [],
+        importedFiles: [],
+        deletedIds: new Map(),
+        passwordChanges: []
+      }
+
+      await runSave(ctx, async () => {
+        await saveGraph(ctx, model, stored, validated, forcedValues)
+        await flushAssetCounts(ctx)
+        await flushDeletedCredentials(ctx)
+        flushPasswordChanges(ctx)
+      })
+    }
+    return id
+  })
+}
+
+export async function deleteRecord(
+  adapter: DrizzleAdapter,
+  database: DrizzleDb,
+  model: Model,
+  id: any
+): Promise<number> {
+  return model.dialect.write(database, async tx => {
+    const stored = await loadStoredGraph(tx, model, id)
+    if (!stored) throw createNotFoundError(model, id)
 
     const ctx: SaveContext = {
       adapter,
       tx,
-      graph,
-      delta,
-      fromClient,
+      graph: true,
+      delta: false,
+      fromClient: true,
       insertRelated: false,
-      checkedVersion,
       addedAssetFiles: [],
       removedAssetKeys: [],
       importedFiles: [],
       deletedIds: new Map(),
       passwordChanges: []
     }
-
-    await runSave(ctx, async () => {
-      await saveGraph(ctx, model, stored, validated, forcedValues)
-      await flushAssetCounts(ctx)
-      await flushDeletedCredentials(ctx)
-      flushPasswordChanges(ctx)
-    })
-  }
-  return id
-}
-
-export async function deleteRecord(
-  adapter: DrizzleAdapter,
-  tx: DrizzleDb,
-  model: Model,
-  id: any
-): Promise<number> {
-  const stored = await loadStoredGraph(tx, model, id)
-  if (!stored) throw createNotFoundError(model, id)
-
-  const ctx: SaveContext = {
-    adapter,
-    tx,
-    graph: true,
-    delta: false,
-    fromClient: true,
-    insertRelated: false,
-    addedAssetFiles: [],
-    removedAssetKeys: [],
-    importedFiles: [],
-    deletedIds: new Map(),
-    passwordChanges: []
-  }
-  await deleteRow(ctx, model, stored)
-  await flushAssetCounts(ctx)
-  await flushDeletedCredentials(ctx)
-  return 1
+    await deleteRow(ctx, model, stored)
+    await flushAssetCounts(ctx)
+    await flushDeletedCredentials(ctx)
+    return 1
+  })
 }
 
 // Plan all graph writes, schedule them in dependency order (rejecting unknown
@@ -530,7 +543,7 @@ async function writeInsert(
   const row = await model.dialect.insert(
     tx,
     model,
-    formatDatabaseRow(model, values)
+    convertRow(model.dialect, model.table, formatDatabaseRow(model, values))
   )
   setAssetUrls(model, [row])
   await model.hooks['after:insert']?.({
@@ -612,7 +625,7 @@ async function writeUpdate(
       tx,
       model,
       id,
-      formatDatabaseRow(model, changes),
+      convertRow(model.dialect, model.table, formatDatabaseRow(model, changes)),
       versionCondition
     )
     if (!updated) {
@@ -640,6 +653,7 @@ async function applyLinkChange(ctx: SaveContext, change: PlannedLinkChange) {
   const { tx } = ctx
   const { parentNode, relation, stored, deltaRemovedKeys, items } = change
   const { table, from, to, extras } = relation.through!
+  const { dialect } = relation.model
   const columns = getColumns(table) as Record<string, Column>
   const parentKey = (parentNode.row ?? parentNode.stored!)[relation.from]
   const storedByTarget = new Map(stored.map(link => [link[to], link]))
@@ -684,12 +698,14 @@ async function applyLinkChange(ctx: SaveContext, change: PlannedLinkChange) {
     ) {
       await tx
         .update(table)
-        .set(itemExtras)
+        .set(convertRow(dialect, table, itemExtras))
         .where(and(eq(columns[from], parentKey), eq(columns[to], targetKey)))
     }
   }
   if (toInsert.length > 0) {
-    await tx.insert(table).values(toInsert)
+    await tx
+      .insert(table)
+      .values(toInsert.map(row => convertRow(dialect, table, row)))
   }
 }
 

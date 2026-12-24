@@ -5,15 +5,19 @@ import {
   primaryKey,
   serial,
   text
-} from 'drizzle-orm/pg-core'
-import { PGlite } from '@electric-sql/pglite'
-import { drizzle } from 'drizzle-orm/pglite'
+} from './test/tables.ts'
 import { Application } from '@ditojs/app'
 import { createApi, createHono } from '@ditojs/server'
 import { createDrizzleAdapter, type DrizzleAdapter } from './adapter.ts'
 import { defineModelController } from './controller.ts'
 import { defineModel } from './model.ts'
 import type { DrizzleDb } from './types.ts'
+import {
+  type TestClient,
+  createTestClient,
+  drizzle,
+  isSQLiteTest
+} from './test/database.ts'
 
 const playlistsTable = pgTable('playlists', {
   id: serial('id').primaryKey(),
@@ -309,7 +313,7 @@ const Tag = defineModel({
 })
 
 describe('graph insert dependency sorting and #ref handling', () => {
-  let client: PGlite
+  let client: TestClient
   let db: DrizzleDb
   let adapter: DrizzleAdapter
   let hono: ReturnType<typeof createHono>
@@ -337,7 +341,7 @@ describe('graph insert dependency sorting and #ref handling', () => {
   }
 
   beforeAll(async () => {
-    client = await PGlite.create()
+    client = await createTestClient()
     await client.exec(ddl)
     adapter = createDrizzleAdapter({
       models: {
@@ -463,9 +467,13 @@ describe('graph insert dependency sorting and #ref handling', () => {
   it('resolves a NOT NULL #ref to a later item in the same list (including saveRelatedMany)', async () => {
     // Seed a base item that points to itself so the chain terminates:
     await client.exec(
-      `INSERT INTO items (id, name, dependency_id) VALUES (1, 'Base', 1);
-       SELECT setval(pg_get_serial_sequence('items', 'id'), 1, true);`
+      `INSERT INTO items (id, name, dependency_id) VALUES (1, 'Base', 1);`
     )
+    if (!isSQLiteTest) {
+      await client.exec(
+        `SELECT setval(pg_get_serial_sequence('items', 'id'), 1, true);`
+      )
+    }
     const response = await request('POST', 'boards', {
       name: 'Sprint',
       items: [
