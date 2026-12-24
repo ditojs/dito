@@ -272,7 +272,7 @@ await deleteRecord(Book, newId)
 - `fetchRecord(Model, id, find?, { database }?)` loads one record through `find`
   and throws `404` if not found;
   `fetchRecords(Model, find?, { database?, limit?, offset? }?)` loads matching
-  records (`Row[]`).
+  records.
 - `serializeResult(app, value)` formats any records loaded by `@ditojs/drizzle`
   inside `value` (stripping `hidden` properties, formatting dates, and signing
   assets) while leaving plain objects untouched — useful in custom non-model
@@ -290,6 +290,48 @@ await deleteRecord(Book, newId)
   request's database/transaction automatically and fall back to
   `Model.adapter.db` outside requests. From another adapter's request, or inside
   your own `db.transaction()`, pass `{ database }` explicitly.
+
+### Types of Records
+
+`fetchRecord()` and `fetchRecords()` return exactly the fields that the model and
+the shape load: columns, computed properties and relations. For related records
+and databases, register the app once, next to its models:
+
+```ts
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
+
+export const models = { Author, Book, Edition }
+
+declare module '@ditojs/drizzle' {
+  interface Register {
+    models: typeof models
+    database: NodePgDatabase
+  }
+}
+```
+
+- `models` types related records by the shapes of their own models. Without it,
+  they are untyped.
+- `database` types the databases that the options, hooks and queries of models
+  receive. Register the type of the driver, not `typeof db`: that one is made
+  from the models, which TypeScript can't resolve.
+- `RecordOf<typeof Book, 'summary'>` and `Database` name these types for the
+  functions of the app:
+
+  ```ts
+  function getLabel(book: RecordOf<typeof Book, 'summary'>, database: Database) {
+    // ...
+  }
+  ```
+
+- Records are untyped (`Record<string, any>`) where the shape doesn't tell what it
+  loads: with a `query` of its own, or in a constant annotated as `Shape`. Write
+  `satisfies Shape` instead, which keeps the names. In such constants and in
+  shapes written as functions, the names of shapes in `with` need `as const`.
+- Helpers around `defineModel()` that return `Model` make records untyped. Declare
+  those that don't add relations or properties as `typeof defineModel`.
+- Functions that take any model and `find` declare them as `model: Model` and
+  `find: Shape | string`, without type parameters.
 
 ## Model Controllers
 

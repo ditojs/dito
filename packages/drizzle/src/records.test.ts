@@ -238,7 +238,7 @@ describe('Record functions', () => {
     expect(await adapter.assets!.getCount(adapter.db, assetKey)).toBe(1)
 
     const defaultRow = await fetchRecord(Book, id)
-    expect(defaultRow.internalNote).toBeUndefined()
+    expect(defaultRow).not.toHaveProperty('internalNote')
 
     // Named shape loading:
     const detail = await fetchRecord(Book, id, 'detail')
@@ -249,7 +249,7 @@ describe('Record functions', () => {
       published: false,
       editions: [{ name: 'Hardcover' }]
     })
-    expect(detail.internalNote).toBeUndefined()
+    expect(detail).not.toHaveProperty('internalNote')
 
     // `fetchRecord` throws 404 on unknown id:
     await expect(fetchRecord(Book, 9999)).rejects.toMatchObject({ status: 404 })

@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    // Resolve the packages by their published types, as apps do:
+    "customConditions": [],
+    "types": ["node"]
+  },
+  "include": ["*.ts"],
+  "exclude": []
+}

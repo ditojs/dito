@@ -25,15 +25,26 @@ import type {
 export function defineModel<
   TSchema extends Record<string, unknown>,
   TTableName extends TableKeyOf<TSchema>,
-  TRelations extends RelationsRecord = {},
-  TProperties = {}
+  // NOTE: With `{}` as the default, TypeScript no longer infers the relations
+  // once the names in `shapes` are checked against them.
+  TRelations extends RelationsRecord = RelationsRecord,
+  const TProperties extends Record<string, any> = {},
+  const TShapes extends ModelShapes = {}
 >(
-  definition: ModelDefinition<TSchema, TTableName, TRelations, TProperties>
+  definition: ModelDefinition<
+    TSchema,
+    TTableName,
+    TRelations,
+    TProperties,
+    TShapes
+  >
 ): Model<
   TableOf<TSchema, TTableName>,
-  TRelations,
+  string extends keyof TRelations ? {} : TRelations,
   ExtractTablesFromSchema<TSchema>,
-  TTableName
+  TTableName,
+  TProperties,
+  TShapes
 > {
   const {
     schema,
@@ -70,7 +81,7 @@ export function defineModel<
 
   const model: Model<
     TableOf<TSchema, TTableName>,
-    TRelations,
+    any,
     ExtractTablesFromSchema<TSchema>,
     TTableName
   > = {
@@ -89,7 +100,7 @@ export function defineModel<
     assets,
     sqlProperties,
     getProperties,
-    shapes: shapes as ModelShapes,
+    shapes,
     columnSchemas: Object.fromEntries(
       Object.entries(columns).map(([key, column]) => [
         key,

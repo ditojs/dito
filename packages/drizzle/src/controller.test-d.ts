@@ -23,7 +23,6 @@ import {
   type ModelVariables,
   type RelationVariables
 } from './index.ts'
-import type { Row } from './types.ts'
 import { drizzle } from 'drizzle-orm/pglite'
 import {
   pgTable,
@@ -204,12 +203,13 @@ describe('Drizzle controller variables', () => {
   })
 
   it('types fetchRecords options and serializeResult export', () => {
-    expectTypeOf(fetchRecords(bookModel)).toEqualTypeOf<Promise<Row[]>>()
     expectTypeOf(
-      fetchRecords(bookModel, 'summary', { limit: 10, offset: 5 })
-    ).toEqualTypeOf<Promise<Row[]>>()
+      fetchRecords(bookModel, 'internal', { limit: 10, offset: 5 })
+    ).toEqualTypeOf<
+      Promise<{ id: number; name: string; internalNote: string | null }[]>
+    >()
     // @ts-expect-error `range` is not accepted on `fetchRecords()`.
-    fetchRecords(bookModel, 'summary', { range: [0, 9] })
+    fetchRecords(bookModel, 'internal', { range: [0, 9] })
 
     expectTypeOf(serializeResult(app, { count: 1 })).toEqualTypeOf<{
       count: number

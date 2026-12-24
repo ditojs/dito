@@ -13,6 +13,8 @@ export {
   patchRecord,
   validateRecord
 } from './records.ts'
+export type { RecordOf } from './recordTypes.ts'
+export type { Database, Register } from './register.ts'
 export { serializeResult } from './serialize.ts'
 export {
   defineListAction,

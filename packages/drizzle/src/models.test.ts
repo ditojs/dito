@@ -38,9 +38,10 @@ describe('Drizzle models', () => {
         schema,
         table: 'genres',
         properties: {
-          // @ts-expect-error: computed properties have either.
           label: {
+            // @ts-expect-error: computed properties have either.
             sql: () => sql<string>`'label'`,
+            // @ts-expect-error: computed properties have either.
             get: () => 'label'
           }
         }
