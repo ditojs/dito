@@ -1,5 +1,10 @@
 # Database
 
+> This page describes `@ditojs/objection`. For apps on Drizzle, see
+> [Migrations with `drizzle-kit`](../../../packages/drizzle/README.md#migrations-with-drizzle-kit)
+> and
+> [Seeds and the CLI](../../../packages/drizzle/README.md#seeds-and-the-cli).
+
 Migrations create and change the tables of the models; seeds fill them with
 data. Both run through the [command line tool](index.md#command-line-tool).
 

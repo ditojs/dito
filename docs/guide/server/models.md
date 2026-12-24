@@ -1,5 +1,8 @@
 # Models
 
+> This page describes `@ditojs/objection`. For apps on Drizzle, see
+> [Defining Models](../../../packages/drizzle/README.md#defining-models).
+
 A model class represents a database table, and its instances represent rows.
 Dito.js models extend
 [Objection.js models](https://vincit.github.io/objection.js/guide/models.html),

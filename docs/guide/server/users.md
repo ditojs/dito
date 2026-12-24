@@ -1,5 +1,9 @@
 # Users and sessions
 
+> The models on this page are those of `@ditojs/objection`. For apps on Drizzle,
+> see
+> [Users and Authentication](../../../packages/drizzle/README.md#users-and-authentication).
+
 `@ditojs/auth` lets users log in. `createUsers()` sets up one kind of users on
 a model, with sessions that are stored in the database and found through a
 signed cookie. Its actions log users in and out, change and reset passwords,

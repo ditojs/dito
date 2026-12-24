@@ -1,5 +1,9 @@
 # Controllers
 
+> The model controllers on this page are those of `@ditojs/objection`. For apps
+> on Drizzle, see
+> [Model Controllers](../../../packages/drizzle/README.md#model-controllers).
+
 Controllers map HTTP routes to code. A controller is a plain object with a
 `path` and a map of `actions`. Three packages work together:
 

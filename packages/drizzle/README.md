@@ -9,6 +9,26 @@ Released in 2018 under the MIT license, with support by https://lineto.com/
 uploads, authentication adapters, asset maintenance, seeds, and CLI commands
 for Dito.js apps running on `@ditojs/server` and `@ditojs/auth`.
 
+It's the package to choose for new apps on PostgreSQL. Existing apps and other
+databases use `@ditojs/objection`, see
+[Drizzle or Objection.js](https://github.com/ditojs/dito/blob/main/docs/guide/server/index.md#drizzle-or-objectionjs).
+
+## Installation
+
+Install the packages of the server with their peer dependencies, a PostgreSQL
+driver, and `drizzle-kit` for the migrations:
+
+```sh
+pnpm add @ditojs/app @ditojs/server @ditojs/drizzle @ditojs/auth \
+  hono @hono/node-server zod drizzle-orm@1.0.0-rc.6 pg
+pnpm add -D drizzle-kit@1.0.0-rc.6
+```
+
+- **Drizzle ORM 1.0 is still a release candidate.** Install the version above:
+  without it, you get 0.45, which doesn't work with `@ditojs/drizzle`.
+- **Only PostgreSQL is supported.** `defineModel()` takes the tables of
+  `drizzle-orm/pg-core`, and saves, filters and seeds use the SQL of PostgreSQL.
+
 ## Setup
 
 Create a `DrizzleAdapter` with `createDrizzleAdapter()` and register it on your

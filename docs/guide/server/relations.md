@@ -1,5 +1,8 @@
 # Relations
 
+> This page describes `@ditojs/objection`. For apps on Drizzle, see
+> [Defining Models](../../../packages/drizzle/README.md#defining-models).
+
 The static `relations` field describes how a model relates to other models.
 Each key is a relation name, each value describes the relation:
 
