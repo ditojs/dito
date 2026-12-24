@@ -1,5 +1,4 @@
-import { and, eq, getColumns } from 'drizzle-orm'
-import type { PgColumn } from 'drizzle-orm/pg-core'
+import { and, eq, getColumns, type Column } from 'drizzle-orm'
 import {
   HttpError,
   createValidationError,
@@ -397,8 +396,8 @@ class DrizzleRelationController extends RelationController<
   RelationDefinition<any>
 > {
   #relation!: ModelRelation
-  #extraColumns: Record<string, PgColumn> = {}
-  #linkColumns: Record<string, PgColumn> = {}
+  #extraColumns: Record<string, Column> = {}
+  #linkColumns: Record<string, Column> = {}
   #parentKeys = new WeakMap<Request, Promise<unknown>>()
 
   get canRelate() {
@@ -435,7 +434,7 @@ class DrizzleRelationController extends RelationController<
     this.#relation = relation
     if (relation.through) {
       const { table, extras } = relation.through
-      this.#linkColumns = getColumns(table) as Record<string, PgColumn>
+      this.#linkColumns = getColumns(table) as Record<string, Column>
       this.#extraColumns = Object.fromEntries(
         extras.map(key => [key, this.#linkColumns[key]])
       )
@@ -575,11 +574,12 @@ class DrizzleRelationController extends RelationController<
       if (!target) return 0
       const fromCol = this.#linkColumns[from]
       const toCol = this.#linkColumns[linkTo]
-      const deleted = await context.database
-        .delete(table)
-        .where(and(eq(fromCol, getParentKey(context)), eq(toCol, target[to])))
-        .returning({ id: toCol })
-      return deleted.length
+      return targetModel.dialect.deleteRows(
+        context.database,
+        table,
+        and(eq(fromCol, getParentKey(context)), eq(toCol, target[to])),
+        toCol
+      )
     }
     const scope = await this.getScope(context)
     const existing = await findKeysById(

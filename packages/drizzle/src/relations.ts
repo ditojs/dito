@@ -1,9 +1,9 @@
 import {
   defineRelations,
   getColumns,
-  type ExtractTablesWithRelations
+  type ExtractTablesWithRelations,
+  type Table
 } from 'drizzle-orm'
-import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core'
 import type { AnyRelation } from 'drizzle-orm/relations'
 import type {
   AnyModel,
@@ -220,15 +220,17 @@ function declaresForeignKey(
   related: AnyModel,
   to: string
 ) {
-  return getTableConfig(model.table).foreignKeys.some(foreignKey => {
-    const reference = foreignKey.reference()
-    return (
-      reference.foreignTable === related.table &&
-      reference.columns.length === 1 &&
-      reference.columns[0].name === model.columns[from].name &&
-      reference.foreignColumns[0].name === related.columns[to].name
-    )
-  })
+  return model.dialect
+    .getTableConfig(model.table)
+    .foreignKeys.some(foreignKey => {
+      const reference = foreignKey.reference()
+      return (
+        reference.foreignTable === related.table &&
+        reference.columns.length === 1 &&
+        reference.columns[0].name === model.columns[from].name &&
+        reference.foreignColumns[0].name === related.columns[to].name
+      )
+    })
 }
 
 function getModelRelation(
@@ -264,12 +266,12 @@ function getModelRelation(
   if (through && throughTable) {
     const keys = [getKey(through.source), getKey(through.target)]
     throughRelation = {
-      table: throughTable as PgTable,
+      table: throughTable,
       from: keys[0],
       to: keys[1],
       // The other columns of the join table. Those of the related model win
       // over them where they share a name:
-      extras: Object.keys(getColumns(throughTable as PgTable)).filter(
+      extras: Object.keys(getColumns(throughTable as Table)).filter(
         key => (
           !keys.includes(key) &&
           !Object.hasOwn(related.columns, key) &&

@@ -24,7 +24,14 @@ import {
   type RelationVariables
 } from './index.ts'
 import type { Row } from './types.ts'
-import { pgTable, serial, text, timestamp } from 'drizzle-orm/pg-core'
+import { drizzle } from 'drizzle-orm/pglite'
+import {
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  type PgColumn
+} from 'drizzle-orm/pg-core'
 import { defineModel } from './model.ts'
 import type { Book } from './test/demo-schema.ts'
 
@@ -201,5 +208,33 @@ describe('Drizzle controller variables', () => {
     expectTypeOf(serializeResult(app, { count: 1 })).toEqualTypeOf<{
       count: number
     }>()
+  })
+})
+
+describe('Drizzle models in queries', () => {
+  it('takes the columns and tables of models in the queries of apps', () => {
+    const database = drizzle.mock()
+    database
+      .select({ name: adminModel.getColumn('username') })
+      .from(adminModel.table)
+      .orderBy(adminModel.columns.username)
+    database
+      .delete(adminModel.table)
+      .returning({ id: adminModel.getColumn('id') })
+    expectTypeOf(adminModel.getColumn('id')).toEqualTypeOf<PgColumn>()
+  })
+
+  it('takes the join tables of relations', () => {
+    const { table } = (adminModel as Model).relations.roles.through!
+    drizzle.mock().delete(table)
+  })
+
+  it('takes the models of schemas without known tables', () => {
+    const schema: Record<string, unknown> = {}
+    const model = defineModel({ schema, table: 'users' })
+    drizzle
+      .mock()
+      .select({ id: model.getColumn('id') })
+      .from(model.table)
   })
 })

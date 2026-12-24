@@ -101,7 +101,7 @@ export function createSessionStore(
       "No model 'Session': add one, or set `session.model` in `createUsers()`."
     )
   }
-  const { table } = resolvedModel
+  const { table, dialect } = resolvedModel
   const idCol = resolvedModel.getColumn(resolvedModel.idColumn)
   const valueCol = resolvedModel.getColumn('value')
   const expiresAtCol = resolvedModel.getColumn('expiresAt')
@@ -125,12 +125,14 @@ export function createSessionStore(
     },
 
     async update(id, value, expiresAt) {
-      const updated = await adapter.db
-        .update(table)
-        .set({ value, expiresAt })
-        .where(eq(idCol, id))
-        .returning({ id: idCol })
-      return updated.length > 0
+      const count = await dialect.updateRows(
+        adapter.db,
+        table,
+        { value, expiresAt },
+        eq(idCol, id),
+        idCol
+      )
+      return count > 0
     },
 
     async delete(id) {
@@ -324,7 +326,7 @@ export function createCredentials(
       '`createUsers()`.'
     )
   }
-  const { name, columns, table } = resolvedModel
+  const { name, columns, table, dialect } = resolvedModel
   // Deleted users delete their credentials by these columns:
   if (!('userModel' in columns && 'userId' in columns)) {
     throw new Error(
@@ -384,19 +386,16 @@ export function createCredentials(
     },
 
     async insert(user, type, values) {
-      const [inserted] = await adapter.db
-        .insert(table)
-        .values({
-          type,
-          userModel: userModelName,
-          userId: `${user.id}`,
-          key: values.key ?? null,
-          name: values.name ?? null,
-          data: values.data,
-          createdAt: new Date(),
-          lastUsedAt: null
-        })
-        .returning()
+      const inserted = await dialect.insert(adapter.db, resolvedModel, {
+        type,
+        userModel: userModelName,
+        userId: `${user.id}`,
+        key: values.key ?? null,
+        name: values.name ?? null,
+        data: values.data,
+        createdAt: new Date(),
+        lastUsedAt: null
+      })
       return inserted as Credential
     },
 
@@ -406,13 +405,14 @@ export function createCredentials(
 
     async lockFirst(user, type, callback) {
       return adapter.db.transaction(async (tx: DrizzleDb) => {
-        const [credential] = await tx
-          .select()
-          .from(table)
-          .where(byUserWhere(user, type))
-          .orderBy(asc(idCol))
-          .limit(1)
-          .for('update')
+        const [credential] = await dialect.lock(
+          tx
+            .select()
+            .from(table)
+            .where(byUserWhere(user, type))
+            .orderBy(asc(idCol))
+            .limit(1)
+        )
         return callback(
           (credential as Credential | undefined) ?? null,
           async values => {
@@ -432,17 +432,19 @@ export function createCredentials(
       if (id !== undefined) {
         const parsedId = parseId(resolvedModel, id)
         if (parsedId === null) return 0
-        const deleted = await adapter.db
-          .delete(table)
-          .where(and(byUserWhere(user, type), eq(idCol, parsedId)))
-          .returning({ id: idCol })
-        return deleted.length
+        return dialect.deleteRows(
+          adapter.db,
+          table,
+          and(byUserWhere(user, type), eq(idCol, parsedId)),
+          idCol
+        )
       }
-      const deleted = await adapter.db
-        .delete(table)
-        .where(byUserWhere(user, type))
-        .returning({ id: idCol })
-      return deleted.length
+      return dialect.deleteRows(
+        adapter.db,
+        table,
+        byUserWhere(user, type),
+        idCol
+      )
     }
   }
 }

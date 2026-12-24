@@ -5,19 +5,20 @@ import { drizzle } from 'drizzle-orm/pglite'
 import { Application, ResponseError } from '@ditojs/app'
 import { createUsers } from '@ditojs/auth'
 import { createApi, createHono, type Handler } from '@ditojs/server'
-import { createDrizzleAdapter } from './adapter.ts'
+import { createDrizzleAdapter, type DrizzleAdapter } from './adapter.ts'
 import { defineModelController } from './controller.ts'
 import { defineModel } from './model.ts'
 import { Address, Customer, ddl, Genre } from './test/demo-schema.ts'
 
 describe('Drizzle adapter errors', () => {
   let client: PGlite
+  let adapter: DrizzleAdapter<any>
   const errors: unknown[] = []
 
   beforeAll(async () => {
     client = await PGlite.create()
     await client.exec(ddl)
-    const adapter = createDrizzleAdapter({
+    adapter = createDrizzleAdapter({
       models: { Genre, Customer, Address },
       database: relations => drizzle({ client, relations })
     })
@@ -175,6 +176,12 @@ describe('Drizzle adapter errors', () => {
       message: 'Service Unavailable',
       status: 503
     })
+  })
+
+  it('leaves errors that the database did not raise to the server', () => {
+    for (const error of [new Error('No code'), { code: 'toString' }, 'text']) {
+      expect(adapter.toHttpError!({ error } as any)).toBeUndefined()
+    }
   })
 })
 

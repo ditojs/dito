@@ -1,15 +1,13 @@
 import {
   getColumns,
+  type Column,
   type ExtractTablesFromSchema,
-  type SQL
+  type SQL,
+  type Table
 } from 'drizzle-orm'
-import {
-  getTableConfig,
-  type PgColumn,
-  type PgTable
-} from 'drizzle-orm/pg-core'
 import type { Schema } from '@ditojs/schema'
 import { HttpError } from '@ditojs/server'
+import { getDialect, type ColumnOf, type Dialect } from './dialects/index.ts'
 import type {
   AnyModel,
   ColumnRule,
@@ -51,12 +49,17 @@ export function defineModel<
   } = definition
 
   const table = schema[tableName] as TableOf<TSchema, TTableName>
-  const columns = getColumns(table) as Record<string, PgColumn>
+  const dialect = getDialect(table)
+  const columns = getColumns(table) as Record<
+    string,
+    ColumnOf<TableOf<TSchema, TTableName>>
+  >
   const { rules, sqlProperties, getProperties, version, hidden, dates } =
     splitProperties(
       tableName,
       table,
       columns,
+      dialect,
       properties as Record<string, PropertyDefinition | ColumnRule>
     )
   // The saves fill in the timestamps and the version:
@@ -76,7 +79,8 @@ export function defineModel<
     defineRelations: relations,
     ownedRelations,
     table,
-    idColumn: getIdColumn(tableName, table, columns),
+    dialect,
+    idColumn: getIdColumn(tableName, table, columns, dialect),
     columns,
     timestamps,
     versionProperty: version,
@@ -89,7 +93,7 @@ export function defineModel<
     columnSchemas: Object.fromEntries(
       Object.entries(columns).map(([key, column]) => [
         key,
-        getColumnSchema(column, {
+        getColumnSchema(column, dialect, {
           ...(filledColumns.includes(key) && { required: false }),
           ...rules[key]
         })
@@ -119,8 +123,9 @@ export function defineModel<
 // `setupModels()` checks `depends`, which may lead through relations.
 function splitProperties(
   tableName: string,
-  table: PgTable,
-  columns: Record<string, PgColumn>,
+  table: Table,
+  columns: Record<string, Column>,
+  dialect: Dialect,
   properties: Record<string, PropertyDefinition | ColumnRule>
 ) {
   const rules: Record<string, ColumnRule> = {}
@@ -176,7 +181,7 @@ function splitProperties(
   }
   // Columns of dates in `mode: 'date'` are dates without being marked:
   for (const [name, column] of Object.entries(columns)) {
-    if (column.columnType === 'PgDate' && !dates.includes(name)) {
+    if (dialect.isDateColumn(column) && !dates.includes(name)) {
       dates.push(name)
     }
   }
@@ -194,7 +199,7 @@ function splitProperties(
   const versionType = versionColumn?.dataType
   if (
     versionType && (
-      versionColumn.columnType === 'PgDate' ||
+      dialect.isDateColumn(versionColumn) ||
       !/^(number int|object date$|string timestamp$)/.test(versionType)
     )
   ) {
@@ -216,7 +221,8 @@ function isComputed(
 // and whether inserts need them, which its rule can override. Defaults are the
 // database's, so inserts leave the values with a default out.
 function getColumnSchema(
-  column: PgColumn,
+  column: Column,
+  dialect: Dialect,
   rule: ColumnRule = {}
 ): Schema<any, ValidateContext> {
   const [kind, subtype] = column.dataType.split(' ')
@@ -240,7 +246,9 @@ function getColumnSchema(
   return {
     // Array columns hold lists of these values, or lists of such lists, which
     // Drizzle doesn't tell apart:
-    ...(column.dimensions > 0 ? { type: 'array', items: value } : value),
+    ...(
+      dialect.isArrayColumn(column) ? { type: 'array', items: value } : value
+    ),
     ...(!column.notNull && { nullable: true }),
     ...(column.notNull && !column.hasDefault && { required: true }),
     ...rule
@@ -259,10 +267,11 @@ const stringFormats: Record<string, string> = {
 // The primary key, which the column or the table declares:
 function getIdColumn(
   tableName: string,
-  table: PgTable,
-  columns: Record<string, PgColumn>
+  table: Table,
+  columns: Record<string, Column>,
+  dialect: Dialect
 ) {
-  const [primaryKey] = getTableConfig(table).primaryKeys
+  const [primaryKey] = dialect.getTableConfig(table).primaryKeys
   const keys = Object.keys(columns).filter(
     key => (
       columns[key].primary ||

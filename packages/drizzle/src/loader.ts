@@ -1,5 +1,13 @@
-import { and, count, eq, getColumns, sql, type SQL } from 'drizzle-orm'
-import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
+import {
+  and,
+  count,
+  eq,
+  getColumns,
+  sql,
+  type Column,
+  type SQL,
+  type Table
+} from 'drizzle-orm'
 import { HttpError, type RequestContext } from '@ditojs/server'
 import {
   checkRangeMaxRows,
@@ -29,9 +37,9 @@ import type {
 export interface RecordScope {
   condition: SQL
   join?: {
-    table: PgTable
+    table: Table
     on: SQL
-    columns: Record<string, PgColumn>
+    columns: Record<string, Column>
   }
 }
 
@@ -132,7 +140,12 @@ export async function findMany(
       const matched: { id: unknown }[] = await db
         .select({ id: idColumn })
         .from(model.table)
-        .where(and(isAnyOf(idColumn, [...rowsById.keys()]), whereSql))
+        .where(
+          and(
+            model.dialect.isAnyOf(idColumn, [...rowsById.keys()]),
+            whereSql
+          )
+        )
         .orderBy(...orderSql)
       if (orderSql.length > 0) {
         rows = matched.flatMap(({ id }) => rowsById.get(id) ?? [])
@@ -176,15 +189,15 @@ export async function findMany(
       ])
       rows = fetched
       total = Number(counted.total)
+    } else if (limit === undefined && maxRows === Infinity) {
+      rows = await (
+        offset === undefined ? query : model.dialect.offset(query, offset)
+      )
     } else {
-      const bounded = offset !== undefined ? query.offset(offset) : query
-      if (limit !== undefined) {
-        rows = await bounded.limit(limit)
-      } else if (maxRows !== Infinity) {
-        rows = await bounded.limit(maxRows + 1)
+      const bounded = offset === undefined ? query : query.offset(offset)
+      rows = await bounded.limit(limit ?? maxRows + 1)
+      if (limit === undefined) {
         checkMaxRows(rows)
-      } else {
-        rows = await bounded
       }
     }
   }
@@ -301,7 +314,7 @@ async function loadRelation(
     const results: { row?: Row; link: Row }[] = await query
       .where(
         and(
-          isAnyOf(parentKey, values),
+          model.dialect.isAnyOf(parentKey, values),
           buildWhere(model, relation.where),
           buildWhere(model, shape.where)
         )
@@ -334,16 +347,6 @@ async function loadRelation(
   }
 }
 
-// Compare with a list in a single parameter, since Postgres takes at most 65535
-// of them in a query, and `inArray()` needs one for each value:
-function isAnyOf(column: PgColumn, values: unknown[]): SQL {
-  const list = sql.param(values, {
-    mapToDriverValue: (values: unknown[]) =>
-      values.map(value => column.mapToDriverValue(value))
-  })
-  return sql`${column} = any(${list})`
-}
-
 function getRelation(model: Model, name: string) {
   const relation = Object.hasOwn(model.relations, name)
     ? model.relations[name]
@@ -358,7 +361,7 @@ function getRelation(model: Model, name: string) {
 
 // The columns of the join table of a relation, if it has one:
 function getLinkColumns({ through }: ModelRelation) {
-  return through ? (getColumns(through.table) as Record<string, PgColumn>) : {}
+  return through ? (getColumns(through.table) as Record<string, Column>) : {}
 }
 
 // The columns of the join table that records can be loaded through:
@@ -371,9 +374,9 @@ function getExtraColumns(relation: ModelRelation) {
 
 // What to select for the records of a shape.
 interface Selection {
-  fields: Record<string, PgColumn | SQL>
+  fields: Record<string, Column | SQL>
   // The columns of a join table that the shape names:
-  extras: Record<string, PgColumn>
+  extras: Record<string, Column>
   // The properties that JavaScript computes, those that others depend on
   // first:
   computed: string[]
@@ -397,7 +400,7 @@ interface SelectedRelation {
 function getSelection(
   model: Model,
   shape: Shape,
-  extraColumns: Record<string, PgColumn> = {}
+  extraColumns: Record<string, Column> = {}
 ): Selection {
   const selection: Selection = {
     fields: {},
@@ -569,7 +572,7 @@ function removeAdded(rows: Row[], { added, relations }: Selection) {
 function getOrderColumn(
   model: Model,
   key: string,
-  extraColumns: Record<string, PgColumn> = {}
+  extraColumns: Record<string, Column> = {}
 ) {
   if (Object.hasOwn(extraColumns, key)) return extraColumns[key]
   if (Object.hasOwn(model.sqlProperties, key)) return model.sqlProperties[key]

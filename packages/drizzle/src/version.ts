@@ -51,7 +51,7 @@ export async function readVersion(
     .select({ [name]: model.getColumn(name) })
     .from(model.table)
     .where(eq(model.getColumn(model.idColumn), id))
-  const [record] = await (lock ? query.for('update') : query)
+  const [record] = await (lock ? model.dialect.lock(query) : query)
   if (!record) throw createNotFoundError(model, id)
   return record[name]
 }

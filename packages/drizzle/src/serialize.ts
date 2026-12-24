@@ -146,7 +146,7 @@ function formatRow(
       // Drizzle reads the columns of dates as midnight in UTC, Postgres'
       // drivers the timestamps marked as dates in local time:
       target[key] =
-        model.columns[key]?.columnType === 'PgDate'
+        model.columns[key] && model.dialect.isDateColumn(model.columns[key])
           ? val.toISOString().slice(0, 10)
           : formatPlainDate(val)
     }
