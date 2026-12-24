@@ -35,10 +35,12 @@ import { patchRecord as patchRowRecord, stripWritableData } from './save.ts'
 import { versionHeader } from './version.ts'
 import type { DrizzleDb, Row } from './types.ts'
 import {
-  type TestClient,
   createTestClient,
   drizzle,
-  isSQLiteTest
+  insertRows,
+  isMySQLTest,
+  isSQLiteTest,
+  type TestClient
 } from './test/database.ts'
 
 describe('PR #990 review fixes', () => {
@@ -1291,10 +1293,10 @@ describe('PR #990 review fixes', () => {
 
       // Atomic CAS on non-transacted PATCH catches out-of-band concurrent
       // update (both non-null & null):
-      const [edRow] = await db
-        .insert(editions)
-        .values({ name: 'Race', version: null })
-        .returning()
+      const [edRow] = await insertRows(db, editions, {
+        name: 'Race',
+        version: null
+      })
       outOfBandBump = async () => {
         await db
           .update(editions)
@@ -1355,10 +1357,10 @@ describe('PR #990 review fixes', () => {
           ]
         })
       )
-      const [dbRow] = await db
-        .insert(books)
-        .values({ name: 'Rapid', updatedAt: new Date(Date.now() + 10_000) })
-        .returning()
+      const [dbRow] = await insertRows(db, books, {
+        name: 'Rapid',
+        updatedAt: new Date(Date.now() + 10_000)
+      })
       const dGet = await dateHono.fetch(
         new Request(`http://localhost/api/dbooks/${dbRow.id}`)
       )
@@ -1377,10 +1379,10 @@ describe('PR #990 review fixes', () => {
       expect(dPatch.headers.get(versionHeader)).not.toBe(dv1)
 
       // Past timestamp version advances to current time (`now > prevMs`):
-      const [pastRow] = await db
-        .insert(books)
-        .values({ name: 'Past', updatedAt: new Date(Date.now() - 10_000) })
-        .returning()
+      const [pastRow] = await insertRows(db, books, {
+        name: 'Past',
+        updatedAt: new Date(Date.now() - 10_000)
+      })
       const pGet = await dateHono.fetch(
         new Request(`http://localhost/api/dbooks/${pastRow.id}`)
       )
@@ -1567,10 +1569,9 @@ describe('PR #990 review fixes', () => {
               transacted: true,
               actions: {
                 'post savepoint': async context => {
-                  const [outer] = await context.database
-                    .insert(authors)
-                    .values({ name: 'Outer' })
-                    .returning()
+                  const [outer] = await insertRows(context.database, authors, {
+                    name: 'Outer'
+                  })
                   await expect(
                     adapter.transact!(
                       {
@@ -1603,7 +1604,11 @@ describe('PR #990 review fixes', () => {
       ).toBeUndefined()
       const dataErr = adapter.toHttpError!({
         error: {
-          code: isSQLiteTest ? 'SQLITE_MISMATCH' : '22003',
+          code: isSQLiteTest
+            ? 'SQLITE_MISMATCH'
+            : isMySQLTest
+              ? 'ER_WARN_DATA_OUT_OF_RANGE'
+              : '22003',
           message: 'out of range'
         }
       } as any)
@@ -1658,10 +1663,7 @@ describe('PR #990 review fixes', () => {
         { id: toBigId(10), name: 'Ten' }
       ])
       expect(seededBigIds).toStrictEqual([toBigId(10)])
-      const [nextBig] = await db
-        .insert(bigSerialItems)
-        .values({ name: 'Eleven' })
-        .returning()
+      const [nextBig] = await insertRows(db, bigSerialItems, { name: 'Eleven' })
       expect(nextBig.id).toBe(toBigId(11))
     })
   })

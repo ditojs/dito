@@ -32,7 +32,12 @@ import {
   printings
 } from './test/demo-schema.ts'
 import type { AnyModel, DrizzleDb, Find, Row } from './types.ts'
-import { type TestClient, createTestClient, drizzle } from './test/database.ts'
+import {
+  createTestClient,
+  drizzle,
+  insertRows,
+  type TestClient
+} from './test/database.ts'
 
 // The series of books, which name their first and their latest volume among
 // the volumes that they own:
@@ -342,14 +347,12 @@ describe('Drizzle graph saves', () => {
   })
 
   it('relates records by keys that change in the same save', async () => {
-    const [first] = await adapter.db
-      .insert(orders)
-      .values({ orderNumber: 'ORD-10' })
-      .returning()
-    const [followUp] = await adapter.db
-      .insert(orders)
-      .values({ orderNumber: 'ORD-11' })
-      .returning()
+    const [first] = await insertRows(adapter.db, orders, {
+      orderNumber: 'ORD-10'
+    })
+    const [followUp] = await insertRows(adapter.db, orders, {
+      orderNumber: 'ORD-11'
+    })
     const { status, body } = await send('PATCH', `orders/${first.id}`, {
       orderNumber: 'ORD-10B',
       followUps: [{ id: followUp.id }]
@@ -685,18 +688,15 @@ describe('unchanged graph patches', () => {
     const { url: _url, signature: _sig, ...dbFile } = storedFile
     const oldTs = '2025-01-15T10:00:00.000Z'
     const date = new Date(oldTs)
-    const [{ id: articleId }] = await db
-      .insert(articlesTable)
-      .values({
-        title: 'Alpha',
-        slug: 'alpha',
-        publishedAt: date,
-        settings: {},
-        cover: dbFile,
-        createdAt: date,
-        updatedAt: date
-      })
-      .returning()
+    const [{ id: articleId }] = await insertRows(db, articlesTable, {
+      title: 'Alpha',
+      slug: 'alpha',
+      publishedAt: date,
+      settings: {},
+      cover: dbFile,
+      createdAt: date,
+      updatedAt: date
+    })
     for (const chapter of chapters) {
       await db.insert(chaptersTable).values({ articleId, ...chapter })
     }
@@ -798,7 +798,7 @@ describe('unchanged graph patches', () => {
     ])
     const updates = queries.filter(q => /^\s*update\b/i.test(q))
     expect(updates).toHaveLength(1)
-    expect(updates[0]).toContain('"articles"')
+    expect(updates[0]).toMatch(/["`]articles["`]/)
 
     const [article] = await db
       .select()

@@ -19,7 +19,7 @@ export function getVersionInfo(model: Model): VersionInfo | null {
   return {
     property,
     // Drizzle names the kind of number too, as in 'number int32':
-    isInteger: /^(?:number|bigint) int/.test(dataType),
+    isInteger: /^(?:number|bigint) u?int/.test(dataType),
     isString: dataType === 'string'
   }
 }

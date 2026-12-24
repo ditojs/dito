@@ -1,11 +1,8 @@
-import { Column, getTableName, inArray, is, sql, type Table } from 'drizzle-orm'
-import {
-  getTableConfig,
-  SQLiteTable,
-  type SQLiteTimestamp
-} from 'drizzle-orm/sqlite-core'
+import { Column, getTableName, inArray, is, sql } from 'drizzle-orm'
+import { getTableConfig, type SQLiteTimestamp } from 'drizzle-orm/sqlite-core'
 import { isNumber, isString } from '@ditojs/utils'
 import type { Dialect } from './index.ts'
+import { getReferringTables } from './references.ts'
 import { returningDialect } from './returning.ts'
 import {
   getCurrentDatabase,
@@ -26,8 +23,10 @@ export const sqliteDialect: Dialect = {
     return false
   },
 
-  isPreciseTimestamp(column) {
+  getTimestampAdvice(column) {
     return (column as SQLiteTimestamp<any>).mode === 'timestamp_ms'
+      ? null
+      : `use the mode 'timestamp_ms'`
   },
 
   setupDatabase(database) {
@@ -56,6 +55,10 @@ export const sqliteDialect: Dialect = {
     )
       ? new Date(value)
       : value
+  },
+
+  convertOperand(column, value) {
+    return sqliteDialect.convertValue(column, value)
   },
 
   // Compare with a list in a single parameter, since SQLite takes at most
@@ -88,8 +91,8 @@ export const sqliteDialect: Dialect = {
     return sql`cast(${column} as text)`
   },
 
-  greatest(value, other) {
-    return sql`max(${value}, ${other})`
+  decrease(column, amount) {
+    return sql`max(${column} - ${amount}, 0)`
   },
 
   offset(query, offset) {
@@ -102,7 +105,7 @@ export const sqliteDialect: Dialect = {
   },
 
   async clearTables(transaction, { table, schema }) {
-    const tables = getReferringTables(table, schema)
+    const tables = getReferringTables(table, schema, getTableConfig)
     // Let tables that refer to each other be emptied one after another:
     await transaction.run(sql`pragma defer_foreign_keys = on`)
     for (const table of tables) {
@@ -136,28 +139,6 @@ export const sqliteDialect: Dialect = {
       return { status, type, message }
     }
   }
-}
-
-// Finds all tables of the schema that refer to the table, directly or through
-// others, before those they refer to, and the table itself:
-function getReferringTables(table: Table, schema: Record<string, unknown>) {
-  const tables = Object.values(schema).filter(value => is(value, SQLiteTable))
-  const visited = new Set<Table>()
-  const sorted: Table[] = []
-  const visit = (table: Table) => {
-    if (!visited.has(table)) {
-      visited.add(table)
-      for (const other of tables) {
-        const { foreignKeys } = getTableConfig(other)
-        if (foreignKeys.some(key => key.reference().foreignTable === table)) {
-          visit(other)
-        }
-      }
-      sorted.push(table)
-    }
-  }
-  visit(table)
-  return sorted
 }
 
 // Converts the pattern of a `LIKE` to that of a `GLOB`, which takes its own

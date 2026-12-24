@@ -12,7 +12,12 @@ import {
   schema
 } from './test/demo-schema.ts'
 import type { AnyModel, Row } from './types.ts'
-import { type TestClient, createTestClient, drizzle } from './test/database.ts'
+import {
+  createTestClient,
+  drizzle,
+  insertRows,
+  type TestClient
+} from './test/database.ts'
 
 describe('Drizzle models', () => {
   const setup = (models: Record<string, AnyModel>, client?: TestClient) =>
@@ -135,10 +140,9 @@ describe('Drizzle models', () => {
         })
       })
       const { db } = setup({ Imprint, Book, Genre }, client)
-      const [imprint] = await db
-        .insert(imprints)
-        .values({ name: 'Swiss Classics' })
-        .returning()
+      const [imprint] = await insertRows(db, imprints, {
+        name: 'Swiss Classics'
+      })
       await db.insert(books).values(
         [true, false].map(published => ({
           isbn: `isbn-${published}`,

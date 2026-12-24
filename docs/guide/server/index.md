@@ -84,8 +84,8 @@ The models of an app run on one of two ORMs, each with a package of its own:
 
 |               | [`@ditojs/drizzle`](../../../packages/drizzle/README.md)           | `@ditojs/objection`                                   |
 | ------------- | ------------------------------------------------------------------ | ----------------------------------------------------- |
-| Choose it for | New apps on PostgreSQL or SQLite                                   | Existing apps, and other databases                    |
-| Databases     | PostgreSQL and SQLite                                              | PostgreSQL, MySQL, SQLite and others, through Knex.js |
+| Choose it for | New apps on PostgreSQL, SQLite or MySQL                            | Existing apps, and other databases                    |
+| Databases     | PostgreSQL, SQLite and MySQL 8                                     | PostgreSQL, MySQL, SQLite and others, through Knex.js |
 | Models        | `defineModel()` on the tables of a Drizzle schema                  | Classes with static definitions                       |
 | Migrations    | `drizzle-kit`                                                      | Knex migrations, with `dito db:migrate`               |
 | State         | The future of Dito.js, on the release candidate of Drizzle ORM 1.0 | Stable, and keeps working                             |

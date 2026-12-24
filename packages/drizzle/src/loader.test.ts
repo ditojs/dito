@@ -27,10 +27,10 @@ import { setupModels } from './relations.ts'
 import { serializeResult, serializeRow } from './serialize.ts'
 import type { DrizzleDb, Row, Shape, Where } from './types.ts'
 import {
-  type TestClient,
   createTestClient,
   drizzle,
-  execute
+  insertRows,
+  type TestClient
 } from './test/database.ts'
 
 // Editions that load their book, so that several rows share one book:
@@ -93,32 +93,27 @@ describe('loader and serializer', () => {
     await app.setup()
     db = adapter.db
 
-    const [imprint] = await db
-      .insert(imprints)
-      .values({ name: 'Swiss Classics' })
-      .returning()
+    const [imprint] = await insertRows(db, imprints, { name: 'Swiss Classics' })
     imprintId = imprint.id
-    const [book] = await db
-      .insert(books)
-      .values({
-        isbn: 'isbn-dune',
-        name: 'Dune',
-        slug: 'dune',
-        revision: [1, 0],
-        internalNote: 'Not for clients',
-        imprintId,
-        documents: [{ key: 'manuscript.pdf', name: 'manuscript.pdf' }]
-      })
-      .returning()
+    const [book] = await insertRows(db, books, {
+      isbn: 'isbn-dune',
+      name: 'Dune',
+      slug: 'dune',
+      revision: [1, 0],
+      internalNote: 'Not for clients',
+      imprintId,
+      documents: [{ key: 'manuscript.pdf', name: 'manuscript.pdf' }]
+    })
     bookId = book.id
     await db.insert(editions).values([
       { bookId, name: 'Hardcover' },
       { bookId, name: 'Paperback' }
     ])
-    const createdGenres = await db
-      .insert(genres)
-      .values([{ name: 'Crime' }, { name: 'Poetry' }, { name: 'Essay' }])
-      .returning()
+    const createdGenres = await insertRows(db, genres, [
+      { name: 'Crime' },
+      { name: 'Poetry' },
+      { name: 'Essay' }
+    ])
     await db.insert(bookGenres).values(
       // The order of the links differs from the order of the ids:
       [2, 0, 1].map((order, index) => ({
@@ -129,10 +124,7 @@ describe('loader and serializer', () => {
     )
 
     // The items are not created in the order that they state:
-    const [order] = await db
-      .insert(orders)
-      .values({ orderNumber: 'ORD-1' })
-      .returning()
+    const [order] = await insertRows(db, orders, { orderNumber: 'ORD-1' })
     await db.insert(orders).values({
       orderNumber: 'ORD-2',
       previousOrderNumber: 'ORD-1'
@@ -464,15 +456,12 @@ describe('loader and serializer', () => {
     const where = { orderNumber: { like: 'BULK-%' } }
 
     beforeAll(async () => {
-      await execute(
-        db,
-        sql`insert into orders (order_number)
-          with recursive series(n) as (
-            select 1 union all select n + 1 from series
-              where n < cast(${count} as integer)
-          )
-          select 'BULK-' || n from series`
-      )
+      const values = Array.from({ length: count }, (_, index) => ({
+        orderNumber: `BULK-${index + 1}`
+      }))
+      for (let start = 0; start < count; start += 10_000) {
+        await db.insert(orders).values(values.slice(start, start + 10_000))
+      }
     })
 
     afterAll(async () => {

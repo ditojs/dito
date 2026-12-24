@@ -6,10 +6,12 @@ import {
   type SQL,
   type Table
 } from 'drizzle-orm'
+import { MySqlTable, type MySqlColumn } from 'drizzle-orm/mysql-core'
 import { PgTable, type PgColumn } from 'drizzle-orm/pg-core'
 import { SQLiteTable, type SQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { mapValues } from '@ditojs/utils'
 import type { DrizzleDb, Model, Row } from '../types.ts'
+import { mysqlDialect } from './mysql.ts'
 import { postgresDialect } from './postgres.ts'
 import { sqliteDialect } from './sqlite.ts'
 
@@ -31,8 +33,13 @@ export interface Dialect {
 
   isArrayColumn(column: Column): boolean
 
-  // Whether the column stores the milliseconds of `Date` objects unchanged:
-  isPreciseTimestamp(column: Column): boolean
+  // What to use instead of the column to store the milliseconds of `Date`
+  // objects unchanged, if it doesn't:
+  getTimestampAdvice(column: Column): string | null
+
+  // What to use instead of the column for ids, if new rows can't be found by
+  // those that the database creates:
+  getIdAdvice(column: Column): string | null
 
   // Prepares the database of an adapter, once:
   setupDatabase(database: DrizzleDb): void
@@ -49,6 +56,9 @@ export interface Dialect {
   // Converts what the driver doesn't take, such as the dates of JSON:
   convertValue(column: Column | SQL, value: unknown): unknown
 
+  // Converts what the database would compare differently than Postgres:
+  convertOperand(column: Column | SQL, value: unknown): unknown
+
   // Compares the column with a list of any length:
   isAnyOf(column: Column, values: unknown[]): SQL
 
@@ -62,7 +72,8 @@ export interface Dialect {
 
   castToText(column: Column): SQL
 
-  greatest(value: SQL, other: SQL): SQL
+  // The column less the amount, but never below 0:
+  decrease(column: Column, amount: number): SQL
 
   // Sorts null values first or last, in the given order of the column:
   orderNulls(
@@ -122,7 +133,9 @@ export type ColumnOf<TTable extends Table> = 0 extends 1 & TTable
     ? PgColumn
     : TTable extends SQLiteTable
       ? SQLiteColumn
-      : Column
+      : TTable extends MySqlTable
+        ? MySqlColumn
+        : Column
 
 // Converts the values of a row of the table, which can also be a join table:
 export function convertRow(dialect: Dialect, table: Table, row: Row): Row {
@@ -137,9 +150,11 @@ export function getDialect(table: Table): Dialect {
     return postgresDialect
   } else if (is(table, SQLiteTable)) {
     return sqliteDialect
+  } else if (is(table, MySqlTable)) {
+    return mysqlDialect
   }
   throw new Error(
-    `Unsupported table '${getTableName(table)}': only tables of PostgreSQL ` +
-    'and SQLite.'
+    `Unsupported table '${getTableName(table)}': only tables of ` +
+    'PostgreSQL, SQLite and MySQL.'
   )
 }

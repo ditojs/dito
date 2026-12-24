@@ -73,14 +73,26 @@ export async function loadStoredGraph(
   model: Model,
   id: any
 ): Promise<Row | undefined> {
+  const row = await loadStoredRow(tx, model, id)
+  if (!row) return undefined
+  const visited = new Map<Model, Set<unknown>>()
+  await loadStoredRelations(tx, model, row, visited)
+  return row
+}
+
+async function loadStoredRow(
+  tx: DrizzleDb,
+  model: Model,
+  id: any
+): Promise<Row | undefined> {
+  const column = model.getColumn(model.idColumn)
   const [row] = await tx
     .select()
     .from(model.table)
-    .where(eq(model.getColumn(model.idColumn), id))
-  if (!row) return undefined
-  setAssetUrls(model, [row])
-  const visited = new Map<Model, Set<unknown>>()
-  await loadStoredRelations(tx, model, row, visited)
+    .where(eq(column, model.dialect.convertOperand(column, id)))
+  if (row) {
+    setAssetUrls(model, [row])
+  }
   return row
 }
 
@@ -303,16 +315,8 @@ export async function patchRecord(
       )
       const stored = hasRelations
         ? await loadStoredGraph(tx, model, id)
-        : (
-            await tx
-              .select()
-              .from(model.table)
-              .where(eq(model.getColumn(model.idColumn), id))
-          )[0]
+        : await loadStoredRow(tx, model, id)
       if (!stored) throw createNotFoundError(model, id)
-      if (!hasRelations) {
-        setAssetUrls(model, [stored])
-      }
 
       checkRemoved(model, input, delta)
       const validated = await validateGraphData(adapter, tx, model, input, {

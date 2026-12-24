@@ -768,16 +768,15 @@ describe('Record functions', () => {
         size: 34,
         url: 'https://legacy.example.com/public/cover.png'
       }
-      const { rows } = await localClient.query<{ id: number }>(
-        `INSERT INTO items (name, documents, cover)
-         VALUES ($1, $2, $3) RETURNING id`,
+      await localClient.query(
+        `INSERT INTO items (name, documents, cover) VALUES ($1, $2, $3)`,
         [
           'Legacy Item',
           JSON.stringify([oldPrivateFile]),
           JSON.stringify(oldPublicFile)
         ]
       )
-      const loaded = await fetchRecord(StoredItem, rows[0].id)
+      const [loaded] = await fetchRecords(StoredItem)
 
       // 1. Stored record with old URLs on private and public storage validates:
       await expect(
@@ -823,7 +822,7 @@ describe('Record functions', () => {
           signature: '0'.repeat(64)
         }
       ]) {
-        const res = await hono.request(`/api/items/${rows[0].id}`, {
+        const res = await hono.request(`/api/items/${loaded.id}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ cover: file })

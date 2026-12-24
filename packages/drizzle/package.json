@@ -49,6 +49,7 @@
     "drizzle-kit": "1.0.0-rc.6",
     "drizzle-orm": "1.0.0-rc.6",
     "hono": "^5.0.3",
+    "mysql2": "^3.27.0",
     "otpauth": "^9.6.0",
     "typescript": "^6.0.3",
     "zod": "^4.6.7"

@@ -15,6 +15,7 @@ import {
   uuid,
   varchar
 } from './tables.ts'
+import { integerType } from './database.ts'
 import { defineModel } from '../model.ts'
 
 // --- Drizzle Tables ---
@@ -324,7 +325,9 @@ export const Imprint = defineModel({
   table: 'imprints',
   properties: {
     bookCount: {
-      sql: t => sql<number>`(select cast(count(*) as integer) from ${books}
+      sql: t => sql<number>`(select cast(count(*) as ${
+        sql.raw(integerType)
+      }) from ${books}
         where ${books.imprintId} = ${t.id})`
     }
   }
@@ -405,7 +408,9 @@ export const Book = defineModel({
     updatedAt: { version: true },
     documents: { items: { type: 'asset' } },
     editionCount: {
-      sql: t => sql<number>`(select cast(count(*) as integer) from ${editions}
+      sql: t => sql<number>`(select cast(count(*) as ${
+        sql.raw(integerType)
+      }) from ${editions}
         where ${editions.bookId} = ${t.id})`
     },
     fullName: {

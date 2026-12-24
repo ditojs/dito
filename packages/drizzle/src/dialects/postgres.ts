@@ -17,8 +17,8 @@ export const postgresDialect: Dialect = {
   },
 
   // Not checked, since apps may rely on what their columns store:
-  isPreciseTimestamp() {
-    return true
+  getTimestampAdvice() {
+    return null
   },
 
   setupDatabase() {},
@@ -32,6 +32,10 @@ export const postgresDialect: Dialect = {
   },
 
   convertValue(column, value) {
+    return value
+  },
+
+  convertOperand(column, value) {
     return value
   },
 
@@ -54,8 +58,8 @@ export const postgresDialect: Dialect = {
     return sql`${column}::text`
   },
 
-  greatest(value, other) {
-    return sql`greatest(${value}, ${other})`
+  decrease(column, amount) {
+    return sql`greatest(${column} - ${amount}, 0)`
   },
 
   offset(query, offset) {

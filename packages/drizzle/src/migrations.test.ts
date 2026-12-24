@@ -24,7 +24,7 @@ import { createDrizzleAdapter } from './adapter.ts'
 import { defineModel } from './model.ts'
 import { deleteRecord } from './save.ts'
 import { assets } from './test/demo-schema.ts'
-import { isSQLiteTest } from './test/database.ts'
+import { isPostgresTest } from './test/database.ts'
 import { hashPassword } from './users.ts'
 
 const require = createRequire(import.meta.url)
@@ -129,7 +129,7 @@ function runGenerate(args: string[]) {
 }
 
 // The migrations are those of Postgres:
-describe.skipIf(isSQLiteTest)(
+describe.runIf(isPostgresTest)(
   'drizzle-kit migrations and programmatic migrate()',
   () => {
     let workDir: string

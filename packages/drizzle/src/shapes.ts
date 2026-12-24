@@ -77,35 +77,35 @@ export function buildWhere(model: Model, where?: Where): SQL | undefined {
       }
     } else if (isPlainObject(value)) {
       const col = getWhereColumn(model, key)
-      for (const [op, rawOperand] of Object.entries<any>(value)) {
-        if (rawOperand == null) {
+      for (const [op, operand] of Object.entries<any>(value)) {
+        if (operand == null) {
           throw new Error(
             `Invalid value to compare '${key}' with: ${
-              rawOperand
+              operand
             }. Use \`isNull\`.`
           )
         }
-        const operand: any = isArray(rawOperand)
-          ? rawOperand.map(value => model.dialect.convertValue(col, value))
-          : model.dialect.convertValue(col, rawOperand)
+        const converted: any = isArray(operand)
+          ? operand.map(value => model.dialect.convertOperand(col, value))
+          : model.dialect.convertOperand(col, operand)
         switch (op) {
           case 'eq':
-            clauses.push(eq(col, operand))
+            clauses.push(eq(col, converted))
             break
           case 'ne':
-            clauses.push(ne(col, operand))
+            clauses.push(ne(col, converted))
             break
           case 'gt':
-            clauses.push(gt(col, operand))
+            clauses.push(gt(col, converted))
             break
           case 'gte':
-            clauses.push(gte(col, operand))
+            clauses.push(gte(col, converted))
             break
           case 'lt':
-            clauses.push(lt(col, operand))
+            clauses.push(lt(col, converted))
             break
           case 'lte':
-            clauses.push(lte(col, operand))
+            clauses.push(lte(col, converted))
             break
           case 'like':
             clauses.push(model.dialect.like(col, operand))
@@ -120,10 +120,10 @@ export function buildWhere(model: Model, where?: Where): SQL | undefined {
             clauses.push(model.dialect.notIlike(col, operand))
             break
           case 'in':
-            clauses.push(inArray(col, operand))
+            clauses.push(inArray(col, converted))
             break
           case 'notIn':
-            clauses.push(notInArray(col, operand))
+            clauses.push(notInArray(col, converted))
             break
           case 'isNull':
             if (operand !== true)
@@ -148,7 +148,7 @@ export function buildWhere(model: Model, where?: Where): SQL | undefined {
         )
       }
       const col = getWhereColumn(model, key)
-      clauses.push(eq(col, model.dialect.convertValue(col, value)))
+      clauses.push(eq(col, model.dialect.convertOperand(col, value)))
     }
   }
   return clauses.length > 1 ? and(...clauses) : clauses[0]

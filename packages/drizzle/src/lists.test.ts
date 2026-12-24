@@ -27,7 +27,12 @@ import {
   Printing
 } from './test/demo-schema.ts'
 import type { Find } from './types.ts'
-import { type TestClient, createTestClient, drizzle } from './test/database.ts'
+import {
+  createTestClient,
+  drizzle,
+  insertRows,
+  type TestClient
+} from './test/database.ts'
 
 // The books keep the year of their first edition in `order`:
 const filters = {
@@ -197,17 +202,14 @@ describe('Drizzle lists of model controllers', () => {
   })
 
   it('orders null values first or last', async () => {
-    const [undated] = await adapter.db
-      .insert(books)
-      .values({
-        name: 'Undated',
-        isbn: 'isbn-undated',
-        slug: 'undated',
-        revision: [1, 0],
-        order: null,
-        createdAt: new Date('2026-04-10')
-      })
-      .returning()
+    const [undated] = await insertRows(adapter.db, books, {
+      name: 'Undated',
+      isbn: 'isbn-undated',
+      slug: 'undated',
+      revision: [1, 0],
+      order: null,
+      createdAt: new Date('2026-04-10')
+    })
     try {
       const namesFor = async (order: string) => {
         const res = await get(`order=${encodeURIComponent(order)}`)

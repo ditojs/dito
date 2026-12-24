@@ -52,6 +52,13 @@ pnpm test
 
 # Tests use Vitest with globals enabled
 
+# Run the tests of the Drizzle package on SQLite or MySQL instead of Postgres.
+# With the URL alone, `mysql.test.ts` runs along with the tests on the others:
+DITO_TEST_DB=sqlite pnpm exec vitest --run packages/drizzle
+docker run -d --rm --name dito-mysql -e MYSQL_ROOT_PASSWORD=dito -p 3306:3306 mysql:8.4
+export DITO_TEST_MYSQL_URL='mysql://root:dito@127.0.0.1:3306?allowPublicKeyRetrieval=true'
+DITO_TEST_DB=mysql pnpm exec vitest --run packages/drizzle
+
 # Screenshot tests of the admin's styling, rendered in the browser of the
 # Playwright Docker image (Docker needs to run). Run them before and after
 # changing styles, and update the baselines when changes are intended.

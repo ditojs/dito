@@ -7,7 +7,7 @@ import {
   text,
   timestamp
 } from './test/tables.ts'
-import { int, mysqlTable } from 'drizzle-orm/mysql-core'
+import { int, singlestoreTable } from 'drizzle-orm/singlestore-core'
 import { Application } from '@ditojs/app'
 import { convertSchema } from '@ditojs/schema'
 import { createApi, createHono } from '@ditojs/server'
@@ -83,10 +83,11 @@ describe('defineModel primary keys', () => {
 describe('defineModel databases', () => {
   it('refuses tables of unsupported databases', () => {
     const schema = {
-      notes: mysqlTable('notes', { id: int().primaryKey() })
+      notes: singlestoreTable('notes', { id: int().primaryKey() })
     }
     expect(() => defineModel({ schema, table: 'notes' })).toThrow(
-      `Unsupported table 'notes': only tables of PostgreSQL and SQLite.`
+      `Unsupported table 'notes': only tables of PostgreSQL, SQLite ` +
+      'and MySQL.'
     )
   })
 })

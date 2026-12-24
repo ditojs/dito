@@ -15,10 +15,12 @@ import { defineModelController } from './controller.ts'
 import { defineModel } from './model.ts'
 import type { DrizzleDb } from './types.ts'
 import {
-  type TestClient,
   createTestClient,
   drizzle,
-  isSQLiteTest
+  insertRows,
+  isMySQLTest,
+  isSQLiteTest,
+  type TestClient
 } from './test/database.ts'
 
 // Tables exercising non-id relation keys in every direction:
@@ -37,7 +39,9 @@ import {
 
 const randomCode = isSQLiteTest
   ? 'lower(hex(randomblob(16)))'
-  : 'md5(random()::text)'
+  : isMySQLTest
+    ? 'md5(rand())'
+    : 'md5(random()::text)'
 
 const covers = pgTable('covers', {
   id: serial('id').primaryKey(),
@@ -288,18 +292,15 @@ describe('non-id relations: saves, references, and relation controllers', () => 
     await app.setup()
     db = adapter.db
 
-    const [doc1] = await db
-      .insert(documents)
-      .values({ uid: 'doc-1', title: 'First' })
-      .returning()
+    const [doc1] = await insertRows(db, documents, {
+      uid: 'doc-1',
+      title: 'First'
+    })
     doc1Id = doc1.id
     await db
       .insert(revisions)
       .values({ documentUid: 'doc-1', label: 'v1' })
-    const [tag] = await db
-      .insert(tags)
-      .values({ slug: 'design', name: 'Design' })
-      .returning()
+    const [tag] = await insertRows(db, tags, { slug: 'design', name: 'Design' })
     tagDesignId = tag.id
 
     const documentsController = defineModelController({
@@ -506,10 +507,11 @@ describe('non-id relations: saves, references, and relation controllers', () => 
   })
 
   it('unrelates instead of deleting target rows on a non-owned direct many relation controller', async () => {
-    const [child] = await db
-      .insert(documents)
-      .values({ uid: 'doc-child', title: 'Child', prevUid: 'doc-1' })
-      .returning()
+    const [child] = await insertRows(db, documents, {
+      uid: 'doc-child',
+      title: 'Child',
+      prevUid: 'doc-1'
+    })
 
     const list = await req('GET', `/api/documents/${doc1Id}/next-docs`)
     expect(list.status).toBe(200)
@@ -539,10 +541,10 @@ describe('non-id relations: saves, references, and relation controllers', () => 
   })
 
   it('relates records that hold the key of a non-owned direct many relation', async () => {
-    const [loose] = await db
-      .insert(documents)
-      .values({ uid: 'doc-loose', title: 'Loose' })
-      .returning()
+    const [loose] = await insertRows(db, documents, {
+      uid: 'doc-loose',
+      title: 'Loose'
+    })
     const before = await db.select().from(documents)
 
     const related = await req('POST', `/api/documents/${doc1Id}/next-docs`, {

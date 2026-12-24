@@ -31,10 +31,11 @@ import { defineFilter, defineTextFilter } from './filters.ts'
 import { findMany } from './loader.ts'
 import type { DrizzleDb } from './types.ts'
 import {
-  type TestClient,
   createTestClient,
   drizzle,
-  isSQLiteTest
+  insertRows,
+  isPostgresTest,
+  type TestClient
 } from './test/database.ts'
 
 describe('Drizzle adapter (end-to-end on @ditojs/server + PGlite)', () => {
@@ -118,16 +119,16 @@ describe('Drizzle adapter (end-to-end on @ditojs/server + PGlite)', () => {
     await app.setup()
     db = adapter.db
 
-    const [imprint] = await db
-      .insert(imprints)
-      .values({ name: 'Swiss Classics', bundleDiscount: 15 })
-      .returning()
+    const [imprint] = await insertRows(db, imprints, {
+      name: 'Swiss Classics',
+      bundleDiscount: 15
+    })
     imprintId = imprint.id
 
-    const [c1, c2] = await db
-      .insert(genres)
-      .values([{ name: 'Crime' }, { name: 'Poetry' }])
-      .returning()
+    const [c1, c2] = await insertRows(db, genres, [
+      { name: 'Crime' },
+      { name: 'Poetry' }
+    ])
     genreCrimeId = c1.id
     genrePoetryId = c2.id
 
@@ -533,8 +534,8 @@ describe('Drizzle adapter (end-to-end on @ditojs/server + PGlite)', () => {
     expect(goneAddr.length).toBe(0)
   })
 
-  // The query is written for Postgres:
-  it.skipIf(isSQLiteTest)(
+  // The query is written in the SQL of Postgres:
+  it.runIf(isPostgresTest)(
     'runs complex front query via Drizzle core CTE + window function + split loadRelations()',
     async () => {
       // Seed 2 revisions of one book + 1 other book
@@ -665,18 +666,15 @@ describe('Drizzle adapter (end-to-end on @ditojs/server + PGlite)', () => {
     let bookId: number
 
     beforeAll(async () => {
-      const [book] = await db
-        .insert(books)
-        .values({
-          isbn: 'isbn-internal',
-          slug: 'internal',
-          name: 'Internal',
-          revision: [1, 0],
-          published: true,
-          sellable: true,
-          internalNote: 'Not for clients'
-        })
-        .returning()
+      const [book] = await insertRows(db, books, {
+        isbn: 'isbn-internal',
+        slug: 'internal',
+        name: 'Internal',
+        revision: [1, 0],
+        published: true,
+        sellable: true,
+        internalNote: 'Not for clients'
+      })
       bookId = book.id
     })
 

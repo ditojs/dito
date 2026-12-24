@@ -37,10 +37,12 @@ import {
 } from './test/demo-schema.ts'
 import type { DrizzleDb, Find } from './types.ts'
 import {
-  type TestClient,
   createTestClient,
   drizzle,
-  isSQLiteTest
+  insertRows,
+  isPostgresTest,
+  isSQLiteTest,
+  type TestClient
 } from './test/database.ts'
 
 const versionHeader = 'Dito-Record-Version'
@@ -291,31 +293,22 @@ describe('saves of model controllers', () => {
   })
 
   const insertBook = async (values: Record<string, unknown> = {}) => {
-    const [book] = await db
-      .insert(books)
-      .values({
-        isbn: 'isbn-book',
-        name: 'Book',
-        slug: 'book',
-        revision: [1, 0],
-        ...values
-      })
-      .returning()
-    const inserted = await db
-      .insert(editions)
-      .values([
-        { bookId: book.id, name: 'One', order: 1 },
-        { bookId: book.id, name: 'Two', order: 2 }
-      ])
-      .returning()
+    const [book] = await insertRows(db, books, {
+      isbn: 'isbn-book',
+      name: 'Book',
+      slug: 'book',
+      revision: [1, 0],
+      ...values
+    })
+    const inserted = await insertRows(db, editions, [
+      { bookId: book.id, name: 'One', order: 1 },
+      { bookId: book.id, name: 'Two', order: 2 }
+    ])
     return { ...book, editions: inserted }
   }
 
   const insertGenres = () =>
-    db
-      .insert(genres)
-      .values([{ name: 'Crime' }, { name: 'Poetry' }])
-      .returning()
+    insertRows(db, genres, [{ name: 'Crime' }, { name: 'Poetry' }])
 
   const loadVersion = async (path: string) => {
     const { headers } = await request('GET', path)
@@ -363,10 +356,10 @@ describe('saves of model controllers', () => {
   )
 
   it('refuses saves that leave the records of the parent', async () => {
-    const [imprint, other] = await db
-      .insert(imprints)
-      .values([{ name: 'Classics' }, { name: 'Moderns' }])
-      .returning()
+    const [imprint, other] = await insertRows(db, imprints, [
+      { name: 'Classics' },
+      { name: 'Moderns' }
+    ])
     const { id } = await insertBook({ imprintId: imprint.id })
     const { status } = await request(
       'PATCH',
@@ -433,10 +426,7 @@ describe('saves of model controllers', () => {
     })
 
     it('refuses removed rows without `graph` too', async () => {
-      const [imprint] = await db
-        .insert(imprints)
-        .values({ name: 'Classics' })
-        .returning()
+      const [imprint] = await insertRows(db, imprints, { name: 'Classics' })
       const unsupported = {
         status: 400,
         data: { message: `Unsupported graph control property '#removed'.` }
@@ -463,10 +453,7 @@ describe('saves of model controllers', () => {
 
     describe('and lists of records that are neither owned nor linked', () => {
       const insertImprint = async () => {
-        const [imprint] = await db
-          .insert(imprints)
-          .values({ name: 'Classics' })
-          .returning()
+        const [imprint] = await insertRows(db, imprints, { name: 'Classics' })
         const one = await insertBook({ name: 'One', imprintId: imprint.id })
         const two = await insertBook({ name: 'Two' })
         return { imprint, one, two }
@@ -481,17 +468,16 @@ describe('saves of model controllers', () => {
       }
 
       const insertOrders = (numbers: Record<string, string | null>) =>
-        db
-          .insert(orders)
-          .values(
-            Object.entries(numbers).map(
-              ([orderNumber, previousOrderNumber]) => ({
-                orderNumber,
-                previousOrderNumber
-              })
-            )
+        insertRows(
+          db,
+          orders,
+          Object.entries(numbers).map(
+            ([orderNumber, previousOrderNumber]) => ({
+              orderNumber,
+              previousOrderNumber
+            })
           )
-          .returning()
+        )
 
       const getOrders = async () => {
         const rows: {
@@ -655,10 +641,7 @@ describe('saves of model controllers', () => {
 
   describe('with a version', () => {
     const insertBlurb = async (values: { version?: number | null } = {}) => {
-      const [blurb] = await db
-        .insert(blurbs)
-        .values({ text: 'Blurb', ...values })
-        .returning()
+      const [blurb] = await insertRows(db, blurbs, { text: 'Blurb', ...values })
       return blurb
     }
 
@@ -729,8 +712,8 @@ describe('saves of model controllers', () => {
       expect(row.name).toBe('C')
     })
 
-    // Dates have milliseconds on SQLite:
-    it.skipIf(isSQLiteTest)(
+    // Dates have milliseconds on the other databases:
+    it.runIf(isPostgresTest)(
       'accepts checked saves when timestamp versions have microseconds',
       async () => {
         const { id } = await insertBook()
@@ -800,7 +783,10 @@ describe('saves of model controllers', () => {
         const url = `books/${id}`
         const version = await loadVersion(url)
         const getLocks = (run: () => Promise<unknown>) =>
-          collectStatements(run, /^select "updated_at" from .* for update$/)
+          collectStatements(
+            run,
+            /^select ["`]updated_at["`] from .* for update$/
+          )
         expect(
           await getLocks(() => request('PATCH', url, { name: 'A' }, version))
         ).toHaveLength(1)
@@ -914,10 +900,7 @@ describe('saves of model controllers', () => {
     })
 
     it('checks the versions of the records of relations', async () => {
-      const [imprint] = await db
-        .insert(imprints)
-        .values({ name: 'Classics' })
-        .returning()
+      const [imprint] = await insertRows(db, imprints, { name: 'Classics' })
       const { id } = await insertBook({ imprintId: imprint.id })
       const url = `imprints/${imprint.id}/books/${id}`
       const { headers } = await request('GET', url)
@@ -935,10 +918,7 @@ describe('saves of model controllers', () => {
 
   describe('with `delta`', () => {
     it('sends the relations that the record holds', async () => {
-      const [imprint] = await db
-        .insert(imprints)
-        .values({ name: 'Classics' })
-        .returning()
+      const [imprint] = await insertRows(db, imprints, { name: 'Classics' })
       const { id, editions } = await insertBook()
       const getGraph = async (path: string) =>
         (await request('GET', path)).headers.get(graphHeader)
@@ -992,13 +972,10 @@ describe('saves of model controllers', () => {
 
     it('keeps the nested rows that it leaves out', async () => {
       const { id, editions } = await insertBook()
-      const [first, second] = await db
-        .insert(printings)
-        .values([
-          { editionId: editions[0].id, name: 'First' },
-          { editionId: editions[0].id, name: 'Second' }
-        ])
-        .returning()
+      const [first, second] = await insertRows(db, printings, [
+        { editionId: editions[0].id, name: 'First' },
+        { editionId: editions[0].id, name: 'Second' }
+      ])
       const url = `delta-books/${id}`
       const { status } = await request(
         'PATCH',
@@ -1129,10 +1106,7 @@ describe('saves of model controllers', () => {
       })
       expect(created).toMatchObject(unsupported)
       expect(await db.select().from(books)).toMatchObject([{ name: 'Book' }])
-      const [blurb] = await db
-        .insert(blurbs)
-        .values({ text: 'Blurb' })
-        .returning()
+      const [blurb] = await insertRows(db, blurbs, { text: 'Blurb' })
       const blurbVersion = await loadVersion(`blurbs/${blurb.id}`)
       const putDelta = await request(
         'PUT',
