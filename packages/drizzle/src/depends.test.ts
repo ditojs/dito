@@ -17,7 +17,12 @@ import { findMany } from './loader.ts'
 import { defineModel } from './model.ts'
 import { setupModels } from './relations.ts'
 import type { AnyModel, PropertyDefinition, Row, Shape } from './types.ts'
-import { type TestClient, createTestClient, drizzle } from './test/database.ts'
+import {
+  createTestClient,
+  drizzle,
+  insertRows,
+  type TestClient
+} from './test/database.ts'
 
 type Properties = Record<string, PropertyDefinition>
 
@@ -95,53 +100,43 @@ describe('depends on paths through relations', () => {
   }
 
   const getQueriesOf = (table: string) =>
-    queries.filter(query => query.includes(`from "${table}"`))
+    queries.filter(query =>
+      query.replaceAll('`', '"').includes(`from "${table}"`)
+    )
 
   beforeAll(async () => {
     client = await createTestClient()
     await client.exec(ddl)
     const db = drizzle({ client })
-    const [book] = await db
-      .insert(books)
-      .values({
-        isbn: 'isbn-dune',
-        name: 'Dune',
-        slug: 'dune',
-        revision: [1, 0],
-        internalNote: 'Not for clients'
-      })
-      .returning()
-    const [hardcover, paperback] = await db
-      .insert(editions)
-      .values([
-        { bookId: book.id, name: 'Hardcover' },
-        { bookId: book.id, name: 'Paperback' }
-      ])
-      .returning()
+    const [book] = await insertRows(db, books, {
+      isbn: 'isbn-dune',
+      name: 'Dune',
+      slug: 'dune',
+      revision: [1, 0],
+      internalNote: 'Not for clients'
+    })
+    const [hardcover, paperback] = await insertRows(db, editions, [
+      { bookId: book.id, name: 'Hardcover' },
+      { bookId: book.id, name: 'Paperback' }
+    ])
     await db.insert(printings).values([
       { editionId: hardcover.id, name: 'First printing' },
       { editionId: hardcover.id, name: 'Second printing' },
       { editionId: paperback.id, name: 'Reprint' }
     ])
-    const [first, second] = await db
-      .insert(orders)
-      .values([
-        { orderNumber: 'ORD-1' },
-        { orderNumber: 'ORD-2', previousOrderNumber: 'ORD-1' },
-        { orderNumber: 'ORD-3', previousOrderNumber: 'ORD-1' },
-        { orderNumber: 'ORD-4', state: 'paid' }
-      ])
-      .returning()
+    const [first, second] = await insertRows(db, orders, [
+      { orderNumber: 'ORD-1' },
+      { orderNumber: 'ORD-2', previousOrderNumber: 'ORD-1' },
+      { orderNumber: 'ORD-3', previousOrderNumber: 'ORD-1' },
+      { orderNumber: 'ORD-4', state: 'paid' }
+    ])
     await db.insert(orderItems).values([
       { orderId: first.id, name: 'Poster', price: 20 },
       { orderId: first.id, name: 'Print', price: 10 },
       { orderId: second.id, name: 'Sticker', price: 1 }
     ])
     // The genres are only there for the model of books:
-    const [genre] = await db
-      .insert(genres)
-      .values({ name: 'Crime' })
-      .returning()
+    const [genre] = await insertRows(db, genres, { name: 'Crime' })
     await db.insert(bookGenres).values({ bookId: book.id, genreId: genre.id })
   })
 

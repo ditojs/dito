@@ -470,10 +470,7 @@ function createAssetsStore(
         await tx
           .update(table)
           .set({
-            count: dialect.greatest(
-              sql`${columns.count} - ${entries.length}`,
-              sql`0`
-            ),
+            count: dialect.decrease(columns.count, entries.length),
             updatedAt: now
           })
           .where(eq(columns.key, key))

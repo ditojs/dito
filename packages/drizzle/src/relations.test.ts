@@ -23,7 +23,12 @@ import {
 } from './test/demo-schema.ts'
 import { defineTextFilter } from './filters.ts'
 import type { DrizzleDb, Shape } from './types.ts'
-import { type TestClient, createTestClient, drizzle } from './test/database.ts'
+import {
+  createTestClient,
+  drizzle,
+  insertRows,
+  type TestClient
+} from './test/database.ts'
 
 describe('Drizzle relation sub-controllers (end-to-end on @ditojs/server + PGlite)', () => {
   let client: TestClient
@@ -94,43 +99,40 @@ describe('Drizzle relation sub-controllers (end-to-end on @ditojs/server + PGlit
     await app.setup()
     db = adapter.db
 
-    const [fA, fB, fDraft] = await db
-      .insert(books)
-      .values([
-        {
-          isbn: 'isbn-a',
-          name: 'Ulysses',
-          slug: 'ulysses',
-          revision: [1, 0],
-          published: true,
-          order: 1
-        },
-        {
-          isbn: 'isbn-b',
-          name: 'Emma',
-          slug: 'emma',
-          revision: [1, 0],
-          published: true,
-          order: 2
-        },
-        {
-          isbn: 'isbn-d',
-          name: 'Draft',
-          slug: 'draft',
-          revision: [1, 0],
-          published: false,
-          order: 3
-        }
-      ])
-      .returning()
+    const [fA, fB, fDraft] = await insertRows(db, books, [
+      {
+        isbn: 'isbn-a',
+        name: 'Ulysses',
+        slug: 'ulysses',
+        revision: [1, 0],
+        published: true,
+        order: 1
+      },
+      {
+        isbn: 'isbn-b',
+        name: 'Emma',
+        slug: 'emma',
+        revision: [1, 0],
+        published: true,
+        order: 2
+      },
+      {
+        isbn: 'isbn-d',
+        name: 'Draft',
+        slug: 'draft',
+        revision: [1, 0],
+        published: false,
+        order: 3
+      }
+    ])
     bookAId = fA.id
     bookBId = fB.id
     draftBookId = fDraft.id
 
-    const [c1, c2] = await db
-      .insert(genres)
-      .values([{ name: 'Crime' }, { name: 'Poetry' }])
-      .returning()
+    const [c1, c2] = await insertRows(db, genres, [
+      { name: 'Crime' },
+      { name: 'Poetry' }
+    ])
     genreCrimeId = c1.id
     genrePoetryId = c2.id
 
@@ -645,10 +647,11 @@ describe('Drizzle relation sub-controllers (end-to-end on @ditojs/server + PGlit
   })
 
   it('passes parent params.id to parent find also during relation authorize fetchRecord', async () => {
-    const [edition] = await db
-      .insert(editions)
-      .values({ bookId: bookAId, name: 'Scoped Edition', order: 99 })
-      .returning()
+    const [edition] = await insertRows(db, editions, {
+      bookId: bookAId,
+      name: 'Scoped Edition',
+      order: 99
+    })
     const seenIds: string[] = []
     const app = createHono({ csrf: false })
     app.route(

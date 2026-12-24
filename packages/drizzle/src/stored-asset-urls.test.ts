@@ -23,7 +23,12 @@ import { defineModel } from './model.ts'
 import { fetchRecord, fetchRecords } from './records.ts'
 import { deleteRecord, insertRecord, patchRecord } from './save.ts'
 import type { Model, Row } from './types.ts'
-import { type TestClient, createTestClient, drizzle } from './test/database.ts'
+import {
+  createTestClient,
+  drizzle,
+  insertRows,
+  type TestClient
+} from './test/database.ts'
 
 class MemoryStorage extends Storage {
   dataByKey = new Map<string, Buffer>()
@@ -387,17 +392,14 @@ describe('Drizzle stored asset URLs', () => {
   })
 
   it('sets the current url on loaded records, relations, and computed properties', async () => {
-    const [inserted] = await adapter.db
-      .insert(albumsTable)
-      .values({
-        title: 'Legacy',
-        cover: legacyFile('cover.txt'),
-        content: {
-          hero: { file: legacyFile('nested.txt') },
-          files: [legacyFile('listed.txt')]
-        }
-      })
-      .returning()
+    const [inserted] = await insertRows(adapter.db, albumsTable, {
+      title: 'Legacy',
+      cover: legacyFile('cover.txt'),
+      content: {
+        hero: { file: legacyFile('nested.txt') },
+        files: [legacyFile('listed.txt')]
+      }
+    })
     await adapter.db.insert(tracksTable).values({
       albumId: inserted.id,
       title: 'Track',
@@ -443,13 +445,10 @@ describe('Drizzle stored asset URLs', () => {
   })
 
   it('omits url for storages without URLs, also on legacy rows', async () => {
-    const [inserted] = await adapter.db
-      .insert(albumsTable)
-      .values({
-        title: 'Private',
-        privateFile: legacyFile('secret.txt')
-      })
-      .returning()
+    const [inserted] = await insertRows(adapter.db, albumsTable, {
+      title: 'Private',
+      privateFile: legacyFile('secret.txt')
+    })
 
     const loaded = await fetchRecord(Album, inserted.id)
     expect(loaded.privateFile).not.toHaveProperty('url')
@@ -516,10 +515,10 @@ describe('Drizzle stored asset URLs', () => {
   it('writes nothing on an unchanged save of a row with an old url', async () => {
     const cover = await seedFile(publicStorage, 'keep.txt')
     await adapter.assets!.incrementCounts(adapter.db, [cover as AssetFile])
-    const [inserted] = await adapter.db
-      .insert(albumsTable)
-      .values({ title: 'Same', cover: legacyFile('keep.txt') })
-      .returning()
+    const [inserted] = await insertRows(adapter.db, albumsTable, {
+      title: 'Same',
+      cover: legacyFile('keep.txt')
+    })
 
     const loaded = await fetchRecord(Album, inserted.id)
     const signed: Partial<AssetFileObject> = { ...loaded.cover }

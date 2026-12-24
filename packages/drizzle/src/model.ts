@@ -200,7 +200,7 @@ function splitProperties(
   if (
     versionType && (
       dialect.isDateColumn(versionColumn) ||
-      !/^(number int|object date$|string timestamp$)/.test(versionType)
+      !/^(number u?int|object date$|string timestamp$)/.test(versionType)
     )
   ) {
     throw new Error(
@@ -208,7 +208,7 @@ function splitProperties(
       `model of the table '${tableName}'. Versions are integers or timestamps.`
     )
   }
-  if (versionType === 'object date') {
+  if (versionType && !versionType.startsWith('number')) {
     checkTimestamp({ tableName, columns, dialect }, version)
   }
   return { rules, sqlProperties, getProperties, version, hidden, dates }
@@ -223,10 +223,11 @@ export function checkTimestamp(
   }: Pick<Model, 'tableName' | 'columns' | 'dialect'>,
   name: string
 ) {
-  if (columns[name] && !dialect.isPreciseTimestamp(columns[name])) {
+  const advice = columns[name] && dialect.getTimestampAdvice(columns[name])
+  if (advice) {
     throw new Error(
       `Invalid column '${name}' of the table '${tableName}': the time needs ` +
-      `milliseconds, so use the mode 'timestamp_ms'.`
+      `milliseconds, so ${advice}.`
     )
   }
 }
@@ -248,7 +249,7 @@ function getColumnSchema(
   const [kind, subtype] = column.dataType.split(' ')
   const type =
     kind === 'number'
-      ? subtype?.startsWith('int')
+      ? /^number u?int/.test(column.dataType)
         ? 'integer'
         : 'number'
       : kind === 'string' || kind === 'boolean'
@@ -303,7 +304,14 @@ function getIdColumn(
       `Models need one primary key column, unlike the table '${tableName}'.`
     )
   }
-  return keys[0]
+  const [key] = keys
+  const advice = dialect.getIdAdvice(columns[key])
+  if (advice) {
+    throw new Error(
+      `Invalid id column '${key}' of the table '${tableName}': ${advice}.`
+    )
+  }
+  return key
 }
 
 // The answer to ids that no record of the model has, as Objection's:

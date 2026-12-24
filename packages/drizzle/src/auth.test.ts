@@ -29,7 +29,12 @@ import { insertRecord, patchRecord as patchUserRecord } from './records.ts'
 import { deleteRecord, patchRecord } from './save.ts'
 import type { DrizzleDb } from './types.ts'
 import { hashPassword } from './users.ts'
-import { type TestClient, createTestClient, drizzle } from './test/database.ts'
+import {
+  createTestClient,
+  drizzle,
+  insertRows,
+  type TestClient
+} from './test/database.ts'
 
 const usersTable = pgTable('users', {
   id: serial('id').primaryKey(),
@@ -199,32 +204,29 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
 
     const aliceHash = await hashPassword('correct-horse-battery')
     const inactiveHash = await hashPassword('inactive-pass')
-    const [alice, inactive, invited] = await db
-      .insert(usersTable)
-      .values([
-        {
-          username: 'alice',
-          displayName: 'Alice',
-          roles: ['admin'],
-          active: true,
-          hash: aliceHash
-        },
-        {
-          username: 'bob',
-          displayName: 'Bob',
-          roles: ['editor'],
-          active: false,
-          hash: inactiveHash
-        },
-        {
-          username: 'invited',
-          displayName: 'Invited',
-          roles: [],
-          active: true,
-          hash: null
-        }
-      ])
-      .returning()
+    const [alice, inactive, invited] = await insertRows(db, usersTable, [
+      {
+        username: 'alice',
+        displayName: 'Alice',
+        roles: ['admin'],
+        active: true,
+        hash: aliceHash
+      },
+      {
+        username: 'bob',
+        displayName: 'Bob',
+        roles: ['editor'],
+        active: false,
+        hash: inactiveHash
+      },
+      {
+        username: 'invited',
+        displayName: 'Invited',
+        roles: [],
+        active: true,
+        hash: null
+      }
+    ])
     aliceId = alice.id
     inactiveId = inactive.id
     invitedId = invited.id
@@ -430,15 +432,12 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
         adapters: { main: altAdapter }
       })
       await altApp.setup()
-      const [row] = await altAdapter.db
-        .insert(usersTable)
-        .values({
-          username: 'ada',
-          displayName: 'Ada',
-          hash: await hashPassword('explicit-wins-pass'),
-          roles: ['admin']
-        })
-        .returning({ id: usersTable.id })
+      const [row] = await insertRows(altAdapter.db, usersTable, {
+        username: 'ada',
+        displayName: 'Ada',
+        hash: await hashPassword('explicit-wins-pass'),
+        roles: ['admin']
+      })
       const explicitUsers = createUsers(AltAdmin, {
         secrets: ['session-secret-0123456789abcdef'],
         session: { model: AltSession, expiresAfter: '1h', secure: false },
@@ -979,16 +978,13 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
   })
 
   it('ignores c.var.database from another adapter in createUserSource()', async () => {
-    const [dana] = await db
-      .insert(usersTable)
-      .values({
-        username: 'dana',
-        displayName: 'Dana',
-        roles: ['admin'],
-        active: true,
-        hash: await hashPassword('dana-cross-adapter')
-      })
-      .returning()
+    const [dana] = await insertRows(db, usersTable, {
+      username: 'dana',
+      displayName: 'Dana',
+      roles: ['admin'],
+      active: true,
+      hash: await hashPassword('dana-cross-adapter')
+    })
     const otherClient = await createTestClient()
     let otherApp: Application | undefined
     try {
@@ -1112,10 +1108,10 @@ describe('Drizzle models of users without createUsers()', () => {
 
   it('sets passwords of users without timestamps', async () => {
     const source = adapter.createUserSource(Member)
-    const [member] = await adapter.db
-      .insert(usersTable)
-      .values({ username: 'erin', displayName: 'Erin' })
-      .returning()
+    const [member] = await insertRows(adapter.db, usersTable, {
+      username: 'erin',
+      displayName: 'Erin'
+    })
     await source.setPassword(member, 'a-long-passphrase')
     const stored = await source.findById(`${member.id}`)
     expect(await source.verifyPassword(stored!, 'a-long-passphrase')).toBe(
@@ -1246,22 +1242,17 @@ describe('confirmed access to the users of model controllers', () => {
     for (const table of [editorsTable, reviewersTable, desksTable]) {
       await db.delete(table)
     }
-    ;[desk] = await db
-      .insert(desksTable)
-      .values({ name: 'Fiction' })
-      .returning()
-    ;[ada, bob, cleo] = await db
-      .insert(editorsTable)
-      .values([
-        { username: 'ada', hash },
-        { username: 'bob', hash },
-        { username: 'cleo', hash, deskId: desk.id }
-      ])
-      .returning()
-    ;[rita] = await db
-      .insert(reviewersTable)
-      .values({ username: 'rita', hash, deskId: desk.id })
-      .returning()
+    ;[desk] = await insertRows(db, desksTable, { name: 'Fiction' })
+    ;[ada, bob, cleo] = await insertRows(db, editorsTable, [
+      { username: 'ada', hash },
+      { username: 'bob', hash },
+      { username: 'cleo', hash, deskId: desk.id }
+    ])
+    ;[rita] = await insertRows(db, reviewersTable, {
+      username: 'rita',
+      hash,
+      deskId: desk.id
+    })
   })
 
   afterAll(() => client.close())
@@ -1696,12 +1687,13 @@ describe('confirmed access to the users of model controllers', () => {
 
     it('keeps the session when users of another model change their password', async () => {
       const request = createClient({ reconfirmAfter: 0 })
-      const [sameIdReviewer] = await db
-        .insert(reviewersTable)
-        .values({ id: ada.id, username: 'gil', hash })
-        .onConflictDoNothing()
-        .returning()
-      const targetId = sameIdReviewer?.id ?? rita.id
+      // Unless it exists already, create a reviewer with the id of the editor:
+      if (rita.id !== ada.id) {
+        await db
+          .insert(reviewersTable)
+          .values({ id: ada.id, username: 'gil', hash })
+      }
+      const targetId = ada.id
       await login(request)
       expect(
         (
@@ -2064,10 +2056,10 @@ describe('confirmed access to the users of model controllers', () => {
       try {
         // Seed a legacy user with a 6-character password hash:
         const legacyHash = await hashPassword('secret')
-        const [legacy] = await lenAdapter.db
-          .insert(editorsTable)
-          .values({ username: 'legacy', hash: legacyHash })
-          .returning()
+        const [legacy] = await insertRows(lenAdapter.db, editorsTable, {
+          username: 'legacy',
+          hash: legacyHash
+        })
 
         // 1. Stricter minPasswordLength (12):
         const strictUsers = createUsers(LenEditor, {

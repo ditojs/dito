@@ -120,7 +120,8 @@ export function parseId(
   model: AnyModel,
   raw: string | number
 ): RecordId | null {
-  const { dataType } = model.getColumn(model.idColumn)
+  const column = model.getColumn(model.idColumn)
+  const { dataType } = column
   if (/^number\b/.test(dataType)) {
     const text = String(raw)
     if (!/^-?\d+$/.test(text)) return null
@@ -131,7 +132,7 @@ export function parseId(
     }
     return id
   }
-  return String(raw)
+  return model.dialect.convertOperand(column, String(raw)) as string | null
 }
 
 function parseOrThrowId(model: AnyModel, raw: unknown): RecordId {

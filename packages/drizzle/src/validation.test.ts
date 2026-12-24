@@ -30,10 +30,12 @@ import {
 } from './test/demo-schema.ts'
 import type { DrizzleDb, Row } from './types.ts'
 import {
-  type TestClient,
   createTestClient,
   drizzle,
-  isSQLiteTest
+  insertRows,
+  isPostgresTest,
+  isSQLiteTest,
+  type TestClient
 } from './test/database.ts'
 
 function createClient(hono: ReturnType<typeof createHono>) {
@@ -619,8 +621,8 @@ describe('Rules that the types of columns imply', () => {
     expect(errors.unitCost[0].message).toBe('must be a number')
   })
 
-  // SQLite has no columns of lists:
-  it.skipIf(isSQLiteTest)(
+  // Only Postgres has columns of lists:
+  it.runIf(isPostgresTest)(
     'checks array columns as lists of their items',
     async () => {
       const data = {
@@ -696,13 +698,17 @@ describe('Rules that the types of columns imply', () => {
       })
       expect(errors.printedOn[0].message).toBe('must be a valid date')
       expect(errors.pressTime[0].message).toBe('must be a valid time')
-      expect(errors.approvedAt[0].message).toBe('must be a valid date and time')
-      expect(errors.batchUid[0].message).toBe('must be a valid UUID')
+      if (isPostgresTest) {
+        expect(errors.approvedAt[0].message).toBe(
+          'must be a valid date and time'
+        )
+        expect(errors.batchUid[0].message).toBe('must be a valid UUID')
+      }
     }
   )
 
-  // SQLite has no columns of UUIDs:
-  it.skipIf(isSQLiteTest)('lets rules name other formats', async () => {
+  // Only Postgres has columns of UUIDs:
+  it.runIf(isPostgresTest)('lets rules name other formats', async () => {
     const batchUid = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
     const errors = await getErrors({ ...run, batchUid })
     expect(errors.batchUid[0].message).toBe('must be a valid UUID')
@@ -1218,18 +1224,15 @@ describe('Columns that saves fill in', () => {
 
   it('takes the timestamps of patches from the server only', async () => {
     const created = new Date('2026-01-01T00:00:00.000Z')
-    const [first, second] = await adapter.db
-      .insert(orders)
-      .values([
-        { orderNumber: 'C', createdAt: created, updatedAt: created },
-        {
-          orderNumber: 'D',
-          previousOrderNumber: 'C',
-          createdAt: created,
-          updatedAt: created
-        }
-      ])
-      .returning()
+    const [first, second] = await insertRows(adapter.db, orders, [
+      { orderNumber: 'C', createdAt: created, updatedAt: created },
+      {
+        orderNumber: 'D',
+        previousOrderNumber: 'C',
+        createdAt: created,
+        updatedAt: created
+      }
+    ])
     const start = Date.now()
     const timestamps = { createdAt: past, updatedAt: past }
     await patchRecord(
@@ -1262,10 +1265,11 @@ describe('Columns that saves fill in', () => {
 
   it('sets the timestamps of saves of the server too', async () => {
     const created = new Date('2026-01-01T00:00:00.000Z')
-    const [{ id }] = await adapter.db
-      .insert(orders)
-      .values({ orderNumber: 'E', createdAt: created, updatedAt: created })
-      .returning()
+    const [{ id }] = await insertRows(adapter.db, orders, {
+      orderNumber: 'E',
+      createdAt: created,
+      updatedAt: created
+    })
     const start = Date.now()
     await patchRecord(
       adapter,
@@ -1469,16 +1473,16 @@ describe('The database of validate()', () => {
 
     await insertRecord(adapter, adapter.db, UniqueGenre, { name: 'Essay' })
     const { database } = validations.at(-1)!
-    if (isSQLiteTest) {
+    if (isPostgresTest) {
+      expect(database).toBe(adapter.db)
+    } else {
       // Saves always run in a transaction there:
       expect(database).not.toBe(adapter.db)
-    } else {
-      expect(database).toBe(adapter.db)
     }
   })
 
-  // Each save has a transaction of its own on SQLite:
-  it.skipIf(isSQLiteTest)(
+  // Each save has a transaction of its own on the other databases:
+  it.runIf(isPostgresTest)(
     'is the own database of each of the saves that run at once',
     async () => {
       // PGlite has one connection, so another database stands for a second

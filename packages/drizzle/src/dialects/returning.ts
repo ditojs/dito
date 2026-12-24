@@ -4,6 +4,10 @@ import type { Dialect } from './index.ts'
 // What databases share that return the rows they write and sort null values
 // first or last:
 export const returningDialect = {
+  getIdAdvice() {
+    return null
+  },
+
   orderNulls(order, column, position) {
     return position === 'first'
       ? sql`${order} nulls first`

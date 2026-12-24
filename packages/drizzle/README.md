@@ -9,8 +9,8 @@ Released in 2018 under the MIT license, with support by https://lineto.com/
 uploads, authentication adapters, asset maintenance, seeds, and CLI commands
 for Dito.js apps running on `@ditojs/server` and `@ditojs/auth`.
 
-It's the package to choose for new apps on PostgreSQL or SQLite. Existing apps
-and other databases use `@ditojs/objection`, see
+It's the package to choose for new apps on PostgreSQL, SQLite or MySQL.
+Existing apps and other databases use `@ditojs/objection`, see
 [Drizzle or Objection.js](https://github.com/ditojs/dito/blob/main/docs/guide/server/index.md#drizzle-or-objectionjs).
 
 ## Installation
@@ -26,9 +26,11 @@ pnpm add -D drizzle-kit@1.0.0-rc.6
 
 - **Drizzle ORM 1.0 is still a release candidate.** Install the version above:
   without it, you get 0.45, which doesn't work with `@ditojs/drizzle`.
-- **PostgreSQL and SQLite are supported.** `defineModel()` takes the tables of
-  `drizzle-orm/pg-core` or `drizzle-orm/sqlite-core`. On SQLite, install
-  `@libsql/client` instead of `pg`, and read about [its differences](#sqlite).
+- **PostgreSQL, SQLite and MySQL are supported.** `defineModel()` takes the
+  tables of `drizzle-orm/pg-core`, `drizzle-orm/sqlite-core` or
+  `drizzle-orm/mysql-core`. On [SQLite](#sqlite), install `@libsql/client`
+  instead of `pg`, and on [MySQL](#mysql) `mysql2`. Also read about
+  [the differences between them](#differences-between-the-databases).
 
 ## Setup
 
@@ -641,16 +643,85 @@ after another, and puts its own writes in the same queue:
   the `timeout` of `createClient()` to more milliseconds than the other process
   ever writes for. The server stands still while it waits.
 
-### Other differences
+## MySQL
 
-|                                       | PostgreSQL                       | SQLite                                     |
-| ------------------------------------- | -------------------------------- | ------------------------------------------ |
-| `ilike` and text filters              | Ignore case                      | Ignore the case of A–Z only                |
-| Order of text                         | By the collation of the database | By the codes of characters, `B` before `a` |
-| Null values without `first` or `last` | Last, first with `desc`          | First, last with `desc`                    |
-| Values of the wrong type              | Refused                          | Stored, unless the table is `STRICT`       |
-| Lists                                 | Array columns, or JSON           | JSON                                       |
-| Dates without a time                  | `date()` columns                 | `text()` columns                           |
+MySQL runs through `mysql2`, with a pool of connections:
+
+```ts
+import { drizzle } from 'drizzle-orm/mysql2'
+import { createPool } from 'mysql2/promise'
+
+const client = createPool({ uri: process.env.DATABASE_URL })
+
+const adapter = createDrizzleAdapter({
+  models,
+  database: relations => drizzle({ client, relations })
+})
+```
+
+- **A pool is needed,** since transactions would mix on a single connection.
+- **MySQL 8 is needed.** MariaDB isn't supported.
+- **Keep the default `flags` and `charset` of `mysql2`:** without `FOUND_ROWS`,
+  saves that change nothing fail with status 404, and text filters need
+  `utf8mb4`.
+
+Define the columns that Dito.js writes in these types:
+
+```ts
+import { sql } from 'drizzle-orm'
+import { datetime, int, json, mysqlTable } from 'drizzle-orm/mysql-core'
+
+export const books = mysqlTable('books', {
+  id: int().primaryKey().autoincrement(),
+  // Files, and all other objects and lists:
+  cover: json(),
+  // Versions and the times of assets need the milliseconds:
+  updatedAt: datetime({ fsp: 3 })
+    .notNull()
+    .default(sql`(utc_timestamp(3))`)
+})
+```
+
+- **Use `utc_timestamp(3)` for defaults,** not `now()`, which stores the time in
+  the time zone of the server, while Drizzle reads all times in UTC.
+- **Create other ids with `$defaultFn()`,** such as
+  `varchar({ length: 36 }).primaryKey().$defaultFn(() => crypto.randomUUID())`.
+  MySQL doesn't return ids that it creates with a default of its own.
+- **Text keys need the collation `utf8mb4_bin`** in the migrations: ids, also
+  those of sessions, and both columns of a relation. By default, MySQL takes
+  `Key` and `key` for the same, but Dito.js doesn't. Records that refer to `Key`
+  as `key` are missing in the relation, and **the next save of the relation
+  deletes them** if it owns its records.
+
+### Transactions
+
+- **They read what others have stored meanwhile,** as on PostgreSQL. For the
+  default of MySQL, pass `{ isolationLevel: 'repeatable read' }` to
+  `db.transaction()`.
+- **Don't catch errors of the database inside a transaction:** a deadlock rolls
+  back all that was written before it, but lets the transaction go on.
+- **Deadlocks fail with status 503,** and nothing of the save is stored. They
+  happen when two saves change the same records in a different order.
+
+### Seeds
+
+Seeds first clear the tables that refer to the seeded one. If tables refer to
+themselves or to each other, this needs columns that can be null. Otherwise,
+MySQL can refuse it, and the seed changes nothing.
+
+## Differences between the databases
+
+|                                       | PostgreSQL                       | SQLite                                     | MySQL                              |
+| ------------------------------------- | -------------------------------- | ------------------------------------------ | ---------------------------------- |
+| Comparisons and unique keys           | Respect case                     | Respect case                               | Ignore case and accents            |
+| `ilike` and text filters              | Ignore case                      | Ignore the case of A–Z only                | Ignore case                        |
+| Order of text                         | By the collation of the database | By the codes of characters, `B` before `a` | By the collation of the column     |
+| Null values without `first` or `last` | Last, first with `desc`          | First, last with `desc`                    | First, last with `desc`            |
+| Values of the wrong type              | Refused                          | Stored, unless the table is `STRICT`       | Refused, unless not in strict mode |
+| Lists                                 | Array columns, or JSON           | JSON                                       | JSON                               |
+| Keys of JSON objects                  | Sorted with `jsonb()`            | As written                                 | Sorted                             |
+| Dates without a time                  | `date()` columns                 | `text()` columns                           | `date()` columns                   |
+| Ids after a seed                      | Start again at 1                 | Start again at 1                           | Continue                           |
 
 ## Differences from `@ditojs/objection`
 

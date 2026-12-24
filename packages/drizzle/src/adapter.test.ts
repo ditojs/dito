@@ -10,11 +10,13 @@ import { defineModelController } from './controller.ts'
 import { defineModel } from './model.ts'
 import { Address, Customer, ddl, Genre } from './test/demo-schema.ts'
 import {
-  type TestClient,
   createTestClient,
   drizzle,
   execute,
-  isSQLiteTest
+  integerType,
+  isMySQLTest,
+  isSQLiteTest,
+  type TestClient
 } from './test/database.ts'
 
 describe('Drizzle adapter models', () => {
@@ -101,7 +103,7 @@ describe('Drizzle adapter errors', () => {
 
   const getCount = async () => {
     const { rows } = await client.query<{ count: number }>(
-      'select cast(count(*) as integer) as count from customers'
+      `select cast(count(*) as ${integerType}) as count from customers`
     )
     return rows[0].count
   }
@@ -126,7 +128,9 @@ describe('Drizzle adapter errors', () => {
     expect(body.message).toBe(
       isSQLiteTest
         ? 'SQLITE_CONSTRAINT: UNIQUE constraint failed: customers.email'
-        : 'duplicate key value violates unique constraint "customers_email_key"'
+        : isMySQLTest
+          ? `Duplicate entry for key 'customers.email'`
+          : 'duplicate key value violates unique constraint "customers_email_key"'
     )
     expect(JSON.stringify(body)).not.toContain('ada@example.com')
     expect(await getCount()).toBe(0)
@@ -145,8 +149,12 @@ describe('Drizzle adapter errors', () => {
     expect(body.message).toBe(
       isSQLiteTest
         ? 'SQLITE_CONSTRAINT: FOREIGN KEY constraint failed'
-        : 'insert or update on table "order_items" violates foreign key ' +
-          'constraint "order_items_order_id_fkey"'
+        : isMySQLTest
+          ? 'Cannot add or update a child row: a foreign key constraint fails ' +
+            '(`order_items`, CONSTRAINT `order_items_ibfk_1` FOREIGN KEY ' +
+            '(`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE)'
+          : 'insert or update on table "order_items" violates foreign key ' +
+            'constraint "order_items_order_id_fkey"'
     )
   })
 
@@ -175,12 +183,20 @@ describe('Drizzle adapter errors', () => {
     'answers values of the wrong type with 400',
     async () => {
       const { status, body } = await post(({ database }) =>
-        execute(database, sql`select 'many'::int`)
+        execute(
+          database,
+          isMySQLTest
+            ? sql`insert into order_items (order_id, name, price)
+                values (1, 'Emma', 'many')`
+            : sql`select 'many'::int`
+        )
       )
       expect(status).toBe(400)
       expect(body).toMatchObject({
         type: 'DataError',
-        message: 'invalid input syntax for type integer: "many"'
+        message: isMySQLTest
+          ? 'Invalid value'
+          : 'invalid input syntax for type integer: "many"'
       })
     }
   )

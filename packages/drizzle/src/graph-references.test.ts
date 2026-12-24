@@ -13,10 +13,11 @@ import { defineModelController } from './controller.ts'
 import { defineModel } from './model.ts'
 import type { DrizzleDb } from './types.ts'
 import {
-  type TestClient,
   createTestClient,
   drizzle,
-  isSQLiteTest
+  insertRows,
+  isPostgresTest,
+  type TestClient
 } from './test/database.ts'
 
 const playlistsTable = pgTable('playlists', {
@@ -469,7 +470,7 @@ describe('graph insert dependency sorting and #ref handling', () => {
     await client.exec(
       `INSERT INTO items (id, name, dependency_id) VALUES (1, 'Base', 1);`
     )
-    if (!isSQLiteTest) {
+    if (isPostgresTest) {
       await client.exec(
         `SELECT setval(pg_get_serial_sequence('items', 'id'), 1, true);`
       )
@@ -493,10 +494,7 @@ describe('graph insert dependency sorting and #ref handling', () => {
   })
 
   it('resolves a NOT NULL #ref across sibling branches and preserves through links', async () => {
-    const [existingTag] = await db
-      .insert(tagsTable)
-      .values({ name: 'Backend' })
-      .returning()
+    const [existingTag] = await insertRows(db, tagsTable, { name: 'Backend' })
     const response = await request('POST', 'projects', {
       name: 'Dito v9',
       // `tasks` is declared before `members`, and `assigneeId` is NOT NULL:

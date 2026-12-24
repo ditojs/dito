@@ -64,6 +64,20 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1/3, 2/3, 3/3]
+    # The tests of the dialect of MySQL only run with a server:
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: dito
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --password=dito"
+          --health-interval=2s
+          --health-retries=30
+    env:
+      DITO_TEST_MYSQL_URL: mysql://root:dito@127.0.0.1:3306?allowPublicKeyRetrieval=true
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -123,6 +137,33 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       # These tests run from source and need no build.
       - run: pnpm test:unit --project node packages/app packages/drizzle tests/app
+
+  unit-mysql:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: dito
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --password=dito"
+          --health-interval=2s
+          --health-retries=30
+    env:
+      DITO_TEST_DB: mysql
+      DITO_TEST_MYSQL_URL: mysql://root:dito@127.0.0.1:3306?allowPublicKeyRetrieval=true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # These tests run from source and need no build.
+      - run: pnpm test:unit --project node packages/drizzle
 
   e2e:
     runs-on: ubuntu-latest

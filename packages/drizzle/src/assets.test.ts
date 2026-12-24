@@ -18,7 +18,12 @@ import type { AppAdapter } from '@ditojs/app/internal'
 import { createDrizzleAdapter } from './adapter.ts'
 import { defineModel } from './model.ts'
 import { deleteRecord, insertRecord, patchRecord } from './save.ts'
-import { type TestClient, createTestClient, drizzle } from './test/database.ts'
+import {
+  createTestClient,
+  drizzle,
+  insertRows,
+  type TestClient
+} from './test/database.ts'
 
 class MemoryStorage extends Storage {
   dataByKey = new Map<string, Buffer>()
@@ -395,7 +400,10 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
         await vi.advanceTimersByTimeAsync(10 * 60 * 1000 - 1)
         expect(await adapter.db.select().from(sessionsTable)).toHaveLength(1)
         await vi.advanceTimersByTimeAsync(1)
-        expect(await adapter.db.select().from(sessionsTable)).toHaveLength(0)
+        // The records are deleted on another connection:
+        await vi.waitFor(async () =>
+          expect(await adapter.db.select().from(sessionsTable)).toHaveLength(0)
+        )
 
         // Emit `before:stop` before `after:stop` to prove the timer is cleared
         // before teardown closes the database:
@@ -460,14 +468,11 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
       const slide = await storeFile(memory, 'quoted."x\\y')
       const nested = await storeFile(other, 'nested.pdf')
 
-      const [track] = await adapter.db
-        .insert(tracksTable)
-        .values({
-          artwork: cover,
-          gallery: [slide],
-          content: { blocks: [{ file: nested }] }
-        })
-        .returning()
+      const [track] = await insertRows(adapter.db, tracksTable, {
+        artwork: cover,
+        gallery: [slide],
+        content: { blocks: [{ file: nested }] }
+      })
 
       const allRefs = await adapter.getAssetReferences()
       expect(allRefs).toHaveLength(3)

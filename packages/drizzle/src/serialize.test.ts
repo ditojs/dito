@@ -16,10 +16,11 @@ import {
 import { markRecords, serializeRow } from './serialize.ts'
 import { books, ddl, genres, imprints, schema } from './test/demo-schema.ts'
 import {
-  type TestClient,
   createTestClient,
   drizzle,
-  isSQLiteTest
+  insertRows,
+  isSQLiteTest,
+  type TestClient
 } from './test/database.ts'
 
 // Books whose day of publication counts, not its time, and whose documents
@@ -90,38 +91,31 @@ describe('Drizzle serialization of records', () => {
       adapters: { main: adapter }
     })
     await app.setup()
-    const [genre] = await adapter.db
-      .insert(genres)
-      .values({ name: 'Novel' })
-      .returning()
+    const [genre] = await insertRows(adapter.db, genres, { name: 'Novel' })
     genreId = genre.id
-    const [imprint] = await adapter.db
-      .insert(imprints)
-      .values({ name: 'Penguin' })
-      .returning()
+    const [imprint] = await insertRows(adapter.db, imprints, {
+      name: 'Penguin'
+    })
     imprintId = imprint.id
-    const [book] = await adapter.db
-      .insert(books)
-      .values({
-        isbn: 'isbn-emma',
-        name: 'Emma',
-        slug: 'emma',
-        revision: [1, 0],
-        internalNote: 'Not for readers',
-        imprintId,
-        // Drizzle reads and writes dates as midnight in UTC:
-        releasedOn: new Date('1815-12-23'),
-        documents: [
-          { key: 'emma.pdf', name: 'emma.pdf' },
-          {
-            key: 'emma.epub',
-            name: 'emma.epub',
-            preview: { key: 'emma.png', name: 'emma.png' }
-          }
-        ],
-        createdAt: new Date('1815-12-23T12:00:00Z')
-      })
-      .returning()
+    const [book] = await insertRows(adapter.db, books, {
+      isbn: 'isbn-emma',
+      name: 'Emma',
+      slug: 'emma',
+      revision: [1, 0],
+      internalNote: 'Not for readers',
+      imprintId,
+      // Drizzle reads and writes dates as midnight in UTC:
+      releasedOn: new Date('1815-12-23'),
+      documents: [
+        { key: 'emma.pdf', name: 'emma.pdf' },
+        {
+          key: 'emma.epub',
+          name: 'emma.epub',
+          preview: { key: 'emma.png', name: 'emma.png' }
+        }
+      ],
+      createdAt: new Date('1815-12-23T12:00:00Z')
+    })
     bookId = book.id
     hono = createHono()
     hono.route(
