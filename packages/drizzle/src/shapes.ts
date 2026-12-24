@@ -5,7 +5,6 @@ import {
   eq,
   gt,
   gte,
-  ilike,
   inArray,
   isNotNull,
   isNull,
@@ -14,16 +13,15 @@ import {
   lte,
   ne,
   not,
-  notIlike,
   notInArray,
   notLike,
   operators,
   or,
   sql,
+  type Column,
   type SQL
 } from 'drizzle-orm'
 import { isArray, isFunction, isPlainObject } from '@ditojs/utils'
-import type { PgColumn } from 'drizzle-orm/pg-core'
 import {
   resolveShape as resolveServerShape,
   type OrderEntry
@@ -115,10 +113,10 @@ export function buildWhere(model: Model, where?: Where): SQL | undefined {
             clauses.push(notLike(col, operand))
             break
           case 'ilike':
-            clauses.push(ilike(col, operand))
+            clauses.push(model.dialect.ilike(col, operand))
             break
           case 'notIlike':
-            clauses.push(notIlike(col, operand))
+            clauses.push(model.dialect.notIlike(col, operand))
             break
           case 'in':
             clauses.push(inArray(col, operand))
@@ -158,7 +156,7 @@ export function buildWhere(model: Model, where?: Where): SQL | undefined {
 // SQL properties are wrapped in parentheses so compound expressions (such as
 // `a or b` or `case ... end`) keep their precedence when compared. Drizzle's
 // comparison operators overload `Column` and `SQL` separately rather than as a
-// union, so this widens the return type to `SQL` while preserving `PgColumn`
+// union, so this widens the return type to `SQL` while preserving `Column`
 // values at runtime.
 function getWhereColumn(model: Model, key: string): SQL {
   return (
@@ -177,7 +175,7 @@ export type { OrderDirection }
 export function buildOrderBy(
   model: Model,
   orderBy?: Record<string, OrderDirection> | OrderEntry[],
-  getColumn: (key: string) => PgColumn | SQL = key => model.getColumn(key)
+  getColumn: (key: string) => Column | SQL = key => model.getColumn(key)
 ): SQL[] {
   if (!orderBy) return []
   const entries = isArray(orderBy) ? orderBy : Object.entries(orderBy)
@@ -193,10 +191,6 @@ export function buildOrderBy(
       throw new Error(`Invalid order direction for '${key}': '${order}'.`)
     }
     const base = dir === 'desc' ? desc(col) : asc(col)
-    return nulls === 'first'
-      ? sql`${base} nulls first`
-      : nulls === 'last'
-        ? sql`${base} nulls last`
-        : base
+    return nulls ? model.dialect.orderNulls(base, col, nulls) : base
   })
 }

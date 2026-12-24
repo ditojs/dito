@@ -9,9 +9,10 @@ import {
   lte,
   ne,
   or,
-  sql
+  sql,
+  type Column,
+  type Table
 } from 'drizzle-orm'
-import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import { groupBy } from '@ditojs/utils'
 import { tryGetContext } from 'hono/context-storage'
 import { HttpError, type ApiAdapter, type DitoEnv } from '@ditojs/server'
@@ -33,6 +34,8 @@ import {
   setAssetRowUrls,
   type AssetReference
 } from './assets.ts'
+import type { Dialect } from './dialects/index.ts'
+import { postgresDialect } from './dialects/postgres.ts'
 import { setupModels, type ModelsRelations } from './relations.ts'
 import { seedModel } from './seed.ts'
 import type {
@@ -79,8 +82,9 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
   extends Adapter<DrizzleDb, AssetRow, AssetReference>
   implements ApiAdapter, UsersAdapter<Shape | string>
 {
-  #assetsTable?: PgTable
-  #assetColumns: Record<string, PgColumn> | null = null
+  #dialect: Dialect
+  #assetsTable?: Table
+  #assetColumns: Record<string, Column> | null = null
   #databases: WeakSet<object>
   // The models of the sessions of all users, whose expired ones are deleted:
   #sessionModels = new Set<AnyModel>()
@@ -108,18 +112,21 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
         '`createDrizzleAdapter()`.'
       )
     }
+    // Without models, there is no table to tell the database by:
+    this.#dialect = (
+      Object.values<AnyModel>(models)[0]?.dialect ??
+      postgresDialect
+    )
     this.assetModel = assetModel
     this.#assetsTable = assetModel?.table
     this.#assetColumns = this.#assetsTable
-      ? (getColumns(this.#assetsTable) as Record<string, PgColumn>)
+      ? (getColumns(this.#assetsTable) as Record<string, Column>)
       : null
     this.models = models
     this.formats = formats
     this.db = database(setupModels(models))
     this.#databases = new WeakSet<object>([this.db])
-    this.assets = this.#assetsTable
-      ? createAssetsStore(this, this.#assetsTable)
-      : null
+    this.assets = assetModel ? createAssetsStore(this, assetModel) : null
     // Attach the adapter and compile rules so models work before `app.setup()`:
     for (const model of Object.values(this.models)) {
       model.adapter = this
@@ -224,7 +231,9 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
     { forUpdate }: { forUpdate: boolean }
   ): Promise<AssetRow[]> {
     const query = transaction.select().from(this.#assetsTable!)
-    const rows: AssetRow[] = await (forUpdate ? query.for('update') : query)
+    const rows: AssetRow[] = await (
+      forUpdate ? this.assetModel!.dialect.lock(query) : query
+    )
     setAssetRowUrls(this, rows)
     return rows
   }
@@ -268,11 +277,12 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
         : undefined
     )
     // Make concurrent writes that reference these assets wait:
-    const rows: AssetRow[] = await transaction
-      .select()
-      .from(this.#assetsTable!)
-      .where(and(eq(columns.count, 0), ageCondition))
-      .for('update')
+    const rows: AssetRow[] = await this.assetModel!.dialect.lock(
+      transaction
+        .select()
+        .from(this.#assetsTable!)
+        .where(and(eq(columns.count, 0), ageCondition))
+    )
     setAssetRowUrls(this, rows)
     return rows
   }
@@ -354,26 +364,17 @@ export class DrizzleAdapter<TDb extends { transaction: DrizzleDb } = DrizzleDb>
   // `@ditojs/app`, by their status:
   toHttpError: ApiAdapter['toHttpError'] = ({ error }) => {
     if (!error) return undefined
-    // Drizzle wraps the errors of the driver, which hold their code:
-    const { code, message } = ((error as any)?.cause ?? error) as {
-      code?: string
-      message?: string
-    }
-    const [status, type] =
-      code && Object.hasOwn(databaseErrors, code) ? databaseErrors[code] : []
-    // Postgres' message, as Objection sends it, names the constraint but not
-    // the stored values of the conflict, unlike its `detail`:
-    return status
-      ? new HttpError(status, { type, message, cause: error })
-      : undefined
+    const databaseError = this.#dialect.getDatabaseError(error)
+    if (!databaseError) return undefined
+    const { status, type, message } = databaseError
+    return new HttpError(status, { type, message, cause: error })
   }
 }
 
 function createAssetsStore(
   adapter: DrizzleAdapter,
-  table: PgTable
+  { table, columns, dialect }: AnyModel
 ): AssetsStore {
-  const columns = getColumns(table) as Record<string, PgColumn>
   return {
     async findByKey(tx, key) {
       const [row] = await tx
@@ -407,15 +408,17 @@ function createAssetsStore(
         ([a], [b]) => (a < b ? -1 : 1)
       )
       for (const [key, entries] of entriesByKey) {
-        const updated: { key: string }[] = await tx
-          .update(table)
-          .set({
+        const updatedCount = await dialect.updateRows(
+          tx,
+          table,
+          {
             count: sql`${columns.count} + ${entries.length}`,
             updatedAt: now
-          })
-          .where(eq(columns.key, key))
-          .returning({ key: columns.key })
-        if (updated.length === 0) {
+          },
+          eq(columns.key, key),
+          columns.key
+        )
+        if (updatedCount === 0) {
           throw new AssetError(
             `Unable to reference released asset: '${entries[0].name}' ('${
               key
@@ -434,7 +437,10 @@ function createAssetsStore(
         await tx
           .update(table)
           .set({
-            count: sql`greatest(${columns.count} - ${entries.length}, 0)`,
+            count: dialect.greatest(
+              sql`${columns.count} - ${entries.length}`,
+              sql`0`
+            ),
             updatedAt: now
           })
           .where(eq(columns.key, key))
@@ -449,17 +455,4 @@ function createAssetsStore(
       return row ? Number(row.count) : null
     }
   }
-}
-
-// The statuses and types of Objection's database errors, by Postgres' codes:
-const databaseErrors: Record<string, [number, string]> = {
-  '23505': [409, 'UniqueViolationError'],
-  '23503': [409, 'ForeignKeyViolationError'],
-  '23502': [400, 'NotNullViolationError'],
-  '23514': [400, 'CheckViolationError'],
-  '22P02': [400, 'DataError'],
-  '22001': [400, 'DataError'],
-  '22003': [400, 'DataError'],
-  '22007': [400, 'DataError'],
-  '22008': [400, 'DataError']
 }

@@ -7,6 +7,10 @@ import {
   text,
   timestamp
 } from 'drizzle-orm/pg-core'
+import {
+  integer as sqliteInteger,
+  sqliteTable
+} from 'drizzle-orm/sqlite-core'
 import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { Application } from '@ditojs/app'
@@ -76,6 +80,17 @@ describe('defineModel primary keys', () => {
     })
     expect(() => defineModel({ schema: { notes }, table: 'notes' })).toThrow(
       `Models need one primary key column, unlike the table 'notes'.`
+    )
+  })
+})
+
+describe('defineModel databases', () => {
+  it('refuses tables of unsupported databases', () => {
+    const schema = {
+      notes: sqliteTable('notes', { id: sqliteInteger().primaryKey() })
+    }
+    expect(() => defineModel({ schema, table: 'notes' })).toThrow(
+      `Unsupported table 'notes': only tables of PostgreSQL.`
     )
   })
 })

@@ -1,5 +1,4 @@
-import { getTableName, or, sql } from 'drizzle-orm'
-import type { PgColumn } from 'drizzle-orm/pg-core'
+import { getTableName, or, sql, type Column } from 'drizzle-orm'
 import {
   clone,
   getValueAtDataPath,
@@ -68,7 +67,7 @@ export async function getAssetReferences(
     if (hasRootWildcard) {
       rows = await database.select().from(model.table)
     } else {
-      const fields: Record<string, PgColumn> = {
+      const fields: Record<string, Column> = {
         [model.idColumn]: model.getColumn(model.idColumn)
       }
       for (const columnName of columnNames) {
@@ -84,7 +83,9 @@ export async function getAssetReferences(
             const pattern = `%${
               escapeLike(JSON.stringify(key).slice(1, -1))
             }%`
-            return sql`${column}::text LIKE ${pattern} ESCAPE '!'`
+            return sql`${model.dialect.castToText(column)} LIKE ${
+              pattern
+            } ESCAPE '!'`
           })
         })
         query = query.where(or(...conditions))

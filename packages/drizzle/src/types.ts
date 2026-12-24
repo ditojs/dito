@@ -1,11 +1,12 @@
 import type {
+  Column,
   ExtractTablesFromSchema,
   InferSelectModel,
   Operators,
   RelationsBuilder,
-  SQL
+  SQL,
+  Table
 } from 'drizzle-orm'
-import type { PgColumn, PgTable } from 'drizzle-orm/pg-core'
 import type { AnyRelation, Schema } from 'drizzle-orm/relations'
 import type { Application, AssetFile, AssetFileObject } from '@ditojs/app'
 import type { AssetRecord } from '@ditojs/app/internal'
@@ -15,6 +16,7 @@ import type {
   ValidateResult
 } from '@ditojs/schema'
 import type { DrizzleAdapter } from './adapter.ts'
+import type { ColumnOf, Dialect } from './dialects/index.ts'
 
 export type Row = Record<string, any>
 
@@ -127,7 +129,8 @@ export interface ModelRelation {
   // The join table of many-to-many relations, with the properties that hold
   // the values of `from` and `to`, and `extras`, its other columns:
   through?: {
-    table: PgTable
+    // Any table, for the queries of every database to take it:
+    table: any
     from: string
     to: string
     extras: string[]
@@ -173,7 +176,7 @@ export type ModelValidate = (
 // The rule that checks the values of a column, in the keywords of
 // `@ditojs/schema`. The type, `nullable` and `required` come from the column,
 // unless the rule sets them:
-export type ColumnRule<TColumn extends PgColumn = PgColumn> = PropertySchema<
+export type ColumnRule<TColumn extends Column = Column> = PropertySchema<
   unknown extends TColumn['_']['data'] ? any : TColumn['_']['data'],
   ValidateContext
 > & {
@@ -185,7 +188,7 @@ export type ColumnRule<TColumn extends PgColumn = PgColumn> = PropertySchema<
 // that JavaScript computes from its `depends`, which are loaded for it:
 // columns, other properties and relations of the model, or paths through its
 // relations such as `edition.book.name`. Both are only read, never written.
-export type PropertyDefinition<TTable extends PgTable = PgTable> =
+export type PropertyDefinition<TTable extends Table = Table> =
   | {
       sql: (table: TTable) => SQL
       hidden?: boolean
@@ -229,15 +232,15 @@ export type TableOf<
   TSchema extends Record<string, unknown>,
   TTableName extends TableKeyOf<TSchema>
 > = TTableName extends keyof ExtractTablesFromSchema<TSchema>
-  ? Extract<ExtractTablesFromSchema<TSchema>[TTableName], PgTable>
-  : PgTable
+  ? Extract<ExtractTablesFromSchema<TSchema>[TTableName], Table>
+  : any
 
 export interface ModelDefinition<
   TSchema extends Record<string, unknown> = Record<string, unknown>,
   TTableName extends TableKeyOf<TSchema> = TableKeyOf<TSchema>,
   TRelations extends RelationsRecord = RelationsRecord,
   TProperties = Record<string, PropertyDefinition>,
-  TTable extends PgTable = TableOf<TSchema, TTableName>
+  TTable extends Table = TableOf<TSchema, TTableName>
 > {
   // The schema of the app, and the key of the table of the model in it:
   schema: TSchema
@@ -275,7 +278,7 @@ export interface ModelDefinition<
 
 // Without type arguments, any model, whatever its table and relations:
 export interface Model<
-  TTable extends PgTable = any,
+  TTable extends Table = any,
   TRelations extends RelationsRecord = any,
   TTables extends Schema = any,
   TTableName extends string = any
@@ -287,8 +290,10 @@ export interface Model<
   readonly defineRelations?: (r: RelationsBuilder<TTables>) => TRelations
   readonly ownedRelations: readonly string[]
   readonly table: TTable
+  /** @internal */
+  readonly dialect: Dialect
   readonly idColumn: string
-  readonly columns: Record<string, PgColumn>
+  readonly columns: Record<string, ColumnOf<TTable>>
   readonly timestamps: boolean
   readonly versionProperty: string | undefined
   readonly hidden: readonly string[]
@@ -306,7 +311,7 @@ export interface Model<
   adapter: DrizzleAdapter
   name: string
   relations: Record<string, ModelRelation>
-  getColumn(name: string): PgColumn
+  getColumn(name: string): ColumnOf<TTable>
 }
 
 export type AnyModel = Model

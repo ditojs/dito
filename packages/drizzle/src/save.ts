@@ -1,5 +1,13 @@
-import { and, eq, getColumns, gte, inArray, isNull, lt } from 'drizzle-orm'
-import type { PgColumn } from 'drizzle-orm/pg-core'
+import {
+  and,
+  eq,
+  getColumns,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  type Column
+} from 'drizzle-orm'
 import { tryGetContext } from 'hono/context-storage'
 import {
   equals,
@@ -94,7 +102,7 @@ async function loadStoredRelations(
     const { model: child, from, to, through } = relation
     const relationWhere = buildWhere(child, relation.where)
     if (through) {
-      const linkColumns = getColumns(through.table) as Record<string, PgColumn>
+      const linkColumns = getColumns(through.table) as Record<string, Column>
       row[name] = relationWhere
         ? await tx
             .select(linkColumns)
@@ -519,10 +527,11 @@ async function writeInsert(
   })
   await importForeignAssets(ctx, model, values)
   collectRowAssetDiff(ctx, model, undefined, values)
-  const [row] = await tx
-    .insert(model.table)
-    .values(formatDatabaseRow(model, values))
-    .returning()
+  const row = await model.dialect.insert(
+    tx,
+    model,
+    formatDatabaseRow(model, values)
+  )
   setAssetUrls(model, [row])
   await model.hooks['after:insert']?.({
     items: [row],
@@ -599,11 +608,13 @@ async function writeUpdate(
             ctx.checkedVersion
           )
         : undefined
-    const [updated] = await tx
-      .update(model.table)
-      .set(formatDatabaseRow(model, changes))
-      .where(and(eq(model.getColumn(model.idColumn), id), versionCondition))
-      .returning()
+    const updated = await model.dialect.update(
+      tx,
+      model,
+      id,
+      formatDatabaseRow(model, changes),
+      versionCondition
+    )
     if (!updated) {
       if (versionCondition) throw createVersionConflictError()
       throw createNotFoundError(model, id)
@@ -629,7 +640,7 @@ async function applyLinkChange(ctx: SaveContext, change: PlannedLinkChange) {
   const { tx } = ctx
   const { parentNode, relation, stored, deltaRemovedKeys, items } = change
   const { table, from, to, extras } = relation.through!
-  const columns = getColumns(table) as Record<string, PgColumn>
+  const columns = getColumns(table) as Record<string, Column>
   const parentKey = (parentNode.row ?? parentNode.stored!)[relation.from]
   const storedByTarget = new Map(stored.map(link => [link[to], link]))
 
@@ -705,7 +716,7 @@ async function deleteRow(ctx: SaveContext, model: Model, stored: Row) {
     const childModel = relation.model
     if (relation.through) {
       const { table, from } = relation.through
-      const columns = getColumns(table) as Record<string, PgColumn>
+      const columns = getColumns(table) as Record<string, Column>
       await tx.delete(table).where(eq(columns[from], stored[relation.from]))
     } else if (relation.owned && relation.many) {
       for (const childRow of stored[name] ?? []) {
@@ -889,7 +900,7 @@ function collectRowAssetDiff(
 
 // Postgres timestamps have microsecond precision while JS `Date` truncates to
 // milliseconds, so compare `mode: 'date'` versions over `[v, v + 1ms)`.
-function buildVersionCondition(column: PgColumn, version: Version) {
+function buildVersionCondition(column: Column, version: Version) {
   if (version === null) return isNull(column)
   if (isDate(version)) {
     return and(
