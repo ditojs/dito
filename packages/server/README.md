@@ -1,7 +1,7 @@
 # Dito.js Server
 
 Dito.js is a declarative web framework with a focus on API driven development,
-built on web standards, Objection.js and Vue.js.
+built on web standards and Vue.js.
 
 Released in 2018 under the MIT license, with support by https://lineto.com/
 

@@ -1,5 +1,9 @@
 # Recipes
 
+> The models of the recipes are those of `@ditojs/objection`. For apps on
+> Drizzle, see
+> [Defining Models](../../packages/drizzle/README.md#defining-models).
+
 Short solutions to problems that most Dito.js applications run into. Each
 recipe states a problem, shows code that solves it and says in a sentence or
 two why it works. All of them use the same example: a bookshop with books,

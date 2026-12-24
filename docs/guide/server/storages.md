@@ -1,5 +1,9 @@
 # Storages and assets
 
+> The models on this page are those of `@ditojs/objection`. For apps on Drizzle,
+> see
+> [Uploads and Assets](../../../packages/drizzle/README.md#uploads-and-assets).
+
 Dito.js stores uploaded files, e.g. book covers or sample pages, in
 storages, and keeps track of them in the models that use them:
 

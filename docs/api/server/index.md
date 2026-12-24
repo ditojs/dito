@@ -1,5 +1,8 @@
 # @ditojs/app and @ditojs/objection
 
+> For `@ditojs/drizzle`, which takes the place of `@ditojs/objection` in apps on
+> Drizzle, see its [README](../../../packages/drizzle/README.md).
+
 ```js
 import { Application } from '@ditojs/app'
 import { Model } from '@ditojs/objection'

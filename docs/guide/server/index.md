@@ -4,32 +4,33 @@ Dito.js Server builds a REST API out of declarations. You describe your data as
 model classes, and controllers turn them into routes. The models check the data
 that comes in and save it to the database.
 
-The server consists of five packages:
+The server consists of these packages:
 
 | Package             | What it is for                                                                                                                                           |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `@ditojs/app`       | The application with its configuration, storages, services and the `dito` command.                                                                       |
 | `@ditojs/server`    | Controllers and actions, the API that routes them, and the HTTP server.                                                                                  |
 | `@ditojs/objection` | The models with their queries and validation, their controllers, uploads to the storages, and the adapter that runs the actions of an API on the models. |
+| `@ditojs/drizzle`   | The same as `@ditojs/objection`, on Drizzle ORM.                                                                                                         |
 | `@ditojs/auth`      | Users who log in, and their sessions.                                                                                                                    |
-| `@ditojs/schema`    | The keywords of the schemas of model properties, and their conversion to Zod schemas, which `@ditojs/objection` uses.                                    |
+| `@ditojs/schema`    | The keywords of the schemas of model properties, and their conversion to Zod schemas, which both of them use.                                            |
 
-[`@ditojs/drizzle`](../../../packages/drizzle/README.md) takes the place of
-`@ditojs/objection` in apps on [Drizzle ORM](https://orm.drizzle.team). It's
-the future of Dito.js and in active development. This guide describes
-`@ditojs/objection`.
+Models run on Drizzle ORM or on Objection.js, see
+[Drizzle or Objection.js](#drizzle-or-objectionjs) for which one to choose.
 
-The five packages build on these libraries:
+The packages build on these libraries:
 
 - [Hono](https://hono.dev/) handles HTTP. `createHono()` returns a Hono app,
   so any Hono middleware works with it.
-- [Objection.js](https://vincit.github.io/objection.js/) is the ORM, and
-  [Knex.js](https://knexjs.org/) builds its SQL queries. Dito.js models are
-  Objection.js models, with declarative definitions on top.
+- [Objection.js](https://vincit.github.io/objection.js/) is the ORM of
+  `@ditojs/objection`, and [Knex.js](https://knexjs.org/) builds its SQL
+  queries. Its models are Objection.js models, with declarative definitions on
+  top.
+- [Drizzle ORM](https://orm.drizzle.team) is the ORM of `@ditojs/drizzle`.
 - [Zod](https://zod.dev/) validates the data, with schemas that Dito.js
   generates from the model definitions.
 
-A small bookshop server looks like this:
+A small bookshop server on `@ditojs/objection` looks like this:
 
 ```js
 import { Application } from '@ditojs/app'
@@ -77,6 +78,24 @@ This serves `GET` and `POST /api/books` and `GET`, `PATCH` and
 `DELETE /api/books/:id`, and validates every book before it reaches the
 database.
 
+## Drizzle or Objection.js
+
+The models of an app run on one of two ORMs, each with a package of its own:
+
+|               | [`@ditojs/drizzle`](../../../packages/drizzle/README.md)           | `@ditojs/objection`                                   |
+| ------------- | ------------------------------------------------------------------ | ----------------------------------------------------- |
+| Choose it for | New apps on PostgreSQL                                             | Existing apps, and other databases                    |
+| Databases     | PostgreSQL                                                         | PostgreSQL, MySQL, SQLite and others, through Knex.js |
+| Models        | `defineModel()` on the tables of a Drizzle schema                  | Classes with static definitions                       |
+| Migrations    | `drizzle-kit`                                                      | Knex migrations, with `dito db:migrate`               |
+| State         | The future of Dito.js, on the release candidate of Drizzle ORM 1.0 | Stable, and keeps working                             |
+| Documentation | Its [README](../../../packages/drizzle/README.md)                  | This guide                                            |
+
+The application, controllers, users, storages, services and the admin work with
+both. **The models, queries and migrations of this guide are those of
+`@ditojs/objection`.** The README of `@ditojs/drizzle` lists
+[the differences](../../../packages/drizzle/README.md#differences-from-ditojsobjection).
+
 ## Guide
 
 - [Configuration](configuration.md): the configuration object.
@@ -110,9 +129,11 @@ Dito.js Server needs Node.js 24 or newer. It is published as an ES module
 only, so your project needs `"type": "module"` in its `package.json`, or `.mjs`
 files.
 
-Install the four packages with their peer dependencies, Hono with its server
-for Node.js, Zod, Knex.js and Objection.js, and the database driver that Knex
-uses for your database:
+For an app on Drizzle, see
+[its installation](../../../packages/drizzle/README.md#installation). For
+Objection.js, install the packages with their peer dependencies, Hono with its
+server for Node.js, Zod, Knex.js and Objection.js, and the database driver that
+Knex uses for your database:
 
 ```sh
 pnpm add @ditojs/app @ditojs/server @ditojs/objection @ditojs/auth \

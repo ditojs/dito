@@ -1,5 +1,8 @@
 # Validation
 
+> The models on this page are those of `@ditojs/objection`. For apps on Drizzle,
+> see [Defining Models](../../../packages/drizzle/README.md#defining-models).
+
 Models validate their data with [Zod](https://zod.dev/) schemas that Dito.js
 generates from their [properties](models.md#properties). Controllers validate
 the query parameters and request bodies of their actions with Zod schemas of

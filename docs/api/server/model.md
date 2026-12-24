@@ -1,5 +1,8 @@
 # `class` Model
 
+> This page describes `@ditojs/objection`. For apps on Drizzle, see
+> [Defining Models](../../../packages/drizzle/README.md#defining-models).
+
 ```js
 import { Model } from '@ditojs/objection'
 ```

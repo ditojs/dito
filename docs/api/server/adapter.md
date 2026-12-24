@@ -1,5 +1,8 @@
 # Adapter
 
+> This page describes `@ditojs/objection`. For apps on Drizzle, see
+> [Setup](../../../packages/drizzle/README.md#setup).
+
 ```js
 import { createObjectionAdapter } from '@ditojs/objection'
 ```
@@ -7,7 +10,7 @@ import { createObjectionAdapter } from '@ditojs/objection'
 The adapter runs the [models](model.md) of an [`Application`](application.md):
 it creates the Knex instance, keeps the registry of the models and the asset
 records, and cleans up expired records. It is also the
-[`adapter`](controllers.md#adapter) of [`createApi()`](controllers.md#createapi)
+[`ApiAdapter`](controllers.md#apiadapter) of [`createApi()`](controllers.md#createapi)
 and the [`UsersAdapter`](auth.md#usersadapter) of `createUsers()`, see
 [`createObjectionAdapter()`](controllers.md#createobjectionadapter).
 

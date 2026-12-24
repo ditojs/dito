@@ -1,5 +1,8 @@
 # Queries
 
+> This page describes `@ditojs/objection`. For apps on Drizzle, see
+> [Reading, Saving, and Validating Records](../../../packages/drizzle/README.md#reading-saving-and-validating-records).
+
 Models are read and written through queries. `Model.query()` starts one with
 Dito.js' query builder, which extends
 [Objection.js' query builder](https://vincit.github.io/objection.js/api/query-builder/),

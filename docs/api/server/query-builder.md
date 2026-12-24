@@ -1,5 +1,8 @@
 # `class` QueryBuilder
 
+> This page describes `@ditojs/objection`. For apps on Drizzle, see
+> [Reading, Saving, and Validating Records](../../../packages/drizzle/README.md#reading-saving-and-validating-records).
+
 ```js
 import { QueryBuilder } from '@ditojs/objection'
 ```
