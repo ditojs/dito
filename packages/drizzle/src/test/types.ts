@@ -177,6 +177,21 @@ defineModel({
 
 defineModel({
   schema,
+  table: 'printRuns',
+  properties: { formats: { tuple: [{ minLength: 1 }, { type: 'text' }] } }
+})
+
+defineModel({
+  schema,
+  table: 'printRuns',
+  properties: {
+    // @ts-expect-error: the items of tuples take the keywords of their type.
+    formats: { tuple: [{ minimum: 1 }] }
+  }
+})
+
+defineModel({
+  schema,
   table: 'books',
   properties: {
     // @ts-expect-error: columns take rules, no `sql` or `get`.

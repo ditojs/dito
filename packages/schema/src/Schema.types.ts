@@ -197,7 +197,10 @@ type ValueSchema<$Value, $Context, $All> = ($Value extends number
             }
           }
         : $Value extends readonly unknown[]
-          ? ArrayKeywords & { items?: SchemaValue<$Value[number], $Context> }
+          ? ArrayKeywords & {
+              items?: SchemaValue<$Value[number], $Context>
+              tuple?: readonly SchemaValue<$Value[number], $Context>[]
+            }
           : ObjectKeywords<$Context> & {
               properties?: {
                 [K in keyof $Value]-?: SchemaValue<$Value[K], $Context>

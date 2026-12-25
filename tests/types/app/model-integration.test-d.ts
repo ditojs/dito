@@ -166,6 +166,16 @@ describe('ModelProperties<T> — typed property keys', () => {
     }
   })
 
+  it('accepts tuple for list fields', () => {
+    class _Good extends Model {
+      declare range: number[]
+
+      static override properties: ModelProperties<_Good> = {
+        range: { tuple: [{ type: 'integer' }, { minimum: 0 }] }
+      }
+    }
+  })
+
   it('accepts variants, maps and unions for their fields', () => {
     class _Good extends Model {
       declare axes: Record<string, number>
