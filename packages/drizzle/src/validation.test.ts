@@ -561,6 +561,7 @@ describe('Rules that the types of columns imply', () => {
   let adapter: DrizzleAdapter
   let PrintRun: ReturnType<typeof definePrintRun>
   let LooseRun: ReturnType<typeof definePrintRun>
+  let PairRun: ReturnType<typeof definePrintRun>
 
   // Rules describe what the columns can't say, such as lists within lists:
   const definePrintRun = (properties = {}) =>
@@ -597,8 +598,11 @@ describe('Rules that the types of columns imply', () => {
     PrintRun = definePrintRun()
     // Postgres takes UUIDs of any version:
     LooseRun = definePrintRun({ batchUid: { format: 'guid' } })
+    PairRun = definePrintRun({
+      formats: { tuple: [{ type: 'string' }, { type: 'string' }] }
+    })
     adapter = createDrizzleAdapter({
-      models: { LooseRun, PrintRun },
+      models: { LooseRun, PairRun, PrintRun },
       database: relations => drizzle({ client, relations }),
       formats: { guid: z.guid() }
     })
@@ -650,6 +654,18 @@ describe('Rules that the types of columns imply', () => {
       expect(noList.formats[0].message).toBe('must be a list')
     }
   )
+
+  it('takes exactly the items of tuples in array columns', async () => {
+    const formats = ['hardcover', 'paperback']
+    const stored = await getStored(await insert({ formats }, PairRun))
+    expect(stored.formats).toStrictEqual(formats)
+
+    const short = await getErrors({ formats: ['hardcover'] }, PairRun)
+    expect(short.formats[0].message).toBe('must contain at least 2 items')
+
+    const long = await getErrors({ formats: [...formats, 'ebook'] }, PairRun)
+    expect(long.formats[0].message).toBe('must contain at most 2 items')
+  })
 
   it('requires the lists of array columns, or takes null for them', async () => {
     const errors = await getErrors({ finishes: null })

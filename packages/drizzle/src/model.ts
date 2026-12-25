@@ -277,9 +277,12 @@ function getColumnSchema(
   }
   return {
     // Array columns hold lists of these values, or lists of such lists, which
-    // Drizzle doesn't tell apart:
+    // Drizzle doesn't tell apart. Next to a `tuple`, `items` would allow any
+    // number of further items:
     ...(
-      dialect.isArrayColumn(column) ? { type: 'array', items: value } : value
+      dialect.isArrayColumn(column)
+        ? { type: 'array', ...(!rule.tuple && { items: value }) }
+        : value
     ),
     ...(!column.notNull && { nullable: true }),
     ...(column.notNull && !column.hasDefault && { required: true }),
