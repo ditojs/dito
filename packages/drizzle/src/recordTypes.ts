@@ -110,17 +110,18 @@ type LoadedRelations<TRelations, TShape> = TShape extends { with: infer TWith }
     }
   : {}
 
-type LoadedRelation<TRelation, TFind> = TRelation extends {
-  targetTableName: infer TTableName
-}
-  ? TTableName extends keyof ModelsByTable
-    ? RelatedRecords<
-        TRelation,
-        ResolvedShape<ModelsByTable[TTableName], TFind>,
-        ModelsByTable[TTableName]
-      >
-    : RelatedRecords<TRelation, TFind, AnyModel>
-  : unknown
+type LoadedRelation<TRelation, TFind> =
+  IsAny<TRelation> extends true
+    ? any
+    : TRelation extends { targetTableName: infer TTableName }
+      ? TTableName extends keyof ModelsByTable
+        ? RelatedRecords<
+            TRelation,
+            ResolvedShape<ModelsByTable[TTableName], TFind>,
+            ModelsByTable[TTableName]
+          >
+        : RelatedRecords<TRelation, TFind, AnyModel>
+      : unknown
 
 type RelatedRecords<TRelation, TShape, TModel> =
   TRelation extends Many<any>
