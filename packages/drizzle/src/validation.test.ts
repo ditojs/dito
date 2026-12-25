@@ -399,7 +399,7 @@ describe('Rules with validate, formats and models', () => {
     // Async, with an error at a property of the data:
     async validate({ data }) {
       await Promise.resolve()
-      if (takenNames.has(data.name)) {
+      if (data.name && takenNames.has(data.name)) {
         return [{ message: 'is taken', path: ['name'] }]
       }
     }

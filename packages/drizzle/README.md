@@ -315,8 +315,8 @@ declare module '@ditojs/drizzle' {
 - `database` types the databases that the options, hooks and queries of models
   receive. Register the type of the driver, not `typeof db`: that one is made
   from the models, which TypeScript can't resolve.
-- `RecordOf<typeof Book, 'summary'>` and `Database` name these types for the
-  functions of the app:
+- `RecordOf<typeof Book, 'summary'>`, `RecordData<typeof Book>`, which is what
+  saves take, and `Database` name these types for the functions of the app:
 
   ```ts
   function getLabel(book: RecordOf<typeof Book, 'summary'>, database: Database) {
@@ -332,6 +332,22 @@ declare module '@ditojs/drizzle' {
   those that don't add relations or properties as `typeof defineModel`.
 - Functions that take any model and `find` declare them as `model: Model` and
   `find: Shape | string`, without type parameters.
+
+Saves, hooks and controllers are typed by their model too:
+
+- `insertRecord()` and `patchRecord()` refuse unknown names and wrong values of
+  columns and relations. What is required is checked when saving, since hooks
+  and defaults can fill it in. Unknown names in the rows of to-many relations
+  aren't refused, as they can be columns of a join table.
+- The `items` and `stored` of hooks have the columns of the table. Before a save,
+  each of them can be missing, and dates can be strings, also in `validate()`.
+- Handlers written directly in the `actions` of a model controller have the types
+  of its `model` and `find`. In `defineAction()`, actions written as objects,
+  `authorize` and `middleware`, and for the records of relation controllers,
+  they are untyped.
+- Definitions whose `find` or options are only known as `Find` or `ListOptions`
+  are declared as `ModelControllerDefinition`, which leaves them untyped.
+- Ids are typed if their column is called `id`.
 
 ## Model Controllers
 

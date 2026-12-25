@@ -137,6 +137,7 @@ describeMySQL('MySQL dialect', () => {
   })
 
   it('does not change records by such ids', async () => {
+    const withUnknown: Row = { name: 'Changed', parent: null }
     for (const id of ['2abc', '2 or more', '']) {
       const status = { status: 404 }
       await expect(fetchRecord(Book, id)).rejects.toMatchObject(status)
@@ -144,7 +145,7 @@ describeMySQL('MySQL dialect', () => {
         patchRecord(Book, id, { name: 'Changed' })
       ).rejects.toMatchObject(status)
       await expect(
-        patchRecord(Book, id, { name: 'Changed', parent: null })
+        patchRecord(Book, id, withUnknown)
       ).rejects.toMatchObject(status)
       await expect(deleteRecord(Book, id)).rejects.toMatchObject(status)
     }

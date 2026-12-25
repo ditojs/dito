@@ -1424,7 +1424,7 @@ describe('PR #990 review fixes', () => {
           }
         }
       })
-      expect(validated.doc.file.key).toBe('k1')
+      expect(validated).toMatchObject({ doc: { file: { key: 'k1' } } })
 
       // `parseId` rejects scientific notation, hex, whitespace, and overflow,
       // which SQLite only has beyond the safe integers:

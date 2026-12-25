@@ -1,6 +1,7 @@
 import type { DrizzleAdapter } from './adapter.ts'
 import { findById, findMany } from './loader.ts'
 import { createNotFoundError } from './model.ts'
+import type { IdOf, RecordData } from './recordData.ts'
 import type {
   CheckedFind,
   RecordOf,
@@ -104,11 +105,11 @@ function runInTransaction<T>(
   return db === adapter.db ? adapter.db.transaction(fn) : fn(db)
 }
 
-export async function insertRecord(
-  model: AnyModel,
-  data: Row,
+export async function insertRecord<TModel extends AnyModel>(
+  model: TModel,
+  data: RecordData<NoInfer<TModel>>,
   { database }: { database?: Database } = {}
-): Promise<any> {
+): Promise<IdOf<TModel>> {
   const adapter = getAdapter(model)
   const db = getDatabase(model, database)
   return runInTransaction(adapter, db, tx =>
@@ -119,12 +120,12 @@ export async function insertRecord(
   )
 }
 
-export async function patchRecord(
-  model: AnyModel,
-  id: unknown,
-  data: Row,
+export async function patchRecord<TModel extends AnyModel, TId>(
+  model: TModel,
+  id: TId,
+  data: RecordData<NoInfer<TModel>>,
   { database }: { database?: Database } = {}
-): Promise<any> {
+): Promise<TId> {
   const adapter = getAdapter(model)
   const db = getDatabase(model, database)
   return runInTransaction(adapter, db, tx =>
@@ -147,8 +148,8 @@ export async function deleteRecord(
   )
 }
 
-export async function validateRecord(
-  model: AnyModel,
+export async function validateRecord<TModel extends AnyModel>(
+  model: TModel,
   data: Row,
   {
     patch = false,
@@ -157,7 +158,7 @@ export async function validateRecord(
     patch?: boolean
     database?: Database
   } = {}
-): Promise<Row> {
+): Promise<RecordData<TModel>> {
   const adapter = getAdapter(model)
   const db = getDatabase(model, database)
   return validateGraphData(adapter, db, model, data, {
@@ -165,5 +166,5 @@ export async function validateRecord(
     graph: true,
     validateGraph: true,
     trustedAssets: 'all'
-  })
+  }) as Promise<RecordData<TModel>>
 }

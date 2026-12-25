@@ -185,7 +185,10 @@ const schema = {
   projectTagsTable
 }
 
-const playlistUpdateHooks: { id: number; featuredTrackId: number }[] = []
+const playlistUpdateHooks: {
+  id: number
+  featuredTrackId?: number | null
+}[] = []
 
 const Playlist = defineModel({
   schema,
