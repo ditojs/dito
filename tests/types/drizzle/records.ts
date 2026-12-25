@@ -1,5 +1,12 @@
 import { expectTypeOf } from 'vitest'
-import { fetchRecord, type Database } from '@ditojs/drizzle'
+import {
+  defineModelController,
+  fetchRecord,
+  insertRecord,
+  patchRecord,
+  type Database,
+  type RecordData
+} from '@ditojs/drizzle'
 import { getBookId, getTime, renameBook } from './functions.ts'
 import { Article, Book, Edition } from './models.ts'
 import { books } from './schema.ts'
@@ -72,6 +79,53 @@ getBookId(book)
 getTime(await fetchRecord(Book, 1))
 // @ts-expect-error The record lacks the relation.
 renameBook(await fetchRecord(Book, 1, 'tiny'))
+
+// Saves take the data of related records, checked by their own models:
+await insertRecord(Book, {
+  name: 'Dune',
+  editions: [{ isSold: true }, { id: 1 }],
+  genres: [{ id: 1, isMain: true }]
+})
+await patchRecord(Edition, 1, { book: { id: 1, name: 'Dune' } })
+await patchRecord(Edition, 1, { book: null })
+await patchRecord(Book, 1, await fetchRecord(Book, 1, 'back'))
+// @ts-expect-error Unknown column of a related record.
+await patchRecord(Edition, 1, { book: { nope: 1 } })
+// @ts-expect-error Not a list.
+await patchRecord(Edition, 1, { book: [{ id: 1 }] })
+await patchRecord(Book, 1, {
+  // @ts-expect-error Wrong value in a list.
+  editions: [{ isSold: 'yes' }]
+})
+// Helpers keep the types of saves, also of the relations they add:
+await patchRecord(Article, 1, { previous: { id: 1 }, title: 'New' })
+// @ts-expect-error Computed.
+await patchRecord(Article, 1, { slug: 'new' })
+expectTypeOf<RecordData<typeof Book>['name']>().toEqualTypeOf<
+  string | undefined
+>()
+
+// The controllers of relations have the related model:
+defineModelController({
+  model: Book,
+  path: 'books',
+  find: 'back',
+  actions: {
+    'get :id': async ({ fetchRecord }) => {
+      expectTypeOf(await fetchRecord()).toEqualTypeOf<BookRecord>()
+    }
+  },
+  relations: {
+    editions: {
+      actions: {
+        'get :id': ({ id, model }) => {
+          expectTypeOf(id).toEqualTypeOf<number>()
+          expectTypeOf(model).toEqualTypeOf<typeof Edition>()
+        }
+      }
+    }
+  }
+})
 
 // The registered database, and its transactions:
 expectTypeOf<Database>().not.toBeAny()

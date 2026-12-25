@@ -1,15 +1,28 @@
 import { describe, expectTypeOf, it } from 'vitest'
 import { sql } from 'drizzle-orm'
-import { boolean, integer, pgTable, serial, text } from 'drizzle-orm/pg-core'
+import {
+  boolean,
+  integer,
+  pgTable,
+  serial,
+  text,
+  timestamp
+} from 'drizzle-orm/pg-core'
 import {
   defineModel,
   fetchRecord,
   fetchRecords,
+  insertRecord,
+  patchRecord,
+  validateRecord,
   type Database,
   type Model,
+  type ModelHooks,
   type ModelShapes,
+  type RecordData,
   type RecordOf,
-  type Shape
+  type Shape,
+  type Where
 } from './index.ts'
 import type { Row } from './types.ts'
 
@@ -35,7 +48,17 @@ const bookGenres = pgTable('book_genres', {
   genreId: integer().notNull(),
   isMain: boolean().notNull()
 })
-const schema = { books, authors, genres, bookGenres }
+const sales = pgTable('sales', {
+  id: serial().primaryKey(),
+  kind: text({ enum: ['shop', 'fair'] }).notNull(),
+  amount: integer(),
+  soldAt: timestamp({ mode: 'date' }).notNull()
+})
+const countries = pgTable('countries', {
+  code: text().primaryKey(),
+  id: integer()
+})
+const schema = { books, authors, genres, bookGenres, sales, countries }
 
 const wideShape: Shape = { properties: { id: true } }
 const exactShape = { properties: { id: true } } satisfies Shape
@@ -372,6 +395,32 @@ describe('Drizzle records', () => {
     await fetchRecord(Book, 1, { properties: { id: false } })
   })
 
+  it('refuses unknown names in conditions and orders', async () => {
+    // @ts-expect-error Unknown property.
+    await fetchRecords(Book, { where: { id: 1, nope: 1 } })
+    // @ts-expect-error Unknown property.
+    await fetchRecords(Book, { orderBy: { id: 'asc', nope: 'asc' } })
+    defineModel({
+      schema,
+      table: 'books',
+      // @ts-expect-error Unknown property.
+      shapes: { broken: { where: { nope: 1 } } }
+    })
+    const where: Where = { nope: 1 }
+    await fetchRecords(Book, {
+      where: { AND: [where, { NOT: { id: 1 } }], nameLength: { gt: 1 } },
+      orderBy: { nameLength: 'desc last' }
+    })
+    await fetchRecords(Book, { where, properties: { id: true } })
+    await fetchRecords(Book, {
+      where: {
+        ...(condition && { name: 'x' }),
+        id: { in: [1, 2] },
+        RAW: (table, { eq }) => eq(table.id, 1)
+      }
+    })
+  })
+
   it('refuses unknown options', async () => {
     // @ts-expect-error Unknown option.
     await fetchRecord(Book, 1, { propertes: { id: true }, where: { id: 1 } })
@@ -394,5 +443,164 @@ describe('Drizzle records', () => {
     expectTypeOf<RecordOf<Model, 'any'>>().toEqualTypeOf<Row>()
     // @ts-expect-error Unknown shape.
     expectTypeOf<RecordOf<typeof Book, 'nope'>>()
+  })
+})
+
+describe('Saves of Drizzle records', () => {
+  const Sale = defineModel({ schema, table: 'sales' })
+  const Country = defineModel({ schema, table: 'countries' })
+
+  it('return the id', async () => {
+    const id = await insertRecord(Sale, { kind: 'shop' })
+    expectTypeOf(id).toEqualTypeOf<number>()
+    expectTypeOf(await patchRecord(Sale, id, {})).toEqualTypeOf<number>()
+    // Drizzle's types don't tell other primary keys:
+    expectTypeOf(await insertRecord(Country, { code: 'CH' })).toBeAny()
+    // Changes return the id as given:
+    expectTypeOf(await patchRecord(Sale, '1', {})).toEqualTypeOf<string>()
+  })
+
+  it('take columns and relations', async () => {
+    await insertRecord(Sale, { id: 1, soldAt: new Date(), amount: null })
+    await patchRecord(Sale, 1, { soldAt: '2026-01-01T00:00:00Z' })
+    await patchRecord(Book, 1, { name: undefined, password: 'open sesame' })
+    await insertRecord(Book, {
+      '#id': 'book',
+      'author': { '#ref': 'author' },
+      'requiredAuthor': null,
+      'genres': [{ id: 1, isMain: true }]
+    })
+  })
+
+  it('take what was loaded or validated', async () => {
+    const { id, ...data } = await fetchRecord(Book, 1)
+    await insertRecord(Book, data)
+    await patchRecord(Book, id, await fetchRecord(Book, id, 'withGenres'))
+    const validated = await validateRecord(Book, data as unknown as Row)
+    expectTypeOf(validated).toEqualTypeOf<RecordData<typeof Book>>()
+    expectTypeOf(validated.name).toEqualTypeOf<string | undefined>()
+    await insertRecord(Book, validated)
+  })
+
+  it('refuse unknown names', async () => {
+    // @ts-expect-error Unknown column.
+    await insertRecord(Sale, { kind: 'shop', nope: 1 })
+    // @ts-expect-error Unknown column.
+    await patchRecord(Sale, 1, { nope: 1 })
+    // @ts-expect-error Computed.
+    await patchRecord(Book, 1, { label: 'x' })
+  })
+
+  it('refuse wrong values', async () => {
+    // @ts-expect-error Unknown value.
+    await patchRecord(Sale, 1, { kind: 'online' })
+    // @ts-expect-error Not a number.
+    await patchRecord(Sale, 1, { amount: '1' })
+    // @ts-expect-error Not a date.
+    await patchRecord(Sale, 1, { soldAt: 1 })
+    // @ts-expect-error Required.
+    await patchRecord(Sale, 1, { soldAt: null })
+    // @ts-expect-error Not a list.
+    await patchRecord(Book, 1, { genres: { id: 1 } })
+  })
+
+  it('stay untyped without a typed model', async () => {
+    expectTypeOf(await insertRecord(anyModel, { name: 1 })).toBeAny()
+    const unknownModel: any = anyModel
+    await insertRecord(unknownModel, { name: 1 })
+    const data: Row = {}
+    await patchRecord(Book, 1, data)
+    expectTypeOf(await validateRecord(anyModel, data)).toEqualTypeOf<Row>()
+  })
+})
+
+describe('Hooks of Drizzle models', () => {
+  const Country = defineModel({ schema, table: 'countries' })
+  type SaleRow = typeof sales.$inferSelect
+
+  it('have the types of the table', () => {
+    const Sale = defineModel({
+      schema,
+      table: 'sales',
+      shapes: { tiny: { properties: { id: true } } },
+      validate({ data }) {
+        expectTypeOf(data.amount).toEqualTypeOf<number | null | undefined>()
+        expectTypeOf(data.soldAt).toEqualTypeOf<Date | string | undefined>()
+      },
+      hooks: {
+        'before:insert'({ items: [item], stored, inputs }) {
+          expectTypeOf(item.id).toEqualTypeOf<number | undefined>()
+          expectTypeOf(item.kind).toEqualTypeOf<'shop' | 'fair' | undefined>()
+          // Dates can still be strings, as in JSON:
+          expectTypeOf(item.soldAt).toEqualTypeOf<Date | string | undefined>()
+          expectTypeOf(stored).toEqualTypeOf<SaleRow[] | undefined>()
+          expectTypeOf(inputs).toEqualTypeOf<Row[] | undefined>()
+          item.soldAt = new Date()
+          item.soldAt = '2026-01-01T00:00:00Z'
+          // @ts-expect-error Not a date.
+          item.soldAt = 1
+          // @ts-expect-error Unknown column.
+          item.nope = 1
+        },
+        async 'before:update'({ items: [item], tx }) {
+          expectTypeOf(item.id).toEqualTypeOf<number>()
+          expectTypeOf(item.amount).toEqualTypeOf<number | null | undefined>()
+          // Hooks can load and save records of their own model:
+          const options = { database: tx }
+          const sale = await fetchRecord(Sale, item.id, 'tiny', options)
+          expectTypeOf(sale).toEqualTypeOf<{ id: number }>()
+          await patchRecord(Sale, sale.id, { amount: 1 }, options)
+        },
+        'after:insert'({ items: [item] }) {
+          expectTypeOf(item).toEqualTypeOf<SaleRow>()
+        },
+        'after:update'({ items: [item], stored }) {
+          expectTypeOf(item).toEqualTypeOf<SaleRow>()
+          expectTypeOf(stored).toEqualTypeOf<SaleRow[] | undefined>()
+        },
+        'before:delete'({ items: [item] }) {
+          expectTypeOf(item).toEqualTypeOf<SaleRow>()
+        },
+        'after:delete'({ items: [item] }) {
+          expectTypeOf(item).toEqualTypeOf<SaleRow>()
+        }
+      }
+    })
+    expectTypeOf(Sale.shapes.tiny.properties.id).toEqualTypeOf<true>()
+  })
+
+  it('can return what they save', () => {
+    defineModel({
+      schema,
+      table: 'books',
+      hooks: { 'after:insert': () => insertRecord(Country, { code: 'CH' }) }
+    })
+  })
+
+  it('only tell the id of updates if it can be the key', () => {
+    defineModel({
+      schema,
+      table: 'countries',
+      hooks: {
+        'before:update'({ items: [item] }) {
+          expectTypeOf(item.id).toEqualTypeOf<number | null | undefined>()
+        }
+      }
+    })
+  })
+
+  it('can be shared by models', () => {
+    const hooks: ModelHooks = {
+      'before:insert'({ items: [item] }) {
+        expectTypeOf(item).toEqualTypeOf<Partial<Row>>()
+      }
+    }
+    const trim = ({ items }: { items: Record<string, any>[] }) => {
+      for (const item of items) item.name = item.name?.trim()
+    }
+    defineModel({ schema, table: 'sales', hooks })
+    defineModel({ schema, table: 'books', hooks: { 'before:insert': trim } })
+    const model = defineModel({ schema, table: 'books' })
+    expectTypeOf(model).toExtend<Model>()
   })
 })

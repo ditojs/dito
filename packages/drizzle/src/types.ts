@@ -17,6 +17,8 @@ import type {
 } from '@ditojs/schema'
 import type { DrizzleAdapter } from './adapter.ts'
 import type { ColumnOf, Dialect } from './dialects/index.ts'
+import type { ColumnValue } from './recordData.ts'
+import type { IsAny } from './recordTypes.ts'
 import type { Database } from './register.ts'
 
 export type Row = Record<string, any>
@@ -140,22 +142,44 @@ export interface ModelRelation {
   where?: Where
 }
 
-export interface HookContext {
-  items: Row[]
+// Before a save, `items` hold the values to write, of which any can be missing,
+// afterwards whole rows. `stored` are the rows from before the save, and
+// `inputs` the data as given, with that of relations.
+export interface HookContext<TItem = Row, TStored = Row> {
+  items: TItem[]
   inputs?: Row[]
-  stored?: Row[]
+  stored?: TStored[]
   tx: Database
   app: Application
 }
 
-export interface ModelHooks {
-  'before:insert'?: (ctx: HookContext) => void | Promise<void>
-  'after:insert'?: (ctx: HookContext) => void | Promise<void>
-  'before:update'?: (ctx: HookContext) => void | Promise<void>
-  'after:update'?: (ctx: HookContext) => void | Promise<void>
-  'before:delete'?: (ctx: HookContext) => void | Promise<void>
-  'after:delete'?: (ctx: HookContext) => void | Promise<void>
+type Hook<TItem, TStored> = (
+  ctx: HookContext<TItem, TStored>
+) => void | Promise<unknown>
+
+export interface ModelHooks<TTable extends Table = any> {
+  'before:insert'?: Hook<ChangedRow<TTable>, TableRow<TTable>>
+  'after:insert'?: Hook<TableRow<TTable>, TableRow<TTable>>
+  'before:update'?: Hook<
+    ChangedRow<TTable> & ChangedId<TTable>,
+    TableRow<TTable>
+  >
+  'after:update'?: Hook<TableRow<TTable>, TableRow<TTable>>
+  'before:delete'?: Hook<TableRow<TTable>, TableRow<TTable>>
+  'after:delete'?: Hook<TableRow<TTable>, TableRow<TTable>>
 }
+
+// The values to write, as given: only the database turns dates into `Date`.
+type ChangedRow<TTable extends Table> = {
+  [K in keyof TableRow<TTable>]?: ColumnValue<TableRow<TTable>[K]>
+}
+
+// Updates always tell the id of the record:
+type ChangedId<TTable extends Table> =
+  TableRow<TTable> extends { id: infer TId extends {} } ? { id: TId } : unknown
+
+type TableRow<TTable extends Table> =
+  IsAny<TTable> extends true ? Row : InferSelectModel<TTable>
 
 // What the `validate()` functions of properties and models receive next to
 // their `data`:
@@ -170,8 +194,8 @@ export interface ValidateContext {
 
 // Checks the whole data of a record, after its properties and, in graphs, its
 // relations passed their own checks:
-export type ModelValidate = (
-  params: { data: Row } & ValidateContext
+export type ModelValidate<TTable extends Table = any> = (
+  params: { data: ChangedRow<TTable> & Row } & ValidateContext
 ) => ValidateResult | Promise<ValidateResult>
 
 // The rule that checks the values of a column, in the keywords of
@@ -212,8 +236,8 @@ export interface GetProperty {
 }
 
 // Turns the names in the shapes of a model that it doesn't know into errors.
-// Shapes that also select columns of a join table are written where a relation
-// loads them, not here.
+// Shapes that also select columns of a join table, or sort by them, are written
+// where a relation loads them, not here.
 export type CheckedShape<
   TShape,
   TProperties extends string,
@@ -226,6 +250,12 @@ export type CheckedShape<
         : undefined
       with?: TShape extends { with?: infer T }
         ? CheckedNames<T, TRelations>
+        : undefined
+      where?: TShape extends { where?: infer T }
+        ? CheckedNames<T, TProperties | 'AND' | 'OR' | 'NOT' | 'RAW'>
+        : undefined
+      orderBy?: TShape extends { orderBy?: infer T }
+        ? CheckedNames<T, TProperties>
         : undefined
     } & CheckedOptions<TShape>
 
@@ -313,8 +343,8 @@ export interface ModelDefinition<
             NoInfer<keyof TRelations & string>
           >
   }
-  validate?: ModelValidate
-  hooks?: ModelHooks
+  validate?: ModelValidate<TTable>
+  hooks?: ModelHooks<TTable>
 }
 
 // Without type arguments, any model, whatever its table and relations. The

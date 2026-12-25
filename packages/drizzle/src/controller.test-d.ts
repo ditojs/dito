@@ -19,12 +19,16 @@ import {
   fetchRecords,
   serializeResult,
   type DrizzleAdapter,
+  type Find,
+  type ListOptions,
   type Model,
+  type ModelControllerDefinition,
   type ModelVariables,
   type RelationVariables
 } from './index.ts'
 import { drizzle } from 'drizzle-orm/pglite'
 import {
+  bigserial,
   pgTable,
   serial,
   text,
@@ -39,6 +43,7 @@ import {
 } from 'drizzle-orm/sqlite-core'
 import { defineModel } from './model.ts'
 import type { Book } from './test/demo-schema.ts'
+import type { Row } from './types.ts'
 
 const testUsersTable = pgTable('test_users', {
   id: serial('id').primaryKey(),
@@ -100,7 +105,7 @@ describe('Drizzle controller variables', () => {
       actions: {
         'get': defineListAction(),
         'get :id': ({ id, fetchRecord }) => {
-          expectTypeOf(id).toBeAny()
+          expectTypeOf(id).toEqualTypeOf<number>()
           return fetchRecord()
         },
         'post': defineAction({
@@ -254,5 +259,191 @@ describe('Drizzle models in queries', () => {
       .mock()
       .select({ id: model.getColumn('id') })
       .from(model.table)
+  })
+})
+
+describe('Handlers of Drizzle model controllers', () => {
+  const schema = {
+    books: pgTable('books', {
+      id: serial().primaryKey(),
+      name: text().notNull(),
+      authorId: serial()
+    }),
+    authors: pgTable('authors', { id: serial().primaryKey() }),
+    logs: pgTable('logs', { id: bigserial({ mode: 'bigint' }).primaryKey() })
+  }
+  const Novel = defineModel({
+    schema,
+    table: 'books',
+    relations: r => ({
+      author: r.one.authors({ from: r.books.authorId, to: r.authors.id })
+    }),
+    shapes: {
+      tiny: { properties: { id: true } },
+      queried: { query: async () => [] }
+    }
+  })
+  const base = { model: Novel, path: 'novels' }
+  type Novel = { id: number; name: string; authorId: number }
+  type Tiny = { id: number }
+
+  it('have the types of the model and `find`', () => {
+    defineModelController({
+      ...base,
+      find: 'tiny',
+      authorize: async ({ fetchRecord }) => !!(await fetchRecord()).anything,
+      actions: {
+        'get': defineListAction({ find: 'tiny', maxRows: 10 }),
+        'get all': async ({ fetchRecords }) => {
+          expectTypeOf(await fetchRecords()).toEqualTypeOf<Tiny[]>()
+          expectTypeOf(
+            await fetchRecords({ find: {}, maxRows: 10 })
+          ).toEqualTypeOf<Novel[]>()
+          expectTypeOf(await fetchRecords({})).toEqualTypeOf<Novel[]>()
+          expectTypeOf(await fetchRecords({ maxRows: 10 })).toEqualTypeOf<
+            Tiny[]
+          >()
+        },
+        'get :id': async ({ id, model, fetchRecord }) => {
+          expectTypeOf(id).toEqualTypeOf<number>()
+          expectTypeOf(model).toEqualTypeOf<typeof Novel>()
+          expectTypeOf(await fetchRecord()).toEqualTypeOf<Tiny>()
+          expectTypeOf(await fetchRecord({})).toEqualTypeOf<Novel>()
+          expectTypeOf(
+            await fetchRecord({ find: 'tiny' })
+          ).toEqualTypeOf<Tiny>()
+          expectTypeOf(await fetchRecord(() => 'tiny')).toBeAny()
+          // @ts-expect-error Unknown shape.
+          await fetchRecord('nope')
+          // @ts-expect-error Unknown property.
+          await fetchRecord({ properties: { id: true, nope: true } })
+          // @ts-expect-error Unknown shape.
+          await fetchRecord({ find: 'nope' })
+        },
+        // Calls within the definition don't know the model:
+        'post :id/publish': defineAction({
+          handler: async ({ id, model, fetchRecord }) => {
+            expectTypeOf(id).toBeAny()
+            expectTypeOf(model).toEqualTypeOf<Model>()
+            expectTypeOf(await fetchRecord()).toBeAny()
+          }
+        })
+      }
+    })
+  })
+
+  it('have the types of all ways to write `find`', () => {
+    defineModelController({
+      ...base,
+      actions: {
+        'get :id': async ({ fetchRecord }) => {
+          expectTypeOf(await fetchRecord()).toEqualTypeOf<Novel>()
+        }
+      }
+    })
+    defineModelController({
+      ...base,
+      find: { properties: { name: true } },
+      actions: {
+        'get :id': async ({ fetchRecord }) => {
+          expectTypeOf(await fetchRecord()).toEqualTypeOf<{ name: string }>()
+        }
+      }
+    })
+    defineModelController({
+      ...base,
+      find: ({ params, user }) => ({
+        properties: { id: true },
+        where: { id: Number(params.id ?? user?.id) }
+      }),
+      actions: {
+        'get :id': async ({ fetchRecord }) => {
+          expectTypeOf(await fetchRecord()).toEqualTypeOf<Tiny>()
+        }
+      }
+    })
+    // Actions keep the `query` of the controller, which can load anything:
+    defineModelController({
+      ...base,
+      find: { query: async () => [] },
+      actions: {
+        'get :id': async ({ fetchRecord }) => {
+          expectTypeOf(await fetchRecord()).toBeAny()
+          expectTypeOf(await fetchRecord('tiny')).toBeAny()
+        }
+      }
+    })
+    defineModelController({
+      ...base,
+      find: ({ user }) => (user ? 'queried' : 'tiny'),
+      actions: {
+        'get :id': async ({ fetchRecord }) => {
+          expectTypeOf(await fetchRecord()).toBeAny()
+          expectTypeOf(await fetchRecord('tiny')).toBeAny()
+        }
+      }
+    })
+  })
+
+  it('get large ids as strings', () => {
+    defineModelController({
+      model: defineModel({ schema, table: 'logs' }),
+      path: 'logs',
+      actions: {
+        'get :id': ({ id }) => {
+          expectTypeOf(id).toEqualTypeOf<string>()
+        }
+      }
+    })
+  })
+
+  it('are untyped where the definition is', () => {
+    const definition: ModelControllerDefinition = {
+      ...base,
+      actions: {
+        'get :id': async ({ id, fetchRecord }) => {
+          expectTypeOf(id).toBeAny()
+          expectTypeOf(await fetchRecord()).toBeAny()
+        }
+      }
+    }
+    defineModelController(definition)
+    defineModelController({ ...definition, maxRows: 10 })
+  })
+
+  it('pass on options whose type is wide', () => {
+    const load = (
+      { fetchRecord, fetchRecords }: ModelVariables,
+      options: ListOptions,
+      find: Find
+    ) => [fetchRecords(options), fetchRecord(find), fetchRecord({ find })]
+    expectTypeOf(load).returns.toEqualTypeOf<Promise<any>[]>()
+  })
+
+  it('of relations have the parent, but untyped records', () => {
+    defineModelController({
+      ...base,
+      relations: {
+        author: {
+          actions: {
+            'get :id': async ({ parentId, fetchRecord }) => {
+              expectTypeOf(parentId).toBeAny()
+              expectTypeOf(await fetchRecord()).toBeAny()
+            }
+          }
+        }
+      }
+    })
+  })
+
+  it('refuse unknown names', () => {
+    // @ts-expect-error Unknown shape.
+    defineModelController({ ...base, find: 'nope' })
+    // @ts-expect-error Unknown property.
+    defineModelController({ ...base, find: { properties: { nope: true } } })
+    // @ts-expect-error Unknown relation.
+    defineModelController({ ...base, relations: { nope: {} } })
+    // @ts-expect-error Unknown option.
+    defineModelController({ ...base, grph: true })
   })
 })

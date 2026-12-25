@@ -2,6 +2,7 @@ import { and, eq, getColumns, type Column } from 'drizzle-orm'
 import {
   HttpError,
   createValidationError,
+  type Actions,
   type ControllerDefinition,
   type Handler,
   type RequestContext
@@ -29,12 +30,23 @@ import {
 } from './loader.ts'
 import { createNotFoundError } from './model.ts'
 import { convertRow } from './dialects/index.ts'
+import type { IdOf } from './recordData.ts'
+import type {
+  CheckedFind,
+  HasQuery,
+  IsAny,
+  RecordOf,
+  ShapeNameOf,
+  ShapeOf
+} from './recordTypes.ts'
+import type { ModelsByTable } from './register.ts'
 import { deleteRecord, insertRecord, patchRecord } from './save.ts'
 import { getRecordModel, isRecord } from './serialize.ts'
 import { buildWhere } from './shapes.ts'
 import type {
   AnyModel,
   Find,
+  Model,
   ModelRelation,
   Row,
   Shape,
@@ -59,19 +71,67 @@ type ModelUploadSettings = Pick<
 
 export type ListOptions = ServerListOptions<Find>
 
+type RecordOptions = Find | { find?: Find }
+
 // The variables that model controllers add to the context of their actions,
 // such as `({ model, fetchRecords }) => ...`.
-export interface ModelVariables {
-  model: AnyModel
+// They are typed by the model and the `find` of the controller in the handlers
+// written directly in its `actions`.
+export interface ModelVariables<
+  TModel extends AnyModel = AnyModel,
+  TFind = any
+> {
+  model: TModel
   // Runs `find` of the controller, narrowed by `options` if given, with the
   // filters, order and range of the request, and `maxRows`.
-  fetchRecords: (options?: ListOptions) => Promise<any>
-  // In record actions (`:id`): the validated id of the record. Its type depends
-  // on the model's id column, so it is `any`.
-  id: any
+  fetchRecords: IsUnclearFind<TModel, TFind> extends true
+    ? (options?: ListOptions) => Promise<any>
+    : FetchRecords<TModel, TFind>
+  // In record actions (`:id`): the validated id of the record.
+  id: IdOf<TModel> extends bigint ? string : IdOf<TModel>
   // In record actions (`:id`): loads the record with the controller's `find`,
   // narrowed by `options` if given, or responds with 404.
-  fetchRecord: (extra?: Find | { find?: Find }) => Promise<any>
+  fetchRecord: IsUnclearFind<TModel, TFind> extends true
+    ? (options?: RecordOptions) => Promise<any>
+    : FetchRecord<TModel, TFind>
+}
+
+type FindOf<TModel extends AnyModel> = ShapeOf<TModel> | ShapeNameOf<TModel>
+
+// Finds within one with a `query` keep it, so their records are unclear too:
+type IsUnclearFind<TModel extends AnyModel, TFind> =
+  IsAny<TFind> extends true ? true : HasQuery<TModel, TFind>
+
+type FindFunction = Extract<Find, (...args: any) => any>
+
+type FoundRecord<TModel extends AnyModel, TFind> =
+  TFind extends FindOf<TModel> ? RecordOf<TModel, TFind> : any
+
+interface FetchRecord<TModel extends AnyModel, TOuter> {
+  (): Promise<FoundRecord<TModel, TOuter>>
+  <const TFind extends FindOf<TModel>>(
+    find: TFind & CheckedFind<TModel, TFind>
+  ): Promise<RecordOf<TModel, TFind>>
+  <const TFind extends FindOf<TModel>>(options: {
+    find: TFind & CheckedFind<TModel, TFind>
+  }): Promise<RecordOf<TModel, TFind>>
+  (options?: FindFunction | { find?: FindFunction }): Promise<any>
+}
+
+interface FetchRecords<TModel extends AnyModel, TOuter> {
+  (options?: {
+    maxRows: number | undefined
+  }): Promise<FoundRecord<TModel, TOuter>[]>
+  <const TFind extends FindOf<TModel>>(
+    find: TFind & CheckedFind<TModel, TFind>
+  ): Promise<RecordOf<TModel, TFind>[]>
+  <const TFind extends FindOf<TModel>>(options: {
+    find: TFind & CheckedFind<TModel, TFind>
+    maxRows?: number
+  }): Promise<RecordOf<TModel, TFind>[]>
+  (
+    options?: FindFunction | { find?: FindFunction; maxRows?: number }
+  ): Promise<any>
 }
 
 // The variables of a relation controller, with the validated id of its parent
@@ -97,13 +157,57 @@ export interface RelationDefinition<Variables = ModelVariables>
     'model' | 'path' | 'relations' | 'uploads'
   > {}
 
+// NOTE: Only handlers get the exact variables. Calls such as `defineAction()`
+// within the definition are resolved before TypeScript knows its `model`.
+type TypedActions<Variables, TypedVariables> = {
+  [K in keyof Actions]?:
+    | Exclude<Actions<Variables>[K], (...args: any) => any>
+    | Handler<Record<string, string>, any, TypedVariables>
+}
+
+type RelationDefinitions<TModel extends AnyModel> =
+  TModel extends Model<any, infer TRelations>
+    ? {
+        [K in keyof TRelations]?: Omit<RelationDefinition, 'actions'> & {
+          actions?: TypedActions<
+            RelationVariables,
+            RelationVariables<ModelVariables<RelatedModel<TRelations[K]>>>
+          >
+        }
+      }
+    : never
+
+type RelatedModel<TRelation> = TRelation extends {
+  targetTableName: infer TTableName extends keyof ModelsByTable
+}
+  ? Extract<ModelsByTable[TTableName], AnyModel>
+  : AnyModel
+
 type RecordId = string | number
 type ParentVariables = RelationVariables<{ parentKey: unknown }>
 
-export function defineModelController(
-  definition: ModelControllerDefinition
+export function defineModelController<
+  TModel extends AnyModel,
+  const TFind extends FindOf<TModel> = {}
+>(
+  definition: Omit<
+    ModelControllerDefinition,
+    'model' | 'find' | 'actions' | 'relations'
+  > & {
+    model: TModel
+    find?:
+      | (TFind & CheckedFind<TModel, TFind>)
+      | ((context: RequestContext) => TFind)
+    actions?: TypedActions<
+      ModelVariables,
+      ModelVariables<NoInfer<TModel>, NoInfer<TFind>>
+    >
+    relations?: RelationDefinitions<TModel>
+  }
 ): ControllerDefinition {
-  return new DrizzleModelController(definition).define()
+  return new DrizzleModelController(
+    definition as ModelControllerDefinition
+  ).define()
 }
 
 // Declare an action that lists the records of its controller, with its own

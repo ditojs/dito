@@ -21,6 +21,10 @@ export type RecordOf<
   ? LoadedRecord<TModel, ResolvedShape<TModel, TFind>>
   : never
 
+// Whether a `find` can load its records with a `query`, which can be anything:
+export type HasQuery<TModel extends AnyModel, TFind> =
+  true extends HasKey<ResolvedShape<TModel, TFind>, 'query'> ? true : false
+
 // The shapes and names of shapes that a model knows:
 export type ShapeOf<TModel extends AnyModel> = Omit<
   Shape,
@@ -182,8 +186,13 @@ type HasUnclearNames<TShape, TKey extends string> = TKey extends keyof TShape
     : true
   : false
 
-type HasKey<T, TKey extends string> = TKey extends keyof T ? true : false
+// Distributes over the members of a union:
+type HasKey<T, TKey extends string> = T extends unknown
+  ? TKey extends keyof T
+    ? true
+    : false
+  : never
 
-type IsAny<T> = 0 extends 1 & T ? true : false
+export type IsAny<T> = 0 extends 1 & T ? true : false
 
 type Simplify<T> = { [K in keyof T]: T[K] } & {}
