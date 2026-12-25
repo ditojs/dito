@@ -1,4 +1,4 @@
-import type { Field } from './field.ts'
+import type { SchemaByType } from './field.ts'
 import type { FormSchema } from './form.ts'
 import type { View } from './view.ts'
 
@@ -27,8 +27,11 @@ export function defineForm<$Item = any>(
  * Returns the field as it is, with its options checked and completed in
  * editors, e.g. to share it between forms.
  */
-export function defineField<$Item = any>(
-  field: Field<NoInfer<$Item>>
-): Field<$Item> {
+export function defineField<
+  $Item = any,
+  $Type extends keyof SchemaByType = keyof SchemaByType
+>(
+  field: { type: $Type } & SchemaByType<NoInfer<$Item>>[$Type]
+): SchemaByType<$Item>[$Type] {
   return field
 }

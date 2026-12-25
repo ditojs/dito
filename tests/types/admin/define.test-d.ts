@@ -1,6 +1,12 @@
 import { describe, expectTypeOf, it } from 'vitest'
 import { defineField, defineForm, defineView } from '@ditojs/admin'
-import type { Field, FormSchema, View } from '@ditojs/admin'
+import type {
+  ColorSchema,
+  Field,
+  FormSchema,
+  SchemaByType,
+  View
+} from '@ditojs/admin'
 import type { Entry, Parent } from './fixtures.ts'
 
 describe('defineView()', () => {
@@ -85,11 +91,21 @@ describe('defineForm()', () => {
 describe('defineField()', () => {
   it('defines fields that forms share and extend', () => {
     const color = defineField({ type: 'color', label: 'Color' })
-    expectTypeOf(color).toEqualTypeOf<Field>()
+    expectTypeOf(color).toEqualTypeOf<ColorSchema>()
+    expectTypeOf(color).toExtend<Field>()
     defineForm({
       type: 'form',
       fields: { color, background: { ...color, label: 'Background' } }
     })
+  })
+
+  it('defines fields that can be spread together', () => {
+    const title = defineField({ type: 'text', label: 'Title' })
+    const subtitle = defineField({ type: 'text', label: 'Subtitle' })
+    const pages = defineField({ type: 'number', label: 'Pages' })
+    const color = defineField({ type: 'color', label: 'Color' })
+    const field = { ...title, ...subtitle, ...pages, ...color }
+    expectTypeOf(field.type).toEqualTypeOf<'color'>()
   })
 
   it('types the item of callbacks', () => {
@@ -100,6 +116,12 @@ describe('defineField()', () => {
         return item.title !== ''
       }
     })
+  })
+
+  it('returns the schema of the type given next to `$Item`', () => {
+    const title = defineField<Entry, 'text'>({ type: 'text' })
+    expectTypeOf(title).toEqualTypeOf<SchemaByType<Entry>['text']>()
+    defineForm<Entry>({ type: 'form', fields: { title } })
   })
 
   it('rejects unknown options', () => {
