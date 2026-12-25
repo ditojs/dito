@@ -331,6 +331,17 @@ describe('Drizzle records', () => {
     expectTypeOf(await fetchRecord(partialModel, 1)).toEqualTypeOf<Row>()
   })
 
+  it('are untyped for models of the type `any`', async () => {
+    const model: any = anyModel
+    expectTypeOf(await fetchRecord(model, 1, 'any')).toEqualTypeOf<Row>()
+    expectTypeOf(
+      await fetchRecords(model, { properties: { any: true } })
+    ).toEqualTypeOf<Row[]>()
+    expectTypeOf(
+      await fetchRecord(model, 1, { with: { any: { with: { any: true } } } })
+    ).toEqualTypeOf<Row>()
+  })
+
   it('has untyped related records without a registration', async () => {
     expectTypeOf(await fetchRecord(Book, 1, 'withGenres')).toEqualTypeOf<{
       id: number

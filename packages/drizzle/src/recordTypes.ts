@@ -36,7 +36,7 @@ export type ShapeOf<TModel extends AnyModel> = Omit<
 
 export type ShapeNameOf<TModel extends AnyModel> =
   TModel extends Model<any, any, any, any, any, infer TShapes>
-    ? IsAny<TShapes> extends true
+    ? true extends IsAny<TModel> | IsAny<TShapes>
       ? string
       : keyof TShapes & string
     : never
@@ -63,7 +63,11 @@ type LoadedRecord<TModel, TShape> =
     any,
     infer TProperties
   >
-    ? true extends IsAny<TTable> | IsAny<TProperties> | IsUnclear<TShape>
+    ? true extends
+        | IsAny<TModel>
+        | IsAny<TTable>
+        | IsAny<TProperties>
+        | IsUnclear<TShape>
       ? Row
       : Simplify<
           LoadedProperties<TTable, TProperties, TShape> &
