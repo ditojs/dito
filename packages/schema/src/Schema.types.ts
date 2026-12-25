@@ -161,7 +161,7 @@ type TypeName<$Value> = $Value extends number
           ? 'buffer'
           : $Value extends readonly unknown[]
             ? 'array'
-            : 'object'
+            : 'object' | 'asset'
 
 // Untyped values take all keywords, and the types that `convertSchema()`
 // receives, e.g. model names:

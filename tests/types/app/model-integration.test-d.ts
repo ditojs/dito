@@ -4,7 +4,12 @@ import {
   describe,
   it
 } from 'vitest'
-import type { Application, ApplicationConfig, Storage } from '@ditojs/app'
+import type {
+  Application,
+  ApplicationConfig,
+  AssetFileObject,
+  Storage
+} from '@ditojs/app'
 import type {
   ModelProperties,
   ModelProperty,
@@ -374,6 +379,29 @@ describe('Model properties — shared', () => {
       images: { type: 'array', items: { type: 'asset' } },
       author: { type: 'Author' }
     })
+  })
+
+  it('accepts assets for the fields of files', () => {
+    class _Good extends Model {
+      declare cover: AssetFileObject | null
+      declare images: AssetFileObject[]
+
+      static override properties: ModelProperties<_Good> = {
+        cover: { type: 'asset', nullable: true },
+        images: { items: { type: 'asset' } }
+      }
+    }
+  })
+
+  it('rejects assets for other fields', () => {
+    class _Bad extends Model {
+      declare title: string
+
+      static override properties: ModelProperties<_Bad> = {
+        // @ts-expect-error - strings are not files
+        title: { type: 'asset' }
+      }
+    }
   })
 })
 
