@@ -1,6 +1,6 @@
 {
   "name": "@ditojs/utils",
-  "version": "9.3.0",
+  "version": "9.4.0",
   "type": "module",
   "description": "Dito.js Utility Functions – Dito.js is a declarative and modern web framework, based on Hono, Drizzle ORM or Objection.js, and Vue.js",
   "repository": "https://github.com/ditojs/dito/tree/main/packages/utils",

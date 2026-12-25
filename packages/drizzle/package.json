@@ -1,6 +1,6 @@
 {
   "name": "@ditojs/drizzle",
-  "version": "9.3.0",
+  "version": "9.4.0",
   "type": "module",
   "description": "Dito.js Drizzle – Drizzle ORM models, controllers and users for the Dito.js Server",
   "repository": "https://github.com/ditojs/dito/tree/main/packages/drizzle",

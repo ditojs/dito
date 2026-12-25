@@ -1,6 +1,6 @@
 {
   "name": "@ditojs/app",
-  "version": "9.3.0",
+  "version": "9.4.0",
   "type": "module",
   "description": "Dito.js App – The application of Dito.js, with its config, logger, storages and services",
   "repository": "https://github.com/ditojs/dito/tree/main/packages/app",
