@@ -446,6 +446,30 @@ describe('Drizzle records', () => {
   })
 })
 
+describe('Untyped relations of Drizzle models', () => {
+  const Untyped = defineModel({
+    schema,
+    table: 'books',
+    relations: (r: any) => ({
+      author: r.one.authors({ from: r.books.authorId, to: r.authors.id })
+    }),
+    shapes: { full: { properties: { id: true }, with: { author: true } } }
+  })
+
+  it('load untyped records', async () => {
+    const book = await fetchRecord(Untyped, 1, 'full')
+    expectTypeOf(book.id).toEqualTypeOf<number>()
+    expectTypeOf(book.author).toBeAny()
+  })
+
+  it('take untyped data', async () => {
+    await patchRecord(Untyped, 1, { author: { anything: 1 } })
+    await patchRecord(Untyped, 1, { author: [{ anything: 1 }] })
+    // @ts-expect-error Unknown name.
+    await patchRecord(Untyped, 1, { nope: 1 })
+  })
+})
+
 describe('Saves of Drizzle records', () => {
   const Sale = defineModel({ schema, table: 'sales' })
   const Country = defineModel({ schema, table: 'countries' })
