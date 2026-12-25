@@ -3,6 +3,25 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 9.4.1 (2026-12-25)
+
+### Behaviour changes
+
+- **drizzle:** `tuple` rules of Postgres array columns refuse lists with more
+  items than the tuple has. Add `items` to the rule to allow further ones.
+
+### Fixes
+
+- **admin:** `defineField()` returns the schema of the field's type instead of
+  any field. Spreading several shared fields into one no longer slows down
+  type checking or fails with TS2590.
+- **schema:** The types accept `type: 'asset'` for columns and properties that
+  are typed as files, such as `AssetFileObject`.
+- **schema:** The types accept `tuple` for lists of any length, such as
+  `number[]`.
+- **drizzle:** Records of models of the type `any` are untyped again, instead
+  of refusing the names of shapes and typing lists of related records as one.
+
 ## 9.4.0 (2026-12-25)
 
 ### New

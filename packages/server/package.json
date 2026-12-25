@@ -1,6 +1,6 @@
 {
   "name": "@ditojs/server",
-  "version": "9.4.0",
+  "version": "9.4.1",
   "type": "module",
   "description": "Dito.js Server – The core of the Dito.js server, based on Hono",
   "repository": "https://github.com/ditojs/dito/tree/main/packages/server",

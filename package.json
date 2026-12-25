@@ -1,6 +1,6 @@
 {
   "name": "dito",
-  "version": "9.4.0",
+  "version": "9.4.1",
   "private": true,
   "type": "module",
   "description": "Dito.js is a declarative and modern web framework with a focus on API driven development, based on Hono, Drizzle ORM or Objection.js, and Vue.js",
