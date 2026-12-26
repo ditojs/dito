@@ -41,7 +41,7 @@
   },
   "peerDependencies": {
     "@hono/node-server": "^2.1.5",
-    "hono": "^5.0.3",
+    "hono": "^5.0.5",
     "zod": "^4.6.7"
   },
   "peerDependenciesMeta": {
@@ -50,9 +50,9 @@
     }
   },
   "devDependencies": {
-    "@hono/node-server": "^2.1.13",
+    "@hono/node-server": "^2.2.0",
     "@types/node": "^26.6.12",
-    "hono": "^5.0.3",
+    "hono": "^5.0.5",
     "typescript": "^6.0.3",
     "zod": "^4.6.7"
   },
