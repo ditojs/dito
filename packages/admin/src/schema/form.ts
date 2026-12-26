@@ -32,13 +32,13 @@ export type DisplaySchema<$Item = any, $Value = any> = {
    */
   component?: Resolvable<VueComponent>
   /**
-   * A function of the value and the item returning the displayed name, as
-   * text, or as HTML created with the `html` template of `@ditojs/utils`.
+   * A function of the value and the item returning what is displayed: text, a
+   * number, or HTML created with the `html` template of `@ditojs/utils`.
    */
   render?: SchemaValueCallback<
     $Item,
     { value: $Value },
-    string | Html | null | undefined
+    TextOrHtml | number | null | undefined
   >
   /**
    * The provided string is applied to the class property of the html

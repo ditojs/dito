@@ -113,7 +113,7 @@ See [Events](./events.md).
 | `Field<$Item>`                      | The union of all field schemas.                                                                                 |
 | `Fields<$Item>`                     | A record of field schemas, keyed by the names of their values.                                                  |
 | `SourceField<$Item>`                | The union of the schemas that hold items: lists, objects and trees.                                             |
-| `SchemaByType<$Item>`               | Maps each type name to its schema type.                                                                         |
+| `SchemaByType<$Item>`               | Maps each type name to its schema type. Apps add their own types, see [`defineType()`](#definetype).            |
 | `ButtonSchema<$Item>`               | `type: 'button' \| 'submit'`.                                                                                   |
 | `Buttons<$Item>`                    | A record of button schemas, whose `type` is optional.                                                           |
 | `CheckboxSchema<$Item>`             | `type: 'checkbox'`.                                                                                             |
@@ -251,6 +251,23 @@ defineType({
 // In a schema:
 rating: { type: 'rating', maximum: 10, label: 'Rating' }
 ```
+
+In TypeScript, add the schema of the type to `SchemaByType`, so that fields
+accept it. This also works for types that functions in
+[`api.defaults`](./admin.md#defaults) turn into other types:
+
+```ts
+import type { FieldSchemaBase } from '@ditojs/admin'
+
+declare module '@ditojs/admin' {
+  interface SchemaByType<$Item> {
+    rating: FieldSchemaBase<$Item> & { type: 'rating'; maximum?: number }
+  }
+}
+```
+
+The key has to be the same as `type`, and the type parameter has to be called
+`$Item`. The schemas of built-in types can't be declared again.
 
 ### Members
 

@@ -1,6 +1,6 @@
 import { expectTypeOf, assertType, describe, it } from 'vitest'
-import type { SelectSchema, MultiselectSchema } from '@ditojs/admin'
-import type { Entry } from './fixtures.ts'
+import type { Fields, SelectSchema, MultiselectSchema } from '@ditojs/admin'
+import type { Address, Entry, ParentWithAddress } from './fixtures.ts'
 
 describe('SelectSchema', () => {
   it('accepts simple string array options', () => {
@@ -129,6 +129,61 @@ describe('MultiselectSchema', () => {
         value: 'id'
       }
     })
+  })
+
+  it('accepts search in fields that hold a related item', () => {
+    assertType<Fields<ParentWithAddress>>({
+      address: {
+        type: 'multiselect',
+        search({ item, searchTerm }) {
+          expectTypeOf(item.address).toEqualTypeOf<Address>()
+          expectTypeOf(searchTerm).toBeString()
+          return [item.address]
+        }
+      }
+    })
+    assertType<Fields<{ address: Address | null }>>({
+      address: {
+        type: 'multiselect',
+        search: {
+          filter({ searchTerm }) {
+            expectTypeOf(searchTerm).toBeString()
+            return [{ street: searchTerm, city: '' }]
+          },
+          debounce: 100
+        }
+      }
+    })
+    assertType<Fields<ParentWithAddress>>({
+      address: {
+        type: 'multiselect',
+        // @ts-expect-error It finds addresses.
+        search: () => [{ title: '' }]
+      }
+    })
+    assertType<Fields<ParentWithAddress>>({
+      address: {
+        type: 'select',
+        // @ts-expect-error Only multiselects search.
+        search: () => []
+      }
+    })
+    assertType<Fields<ParentWithAddress>>({
+      address: {
+        type: 'select',
+        // @ts-expect-error Only multiselects hold several values.
+        multiple: true
+      }
+    })
+  })
+
+  it('accepts shared schemas and labelled results of related items', () => {
+    const address: MultiselectSchema<ParentWithAddress, Address> = {
+      type: 'multiselect',
+      placeholder: true,
+      search: ({ item }) => [{ label: item.title, value: item.address }]
+    }
+    assertType<Fields<ParentWithAddress>>({ address })
   })
 
   it('accepts label/value as accessor callbacks with typed option', () => {

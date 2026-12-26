@@ -1,0 +1,85 @@
+import { describe, expectTypeOf, it } from 'vitest'
+import { defineField, defineForm } from '@ditojs/admin'
+import type {
+  Field,
+  FieldSchemaBase,
+  SchemaByType,
+  SchemaValue
+} from '@ditojs/admin'
+import type { Entry, ParentWithAddress, ParentWithMarkers } from './fixtures.ts'
+
+interface RatingSchema<$Item = any> extends FieldSchemaBase<$Item> {
+  type: 'rating'
+  maximum?: SchemaValue<$Item, {}, number>
+}
+
+declare module '@ditojs/admin' {
+  interface SchemaByType<$Item> {
+    rating: RatingSchema<$Item>
+  }
+}
+
+describe('Custom types', () => {
+  it('adds the types of the app to the fields', () => {
+    expectTypeOf<RatingSchema>().toExtend<Field>()
+    expectTypeOf<SchemaByType<Entry>['rating']>().toEqualTypeOf<
+      RatingSchema<Entry>
+    >()
+    expectTypeOf(defineField({ type: 'rating' })).toEqualTypeOf<RatingSchema>()
+  })
+
+  it('types the item of callbacks', () => {
+    defineForm<Entry>({
+      type: 'form',
+      fields: {
+        title: {
+          type: 'rating',
+          maximum({ item }) {
+            expectTypeOf(item).toEqualTypeOf<Entry>()
+            return item.title.length
+          }
+        }
+      }
+    })
+  })
+
+  it('types the item in fields that hold a related item', () => {
+    defineForm<ParentWithAddress>({
+      type: 'form',
+      fields: {
+        address: {
+          type: 'rating',
+          maximum({ item }) {
+            expectTypeOf(item.address.city).toBeString()
+            return item.title.length
+          }
+        }
+      }
+    })
+  })
+
+  it('accepts the types in fields without data and in nested forms', () => {
+    defineForm<ParentWithMarkers>({
+      type: 'form',
+      fields: {
+        spacer: { type: 'rating' },
+        entries: {
+          type: 'list',
+          form: { type: 'form', fields: { title: { type: 'rating' } } }
+        }
+      }
+    })
+  })
+
+  it('rejects unknown options and types', () => {
+    defineForm<Entry>({
+      type: 'form',
+      fields: {
+        // @ts-expect-error It's `maximum`.
+        title: { type: 'rating', maximun: 5 },
+        // @ts-expect-error It isn't declared.
+        id: { type: 'stars' }
+      }
+    })
+  })
+})
