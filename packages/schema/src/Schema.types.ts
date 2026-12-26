@@ -126,7 +126,7 @@ type ListKeywords<$Item> =
   | (ArrayKeywords & { items?: $Item; tuple?: never })
   | {
       items?: $Item
-      tuple: readonly [$Item, ...$Item[]]
+      tuple: readonly $Item[]
       minItems?: never
       maxItems?: never
     }
