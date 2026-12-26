@@ -606,7 +606,8 @@ describe('Rules that the types of columns imply', () => {
     })
     StrictRun = definePrintRun({
       finishes: { items: { minLength: 1 } },
-      inkCodes: { items: () => ({ minLength: 2 }) }
+      inkCodes: { items: () => ({ minLength: 2 }) },
+      plates: { items: { nullable: true, items: { minLength: 2 } } }
     })
     adapter = createDrizzleAdapter({
       models: { LooseRun, PairRun, PrintRun, StrictRun },
@@ -719,6 +720,29 @@ describe('Rules that the types of columns imply', () => {
         await insert({ formats, sheets: [[1, 2]] }, PairRun)
       )
       expect(stored.sheets).toStrictEqual([[1, 2]])
+    }
+  )
+
+  it.runIf(isPostgresTest)(
+    'checks the lists within lists that columns declare',
+    async () => {
+      const plates = [['C1', 'M1'], ['K1', 'K2']]
+      for (const model of [PrintRun, StrictRun]) {
+        const stored = await getStored(await insert({ ...run, plates }, model))
+        expect(stored.plates).toStrictEqual(plates)
+
+        const errors = await getErrors({ ...run, plates: [['PMS1']] }, model)
+        expect(errors['plates/0/0'][0].message).toBe(
+          'must be at most 3 characters long'
+        )
+      }
+      expect(await getErrors({ ...run, plates: ['C1'] }, StrictRun)).toEqual({
+        'plates/0': [expect.objectContaining({ message: 'must be a list' })]
+      })
+      const errors = await getErrors({ ...run, plates: [['C']] }, StrictRun)
+      expect(errors['plates/0/0'][0].message).toBe(
+        'must be at least 2 characters long'
+      )
     }
   )
 

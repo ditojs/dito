@@ -31,7 +31,8 @@ export interface Dialect {
   // Whether the column holds dates without a time, as `Date` objects:
   isDateColumn(column: Column): boolean
 
-  isArrayColumn(column: Column): boolean
+  // How deep the lists of array columns are, or 0 for other columns:
+  getArrayDepth(column: Column): number
 
   // What to use instead of the column to store the milliseconds of `Date`
   // objects unchanged, if it doesn't:

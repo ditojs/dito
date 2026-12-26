@@ -19,8 +19,8 @@ export const sqliteDialect: Dialect = {
     return false
   },
 
-  isArrayColumn() {
-    return false
+  getArrayDepth() {
+    return 0
   },
 
   getTimestampAdvice(column) {

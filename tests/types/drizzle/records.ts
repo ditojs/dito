@@ -150,6 +150,20 @@ defineModelController({
   }
 })
 
+// Only relations to many have controllers, also in models without any:
+defineModelController({
+  model: Edition,
+  path: 'editions',
+  // @ts-expect-error A relation to one.
+  relations: { book: {} }
+})
+defineModelController({
+  model: Edition,
+  path: 'editions',
+  // @ts-expect-error Unknown relation.
+  relations: { nope: {} }
+})
+
 // The registered database, and its transactions:
 expectTypeOf<Database>().not.toBeAny()
 

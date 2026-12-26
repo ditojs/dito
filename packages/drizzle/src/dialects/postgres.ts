@@ -12,8 +12,8 @@ export const postgresDialect: Dialect = {
     return column.columnType === 'PgDate'
   },
 
-  isArrayColumn(column: PgColumn) {
-    return column.dimensions > 0
+  getArrayDepth(column: PgColumn) {
+    return column.dimensions
   },
 
   // Not checked, since apps may rely on what their columns store:

@@ -732,11 +732,12 @@ export const books = defineModelController({
 These lists take the same [query parameters](#query-parameters) as `get`,
 and the `maxRows` of the controller unless they set their own. Handlers that
 do more with a list load it with `fetchRecords()`, which takes the same
-argument:
+argument. For requests with `range`, it returns `{ total, results }`:
 
 ```js
 'get titles': async ({ fetchRecords }) => {
-  const books = await fetchRecords({ maxRows: Infinity })
+  const list = await fetchRecords({ maxRows: Infinity })
+  const books = Array.isArray(list) ? list : list.results
   return books.map(({ title }) => title)
 }
 ```
