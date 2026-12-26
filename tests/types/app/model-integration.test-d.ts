@@ -185,15 +185,25 @@ describe('ModelProperties<T> — typed property keys', () => {
     class _Bad extends Model {
       declare range: number[]
       declare scores: number[]
-      declare sizes: number[]
 
       static override properties: ModelProperties<_Bad> = {
         // @ts-expect-error - the tuple already sets how many items there are
         range: { tuple: [{ type: 'integer' }], minItems: 1 },
         // @ts-expect-error - the tuple already sets how many items there are
-        scores: { tuple: [{ type: 'integer' }], maxItems: 1 },
-        // @ts-expect-error - tuples have items
-        sizes: { tuple: [] }
+        scores: { tuple: [{ type: 'integer' }], maxItems: 1 }
+      }
+    }
+  })
+
+  it('accepts computed tuples for lists', () => {
+    const minimums = [0, 10]
+    class _Good extends Model {
+      declare sizes: number[]
+
+      static override properties: ModelProperties<_Good> = {
+        sizes: {
+          tuple: minimums.map(minimum => ({ type: 'integer', minimum }))
+        }
       }
     }
   })
