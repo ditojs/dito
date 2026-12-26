@@ -181,6 +181,23 @@ describe('ModelProperties<T> — typed property keys', () => {
     }
   })
 
+  it('rejects tuples of lists that can not be converted', () => {
+    class _Bad extends Model {
+      declare range: number[]
+      declare scores: number[]
+      declare sizes: number[]
+
+      static override properties: ModelProperties<_Bad> = {
+        // @ts-expect-error - the tuple already sets how many items there are
+        range: { tuple: [{ type: 'integer' }], minItems: 1 },
+        // @ts-expect-error - the tuple already sets how many items there are
+        scores: { tuple: [{ type: 'integer' }], maxItems: 1 },
+        // @ts-expect-error - tuples have items
+        sizes: { tuple: [] }
+      }
+    }
+  })
+
   it('accepts variants, maps and unions for their fields', () => {
     class _Good extends Model {
       declare axes: Record<string, number>
@@ -393,13 +410,26 @@ describe('Model properties — shared', () => {
     }
   })
 
+  it('accepts assets for objects of any content', () => {
+    class _Good extends Model {
+      declare data: Record<string, any>
+
+      static override properties: ModelProperties<_Good> = {
+        data: { type: 'asset' }
+      }
+    }
+  })
+
   it('rejects assets for other fields', () => {
     class _Bad extends Model {
       declare title: string
+      declare address: { street: string }
 
       static override properties: ModelProperties<_Bad> = {
         // @ts-expect-error - strings are not files
-        title: { type: 'asset' }
+        title: { type: 'asset' },
+        // @ts-expect-error - files have a key and a name
+        address: { type: 'asset' }
       }
     }
   })

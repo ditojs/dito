@@ -117,6 +117,16 @@ interface ArrayKeywords {
   maxItems?: number
 }
 
+// A `tuple` says how many items there are, unless `items` allows more:
+type ListKeywords<$Item> =
+  | (ArrayKeywords & { items?: $Item; tuple?: never })
+  | {
+      items?: $Item
+      tuple: readonly [$Item, ...$Item[]]
+      minItems?: never
+      maxItems?: never
+    }
+
 /**
  * The variants of objects, by the values of their tag `discriminator`, each
  * with its own keywords next to the `properties` and `values` that they share.
@@ -161,7 +171,9 @@ type TypeName<$Value> = $Value extends number
           ? 'buffer'
           : $Value extends readonly unknown[]
             ? 'array'
-            : 'object' | 'asset'
+            : 'key' | 'name' extends keyof $Value
+              ? 'object' | 'asset'
+              : 'object'
 
 // Untyped values take all keywords, and the types that `convertSchema()`
 // receives, e.g. model names:
@@ -197,10 +209,7 @@ type ValueSchema<$Value, $Context, $All> = ($Value extends number
             }
           }
         : $Value extends readonly unknown[]
-          ? ArrayKeywords & {
-              items?: SchemaValue<$Value[number], $Context>
-              tuple?: readonly SchemaValue<$Value[number], $Context>[]
-            }
+          ? ListKeywords<SchemaValue<$Value[number], $Context>>
           : ObjectKeywords<$Context> & {
               properties?: {
                 [K in keyof $Value]-?: SchemaValue<$Value[K], $Context>
