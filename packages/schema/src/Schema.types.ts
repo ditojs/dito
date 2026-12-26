@@ -47,7 +47,7 @@ export type ValidateResult =
 export type Schema<$Value = any, $Context = {}> = unknown extends $Value
   ? AnySchema<$Context>
   : (
-      | ValueSchema<NonNullable<$Value>, $Context, NonNullable<$Value>>
+      | ValueSchema<NonNullable<$Value>, $Context>
       | { union: readonly SchemaValue<NonNullable<$Value>, $Context>[] }
     ) &
       CommonKeywords<$Value, $Context>
@@ -200,7 +200,7 @@ interface AnySchema<$Context>
 
 // Each type of the value takes its keywords. `type` lists the types of all of
 // them, for values of several types:
-type ValueSchema<$Value, $Context, $All> = ($Value extends number
+type ValueSchema<$Value, $Context> = ($Value extends number
   ? NumberKeywords
   : $Value extends string
     ? StringKeywords
@@ -220,4 +220,4 @@ type ValueSchema<$Value, $Context, $All> = ($Value extends number
               properties?: {
                 [K in keyof $Value]-?: SchemaValue<$Value[K], $Context>
               }
-            }) & { type?: TypeName<$Value> | readonly TypeName<$All>[] }
+            }) & { type?: TypeName<$Value> | readonly TypeName<$Value>[] }
