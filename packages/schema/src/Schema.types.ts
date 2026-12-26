@@ -44,7 +44,7 @@ export type ValidateResult =
  * }
  * ```
  */
-export type Schema<$Value = any, $Context = {}> = 0 extends 1 & $Value
+export type Schema<$Value = any, $Context = {}> = unknown extends $Value
   ? AnySchema<$Context>
   : (
       | ValueSchema<NonNullable<$Value>, $Context, NonNullable<$Value>>
@@ -73,18 +73,22 @@ type Validate<$Value, $Context> = (
 type CommonKeywords<$Value, $Context> = {
   /** Rejects `null`, `undefined` and `''`. */
   required?: boolean
-  validate?: Validate<$Value, $Context>
+  // Missing values are not passed to `validate()`:
+  validate?: Validate<NonNullable<$Value>, $Context>
 } & (null extends $Value
   ? {
       nullable: true
       enum?: readonly ($Value | null)[]
-      default?: $Value | null
+      default?: DefaultValue<$Value> | null
     }
   : {
       nullable?: boolean
       enum?: readonly $Value[]
-      default?: $Value
+      default?: DefaultValue<$Value>
     })
+
+// Databases set dates of `now()` themselves:
+type DefaultValue<$Value> = $Value | (Date extends $Value ? 'now()' : never)
 
 interface NumberKeywords {
   minimum?: number
@@ -175,8 +179,8 @@ type TypeName<$Value> = $Value extends number
               ? 'object' | 'asset'
               : 'object'
 
-// Untyped values take all keywords, and the types that `convertSchema()`
-// receives, e.g. model names:
+// Untyped and unknown values take all keywords, and the types that
+// `convertSchema()` receives, e.g. model names:
 interface AnySchema<$Context>
   extends NumberKeywords,
     StringKeywords,
@@ -207,7 +211,9 @@ type ValueSchema<$Value, $Context, $All> = ($Value extends number
             tuple: {
               readonly [K in keyof $Value]: SchemaValue<$Value[K], $Context>
             }
-          }
+          } & (number extends $Value['length']
+            ? { items?: SchemaValue<$Value[number], $Context> }
+            : {})
         : $Value extends readonly unknown[]
           ? ListKeywords<SchemaValue<$Value[number], $Context>>
           : ObjectKeywords<$Context> & {
