@@ -25,8 +25,8 @@ export const mysqlDialect: Dialect = {
     return column.columnType === 'MySqlDate'
   },
 
-  isArrayColumn() {
-    return false
+  getArrayDepth() {
+    return 0
   },
 
   // The times of `timestamp()` depend on the time zone of the connection:

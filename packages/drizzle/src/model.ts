@@ -270,44 +270,58 @@ function getColumnSchema(
           ? 'datetime'
           : undefined
   const format = kind === 'string' && stringFormats[subtype]
-  const value = {
+  let value: ColumnValue = {
     ...(type && { type }),
     ...(format && { format }),
     ...(column.enumValues && { enum: column.enumValues }),
     ...(kind === 'string' && column.length && { maxLength: column.length })
   }
-  const isArrayColumn = dialect.isArrayColumn(column)
+  // Array columns hold lists of these values, or lists of such lists:
+  for (let depth = dialect.getArrayDepth(column); depth > 0; depth--) {
+    value = { type: 'array', items: value }
+  }
+  return extendRule(rule, {
+    ...value,
+    ...(!column.notNull && { nullable: true }),
+    ...(column.notNull && !column.hasDefault && { required: true })
+  })
+}
+
+// Adds what the column says about a value to its rule, for lists also to the
+// rules of their items:
+function extendRule(
+  rule: ValueSchema,
+  { items: item, ...value }: ColumnValue
+): ValueSchema {
   const { items, tuple } = rule
   return {
-    ...(isArrayColumn ? { type: 'array' } : value),
-    ...(!column.notNull && { nullable: true }),
-    ...(column.notNull && !column.hasDefault && { required: true }),
+    ...value,
     ...rule,
-    // Array columns hold lists of these values. Next to a `tuple`, only the
-    // rule adds `items`, as they allow further ones:
-    ...(isArrayColumn && (items || !tuple) && {
-        items: getItemSchema(items ?? {}, value)
+    // Next to a `tuple`, only the rule adds `items`, which allow further ones:
+    ...(item && (items || !tuple) && {
+        items: extendItemRule(items ?? {}, item)
       }),
-    ...(isArrayColumn && tuple && {
-        tuple: tuple.map(item => getItemSchema(item, value))
+    ...(item && tuple && {
+        tuple: tuple.map(rule => extendItemRule(rule, item))
       })
   }
 }
 
-// Adds what an array column says about its items to their rule. Rules of lists
-// within lists are complete, as Drizzle doesn't tell apart how deep they are:
-function getItemSchema(
-  item: ItemSchema | (() => ItemSchema),
-  value: ItemSchema
+// Rules of lists are complete where the column doesn't tell that there are any,
+// as in `array().array()`, which Drizzle takes for a single list:
+function extendItemRule(
+  rule: ValueSchema | (() => ValueSchema),
+  value: ColumnValue
 ) {
-  const extend = (item: ItemSchema) =>
-    (item.type ?? getImpliedType(item)) === 'array'
-      ? item
-      : { ...value, ...item }
-  return isFunction(item) ? () => extend(item()) : extend(item)
+  const extend = (rule: ValueSchema) =>
+    !value.items && (rule.type ?? getImpliedType(rule)) === 'array'
+      ? rule
+      : extendRule(rule, value)
+  return isFunction(rule) ? () => extend(rule()) : extend(rule)
 }
 
-type ItemSchema = Schema<any, ValidateContext>
+type ValueSchema = Schema<any, ValidateContext>
+type ColumnValue = Omit<ValueSchema, 'items'> & { items?: ColumnValue }
 
 // The formats of the strings that Drizzle names next to their type, as in
 // 'string date':

@@ -132,6 +132,7 @@ export const printRuns = pgTable('print_runs', {
   inkCodes: varchar('ink_codes', { length: 3 }).array(),
   // Drizzle types lists within lists as lists of the type of the column:
   sheets: integer('sheets').$type<number[]>().array().array(),
+  plates: varchar('plates', { length: 3 }).array('[][]'),
   unitCost: numeric('unit_cost', { mode: 'number' }),
   printedOn: date('printed_on'),
   pressTime: time('press_time'),
@@ -276,6 +277,7 @@ CREATE TABLE print_runs (
   finishes TEXT[],
   ink_codes VARCHAR(3)[],
   sheets INTEGER[][],
+  plates VARCHAR(3)[][],
   unit_cost NUMERIC,
   printed_on DATE,
   press_time TIME,

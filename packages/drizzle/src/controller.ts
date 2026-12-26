@@ -172,19 +172,17 @@ type TypedActions<Variables, TypedVariables> = {
 type RelationDefinitions<TModel extends AnyModel> =
   TModel extends Model<any, infer TRelations>
     ? {
-        [K in ManyNameOf<TRelations>]?: Omit<RelationDefinition, 'actions'> & {
-          actions?: TypedActions<
-            RelationVariables,
-            RelationVariables<ModelVariables<RelatedModel<TRelations[K]>>>
-          >
-        }
+        // Only relations to many have controllers:
+        [K in keyof TRelations]?: TRelations[K] extends Many<any>
+          ? Omit<RelationDefinition, 'actions'> & {
+              actions?: TypedActions<
+                RelationVariables,
+                RelationVariables<ModelVariables<RelatedModel<TRelations[K]>>>
+              >
+            }
+          : never
       }
     : never
-
-// Only relations to many have controllers:
-type ManyNameOf<TRelations> = {
-  [K in keyof TRelations]: TRelations[K] extends Many<any> ? K : never
-}[keyof TRelations]
 
 type RecordId = string | number
 type ParentVariables = RelationVariables<{ parentKey: unknown }>
