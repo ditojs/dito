@@ -351,7 +351,8 @@ Saves, hooks and controllers are typed by their model too:
   they are untyped.
 - Definitions whose `find` or options are only known as `Find` or `ListOptions`
   are declared as `ModelControllerDefinition`, which leaves them untyped.
-- Ids are typed if their column is called `id`.
+- Ids have the type of the column called `id`, even if another one is the
+  primary key. Without such a column, they are untyped.
 
 ## Model Controllers
 

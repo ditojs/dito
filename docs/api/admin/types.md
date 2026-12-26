@@ -59,7 +59,8 @@ export const books = defineView<Book>({
 
 `defineField()` returns the schema of the field's type, e.g. `ColorSchema`.
 With `$Item`, TypeScript can't infer that type, so name it as well:
-`defineField<Book, 'color'>()`. Without it, the result can be any field.
+`defineField<Book, 'color'>()`. Without it, the result can be any field, which
+forms with an `$Item` refuse.
 
 Without `$Item`, the `item` of callbacks isn't typed. JavaScript has no type
 arguments, so it types the `item` with a `@type` comment instead, e.g.
