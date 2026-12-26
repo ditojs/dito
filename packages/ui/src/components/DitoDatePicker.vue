@@ -15,7 +15,6 @@
     //- The popup is placed at the field, not at its button:
     DatePickerAnchor(asChild)
       //- The attributes but `class` go to the field, for its accessible name.
-      //- reka-ui's parts handle all keys but Tab, so the popup misses Escape:
       DatePickerField.dito-input(
         v-slot="{ segments }"
         :class="inputClasses"
@@ -24,7 +23,7 @@
         @focusin="onPartFocus"
         @focusout="onFocusOut"
         @click="onPartFocus"
-        @keydown.esc="open = false"
+        @keydown.esc="onEscape"
       )
         slot(name="prefix")
         .dito-date-segments(
@@ -289,6 +288,15 @@ const timePanelProps = computed(() => ({
 }))
 
 watch(open, open => emit('update:open', open))
+
+// Escape closes the open popup only, not also the dialog around it, which would
+// see the key once the popup is gone:
+function onEscape(event: KeyboardEvent) {
+  if (open.value) {
+    event.preventDefault()
+    open.value = false
+  }
+}
 
 function onTimePanelUpdate(value: Time | CalendarDateTime) {
   emit('update:modelValue', value as CalendarDateTime)

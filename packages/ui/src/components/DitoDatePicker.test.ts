@@ -134,6 +134,21 @@ describe('DitoDatePicker', () => {
       expect(wrapper.find('.dito-calendar').exists()).toBe(true)
     })
 
+    it('leaves Escape to others, such as dialogs, once the calendar is closed', async () => {
+      mountDatePicker({ modelValue: new CalendarDate(2026, 5, 14) })
+      await focusPart('month')
+      // What the elements around the field see of the key:
+      const handled: boolean[] = []
+      wrapper.element.addEventListener('keydown', (event: Event) => {
+        handled.push(event.defaultPrevented)
+      })
+      await findPart('month').trigger('keydown', { key: 'Escape' })
+      await flushPromises()
+      expect(wrapper.find('.dito-calendar').exists()).toBe(false)
+      await findPart('month').trigger('keydown', { key: 'Escape' })
+      expect(handled).toEqual([true, false])
+    })
+
     it('shows the calendar for the date and the time panel for the time', async () => {
       mountDatePicker({
         modelValue: new CalendarDateTime(2026, 5, 14, 9, 30),

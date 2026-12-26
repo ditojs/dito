@@ -44,17 +44,20 @@ describe('defineAdminViteConfig()', () => {
           logLevel: 'silent'
         })(buildEnv)
       )
-      return await fs.readdir(path.join(folder, 'dist', 'views'))
+      return await readViews(path.join(folder, 'dist'))
     } finally {
       await fs.rm(folder, { recursive: true })
     }
   }
 
   // The chunk of the views and its styles, which `createAdmin()` protects:
-  const viewsFiles = [
-    expect.stringMatching(/^views-.*\.css$/),
-    expect.stringMatching(/^views-.*\.js$/)
-  ]
+  const viewsFiles = ['views.css', 'views.js']
+
+  // Leaves out the hashes of the names, which would decide their order:
+  async function readViews(dist: string) {
+    const files = await fs.readdir(path.join(dist, 'views'))
+    return files.map(file => file.replace(/-.*(?=\.)/, '')).sort()
+  }
 
   it('defines the config for the mode of Vite', async () => {
     const getConfig = defineAdminViteConfig({ root, base: '/admin' })
@@ -81,7 +84,7 @@ describe('defineAdminViteConfig()', () => {
   })
 
   it('builds the views and their styles into files of their own', async () => {
-    expect(await fs.readdir(path.join(dist, 'views'))).toEqual(viewsFiles)
+    expect(await readViews(dist)).toEqual(viewsFiles)
     expect(await fs.readdir(path.join(dist, 'assets'))).not.toContainEqual(
       expect.stringMatching(/^views-/)
     )

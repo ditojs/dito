@@ -111,6 +111,21 @@ describe('DitoTimeInput', () => {
     expect(findPanel().exists()).toBe(true)
   })
 
+  it('leaves Escape to others, such as dialogs, once the time panel is closed', async () => {
+    mountTimeInput({ props: { modelValue: new Time(9, 15) } })
+    await focusPart(0)
+    // What the elements around the field see of the key:
+    const handled: boolean[] = []
+    wrapper!.element.addEventListener('keydown', (event: Event) => {
+      handled.push(event.defaultPrevented)
+    })
+    await findParts()[0].trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(findPanel().exists()).toBe(false)
+    await findParts()[0].trigger('keydown', { key: 'Escape' })
+    expect(handled).toEqual([true, false])
+  })
+
   it('closes the time panel on clicks outside of the field', async () => {
     mountTimeInput({ props: { modelValue: new Time(9, 15) } })
     await focusPart(0)
