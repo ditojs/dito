@@ -10,9 +10,11 @@ import type {
   OrArrayOf,
   OrPromiseOf,
   Resolvable,
+  SchemaOptionsOption,
   SchemaToggle,
   SelectionSettings,
   SourceSettings,
+  TextOrHtml,
   TextSettings
 } from './field.ts'
 import type {
@@ -387,10 +389,14 @@ export interface UploadSchema<$Item = any> extends FieldSchemaBase<$Item> {
    */
   deletable?: SchemaValue<$Item, {}, boolean>
   /**
-   * Custom render function for file display, returning text, or HTML created
-   * with the `html` template of `@ditojs/utils`.
+   * Custom render function for file display, returning text, a number, or
+   * HTML created with the `html` template of `@ditojs/utils`.
    */
-  render?: SchemaValueCallback<$Item, {}, string | Html>
+  render?: SchemaValueCallback<
+    $Item,
+    {},
+    TextOrHtml | number | null | undefined
+  >
   /**
    * Whether to display thumbnails for uploaded files, or their size: `true`
    * displays them in `'medium'`.
@@ -453,7 +459,7 @@ export interface MultiselectSchema<$Item = any, $Option = any>
     | SchemaValueCallback<
         $Item,
         { readonly searchTerm: string },
-        OrPromiseOf<$Option[]>
+        OrPromiseOf<SchemaOptionsOption<$Option>[]>
       >
     | {
         /**
@@ -464,7 +470,7 @@ export interface MultiselectSchema<$Item = any, $Option = any>
         filter?: SchemaValueCallback<
           $Item,
           { readonly searchTerm: string },
-          OrPromiseOf<$Option[]>
+          OrPromiseOf<SchemaOptionsOption<$Option>[]>
         >
         /**
          * Debounce config for the filter. Delays
@@ -505,9 +511,9 @@ export interface MultiselectSchema<$Item = any, $Option = any>
   >
 }
 
-export interface SelectSchema<$Item = any>
+export interface SelectSchema<$Item = any, $Option = any>
   extends FieldSchemaBase<$Item>,
-    SelectionSettings<$Item>,
+    SelectionSettings<$Item, $Option>,
     AffixSettings<$Item> {
   /**
    * The type of the field.

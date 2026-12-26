@@ -72,7 +72,8 @@ function rate(star) {
 - In development, the admin warns about components that don't declare these
   props and events.
 - In TypeScript, `CustomComponentProps` and `CustomComponentEmits` of
-  `@ditojs/admin` type them.
+  `@ditojs/admin` type them. Add the schemas of your own types to
+  `SchemaByType`, see [`defineType()`](../../api/admin/types.md#definetype).
 
 ## One field: `type: 'component'`
 

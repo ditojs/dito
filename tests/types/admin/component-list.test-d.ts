@@ -58,6 +58,14 @@ describe('ListSchema', () => {
     })
   })
 
+  it('accepts numbers as render() results', () => {
+    assertType<ListSchema<Entry>>({
+      type: 'list',
+      columns: { id: { render: ({ value }) => value } },
+      render: ({ item }) => item.id
+    })
+  })
+
   it('accepts columns as an array of item keys', () => {
     assertType<ListSchema<Entry>>({
       type: 'list',

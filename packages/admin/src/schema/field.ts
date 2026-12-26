@@ -330,10 +330,14 @@ export interface SourceSettings<$Item> {
    */
   component?: Resolvable<VueComponent>
   /**
-   * Custom render function for items, returning text, or HTML created with
-   * the `html` template of `@ditojs/utils`.
+   * Custom render function for items, returning text, a number, or HTML
+   * created with the `html` template of `@ditojs/utils`.
    */
-  render?: SchemaValueCallback<$Item, {}, string | Html>
+  render?: SchemaValueCallback<
+    $Item,
+    {},
+    TextOrHtml | number | null | undefined
+  >
   /**
    * Maximum nesting depth for nested sources.
    *
@@ -853,32 +857,10 @@ export type ClipboardConfig =
           }
     }
 
-type NonSectionField<$Item = any> =
-  | InputSchema<$Item>
-  | RadioSchema<$Item>
-  | CheckboxSchema<$Item>
-  | CheckboxesSchema<$Item>
-  | ColorSchema<$Item>
-  | SelectSchema<$Item>
-  | MultiselectSchema<$Item>
-  | ListSchema<$Item>
-  | TextareaSchema<$Item>
-  | CodeSchema<$Item>
-  | NumberSchema<$Item>
-  | SliderSchema<$Item>
-  | UploadSchema<$Item>
-  | MarkupSchema<$Item>
-  | ButtonSchema<$Item>
-  | SwitchSchema<$Item>
-  | DateSchema<$Item>
-  | ComponentSchema<$Item>
-  | LabelSchema<$Item>
-  | ValueSchema<$Item>
-  | ObjectSchema<$Item>
-  | TreeListSchema<$Item>
-  | TreeObjectSchema<$Item>
-  | SpacerSchema<$Item>
-  | ProgressSchema<$Item>
+type NonSectionField<$Item = any> = SchemaByType<$Item>[Exclude<
+  keyof SchemaByType,
+  'section' | 'panel' | 'unknown'
+>]
 
 export type Field<$Item = any> =
   | NonSectionField<$Item>
@@ -906,19 +888,10 @@ type NonOptionField<$Item = any> = Exclude<
 
 /**
  * Select/multiselect with a typed `$Option` for option callbacks.
- *
- * Note: This is intentionally an intersection type rather than
- * `SelectSchema<$Item, $Option> | MultiselectSchema<$Item, $Option>`,
- * because using the full interfaces in a union breaks TypeScript's
- * contextual typing for callbacks in the `Fields` mapped type.
  */
-type OptionField<$Item, $Option> = FieldSchemaBase<$Item> &
-  SelectionSettings<$Item, $Option> &
-  AffixSettings<$Item> &
-  Pick<
-    MultiselectSchema,
-    'multiple' | 'searchable' | 'stayOpen' | 'taggable'
-  > & { type: 'select' | 'multiselect' }
+type OptionField<$Item, $Option> =
+  | SelectSchema<$Item, $Option>
+  | MultiselectSchema<$Item, $Option>
 
 /**
  * Defines the fields of a form or view.
@@ -1008,7 +981,23 @@ export type Fields<$Item = any> = 0 extends 1 & $Item
                 | SectionSchema<$Item>
     }
 
-export type SchemaByType<$Item = any> = {
+/**
+ * The schemas of all field types, by their `type`. Apps add the types that they
+ * define with `defineType()`, or with functions in `api.defaults` that turn
+ * them into other types:
+ *
+ * @example
+ * ```ts
+ * import type { FieldSchemaBase } from '@ditojs/admin'
+ *
+ * declare module '@ditojs/admin' {
+ *   interface SchemaByType<$Item> {
+ *     rating: FieldSchemaBase<$Item> & { type: 'rating'; maximum?: number }
+ *   }
+ * }
+ * ```
+ */
+export interface SchemaByType<$Item = any> {
   'button': ButtonSchema<$Item>
   'checkbox': CheckboxSchema<$Item>
   'checkboxes': CheckboxesSchema<$Item>
