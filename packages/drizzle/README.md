@@ -330,6 +330,10 @@ declare module '@ditojs/drizzle' {
   shapes written as functions, the names of shapes in `with` need `as const`.
 - Helpers around `defineModel()` that return `Model` make records untyped. Declare
   those that don't add relations or properties as `typeof defineModel`.
+- Names in the shapes of relations are checked where `find` is written inline, by
+  the registered models, except for the `properties` of to-many relations, which
+  can be columns of a join table. To load such columns in a to-one relation,
+  annotate its shape as `Shape`.
 - Functions that take any model and `find` declare them as `model: Model` and
   `find: Shape | string`, without type parameters.
 
@@ -402,7 +406,9 @@ const books = defineModelController({
   (`range=0,24`) query parameters.
 - `find` sets the default `Shape` (or named shape, or `(context) => Shape |
 string`) applied to all actions.
-- `fetchRecords(options?)` loads the current request's list, and
+- `fetchRecords(options?)` loads the current request's list, or
+  `{ results, total }` if the request has a `range`. Handlers that work with
+  the records tell them apart with `Array.isArray()`.
   `defineListAction(options?)` declares additional list actions with their own
   `find` and `maxRows` inside the controller's `find`.
 - On `:id` actions, `id` is parsed to the type of the model's primary key and

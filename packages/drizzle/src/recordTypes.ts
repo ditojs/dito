@@ -149,8 +149,47 @@ export type CheckedFind<
   TModel extends AnyModel,
   TFind
 > = TFind extends object
-  ? CheckedShape<TFind, PropertyNameOf<TModel>, RelationNameOf<TModel>>
+  ? CheckedShape<TFind, PropertyNameOf<TModel>, RelationNameOf<TModel>> &
+      CheckedRelations<TModel, TFind>
   : unknown
+
+// Checks the shapes of relations by the models that they lead to:
+type CheckedRelations<TModel, TFind> = TFind extends { with: infer TWith }
+  ? TModel extends Model<any, infer TRelations>
+    ? {
+        with: {
+          [K in keyof TWith]: K extends keyof TRelations
+            ? CheckedRelation<TRelations[K], TWith[K]>
+            : unknown
+        }
+      }
+    : unknown
+  : unknown
+
+// Records of to-many relations can also have the columns of a join table, so
+// their properties can be of any name:
+type CheckedRelation<TRelation, TFind> =
+  RelatedModel<TRelation> extends infer TModel extends AnyModel
+    ? TFind extends string
+      ? string extends TFind
+        ? unknown
+        : ShapeNameOf<TModel>
+      : TFind extends object
+        ? CheckedShape<
+            TFind,
+            TRelation extends Many<any> ? string : PropertyNameOf<TModel>,
+            RelationNameOf<TModel>
+          > &
+            CheckedRelations<TModel, TFind>
+        : unknown
+    : unknown
+
+// The registered model of a relation, or without one, any model:
+export type RelatedModel<TRelation> = TRelation extends {
+  targetTableName: infer TTableName extends keyof ModelsByTable
+}
+  ? Extract<ModelsByTable[TTableName], AnyModel>
+  : AnyModel
 
 // The shape that a `find` or an entry of `with` stands for. Names that aren't
 // literals can be any shape.

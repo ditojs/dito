@@ -1,4 +1,5 @@
 import { and, eq, getColumns, type Column } from 'drizzle-orm'
+import type { Many } from 'drizzle-orm/relations'
 import {
   HttpError,
   createValidationError,
@@ -36,10 +37,10 @@ import type {
   HasQuery,
   IsAny,
   RecordOf,
+  RelatedModel,
   ShapeNameOf,
   ShapeOf
 } from './recordTypes.ts'
-import type { ModelsByTable } from './register.ts'
 import { deleteRecord, insertRecord, patchRecord } from './save.ts'
 import { getRecordModel, isRecord } from './serialize.ts'
 import { buildWhere } from './shapes.ts'
@@ -118,17 +119,20 @@ interface FetchRecord<TModel extends AnyModel, TOuter> {
   (options?: FindFunction | { find?: FindFunction }): Promise<any>
 }
 
+// With `range` in the request, lists also tell how many records there are:
+type RecordList<TRecord> = TRecord[] | { results: TRecord[]; total: number }
+
 interface FetchRecords<TModel extends AnyModel, TOuter> {
   (options?: {
     maxRows: number | undefined
-  }): Promise<FoundRecord<TModel, TOuter>[]>
+  }): Promise<RecordList<FoundRecord<TModel, TOuter>>>
   <const TFind extends FindOf<TModel>>(
     find: TFind & CheckedFind<TModel, TFind>
-  ): Promise<RecordOf<TModel, TFind>[]>
+  ): Promise<RecordList<RecordOf<TModel, TFind>>>
   <const TFind extends FindOf<TModel>>(options: {
     find: TFind & CheckedFind<TModel, TFind>
     maxRows?: number
-  }): Promise<RecordOf<TModel, TFind>[]>
+  }): Promise<RecordList<RecordOf<TModel, TFind>>>
   (
     options?: FindFunction | { find?: FindFunction; maxRows?: number }
   ): Promise<any>
@@ -168,7 +172,7 @@ type TypedActions<Variables, TypedVariables> = {
 type RelationDefinitions<TModel extends AnyModel> =
   TModel extends Model<any, infer TRelations>
     ? {
-        [K in keyof TRelations]?: Omit<RelationDefinition, 'actions'> & {
+        [K in ManyNameOf<TRelations>]?: Omit<RelationDefinition, 'actions'> & {
           actions?: TypedActions<
             RelationVariables,
             RelationVariables<ModelVariables<RelatedModel<TRelations[K]>>>
@@ -177,14 +181,17 @@ type RelationDefinitions<TModel extends AnyModel> =
       }
     : never
 
-type RelatedModel<TRelation> = TRelation extends {
-  targetTableName: infer TTableName extends keyof ModelsByTable
-}
-  ? Extract<ModelsByTable[TTableName], AnyModel>
-  : AnyModel
+// Only relations to many have controllers:
+type ManyNameOf<TRelations> = {
+  [K in keyof TRelations]: TRelations[K] extends Many<any> ? K : never
+}[keyof TRelations]
 
 type RecordId = string | number
 type ParentVariables = RelationVariables<{ parentKey: unknown }>
+
+// Wraps each member of a union, as TypeScript doesn't distribute over a union
+// that is wrapped as a whole:
+type NoInferEach<T> = T extends unknown ? NoInfer<T> : never
 
 export function defineModelController<
   TModel extends AnyModel,
@@ -200,7 +207,7 @@ export function defineModelController<
       | ((context: RequestContext) => TFind)
     actions?: TypedActions<
       ModelVariables,
-      ModelVariables<NoInfer<TModel>, NoInfer<TFind>>
+      ModelVariables<NoInfer<TModel>, NoInferEach<TFind>>
     >
     relations?: RelationDefinitions<TModel>
   }
