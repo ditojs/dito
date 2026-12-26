@@ -22,6 +22,7 @@ import {
   isSQLiteTest,
   type TestClient
 } from './test/database.ts'
+import type { Row } from './types.ts'
 
 // Books whose day of publication counts, not its time, and whose documents
 // are one list of assets, with previews of their own:
@@ -130,7 +131,7 @@ describe('Drizzle serialization of records', () => {
               'get': true,
               // The same records and objects in several places:
               'get twice': async context => {
-                const rows = await context.fetchRecords()
+                const rows = (await context.fetchRecords()) as Row[]
                 const summary = { count: rows.length }
                 return { rows, again: rows, summary, total: summary }
               },
@@ -138,7 +139,7 @@ describe('Drizzle serialization of records', () => {
                 properties: { id: true, name: true }
               }),
               'get nested': async context => {
-                const [book] = await context.fetchRecords()
+                const [book] = (await context.fetchRecords()) as Row[]
                 const attached = {
                   id: book.id,
                   name: 'Attached',

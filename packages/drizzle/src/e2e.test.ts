@@ -29,7 +29,7 @@ import {
 } from './test/demo-schema.ts'
 import { defineFilter, defineTextFilter } from './filters.ts'
 import { findMany } from './loader.ts'
-import type { DrizzleDb } from './types.ts'
+import type { DrizzleDb, Row } from './types.ts'
 import {
   createTestClient,
   drizzle,
@@ -191,12 +191,12 @@ describe('Drizzle adapter (end-to-end on @ditojs/server + PGlite)', () => {
           record: await context.fetchRecord('internal')
         }),
         'get notes': async context => {
-          const records = await context.fetchRecords({
+          const records = (await context.fetchRecords({
             find: 'internal'
-          })
+          })) as Row[]
           context.header(
             'Notes-In-Action',
-            String(records.filter((row: any) => 'internalNote' in row).length)
+            String(records.filter(row => 'internalNote' in row).length)
           )
           return records
         }

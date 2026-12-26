@@ -5,7 +5,8 @@ import {
   insertRecord,
   patchRecord,
   type Database,
-  type RecordData
+  type RecordData,
+  type Shape
 } from '@ditojs/drizzle'
 import { getBookId, getTime, renameBook } from './functions.ts'
 import { Article, Book, Edition } from './models.ts'
@@ -49,6 +50,28 @@ const { genres } = await fetchRecord(Book, 1, {
   with: { genres: { properties: { id: true, isMain: true } } }
 })
 expectTypeOf(genres).toEqualTypeOf<{ id: number; isMain: unknown }[]>()
+
+// Names in the shapes of relations are checked by the related models, but not
+// the properties of to-many ones, as they can be columns of a join table:
+await fetchRecord(Edition, 1, { with: { book: { with: { genres: true } } } })
+const bookShape: Shape = { properties: { id: true, isMain: true } }
+await fetchRecord(Edition, 1, { with: { book: bookShape } })
+// @ts-expect-error Unknown shape.
+await fetchRecord(Edition, 1, { with: { book: 'nope' } })
+// @ts-expect-error Unknown shape.
+await fetchRecord(Book, 1, { with: { editions: 'nope' } })
+await fetchRecord(Edition, 1, {
+  // @ts-expect-error Unknown property.
+  with: { book: { properties: { nope: true } } }
+})
+await fetchRecord(Book, 1, {
+  // @ts-expect-error Unknown relation.
+  with: { editions: { with: { nope: true } } }
+})
+await fetchRecord(Book, 1, {
+  // @ts-expect-error Unknown shape, two relations down.
+  with: { editions: { with: { book: 'nope' } } }
+})
 
 // Other ways to write shapes:
 const lazy = await fetchRecord(Book, 1, 'lazy')

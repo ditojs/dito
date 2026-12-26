@@ -276,7 +276,8 @@ describe('Handlers of Drizzle model controllers', () => {
     schema,
     table: 'books',
     relations: r => ({
-      author: r.one.authors({ from: r.books.authorId, to: r.authors.id })
+      author: r.one.authors({ from: r.books.authorId, to: r.authors.id }),
+      others: r.many.books({ from: r.books.authorId, to: r.books.authorId })
     }),
     shapes: {
       tiny: { properties: { id: true } },
@@ -286,6 +287,8 @@ describe('Handlers of Drizzle model controllers', () => {
   const base = { model: Novel, path: 'novels' }
   type Novel = { id: number; name: string; authorId: number }
   type Tiny = { id: number }
+  // Lists of requests with `range` also have the total:
+  type List<T> = T[] | { results: T[]; total: number }
 
   it('have the types of the model and `find`', () => {
     defineModelController({
@@ -295,13 +298,13 @@ describe('Handlers of Drizzle model controllers', () => {
       actions: {
         'get': defineListAction({ find: 'tiny', maxRows: 10 }),
         'get all': async ({ fetchRecords }) => {
-          expectTypeOf(await fetchRecords()).toEqualTypeOf<Tiny[]>()
+          expectTypeOf(await fetchRecords()).toEqualTypeOf<List<Tiny>>()
           expectTypeOf(
             await fetchRecords({ find: {}, maxRows: 10 })
-          ).toEqualTypeOf<Novel[]>()
-          expectTypeOf(await fetchRecords({})).toEqualTypeOf<Novel[]>()
+          ).toEqualTypeOf<List<Novel>>()
+          expectTypeOf(await fetchRecords({})).toEqualTypeOf<List<Novel>>()
           expectTypeOf(await fetchRecords({ maxRows: 10 })).toEqualTypeOf<
-            Tiny[]
+            List<Tiny>
           >()
         },
         'get :id': async ({ id, model, fetchRecord }) => {
@@ -359,6 +362,17 @@ describe('Handlers of Drizzle model controllers', () => {
       actions: {
         'get :id': async ({ fetchRecord }) => {
           expectTypeOf(await fetchRecord()).toEqualTypeOf<Tiny>()
+        }
+      }
+    })
+    defineModelController({
+      ...base,
+      find: ({ user }) => (user ? 'tiny' : { properties: { name: true } }),
+      actions: {
+        'get :id': async ({ fetchRecord }) => {
+          expectTypeOf(await fetchRecord()).toEqualTypeOf<
+            Tiny | { name: string }
+          >()
         }
       }
     })
@@ -424,7 +438,7 @@ describe('Handlers of Drizzle model controllers', () => {
     defineModelController({
       ...base,
       relations: {
-        author: {
+        others: {
           actions: {
             'get :id': async ({ parentId, fetchRecord }) => {
               expectTypeOf(parentId).toBeAny()
@@ -443,6 +457,8 @@ describe('Handlers of Drizzle model controllers', () => {
     defineModelController({ ...base, find: { properties: { nope: true } } })
     // @ts-expect-error Unknown relation.
     defineModelController({ ...base, relations: { nope: {} } })
+    // @ts-expect-error Only relations to many have controllers.
+    defineModelController({ ...base, relations: { author: {} } })
     // @ts-expect-error Unknown option.
     defineModelController({ ...base, grph: true })
   })
