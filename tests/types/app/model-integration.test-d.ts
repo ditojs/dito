@@ -1076,6 +1076,60 @@ describe('Schema<$Value>.validate — typed data param', () => {
   })
 })
 
+describe('Schema<$Value> — values of all kinds', () => {
+  const name: Schema<string> = { type: 'string', minLength: 1 }
+
+  it('accepts shared schemas for optional and nullable values', () => {
+    assertType<Schema<{ nick?: string; alias: string | null }>>({
+      properties: { nick: name, alias: { ...name, nullable: true } }
+    })
+    assertType<Schema<{ alias: string | null }>>({
+      // @ts-expect-error - alias can be null
+      properties: { alias: name }
+    })
+  })
+
+  it('passes no missing values to validate()', () => {
+    assertType<Schema<string | null | undefined>>({
+      nullable: true,
+      validate({ data }) {
+        expectTypeOf(data).toEqualTypeOf<string>()
+      }
+    })
+  })
+
+  it('accepts `now()` as the default of dates', () => {
+    assertType<Schema<Date>>({ type: 'timestamp', default: 'now()' })
+    assertType<Schema<Date | null>>({ nullable: true, default: 'now()' })
+    // @ts-expect-error - other strings are not dates
+    assertType<Schema<Date>>({ type: 'timestamp', default: 'today' })
+    // @ts-expect-error - numbers are not dates
+    assertType<Schema<number>>({ type: 'number', default: 'now()' })
+  })
+
+  it('accepts all schemas for unknown values', () => {
+    assertType<Schema<unknown>>({ type: 'string', minLength: 1 })
+    assertType<Schema<Record<string, unknown>>>({
+      properties: { note: { type: 'string' } },
+      values: true
+    })
+    // @ts-expect-error - no such keyword
+    assertType<Schema<unknown>>({ minLenght: 1 })
+  })
+
+  it('accepts the further items of open tuples', () => {
+    assertType<Schema<[string, ...number[]]>>({
+      tuple: [{ type: 'string' }],
+      items: { type: 'number' }
+    })
+    assertType<Schema<[string, number]>>({
+      tuple: [{ type: 'string' }, { type: 'number' }],
+      // @ts-expect-error - the tuple has no further items
+      items: { type: 'number' }
+    })
+  })
+})
+
 describe('Model.validate', () => {
   it('receives the data, the app, the adapter and the options', () => {
     class _Good extends Model {
