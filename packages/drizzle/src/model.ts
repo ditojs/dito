@@ -5,8 +5,9 @@ import {
   type SQL,
   type Table
 } from 'drizzle-orm'
-import type { Schema } from '@ditojs/schema'
+import { getImpliedType, type Schema } from '@ditojs/schema'
 import { HttpError } from '@ditojs/server'
+import { isFunction } from '@ditojs/utils'
 import { getDialect, type ColumnOf, type Dialect } from './dialects/index.ts'
 import type {
   AnyModel,
@@ -275,20 +276,38 @@ function getColumnSchema(
     ...(column.enumValues && { enum: column.enumValues }),
     ...(kind === 'string' && column.length && { maxLength: column.length })
   }
+  const isArrayColumn = dialect.isArrayColumn(column)
+  const { items, tuple } = rule
   return {
-    // Array columns hold lists of these values, or lists of such lists, which
-    // Drizzle doesn't tell apart. Next to a `tuple`, `items` would allow any
-    // number of further items:
-    ...(
-      dialect.isArrayColumn(column)
-        ? { type: 'array', ...(!rule.tuple && { items: value }) }
-        : value
-    ),
+    ...(isArrayColumn ? { type: 'array' } : value),
     ...(!column.notNull && { nullable: true }),
     ...(column.notNull && !column.hasDefault && { required: true }),
-    ...rule
+    ...rule,
+    // Array columns hold lists of these values. Next to a `tuple`, only the
+    // rule adds `items`, as they allow further ones:
+    ...(isArrayColumn && (items || !tuple) && {
+        items: getItemSchema(items ?? {}, value)
+      }),
+    ...(isArrayColumn && tuple && {
+        tuple: tuple.map(item => getItemSchema(item, value))
+      })
   }
 }
+
+// Adds what an array column says about its items to their rule. Rules of lists
+// within lists are complete, as Drizzle doesn't tell apart how deep they are:
+function getItemSchema(
+  item: ItemSchema | (() => ItemSchema),
+  value: ItemSchema
+) {
+  const extend = (item: ItemSchema) =>
+    (item.type ?? getImpliedType(item)) === 'array'
+      ? item
+      : { ...value, ...item }
+  return isFunction(item) ? () => extend(item()) : extend(item)
+}
+
+type ItemSchema = Schema<any, ValidateContext>
 
 // The formats of the strings that Drizzle names next to their type, as in
 // 'string date':

@@ -562,6 +562,7 @@ describe('Rules that the types of columns imply', () => {
   let PrintRun: ReturnType<typeof definePrintRun>
   let LooseRun: ReturnType<typeof definePrintRun>
   let PairRun: ReturnType<typeof definePrintRun>
+  let StrictRun: ReturnType<typeof definePrintRun>
 
   // Rules describe what the columns can't say, such as lists within lists:
   const definePrintRun = (properties = {}) =>
@@ -599,10 +600,16 @@ describe('Rules that the types of columns imply', () => {
     // Postgres takes UUIDs of any version:
     LooseRun = definePrintRun({ batchUid: { format: 'guid' } })
     PairRun = definePrintRun({
-      formats: { tuple: [{ type: 'string' }, { type: 'string' }] }
+      formats: { tuple: [{ type: 'string' }, { type: 'string' }] },
+      finishes: { tuple: [{ minLength: 1 }], items: { minLength: 1 } },
+      sheets: { tuple: [{ items: { type: 'integer' } }] }
+    })
+    StrictRun = definePrintRun({
+      finishes: { items: { minLength: 1 } },
+      inkCodes: { items: () => ({ minLength: 2 }) }
     })
     adapter = createDrizzleAdapter({
-      models: { LooseRun, PairRun, PrintRun },
+      models: { LooseRun, PairRun, PrintRun, StrictRun },
       database: relations => drizzle({ client, relations }),
       formats: { guid: z.guid() }
     })
@@ -666,6 +673,54 @@ describe('Rules that the types of columns imply', () => {
     const long = await getErrors({ formats: [...formats, 'ebook'] }, PairRun)
     expect(long.formats[0].message).toBe('must contain at most 2 items')
   })
+
+  // Only Postgres has columns of lists:
+  it.runIf(isPostgresTest)(
+    'adds what array columns say about their items to rules of items',
+    async () => {
+      const finishes = ['matte', 'gloss']
+      const stored = await getStored(
+        await insert({ ...run, finishes, inkCodes: ['K1'] }, StrictRun)
+      )
+      expect(stored).toMatchObject({ finishes, inkCodes: ['K1'] })
+
+      const errors = await getErrors(
+        { ...run, finishes: ['shiny'], inkCodes: ['K', 'PMS1'] },
+        StrictRun
+      )
+      expect(errors['finishes/0'][0].message).toBe(
+        'must be one of the allowed values'
+      )
+      expect(errors['inkCodes/0'][0].message).toBe(
+        'must be at least 2 characters long'
+      )
+      expect(errors['inkCodes/1'][0].message).toBe(
+        'must be at most 3 characters long'
+      )
+    }
+  )
+
+  it.runIf(isPostgresTest)(
+    'adds what array columns say about their items to tuples',
+    async () => {
+      const formats = ['hardcover', 'paperback']
+      const errors = await getErrors(
+        { formats, finishes: ['shiny', 'dull'] },
+        PairRun
+      )
+      for (const path of ['finishes/0', 'finishes/1']) {
+        expect(errors[path][0].message).toBe(
+          'must be one of the allowed values'
+        )
+      }
+
+      // Lists within lists are left to the rule:
+      const stored = await getStored(
+        await insert({ formats, sheets: [[1, 2]] }, PairRun)
+      )
+      expect(stored.sheets).toStrictEqual([[1, 2]])
+    }
+  )
 
   it('requires the lists of array columns, or takes null for them', async () => {
     const errors = await getErrors({ finishes: null })
