@@ -3,6 +3,55 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 9.4.2 (2026-12-26)
+
+### Behaviour changes
+
+- **admin, ui:** Escape in a date or time field with a closed popup cancels the
+  dialog around it, as in other fields. An open popup still closes first.
+- **admin, ui:** Date fields accept days while typing that the month doesn't
+  have, such as 31 November, and change them to its last day when the focus
+  leaves the field.
+- **build:** `sass` is `^2.3.0`, which refuses compound selectors without
+  whitespace between them, such as `[class]a`.
+- **drizzle:** Rules with `items` or `tuple` for Postgres array columns also
+  check what the column says about each item: its type, format, allowed values
+  and length. What the rule sets itself takes precedence. Before, invalid items
+  were refused by the database, or saved where it takes or converts them, such as
+  other values than those of an `enum`.
+
+  Rules for items that are lists themselves need `type: 'array'` or `items` if
+  the column is declared as `array().array()`, which Drizzle takes for a single
+  list. Better declare such columns as `array('[][]')`.
+
+### Fixes
+
+- **server, auth, objection, drizzle:** The peer dependency `hono` is `^5.0.5`.
+- **admin, ui:** The peer dependency `reka-ui` is `^2.13.0`, and `vue-router` is
+  `^5.7.7`.
+- **schema:** The types refuse `minItems` and `maxItems` next to the `tuple` of
+  a list, which can't be converted.
+- **schema:** The types accept `type: 'asset'` only for objects that can have a
+  `key` and a `name`, as files do, instead of for all objects.
+- **schema:** The types accept more schemas that already work:
+  - shared schemas, such as a `Schema<string>`, for optional and nullable values
+  - `default: 'now()'` for `Date`
+  - any schema for `unknown` values
+  - `items` next to the `tuple` of open tuples, such as `[string, ...number[]]`
+- **schema:** `validate()` no longer types its `data` as possibly `null` or
+  `undefined`, since it isn't called for missing values. Schemas that take any
+  value, such as `{ validate }` alone, still call it for `null`.
+- **drizzle:** Lists within lists are checked by what their column says, if it is
+  declared as `array('[][]')`. Without a rule, they were refused.
+- **drizzle:** In handlers of model controllers, `fetchRecords()` is typed as
+  `{ results, total }` too, which it returns for requests with `range`. Check
+  with `Array.isArray()` before using it as a list.
+- **drizzle:** Controllers whose `find` returns either the name of a shape or a
+  shape type their records by both, instead of with all columns.
+- **drizzle:** The types refuse unknown shapes, properties and relations also in
+  the `with` of an inline `find`, and controllers for to-one relations. To load
+  columns of a join table in a to-one relation, annotate its shape as `Shape`.
+
 ## 9.4.1 (2026-12-25)
 
 ### Behaviour changes
