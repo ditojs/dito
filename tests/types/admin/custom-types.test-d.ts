@@ -3,19 +3,35 @@ import { defineField, defineForm } from '@ditojs/admin'
 import type {
   Field,
   FieldSchemaBase,
+  ListSchema,
   SchemaByType,
-  SchemaValue
+  SchemaValue,
+  SourceField
 } from '@ditojs/admin'
-import type { Entry, ParentWithAddress, ParentWithMarkers } from './fixtures.ts'
+import type {
+  Address,
+  Entry,
+  Parent,
+  ParentWithAddress,
+  ParentWithMarkers
+} from './fixtures.ts'
 
 interface RatingSchema<$Item = any> extends FieldSchemaBase<$Item> {
   type: 'rating'
   maximum?: SchemaValue<$Item, {}, number>
 }
 
+type CardsSchema<$Item = any, $Parent = any> = Omit<
+  ListSchema<$Item, $Parent>,
+  'type'
+> & {
+  type: 'cards'
+}
+
 declare module '@ditojs/admin' {
-  interface SchemaByType<$Item> {
+  interface SchemaByType<$Item, $Parent> {
     rating: RatingSchema<$Item>
+    cards: CardsSchema<$Item, $Parent>
   }
 }
 
@@ -52,6 +68,53 @@ describe('Custom types', () => {
           maximum({ item }) {
             expectTypeOf(item.address.city).toBeString()
             return item.title.length
+          }
+        }
+      }
+    })
+  })
+
+  it('types the item in fields that hold an array', () => {
+    defineForm<Parent>({
+      type: 'form',
+      fields: {
+        entries: {
+          type: 'rating',
+          maximum({ item }) {
+            expectTypeOf(item).toEqualTypeOf<Parent>()
+            return item.entries.length
+          }
+        }
+      }
+    })
+  })
+
+  it('types the item in own types that extend lists', () => {
+    expectTypeOf<CardsSchema>().toExtend<SourceField>()
+    defineForm<Parent>({
+      type: 'form',
+      fields: {
+        entries: {
+          type: 'cards',
+          creatable({ item }) {
+            expectTypeOf(item).toEqualTypeOf<Parent>()
+            return !!item.title
+          },
+          itemLabel({ item }) {
+            expectTypeOf(item).toEqualTypeOf<Entry>()
+            return item.title
+          }
+        }
+      }
+    })
+    defineForm<ParentWithAddress>({
+      type: 'form',
+      fields: {
+        address: {
+          type: 'cards',
+          itemLabel({ item }) {
+            expectTypeOf(item).toEqualTypeOf<Address>()
+            return item.city
           }
         }
       }

@@ -112,8 +112,8 @@ See [Events](./events.md).
 | `ResolvableForm<$Item>`             | A form, a record of forms, or a promise or function returning them.                                             |
 | `Field<$Item>`                      | The union of all field schemas.                                                                                 |
 | `Fields<$Item>`                     | A record of field schemas, keyed by the names of their values.                                                  |
-| `SourceField<$Item>`                | The union of the schemas that hold items: lists, objects and trees.                                             |
-| `SchemaByType<$Item>`               | Maps each type name to its schema type. Apps add their own types, see [`defineType()`](#definetype).            |
+| `SourceField<$Item, $Parent>`       | The union of the schemas that hold items: lists, objects and trees.                                             |
+| `SchemaByType<$Item, $Parent>`      | Maps each type name to its schema type. Apps add their own types, see [`defineType()`](#definetype).            |
 | `ButtonSchema<$Item>`               | `type: 'button' \| 'submit'`.                                                                                   |
 | `Buttons<$Item>`                    | A record of button schemas, whose `type` is optional.                                                           |
 | `CheckboxSchema<$Item>`             | `type: 'checkbox'`.                                                                                             |
@@ -125,7 +125,7 @@ See [Events](./events.md).
 | `DateSchema<$Item>`                 | `type: 'date' \| 'datetime' \| 'time'`.                                                                         |
 | `InputSchema<$Item>`                | The text inputs: `'text'`, `'email'`, `'url'`, `'password'`, `'tel'`, `'hostname'`, `'domain'`, `'creditcard'`. |
 | `LabelSchema<$Item>`                | `type: 'label'`.                                                                                                |
-| `ListSchema<$Item>`                 | `type: 'list'`.                                                                                                 |
+| `ListSchema<$Item, $Parent>`        | `type: 'list'`.                                                                                                 |
 | `ColumnSchema<$Item, $Value>`       | A column of a list.                                                                                             |
 | `Columns<$Item>`                    | A record of column schemas.                                                                                     |
 | `DisplaySchema<$Item, $Value>`      | How a value shows read-only, in columns and details, see [`DisplaySchema`](./schemas.md#displayschema).         |
@@ -133,7 +133,7 @@ See [Events](./events.md).
 | `MarkupSchema<$Item>`               | `type: 'markup'`.                                                                                               |
 | `MultiselectSchema<$Item, $Option>` | `type: 'multiselect'`.                                                                                          |
 | `NumberSchema<$Item>`               | `type: 'number' \| 'integer'`.                                                                                  |
-| `ObjectSchema<$Item>`               | `type: 'object'`.                                                                                               |
+| `ObjectSchema<$Item, $Parent>`      | `type: 'object'`.                                                                                               |
 | `PanelSchema<$Item>`                | `type: 'panel'`.                                                                                                |
 | `ProgressSchema<$Item>`             | `type: 'progress'`.                                                                                             |
 | `RadioSchema<$Item>`                | `type: 'radio'`.                                                                                                |
@@ -143,8 +143,8 @@ See [Events](./events.md).
 | `SpacerSchema<$Item>`               | `type: 'spacer'`.                                                                                               |
 | `SwitchSchema<$Item>`               | `type: 'switch'`.                                                                                               |
 | `TextareaSchema<$Item>`             | `type: 'textarea'`.                                                                                             |
-| `TreeListSchema<$Item>`             | `type: 'tree-list'`.                                                                                            |
-| `TreeObjectSchema<$Item>`           | `type: 'tree-object'`.                                                                                          |
+| `TreeListSchema<$Item, $Parent>`    | `type: 'tree-list'`.                                                                                            |
+| `TreeObjectSchema<$Item, $Parent>`  | `type: 'tree-object'`.                                                                                          |
 | `UploadSchema<$Item>`               | `type: 'upload'`.                                                                                               |
 | `ValueSchema<$Item>`                | `type: 'value'`.                                                                                                |
 | `ClipboardConfig`                   | The `clipboard` option of forms: `true`, or `copy()` and `paste()` callbacks.                                   |
@@ -158,7 +158,7 @@ See [Schemas](./schemas.md).
 | `SchemaBase<$Item>`                 | The options of all schemas: `panels` and the `on…` lifecycle handlers.             |
 | `FieldSchemaBase<$Item>`            | The options of all fields: `label`, `visible`, `default`, `validate`, …            |
 | `RouteSchemaBase<$Item>`            | The options of views and forms, also of inlined forms and dialogs.                 |
-| `SourceSettings<$Item>`             | The options of lists, objects and trees: `form`, `columns`, `creatable`, …         |
+| `SourceSettings<$Item, $Parent>`    | The options of lists, objects and trees: `form`, `columns`, `creatable`, …         |
 | `SelectionSettings<$Item, $Option>` | The options of fields with options: `options`, `relate`, `search`.                 |
 | `SchemaOptions<$Item, $Option>`     | The `options` option.                                                              |
 | `SchemaOptionsOption<$Value>`       | One option: a value, or `{ label, value }`.                                        |
@@ -260,14 +260,18 @@ accept it. This also works for types that functions in
 import type { FieldSchemaBase } from '@ditojs/admin'
 
 declare module '@ditojs/admin' {
-  interface SchemaByType<$Item> {
+  interface SchemaByType<$Item, $Parent> {
     rating: FieldSchemaBase<$Item> & { type: 'rating'; maximum?: number }
   }
 }
 ```
 
-The key has to be the same as `type`, and the type parameter has to be called
-`$Item`. The schemas of built-in types can't be declared again.
+The key has to be the same as `type`, and the type parameters have to be called
+`$Item` and `$Parent`. The schemas of built-in types can't be declared again.
+
+`$Item` is the item that has the property. Only for types whose schema has
+`columns`, like those that extend `ListSchema<$Item, $Parent>`, it is an item in
+the property, and `$Parent` the one that has the property.
 
 ### Members
 

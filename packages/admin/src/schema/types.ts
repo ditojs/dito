@@ -345,7 +345,9 @@ export interface ValueSchema<$Item = any>
   type: 'value'
 }
 
-export interface UploadSchema<$Item = any> extends FieldSchemaBase<$Item> {
+// With `multiple`, the callbacks for each file receive all files as item:
+export interface UploadSchema<$Item = any, $FileItem = $Item>
+  extends FieldSchemaBase<$Item> {
   /**
    * The type of the field.
    */
@@ -393,7 +395,7 @@ export interface UploadSchema<$Item = any> extends FieldSchemaBase<$Item> {
    * HTML created with the `html` template of `@ditojs/utils`.
    */
   render?: SchemaValueCallback<
-    $Item,
+    $FileItem,
     {},
     TextOrHtml | number | null | undefined
   >
@@ -411,11 +413,11 @@ export interface UploadSchema<$Item = any> extends FieldSchemaBase<$Item> {
   /**
    * URL or function returning URL for file thumbnails.
    */
-  thumbnailUrl?: SchemaValue<$Item, {}, string>
+  thumbnailUrl?: SchemaValue<$FileItem, {}, string>
   /**
    * URL or function returning URL for file downloads.
    */
-  downloadUrl?: SchemaValue<$Item, {}, string>
+  downloadUrl?: SchemaValue<$FileItem, {}, string>
   /**
    * Enables copy/paste for the field's files, between all upload fields. The
    * data is `{ files }`.
@@ -791,9 +793,9 @@ export interface ColorSchema<$Item = any>
   presets?: SchemaValue<$Item, {}, string[]>
 }
 
-export interface ListSchema<$Item = { [key: string]: any }>
-  extends Omit<SourceSettings<$Item>, 'collapsible'>,
-    FieldSchemaBase<$Item> {
+export interface ListSchema<$Item = { [key: string]: any }, $Parent = any>
+  extends Omit<SourceSettings<$Item, $Parent>, 'collapsible'>,
+    FieldSchemaBase<$Parent> {
   /**
    * The type of the field.
    */
@@ -804,13 +806,13 @@ export interface ListSchema<$Item = { [key: string]: any }>
    * once.
    * @defaultValue `false`
    */
-  collapsible?: SchemaValue<$Item, {}, boolean | 'all'>
+  collapsible?: SchemaValue<$Parent, {}, boolean | 'all'>
 
   /**
    * The text of the row shown when the list has no items, e.g.
    * `'No passkeys yet.'`. Without it, empty lists show no row.
    */
-  empty?: SchemaValue<$Item, {}, string>
+  empty?: SchemaValue<$Parent, {}, string>
 
   /**
    * Filter definitions that render a filter panel above the
@@ -858,23 +860,44 @@ export interface ListSchema<$Item = { [key: string]: any }>
   }
 }
 
-export interface ObjectSchema<$Item = { [key: string]: any }>
-  extends SourceSettings<$Item>,
-    FieldSchemaBase<$Item> {
+export interface ObjectSchema<$Item = { [key: string]: any }, $Parent = any>
+  extends Omit<SourceSettings<$Item, $Parent>, 'buttons'>,
+    FieldSchemaBase<$Parent> {
   /**
    * The type of the field.
    */
   type: 'object'
+  /** Buttons for the object, which receive it as their item. */
+  buttons?: Buttons<$Item>
 }
 
 // Tree items are always collapsible, and collapsed by default:
-interface TreeSchema<$Item, $Type extends 'tree-list' | 'tree-object'>
-  extends Omit<SourceSettings<$Item>, 'collapsible' | 'collapsed'>,
-    FieldSchemaBase<$Item> {
+interface TreeSchema<
+  $Item,
+  $Parent,
+  $Type extends 'tree-list' | 'tree-object'
+>
+  extends Omit<
+    SourceSettings<$Item, $Parent>,
+    'collapsible' | 'collapsed' | 'editable' | 'deletable'
+  >,
+    FieldSchemaBase<$Parent> {
   /**
    * The type of the field.
    */
   type: $Type
+  /**
+   * Whether to add an edit button to the item, evaluated for each item.
+   *
+   * @defaultValue `false`
+   */
+  editable?: SchemaValue<$Item, {}, boolean>
+  /**
+   * Whether to add a delete button to the item, evaluated for each item.
+   *
+   * @defaultValue `false`
+   */
+  deletable?: SchemaValue<$Item, {}, boolean>
   /**
    * Nested tree schema describing the recursive
    * children of each node. The `name` property
@@ -908,13 +931,21 @@ type TreeChildren<$Item> = 0 extends 1 & $Item
       [K in Extract<keyof $Item, string>]-?: NonNullable<
         $Item[K]
       > extends (infer E)[]
-        ? Omit<TreeListSchema<E>, 'type'> & { name: K }
+        ? Omit<TreeListSchema<E, $Item>, 'type'> & { name: K }
         : never
     }[Extract<keyof $Item, string>]
 
-export type TreeListSchema<$Item = any> = TreeSchema<$Item, 'tree-list'>
+export type TreeListSchema<$Item = any, $Parent = any> = TreeSchema<
+  $Item,
+  $Parent,
+  'tree-list'
+>
 
-export type TreeObjectSchema<$Item = any> = TreeSchema<$Item, 'tree-object'>
+export type TreeObjectSchema<$Item = any, $Parent = any> = TreeSchema<
+  $Item,
+  $Parent,
+  'tree-object'
+>
 
 export type PanelSchema<$Item = any> = Omit<
   FieldSchemaBase<$Item>,
