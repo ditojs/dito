@@ -87,11 +87,11 @@ describe('ListSchema', () => {
       creatable: true
     })
 
-    assertType<ListSchema<Entry>>({
+    assertType<ListSchema<Entry, Parent>>({
       type: 'list',
       creatable(ctx) {
         expectTypeOf(ctx).not.toBeAny()
-        expectTypeOf(ctx).toMatchTypeOf<SchemaContext<Entry>>()
+        expectTypeOf(ctx).toMatchTypeOf<SchemaContext<Parent>>()
         expectTypeOf(ctx.item.title).toBeString()
         return true
       }
@@ -129,11 +129,11 @@ describe('ListSchema', () => {
   })
 
   it('accepts draggable as SchemaValue', () => {
-    assertType<ListSchema<Entry>>({
+    assertType<ListSchema<Entry, Parent>>({
       type: 'list',
       draggable(ctx) {
         expectTypeOf(ctx).not.toBeAny()
-        expectTypeOf(ctx).toMatchTypeOf<SchemaContext<Entry>>()
+        expectTypeOf(ctx).toMatchTypeOf<SchemaContext<Parent>>()
         return true
       }
     })
@@ -158,14 +158,14 @@ describe('ListSchema', () => {
       }
     })
 
-    assertType<ListSchema<Entry>>({
+    assertType<ListSchema<Entry, Parent>>({
       type: 'list',
       scopes: {
         mine: {
           label: 'Mine',
           filter(ctx) {
             expectTypeOf(ctx).not.toBeAny()
-            expectTypeOf(ctx).toMatchTypeOf<SchemaContext<Entry>>()
+            expectTypeOf(ctx).toMatchTypeOf<SchemaContext<Parent>>()
             return { author: ctx.user?.id }
           }
         }

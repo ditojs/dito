@@ -63,6 +63,7 @@ export interface Project {
   // `never`.
   openDialog?: never
   owner?: never
+  linksHint?: never
   editSettings?: never
 }
 

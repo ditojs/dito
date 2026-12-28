@@ -93,6 +93,189 @@ describe('Fields with object-valued keys', () => {
     })
   })
 
+  it('provides the parent item in array fields that are not sources', () => {
+    type Article = { title: string; tags: string[]; entries: Entry[] }
+
+    assertType<Fields<Article>>({
+      entries: {
+        type: 'multiselect',
+        options: {
+          data({ item }) {
+            expectTypeOf(item).toEqualTypeOf<Article>()
+            return item.entries
+          }
+        }
+      },
+      tags: {
+        type: 'checkboxes',
+        if({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Article>()
+          return !!item.title
+        }
+      }
+    })
+  })
+
+  it('provides the parent item to lists and the element to their items', () => {
+    assertType<Fields<Parent>>({
+      entries: {
+        type: 'list',
+        if({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Parent>()
+          return !!item.title
+        },
+        creatable({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Parent>()
+          return !!item.title
+        },
+        editable({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Parent>()
+          return !!item.title
+        },
+        paginate({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Parent>()
+          return item.entries.length
+        },
+        onChange({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Parent>()
+        },
+        buttons: {
+          archive: {
+            onClick({ item }) {
+              expectTypeOf(item).toEqualTypeOf<Parent>()
+            }
+          }
+        },
+        itemLabel({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Entry>()
+          return item.title
+        },
+        render({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Entry>()
+          return item.title
+        },
+        columns: {
+          title: {
+            render({ item }) {
+              expectTypeOf(item).toEqualTypeOf<Entry>()
+              return item.title
+            }
+          }
+        }
+      }
+    })
+  })
+
+  it('provides the parent item to the panels of lists', () => {
+    assertType<Fields<Parent>>({
+      entries: {
+        type: 'list',
+        panels: {
+          info: {
+            type: 'panel',
+            fields: {
+              title: {
+                type: 'text',
+                if({ item }) {
+                  expectTypeOf(item).toEqualTypeOf<Parent>()
+                  return item.entries.length > 0
+                }
+              }
+            }
+          }
+        }
+      }
+    })
+  })
+
+  it('provides the element to the options of each tree item', () => {
+    assertType<Fields<Parent>>({
+      entries: {
+        type: 'tree-list',
+        visible({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Parent>()
+          return !!item.title
+        },
+        draggable({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Parent>()
+          return !!item.title
+        },
+        editable({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Entry>()
+          return !!item.title
+        },
+        deletable({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Entry>()
+          return !!item.title
+        },
+        collapsed({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Entry>()
+          return !!item.title
+        }
+      }
+    })
+  })
+
+  it('provides the object to its buttons and label', () => {
+    type Person = { name: string; address: Address }
+
+    assertType<Fields<Person>>({
+      address: {
+        type: 'object',
+        creatable({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Person>()
+          return !!item.name
+        },
+        buttons: {
+          locate: {
+            onClick({ item }) {
+              expectTypeOf(item).toEqualTypeOf<Address>()
+            }
+          }
+        },
+        itemLabel({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Address>()
+          return item.city
+        }
+      }
+    })
+  })
+
+  it('provides the array of files to the callbacks of uploaded files', () => {
+    type File = { name: string }
+    type Document = { title: string; files: File[]; cover: File }
+
+    assertType<Fields<Document>>({
+      files: {
+        type: 'upload',
+        multiple: true,
+        if({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Document>()
+          return !!item.title
+        },
+        render({ item }) {
+          expectTypeOf(item).toEqualTypeOf<File[]>()
+          return item.length
+        },
+        thumbnailUrl({ item }) {
+          expectTypeOf(item).toEqualTypeOf<File[]>()
+          return item[0].name
+        },
+        downloadUrl({ item }) {
+          expectTypeOf(item).toEqualTypeOf<File[]>()
+          return item[0].name
+        }
+      },
+      cover: {
+        type: 'upload',
+        downloadUrl({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Document>()
+          return item.cover.name
+        }
+      }
+    })
+  })
+
   it('provides nested item type in source field forms', () => {
     assertType<Fields<ParentWithAddress>>({
       address: {

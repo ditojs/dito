@@ -278,8 +278,11 @@ export interface FieldSchemaBase<$Item> extends SchemaBase<$Item> {
   onBlur?: ItemEventHandler<$Item>
 }
 
-/** The schema settings shared by lists, objects and trees. */
-export interface SourceSettings<$Item> {
+/**
+ * The schema settings shared by lists, objects and trees. Callbacks about the
+ * items receive `$Item`, those about the source the `$Parent` that holds it.
+ */
+export interface SourceSettings<$Item, $Parent = any> {
   /**
    * The form schema used for editing items.
    */
@@ -319,7 +322,7 @@ export interface SourceSettings<$Item> {
           | {
               label?: string
               hint?: string
-              filter?: SchemaValue<$Item, {}, Record<string, unknown>>
+              filter?: SchemaValue<$Parent, {}, Record<string, unknown>>
               order?: string
               defaultScope?: boolean
             }
@@ -345,7 +348,7 @@ export interface SourceSettings<$Item> {
    */
   maxDepth?: number
   /** Buttons for the source. */
-  buttons?: Buttons<$Item>
+  buttons?: Buttons<$Parent>
   /**
    * The key under which primitive values are wrapped in objects, so that the
    * source's forms can edit them, e.g. `'value'` for a list of strings. Routed
@@ -398,7 +401,7 @@ export interface SourceSettings<$Item> {
    * The number of items displayed per page. When not provided, all items are
    * rendered.
    */
-  paginate?: SchemaValue<$Item, {}, number>
+  paginate?: SchemaValue<$Parent, {}, number>
   /**
    * The default page number for paginated sources.
    */
@@ -417,7 +420,7 @@ export interface SourceSettings<$Item> {
    * @defaultValue `false`
    */
   creatable?: SchemaValue<
-    $Item,
+    $Parent,
     {},
     | boolean
     | {
@@ -434,13 +437,13 @@ export interface SourceSettings<$Item> {
    *
    * @defaultValue `false`
    */
-  editable?: SchemaValue<$Item, {}, boolean>
+  editable?: SchemaValue<$Parent, {}, boolean>
   /**
    * Whether to add delete buttons next to the list items.
    *
    * @defaultValue `false`
    */
-  deletable?: SchemaValue<$Item, {}, boolean>
+  deletable?: SchemaValue<$Parent, {}, boolean>
   /**
    * The column used for the order resulting from dragging around list entries
    * when the `draggable` property of the list schema is set to `true`. Items
@@ -453,14 +456,14 @@ export interface SourceSettings<$Item> {
    * if you want the order to be persisted into a column.
    * @defaultValue `false`
    */
-  draggable?: SchemaValue<$Item, {}, boolean>
+  draggable?: SchemaValue<$Parent, {}, boolean>
   /**
    * Whether an inlined form is collapsible.
    * @defaultValue `false`
    */
-  collapsible?: SchemaValue<$Item, {}, boolean>
+  collapsible?: SchemaValue<$Parent, {}, boolean>
   /** Whether the inlined form is collapsed. */
-  collapsed?: SchemaValue<$Item, {}, boolean>
+  collapsed?: SchemaValue<$Parent, {}, boolean>
   /**
    * Resource configuration for loading data from the
    * API.
@@ -869,22 +872,40 @@ export type Field<$Item = any> =
 
 /**
  * Source fields (list, object, tree) that contain nested
- * items with their own item type.
+ * items with their own item type, in a parent item.
  */
-export type SourceField<$Item = any> =
-  | ListSchema<$Item>
-  | ObjectSchema<$Item>
-  | TreeListSchema<$Item>
-  | TreeObjectSchema<$Item>
+export type SourceField<$Item = any, $Parent = any> = SchemaByType<
+  $Item,
+  $Parent
+>[SourceType]
+
+// Only sources have `columns`, also those that apps define:
+type SourceType = {
+  [K in keyof SchemaByType]: 'columns' extends keyof SchemaByType[K]
+    ? K
+    : never
+}[Exclude<keyof SchemaByType, 'unknown'>]
+
+type NonSourceType = Exclude<
+  keyof SchemaByType,
+  SourceType | 'section' | 'panel' | 'unknown'
+>
+
+type NonSourceField<$Item = any> = SchemaByType<$Item>[NonSourceType]
+
+type NonUploadField<$Item = any> = SchemaByType<$Item>[Exclude<
+  NonSourceType,
+  'upload'
+>]
 
 /**
  * Fields that don't have an options mixin (excludes
  * select, multiselect, and source fields like list/object/tree).
  */
-type NonOptionField<$Item = any> = Exclude<
-  NonSectionField<$Item>,
-  SelectSchema<$Item> | MultiselectSchema<$Item> | SourceField<$Item>
->
+type NonOptionField<$Item = any> = SchemaByType<$Item>[Exclude<
+  NonSourceType,
+  'select' | 'multiselect'
+>]
 
 /**
  * Select/multiselect with a typed `$Option` for option callbacks.
@@ -902,8 +923,9 @@ type OptionField<$Item, $Option> =
  *
  * - **Regular data fields** (e.g. `title: string`): callbacks
  *   receive the full parent item type.
- * - **Array fields** (e.g. `entries: Entry[]`): nested list or
- *   tree fields use the array element type (`Entry`).
+ * - **Array fields** (e.g. `entries: Entry[]`): the forms, columns
+ *   and labels of lists and trees use the array element type
+ *   (`Entry`), other callbacks the full parent item type.
  * - **UI-only keys** (e.g. `viewButton: never`): for fields
  *   like buttons, spacers, or sections that exist only in the UI
  *   and are not actual data fields. Declare these keys as `never`.
@@ -927,7 +949,7 @@ type OptionField<$Item, $Option> =
  *   // regular data field — callbacks receive Item
  *   title: { type: 'text' },
  *
- *   // array field — callbacks receive Entry, not Item
+ *   // array field — callbacks in the form receive Entry, not Item
  *   entries: {
  *     type: 'list',
  *     form: {
@@ -966,15 +988,18 @@ export type Fields<$Item = any> = 0 extends 1 & $Item
           NonSectionField<$Item> | SectionSchema<$Item> | PanelSchema<$Item>
         : NonNullable<$Item[K]> extends (infer E)[]
           ? E extends Record<string, any>
-            ? NonSectionField<E>
+            ?
+                | NonUploadField<$Item>
+                | UploadSchema<$Item, E[]>
+                | SourceField<E, $Item>
             : // Lists of primitive values edit them wrapped in objects under
               // the key given by `wrapPrimitives`.
-              NonSectionField<Record<string, E>>
+              NonSourceField<$Item> | SourceField<Record<string, E>, $Item>
           : NonNullable<$Item[K]> extends Record<string, any>
             ?
                 | NonOptionField<$Item>
                 | OptionField<$Item, NonNullable<$Item[K]>>
-                | SourceField<NonNullable<$Item[K]>>
+                | SourceField<NonNullable<$Item[K]>, $Item>
                 | SectionSchema<$Item, NonNullable<$Item[K]>>
             :
                 | NonSectionField<$Item>
@@ -991,13 +1016,13 @@ export type Fields<$Item = any> = 0 extends 1 & $Item
  * import type { FieldSchemaBase } from '@ditojs/admin'
  *
  * declare module '@ditojs/admin' {
- *   interface SchemaByType<$Item> {
+ *   interface SchemaByType<$Item, $Parent> {
  *     rating: FieldSchemaBase<$Item> & { type: 'rating'; maximum?: number }
  *   }
  * }
  * ```
  */
-export interface SchemaByType<$Item = any> {
+export interface SchemaByType<$Item = any, $Parent = any> {
   'button': ButtonSchema<$Item>
   'checkbox': CheckboxSchema<$Item>
   'checkboxes': CheckboxesSchema<$Item>
@@ -1011,11 +1036,11 @@ export interface SchemaByType<$Item = any> {
   'email': InputSchema<$Item>
   'hostname': InputSchema<$Item>
   'integer': NumberSchema<$Item>
-  'list': ListSchema<$Item>
+  'list': ListSchema<$Item, $Parent>
   'markup': MarkupSchema<$Item>
   'multiselect': MultiselectSchema<$Item>
   'number': NumberSchema<$Item>
-  'object': ObjectSchema<$Item>
+  'object': ObjectSchema<$Item, $Parent>
   'password': InputSchema<$Item>
   'progress': ProgressSchema<$Item>
   'radio': RadioSchema<$Item>
@@ -1028,8 +1053,8 @@ export interface SchemaByType<$Item = any> {
   'text': InputSchema<$Item>
   'textarea': TextareaSchema<$Item>
   'time': DateSchema<$Item>
-  'tree-list': TreeListSchema<$Item>
-  'tree-object': TreeObjectSchema<$Item>
+  'tree-list': TreeListSchema<$Item, $Parent>
+  'tree-object': TreeObjectSchema<$Item, $Parent>
   'upload': UploadSchema<$Item>
   'url': InputSchema<$Item>
   'value': ValueSchema<$Item>
