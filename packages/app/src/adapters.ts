@@ -439,19 +439,20 @@ export abstract class Adapter<
             { unusedBefore, unsavedBefore }
           )
           const unusedAssets: Asset[] = []
-          if (orphanedAssets.length > 0) {
+          // Databases limit how many keys a query can look for:
+          for (const assets of getBatches(orphanedAssets)) {
             // Counts can be too low, e.g. after writes that skip the model
             // hooks, so only release the assets that no data references
             // anymore, and correct the counts of the others:
             const referencesByKey = groupBy(
               await getAllAssetReferences(this.app, {
-                keys: orphanedAssets.map(asset => asset.key),
+                keys: assets.map(asset => asset.key),
                 transaction: activeTransaction,
                 adapter: this
               }),
               'key'
             )
-            for (const asset of orphanedAssets) {
+            for (const asset of assets) {
               const count = referencesByKey[asset.key]?.length
               if (count) {
                 this.app.logger.warn(
@@ -465,23 +466,24 @@ export abstract class Adapter<
               }
             }
           }
-          if (unusedAssets.length > 0) {
-            const unusedKeys = await mapConcurrently(
-              unusedAssets,
-              async asset => {
-                try {
-                  await this.app
-                    .getStorage(asset.storage)!
-                    .removeFile(asset.file)
-                } catch (error) {
-                  this.app.emit('error', error)
-                  asset.error = error
-                }
-                return asset.key
-              },
-              { concurrency }
-            )
-            await this._deleteAssetsByKeys(activeTransaction, unusedKeys)
+          // Files can't be rolled back, so remove them once all is checked:
+          const unusedKeys = await mapConcurrently(
+            unusedAssets,
+            async asset => {
+              try {
+                await this.app
+                  .getStorage(asset.storage)!
+                  .removeFile(asset.file)
+              } catch (error) {
+                this.app.emit('error', error)
+                asset.error = error
+              }
+              return asset.key
+            },
+            { concurrency }
+          )
+          for (const keys of getBatches(unusedKeys)) {
+            await this._deleteAssetsByKeys(activeTransaction, keys)
           }
           return unusedAssets
         }
@@ -530,6 +532,12 @@ export abstract class Adapter<
   ): Promise<T>
 
   protected abstract _getExpiredRecordCleanups(): (() => Promise<unknown>)[]
+}
+
+function getBatches<T>(items: T[], size = 100): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
+    items.slice(index * size, (index + 1) * size)
+  )
 }
 
 // Unions `getAssetReferences()` across all adapters on `app`, deduplicating
