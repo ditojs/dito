@@ -1127,6 +1127,34 @@ describe('Schema<$Value> — values of all kinds', () => {
     assertType<Schema<unknown>>({ minLenght: 1 })
   })
 
+  it('accepts some of the keys next to `values`', () => {
+    type Meta = { title: string; subtitle?: string }
+    assertType<Schema<Meta>>({
+      values: true,
+      properties: { title: { minLength: 1 } }
+    })
+    assertType<Schema<Meta>>({
+      values: { type: 'string' },
+      properties: { title: { minLength: 1 } }
+    })
+    assertType<Schema<Meta & { [key: string]: unknown }>>({
+      values: true,
+      properties: { title: { minLength: 1 }, other: { type: 'number' } }
+    })
+    assertType<Schema<Meta & { [key: string]: unknown }>>({
+      values: true,
+      // @ts-expect-error - not a keyword of strings
+      properties: { title: { minimum: 1 } }
+    })
+    // @ts-expect-error - other keys are refused without `values`
+    assertType<Schema<Meta>>({ properties: { title: { minLength: 1 } } })
+    assertType<Schema<Meta>>({
+      values: true,
+      // @ts-expect-error - no key of the type
+      properties: { name: { type: 'string' } }
+    })
+  })
+
   it('accepts the further items of open tuples', () => {
     assertType<Schema<[string, ...number[]]>>({
       tuple: [{ type: 'string' }],
