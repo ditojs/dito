@@ -155,6 +155,27 @@ interface ObjectKeywords<$Context> {
   discriminator?: string
 }
 
+// Without `values`, objects hold no other keys, so `properties` needs them all:
+type PropertiesKeywords<$Value, $Context> =
+  | { properties?: PropertySchemas<$Value, $Context>; values?: never }
+  | {
+      properties?: Partial<PropertySchemas<KnownKeys<$Value>, $Context>> &
+        PropertySchemas<OtherKeys<$Value>, $Context>
+      values: true | SchemaValue<any, $Context>
+    }
+
+type PropertySchemas<$Value, $Context> = {
+  [K in keyof $Value]-?: SchemaValue<$Value[K], $Context>
+}
+
+// The keys that a type names, and those that its index signature allows:
+type KnownKeys<$Value> = {
+  [K in keyof $Value as string extends K ? never : K]: $Value[K]
+}
+type OtherKeys<$Value> = {
+  [K in keyof $Value as string extends K ? K : never]: $Value[K]
+}
+
 // The type names that describe values of the type:
 type TypeName<$Value> = $Value extends number
   ? 'number' | 'integer'
@@ -216,8 +237,6 @@ type ValueSchema<$Value, $Context> = ($Value extends number
             : {})
         : $Value extends readonly unknown[]
           ? ListKeywords<SchemaValue<$Value[number], $Context>>
-          : ObjectKeywords<$Context> & {
-              properties?: {
-                [K in keyof $Value]-?: SchemaValue<$Value[K], $Context>
-              }
-            }) & { type?: TypeName<$Value> | readonly TypeName<$Value>[] }
+          : ObjectKeywords<$Context> & PropertiesKeywords<$Value, $Context>) & {
+  type?: TypeName<$Value> | readonly TypeName<$Value>[]
+}
