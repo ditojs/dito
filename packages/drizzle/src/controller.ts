@@ -174,7 +174,10 @@ type RelationDefinitions<TModel extends AnyModel> =
     ? {
         // Only relations to many have controllers:
         [K in keyof TRelations]?: TRelations[K] extends Many<any>
-          ? Omit<RelationDefinition, 'actions'> & {
+          ? Omit<RelationDefinition, 'find' | 'actions'> & {
+              find?:
+                | RelatedFind<RelatedModel<TRelations[K]>>
+                | ((context: RequestContext) => Find)
               actions?: TypedActions<
                 RelationVariables,
                 RelationVariables<ModelVariables<RelatedModel<TRelations[K]>>>
@@ -183,6 +186,11 @@ type RelationDefinitions<TModel extends AnyModel> =
           : never
       }
     : never
+
+// The properties can also be columns of a join table, so be of any name:
+type RelatedFind<TModel extends AnyModel> =
+  | ShapeNameOf<TModel>
+  | (Omit<ShapeOf<TModel>, 'properties'> & Pick<Shape, 'properties'>)
 
 type RecordId = string | number
 type ParentVariables = RelationVariables<{ parentKey: unknown }>
