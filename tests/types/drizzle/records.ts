@@ -150,6 +150,34 @@ defineModelController({
   }
 })
 
+// Their `find` takes the shapes and relations of that model, and columns of a
+// join table:
+defineModelController({
+  model: Book,
+  path: 'books',
+  relations: { editions: { find: 'full' }, genres: { find: () => 'any' } }
+})
+defineModelController({
+  model: Book,
+  path: 'books',
+  relations: {
+    editions: { find: { with: { book: 'tiny' } } },
+    genres: { find: { properties: { id: true, isMain: true } } }
+  }
+})
+defineModelController({
+  model: Book,
+  path: 'books',
+  // @ts-expect-error Unknown shape.
+  relations: { editions: { find: 'nope' } }
+})
+defineModelController({
+  model: Book,
+  path: 'books',
+  // @ts-expect-error Unknown relation.
+  relations: { editions: { find: { with: { nope: true } } } }
+})
+
 // Only relations to many have controllers, also in models without any:
 defineModelController({
   model: Edition,
