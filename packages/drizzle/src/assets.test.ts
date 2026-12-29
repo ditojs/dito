@@ -625,6 +625,49 @@ describe('DrizzleAdapter options, expired records, and asset maintenance', () =>
       }
     })
 
+    it('releases more assets than a query can look for', async () => {
+      const { adapter, memory } = await setupHarness(sharedClient, {
+        deleteExpiredRecordsEvery: false
+      })
+      const files = []
+      for (let index = 0; index < 1000; index++) {
+        files.push(await storeFile(memory, `unused-${index}.txt`))
+      }
+      await adapter.assets!.createAssets(adapter.db, 'memory', files)
+      const [used] = files.splice(-1)
+      await adapter.db.insert(tracksTable).values({ artwork: used })
+      const released = await adapter.releaseUnusedAssets({ olderThan: 0 })
+      expect(released.map(({ key }) => key).sort()).toEqual(
+        files.map(({ key }) => key).sort()
+      )
+      expect([...memory.dataByKey.keys()]).toEqual([used.key])
+    })
+
+    it('keeps all files when the search for references fails', async () => {
+      const { adapter, memory } = await setupHarness(sharedClient, {
+        deleteExpiredRecordsEvery: false
+      })
+      const files = []
+      for (let index = 0; index < 150; index++) {
+        files.push(await storeFile(memory, `unused-${index}.txt`))
+      }
+      await adapter.assets!.createAssets(adapter.db, 'memory', files)
+      const search = adapter.getAssetReferences.bind(adapter)
+      const searchSpy = vi
+        .spyOn(adapter, 'getAssetReferences')
+        .mockImplementationOnce(search)
+        .mockRejectedValueOnce(new Error('Connection lost'))
+      try {
+        await expect(
+          adapter.releaseUnusedAssets({ olderThan: 0 })
+        ).rejects.toThrow('Connection lost')
+      } finally {
+        searchSpy.mockRestore()
+      }
+      expect(memory.dataByKey.size).toBe(files.length)
+      expect(await adapter.db.$count(assetsTable)).toBe(files.length)
+    })
+
     it('rejects invalid olderThan and emits removeFile errors while still deleting the row', async () => {
       const { app, adapter, memory } = await setupHarness(sharedClient, {
         deleteExpiredRecordsEvery: false

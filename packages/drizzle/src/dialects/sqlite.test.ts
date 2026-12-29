@@ -135,6 +135,35 @@ describe('SQLite dialect', () => {
     await created.close()
   })
 
+  it('searches many columns for references to assets', async () => {
+    const names = Array.from({ length: 11 }, (_, index) => `file${index}`)
+    const pages = sqliteTable('pages', {
+      id: integer().primaryKey(),
+      ...Object.fromEntries(
+        names.map(name => [name, text({ mode: 'json' })])
+      )
+    })
+    const Page = defineModel({
+      schema: { pages },
+      table: 'pages',
+      assets: Object.fromEntries(
+        names.map(name => [name, { storage: 'files' }])
+      )
+    })
+    const created = await createSQLiteDatabase(
+      `CREATE TABLE pages (id INTEGER PRIMARY KEY, ${
+        names.map(name => `${name} TEXT`).join(', ')
+      });`
+    )
+    const adapter = createDrizzleAdapter({
+      models: { Page },
+      database: relations => created.database(relations)
+    })
+    const keys = Array.from({ length: 100 }, (_, index) => `key${index}`)
+    expect(await adapter.getAssetReferences({ keys })).toEqual([])
+    await created.close()
+  })
+
   it('skips rows without a limit', async () => {
     const rows = await findMany(db, Book, {
       shape: { orderBy: { id: 'asc' } },

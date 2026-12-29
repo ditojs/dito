@@ -77,16 +77,19 @@ export async function getAssetReferences(
       if (keys) {
         // Find the records that contain the keys in their JSON text, and match
         // the files exactly below:
-        const conditions = columnNames.flatMap(columnName => {
+        const conditions = columnNames.map(columnName => {
           const column = model.getColumn(columnName)
-          return keys.map(key => {
-            const pattern = `%${
-              escapeLike(JSON.stringify(key).slice(1, -1))
-            }%`
-            return sql`${model.dialect.castToText(column)} LIKE ${
-              pattern
-            } ESCAPE '!'`
-          })
+          // SQLite limits how deep conditions are, so group them by column:
+          return or(
+            ...keys.map(key => {
+              const pattern = `%${
+                escapeLike(JSON.stringify(key).slice(1, -1))
+              }%`
+              return sql`${model.dialect.castToText(column)} LIKE ${
+                pattern
+              } ESCAPE '!'`
+            })
+          )
         })
         query = query.where(or(...conditions))
       }
