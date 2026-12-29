@@ -111,6 +111,32 @@ describe('SQLite dialect', () => {
     expect(byName).toHaveLength(2)
   })
 
+  it('compares booleans with their texts', async () => {
+    const flags = sqliteTable('flags', {
+      id: integer().primaryKey(),
+      active: integer({ mode: 'boolean' })
+    })
+    const Flag = defineModel({ schema: { flags }, table: 'flags' })
+    const created = await createSQLiteDatabase(
+      'CREATE TABLE flags (id INTEGER PRIMARY KEY, active INTEGER);'
+    )
+    const { db } = createDrizzleAdapter({
+      models: { Flag },
+      database: relations => created.database(relations)
+    })
+    await db.insert(flags).values([{ active: true }, { active: false }])
+    const find = async (active: any) => {
+      const rows = await findMany(db, Flag, { shape: { where: { active } } })
+      return (rows as { id: number }[]).map(({ id }) => id)
+    }
+    expect(await find('true')).toEqual([1])
+    expect(await find('false')).toEqual([2])
+    expect(await find('FALSE')).toEqual([2])
+    expect(await find({ ne: 'true' })).toEqual([2])
+    await expect(find('abc')).rejects.toMatchObject({ status: 400 })
+    await created.close()
+  })
+
   it('compares timestamps with the dates of JSON', async () => {
     const files = sqliteTable('files', {
       id: integer().primaryKey(),

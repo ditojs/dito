@@ -16,6 +16,7 @@ import {
 import { isBoolean, isNumber } from '@ditojs/utils'
 import type { DrizzleDb, Model, Row } from '../types.ts'
 import type { Dialect } from './index.ts'
+import { convertBoolean, createOperandError } from './operands.ts'
 import { getReferringTables } from './references.ts'
 
 export const mysqlDialect: Dialect = {
@@ -83,13 +84,16 @@ export const mysqlDialect: Dialect = {
   },
 
   // MySQL compares text with numbers by the number that the text starts with,
-  // or 0. Compare with text or with nothing instead:
+  // or 0. Compare text with text, and refuse to compare numbers with it:
   convertOperand(column, value) {
     if (is(column, Column)) {
-      if (numericTypes.test(column.dataType)) {
-        return typeof value === 'string' && !isNumeric(column, value)
-          ? null
-          : value
+      if (column.dataType === 'boolean') {
+        return convertBoolean(column, value)
+      } else if (numericTypes.test(column.dataType)) {
+        if (typeof value === 'string' && !isNumeric(column, value)) {
+          throw createOperandError(column, value)
+        }
+        return value
       } else if (column.dataType.startsWith('string')) {
         return isNumber(value) || isBoolean(value) ? `${value}` : value
       }
@@ -219,7 +223,7 @@ export const mysqlDialect: Dialect = {
 }
 
 // The types of the columns that MySQL compares as numbers:
-const numericTypes = /^(number|bigint|boolean)\b|^string u?(numeric|int64)$/
+const numericTypes = /^(number|bigint)\b|^string u?(numeric|int64)$/
 
 function isNumeric(column: Column, value: string) {
   return /int64$/.test(column.dataType)
