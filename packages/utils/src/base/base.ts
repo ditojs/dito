@@ -81,7 +81,7 @@ export const isNumber = getPrimitiveCheck<number>('Number')
 /**
  * Determines whether the supplied value is a string.
  */
-export const isString = getPrimitiveCheck<string | String>('String')
+export const isString = getPrimitiveCheck<string>('String')
 
 /**
  * Determines whether the supplied value is a boolean.

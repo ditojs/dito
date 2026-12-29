@@ -345,10 +345,11 @@ Saves, hooks and controllers are typed by their model too:
   aren't refused, as they can be columns of a join table.
 - The `items` and `stored` of hooks have the columns of the table. Before a save,
   each of them can be missing, and dates can be strings, also in `validate()`.
-- Handlers written directly in the `actions` of a model controller have the types
-  of its `model` and `find`. In `defineAction()`, actions written as objects,
-  `authorize` and `middleware`, and for the records of relation controllers,
-  they are untyped.
+- Actions written directly in the `actions` of a model controller, as functions or
+  objects, have the types of its `model` and `find`, and of the registered
+  `database`. In `defineAction()`, in the controller's own `authorize` and
+  `middleware`, and for the records of relation controllers, the model and its
+  records are untyped.
 - Definitions whose `find` or options are only known as `Find` or `ListOptions`
   are declared as `ModelControllerDefinition`, which leaves them untyped.
 - Ids have the type of the column called `id`, even if another one is the

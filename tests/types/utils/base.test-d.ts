@@ -57,7 +57,11 @@ describe('type guards', () => {
     const val: number | string = {} as any
     if (guard(val)) {
       expectTypeOf(val).not.toBeAny()
-      assertType<string | String>(val)
+      expectTypeOf(val).toEqualTypeOf<string>()
+    }
+    const unknown: unknown = {}
+    if (guard(unknown)) {
+      expectTypeOf(unknown).toEqualTypeOf<string>()
     }
   })
 

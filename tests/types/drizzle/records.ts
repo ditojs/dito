@@ -1,4 +1,5 @@
 import { expectTypeOf } from 'vitest'
+import { defineAction, type Middleware } from '@ditojs/server'
 import {
   defineModelController,
   fetchRecord,
@@ -127,6 +128,71 @@ await patchRecord(Article, 1, { slug: 'new' })
 expectTypeOf<RecordData<typeof Book>['name']>().toEqualTypeOf<
   string | undefined
 >()
+
+// The settings of actions written as objects have the types of the model, as
+// their handlers do, also next to middleware that knows no variables:
+declare const cache: Middleware
+
+defineModelController({
+  model: Book,
+  path: 'books',
+  find: 'back',
+  actions: {
+    'get :id': ({ database }) => {
+      expectTypeOf(database).toEqualTypeOf<Database>()
+    },
+    'post :id/publish': {
+      authorize: ({ id, model }) => {
+        expectTypeOf(id).toEqualTypeOf<number>()
+        expectTypeOf(model).toEqualTypeOf<typeof Book>()
+        return true
+      },
+      middleware: async (c, next) => {
+        expectTypeOf(c.var.id).toEqualTypeOf<number>()
+        await next()
+      },
+      handler: async ({ id, model, database, fetchRecord }) => {
+        expectTypeOf(id).toEqualTypeOf<number>()
+        expectTypeOf(model).toEqualTypeOf<typeof Book>()
+        expectTypeOf(database).toEqualTypeOf<Database>()
+        expectTypeOf(await fetchRecord()).toEqualTypeOf<BookRecord>()
+      }
+    },
+    'get cached': {
+      middleware: cache,
+      handler: ({ id }) => {
+        expectTypeOf(id).toEqualTypeOf<number>()
+      }
+    },
+    'get :id/cached': defineAction({
+      middleware: [cache],
+      handler: ({ id, database, fetchRecord }) => {
+        expectTypeOf(id).toBeAny()
+        expectTypeOf(database).toEqualTypeOf<Database>()
+        return fetchRecord()
+      }
+    })
+  },
+  relations: {
+    editions: {
+      actions: {
+        'get :id': {
+          handler: ({ id, model }) => {
+            expectTypeOf(id).toEqualTypeOf<number>()
+            expectTypeOf(model).toEqualTypeOf<typeof Edition>()
+          }
+        },
+        'get :id/cached': defineAction({
+          middleware: cache,
+          handler: ({ parentId, fetchRecord }) => {
+            expectTypeOf(parentId).toBeAny()
+            return fetchRecord()
+          }
+        })
+      }
+    }
+  }
+})
 
 // The controllers of relations have the related model:
 defineModelController({

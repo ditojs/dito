@@ -179,7 +179,8 @@ export interface ActionDefinition<
   Variables = {}
 > extends Omit<ActionSettings, 'authorize' | 'middleware'> {
   authorize?: Authorize<Variables>
-  middleware?: Middleware<Variables> | Middleware<Variables>[]
+  // `NoInfer` keeps middleware that knows no variables from removing them:
+  middleware?: Middleware<NoInfer<Variables>> | Middleware<NoInfer<Variables>>[]
   query?: Q
   // The schema of the JSON body.
   data?: D
