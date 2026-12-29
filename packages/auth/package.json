@@ -40,12 +40,12 @@
   },
   "peerDependencies": {
     "@ditojs/server": "workspace:^",
-    "hono": "^5.0.5",
+    "hono": "^5.0.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@ditojs/server": "workspace:^",
-    "hono": "^5.0.5",
+    "hono": "^5.0.6",
     "typescript": "^6.0.3",
     "zod": "^4.6.7"
   },
