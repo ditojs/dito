@@ -3,6 +3,63 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 9.5.0 (2026-12-30)
+
+### Behaviour changes
+
+- **admin:** The types give callbacks the same `item` as at runtime, see
+  [Which item a context describes](docs/api/admin/context.md#which-item-a-context-describes).
+  Callbacks that relied on the wrong type show type errors:
+  - In array properties, fields other than lists and trees receive the item
+    that has the property, e.g. with `type: 'multiselect'`.
+  - The options of lists, objects and trees about themselves, like `if`,
+    `creatable` and `paginate`, and the fields in their `panels` receive the
+    item that holds them. Name it as `ListSchema<Item, Parent>`, else it is
+    `any`.
+  - `render()`, `downloadUrl()` and `thumbnailUrl()` of uploads in array
+    properties receive the array of files.
+- **admin:** In fields that hold a related item, the types refuse `multiple`,
+  `searchable`, `stayOpen` and `taggable` with `type: 'select'`, as in other
+  fields. Use `type: 'multiselect'` instead. There, the `item` in their
+  callbacks is typed instead of `any`.
+- **drizzle:** On MySQL, conditions that compare numbers with other text, such
+  as `{ stock: { ne: 'abc' } }`, fail with status 400, as on PostgreSQL. They
+  found nothing before.
+- **drizzle:** In `defineModelController()`, the types give actions written as
+  objects, such as `{ authorize, handler }`, the types of the `model` and `find`,
+  as functions already have. `database` has the type that the app registers. Both
+  were `any` or the type of any model, so mistakes in them show type errors.
+
+### New
+
+- **admin:** Apps add the schemas of their own field types to `SchemaByType`, so
+  that `Field` and `Fields` accept them, see
+  [`defineType()`](docs/api/admin/types.md#definetype).
+
+### Fixes
+
+- **server:** In `defineAction()`, the types keep the variables of model
+  controllers, such as `model`, next to middleware that is defined elsewhere.
+- **server, auth, objection, drizzle:** The peer dependency `hono` is `^5.0.6`.
+- **app:** Unused assets are deleted in batches. On SQLite with Drizzle, the
+  deletion failed when there were more than a few hundred, and kept failing.
+- **admin:** The types accept more schemas that already work:
+  - numbers and `{ text }` as results of `render()`
+  - all options of multiselects that hold a related item, such as `search`
+  - `{ label, value }` as results of `search`
+- **admin, ui:** The peer dependency `reka-ui` is `^2.13.1`.
+- **schema:** The types accept `properties` with only some of the keys next to
+  `values`, e.g. `{ values: true, properties: { title: { minLength: 1 } } }`.
+- **utils:** `isString()` narrows to `string` instead of `string | String`.
+- **drizzle:** The types refuse a `find` of relation controllers that names
+  unknown shapes or relations of the related model.
+- **drizzle:** On SQLite, records of tables that declare an integer key with
+  `primaryKey({ columns: [table.id] })` can be created without an id. As for
+  other ids that the database creates, those sent by clients are ignored.
+- **drizzle:** Conditions on boolean columns take the texts `'true'` and
+  `'false'` on SQLite and MySQL too, and refuse others. On SQLite, `'false'`
+  found the records with `true`.
+
 ## 9.4.2 (2026-12-26)
 
 ### Behaviour changes
