@@ -41,6 +41,7 @@ import type {
   ShapeNameOf,
   ShapeOf
 } from './recordTypes.ts'
+import type { Database } from './register.ts'
 import { deleteRecord, insertRecord, patchRecord } from './save.ts'
 import { getRecordModel, isRecord } from './serialize.ts'
 import { buildWhere } from './shapes.ts'
@@ -83,6 +84,7 @@ export interface ModelVariables<
   TFind = any
 > {
   model: TModel
+  database: Database
   // Runs `find` of the controller, narrowed by `options` if given, with the
   // filters, order and range of the request, and `maxRows`.
   fetchRecords: IsUnclearFind<TModel, TFind> extends true
@@ -161,13 +163,12 @@ export interface RelationDefinition<Variables = ModelVariables>
     'model' | 'path' | 'relations' | 'uploads'
   > {}
 
-// NOTE: Only handlers get the exact variables. Calls such as `defineAction()`
-// within the definition are resolved before TypeScript knows its `model`.
-type TypedActions<Variables, TypedVariables> = {
-  [K in keyof Actions]?:
-    | Exclude<Actions<Variables>[K], (...args: any) => any>
-    | Handler<Record<string, string>, any, TypedVariables>
-}
+// NOTE: Calls such as `defineAction()` within the definition are resolved
+// before TypeScript knows its `model`, which is `never` then. They get the
+// variables of any model.
+type TypedVariables<TModel extends AnyModel, TFind> = [TModel] extends [never]
+  ? ModelVariables
+  : ModelVariables<NoInfer<TModel>, NoInferEach<TFind>>
 
 type RelationDefinitions<TModel extends AnyModel> =
   TModel extends Model<any, infer TRelations>
@@ -178,8 +179,7 @@ type RelationDefinitions<TModel extends AnyModel> =
               find?:
                 | RelatedFind<RelatedModel<TRelations[K]>>
                 | ((context: RequestContext) => Find)
-              actions?: TypedActions<
-                RelationVariables,
+              actions?: Actions<
                 RelationVariables<ModelVariables<RelatedModel<TRelations[K]>>>
               >
             }
@@ -211,10 +211,7 @@ export function defineModelController<
     find?:
       | (TFind & CheckedFind<TModel, TFind>)
       | ((context: RequestContext) => TFind)
-    actions?: TypedActions<
-      ModelVariables,
-      ModelVariables<NoInfer<TModel>, NoInferEach<TFind>>
-    >
+    actions?: Actions<TypedVariables<TModel, TFind>>
     relations?: RelationDefinitions<TModel>
   }
 ): ControllerDefinition {

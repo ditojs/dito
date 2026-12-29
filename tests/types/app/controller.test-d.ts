@@ -99,6 +99,22 @@ describe('Controller variables', () => {
     })
   })
 
+  it('keeps the variables of model controllers next to middleware', () => {
+    const cache = {} as Middleware
+    defineModelController({
+      model: Item,
+      path: 'items',
+      actions: {
+        'get cached': defineAction({
+          middleware: [cache],
+          handler: ({ model }) => {
+            expectTypeOf(model).toEqualTypeOf<typeof Model>()
+          }
+        })
+      }
+    })
+  })
+
   it('keeps the variables of model controllers out of other controllers', () => {
     const modelMixin: MixinDefinition<ModelVariables> = {
       authorize: ({ model }) => !!model

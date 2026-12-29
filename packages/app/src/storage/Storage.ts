@@ -264,7 +264,7 @@ export class Storage<
         // generated ones:
         // `test()` converts the `String` objects that `isString()` accepts:
         if (
-          !(isString(file.key) && generatedKeyRegExp.test(file.key as string))
+          !(isString(file.key) && generatedKeyRegExp.test(file.key))
         ) {
           throw new AssetError(
             `Invalid asset key for file '${file.name ?? file.key}'`
