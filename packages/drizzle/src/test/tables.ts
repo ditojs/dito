@@ -64,8 +64,7 @@ const mysqlEquals = {
 }
 
 function createSerial(name: string) {
-  // SQLite sets the id when it is null:
-  const column = sqlite.integer(name).default(sql`null`)
+  const column = sqlite.integer(name).notNull()
   const primaryKey = column.primaryKey.bind(column)
   return Object.assign(column, {
     primaryKey: () => primaryKey({ autoIncrement: true })

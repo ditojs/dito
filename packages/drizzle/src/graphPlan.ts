@@ -104,8 +104,10 @@ async function planNode(
   forcedValues?: Row
 ): Promise<GraphNode> {
   const allowId = (
-    !stored &&
-    (!ctx.fromClient || !model.getColumn(model.idColumn).hasDefault)
+    !stored && (
+      !ctx.fromClient ||
+      !model.dialect.isGeneratedId(model.getColumn(model.idColumn))
+    )
   )
   const staticValues = extractColumnValues(model, body, allowId)
   const lockedKeys = new Set<string>()

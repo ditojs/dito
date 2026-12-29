@@ -29,6 +29,11 @@ export const sqliteDialect: Dialect = {
       : `use the mode 'timestamp_ms'`
   },
 
+  // Drizzle only knows it of keys that the column declares, not the table:
+  isGeneratedId(column) {
+    return column.hasDefault || column.getSQLType() === 'integer'
+  },
+
   setupDatabase(database) {
     if (database.resultKind === 'sync') {
       throw new Error(

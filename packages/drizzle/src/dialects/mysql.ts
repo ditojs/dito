@@ -46,6 +46,10 @@ export const mysqlDialect: Dialect = {
       : null
   },
 
+  isGeneratedId(column) {
+    return column.hasDefault
+  },
+
   setupDatabase(database) {
     // Transactions on a single connection would run into each other:
     if (!('getConnection' in database.$client)) {

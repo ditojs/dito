@@ -8,6 +8,10 @@ export const returningDialect = {
     return null
   },
 
+  isGeneratedId(column) {
+    return column.hasDefault
+  },
+
   orderNulls(order, column, position) {
     return position === 'first'
       ? sql`${order} nulls first`

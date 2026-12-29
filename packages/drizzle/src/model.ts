@@ -74,8 +74,10 @@ export function defineModel<
       dialect,
       properties as Record<string, PropertyDefinition | ColumnRule>
     )
-  // The saves fill in the timestamps and the version:
+  const idColumn = getIdColumn(tableName, table, columns, dialect)
+  // The database fills in the id, and the saves the timestamps and the version:
   const filledColumns: string[] = [
+    ...(dialect.isGeneratedId(columns[idColumn]) ? [idColumn] : []),
     ...(timestamps ? ['createdAt', 'updatedAt'] : []),
     ...(version ? [version] : [])
   ]
@@ -92,7 +94,7 @@ export function defineModel<
     ownedRelations,
     table,
     dialect,
-    idColumn: getIdColumn(tableName, table, columns, dialect),
+    idColumn,
     columns,
     timestamps,
     versionProperty: version,
