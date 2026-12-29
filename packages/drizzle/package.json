@@ -37,7 +37,7 @@
     "@ditojs/auth": "workspace:^",
     "@ditojs/server": "workspace:^",
     "drizzle-orm": "1.0.0-rc.6",
-    "hono": "^5.0.5",
+    "hono": "^5.0.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -48,7 +48,7 @@
     "@libsql/client": "^0.18.0",
     "drizzle-kit": "1.0.0-rc.6",
     "drizzle-orm": "1.0.0-rc.6",
-    "hono": "^5.0.5",
+    "hono": "^5.0.6",
     "mysql2": "^3.27.0",
     "otpauth": "^9.6.0",
     "typescript": "^6.0.3",
