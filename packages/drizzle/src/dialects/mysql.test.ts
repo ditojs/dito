@@ -2,6 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { asc, eq, sql } from 'drizzle-orm'
 import {
   bigint,
+  boolean,
   check,
   date,
   datetime,
@@ -118,10 +119,50 @@ describeMySQL('MySQL dialect', () => {
     expect(await find({ name: 0 })).toEqual([])
     expect(await find({ name: { in: [0, false] } })).toEqual([])
     expect(await find({ name: { eq: 100 } })).toEqual([])
-    expect(await find({ id: '1abc' })).toEqual([])
-    expect(await find({ id: '0x1' })).toEqual([])
-    expect(await find({ id: '' })).toEqual([])
-    expect(await find({ id: { in: ['2abc', '3'] } })).toEqual([3])
+  })
+
+  it('refuses to compare numbers with text', async () => {
+    const conditions: Where[] = [
+      { id: '1abc' },
+      { id: '0x1' },
+      { id: '' },
+      { id: { ne: 'abc' } },
+      { id: { in: ['2abc', '3'] } },
+      { id: { notIn: [1, 'abc'] } }
+    ]
+    for (const where of conditions) {
+      await expect(find(where)).rejects.toMatchObject({
+        status: 400,
+        type: 'DataError'
+      })
+    }
+    expect(await find({ id: { ne: '1' } })).toEqual([2, 3, 4, 5, 6])
+  })
+
+  it('compares booleans with their texts', async () => {
+    const flags = mysqlTable('flags', {
+      id: int().primaryKey(),
+      active: boolean()
+    })
+    const Flag = defineModel({ schema: { flags }, table: 'flags' })
+    const { db, close } = await createAdapter(
+      { Flag },
+      'CREATE TABLE flags (id INT PRIMARY KEY, active BOOLEAN);'
+    )
+    await db.insert(flags).values([
+      { id: 1, active: true },
+      { id: 2, active: false }
+    ])
+    expect(await find({ active: 'true' }, Flag, db)).toEqual([1])
+    expect(await find({ active: 'false' }, Flag, db)).toEqual([2])
+    expect(await find({ active: { ne: 'true' } }, Flag, db)).toEqual([2])
+    expect(await find({ active: { in: ['0', true] } }, Flag, db)).toEqual([
+      1, 2
+    ])
+    await expect(find({ active: 'abc' }, Flag, db)).rejects.toMatchObject({
+      status: 400
+    })
+    await close()
   })
 
   it('does not find records by ids that only start with theirs', async () => {
@@ -139,7 +180,7 @@ describeMySQL('MySQL dialect', () => {
   it('does not change records by such ids', async () => {
     const withUnknown: Row = { name: 'Changed', parent: null }
     for (const id of ['2abc', '2 or more', '']) {
-      const status = { status: 404 }
+      const status = { status: 400 }
       await expect(fetchRecord(Book, id)).rejects.toMatchObject(status)
       await expect(
         patchRecord(Book, id, { name: 'Changed' })

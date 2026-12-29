@@ -2,6 +2,7 @@ import { Column, getTableName, inArray, is, sql } from 'drizzle-orm'
 import { getTableConfig, type SQLiteTimestamp } from 'drizzle-orm/sqlite-core'
 import { isNumber, isString } from '@ditojs/utils'
 import type { Dialect } from './index.ts'
+import { convertBoolean } from './operands.ts'
 import { getReferringTables } from './references.ts'
 import { returningDialect } from './returning.ts'
 import {
@@ -58,7 +59,9 @@ export const sqliteDialect: Dialect = {
   },
 
   convertOperand(column, value) {
-    return sqliteDialect.convertValue(column, value)
+    return is(column, Column) && column.dataType === 'boolean'
+      ? convertBoolean(column, value)
+      : sqliteDialect.convertValue(column, value)
   },
 
   // Compare with a list in a single parameter, since SQLite takes at most

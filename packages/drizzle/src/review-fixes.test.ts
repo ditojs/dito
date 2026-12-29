@@ -1436,6 +1436,8 @@ describe('PR #990 review fixes', () => {
       )
       expect(parseId(Book, '99999999999999999999')).toBeNull()
       expect(parseId(Book, '42')).toBe(42)
+      expect(parseId(BigSerialItem, 'abc')).toBeNull()
+      expect(String(parseId(BigSerialItem, '42'))).toBe('42')
 
       // Filters & list params:
       const hono = createHono()

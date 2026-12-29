@@ -231,9 +231,11 @@ export function parseId(
 ): RecordId | null {
   const column = model.getColumn(model.idColumn)
   const { dataType } = column
+  const text = String(raw)
+  if (/^(number|bigint)\b|int64$/.test(dataType) && !/^-?\d+$/.test(text)) {
+    return null
+  }
   if (/^number\b/.test(dataType)) {
-    const text = String(raw)
-    if (!/^-?\d+$/.test(text)) return null
     const id = Number(text)
     if (!Number.isSafeInteger(id)) return null
     if (dataType === 'number int32' && (id < -2147483648 || id > 2147483647)) {
@@ -241,7 +243,7 @@ export function parseId(
     }
     return id
   }
-  return model.dialect.convertOperand(column, String(raw)) as string | null
+  return text
 }
 
 function parseOrThrowId(model: AnyModel, raw: unknown): RecordId {
