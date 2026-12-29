@@ -42,6 +42,9 @@ export interface Dialect {
   // those that the database creates:
   getIdAdvice(column: Column): string | null
 
+  // Whether the database creates the ids of the column:
+  isGeneratedId(column: Column): boolean
+
   // Prepares the database of an adapter, once:
   setupDatabase(database: DrizzleDb): void
 

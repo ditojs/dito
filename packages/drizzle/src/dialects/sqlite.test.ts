@@ -3,6 +3,7 @@ import { eq, sql } from 'drizzle-orm'
 import {
   check,
   integer,
+  primaryKey,
   sqliteTable,
   text,
   type AnySQLiteColumn
@@ -142,6 +143,48 @@ describe('SQLite dialect', () => {
       maxRows: Infinity
     })
     expect(rows).toHaveLength(2)
+  })
+
+  it('creates the ids of keys that the table declares', async () => {
+    const genres = sqliteTable(
+      'genres',
+      { id: integer().notNull(), name: text().notNull() },
+      table => [primaryKey({ columns: [table.id] })]
+    )
+    const Genre = defineModel({ schema: { genres }, table: 'genres' })
+    const created = await createSQLiteDatabase(`
+      CREATE TABLE genres (
+        id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        PRIMARY KEY (id)
+      );
+    `)
+    const adapter = createDrizzleAdapter({
+      models: { Genre },
+      database: relations => created.database(relations)
+    })
+    expect(await insertRecord(Genre, { name: 'Crime' })).toBe(1)
+    const api = createApi({
+      adapter,
+      controllers: [
+        defineModelController({
+          model: Genre,
+          path: 'genres',
+          authorize: true,
+          actions: { post: true }
+        })
+      ]
+    })
+    // Clients can't choose them:
+    const response = await createHono()
+      .route('/', api)
+      .request('/genres', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: 40, name: 'Poetry' })
+      })
+    expect(await response.json()).toMatchObject({ id: 2 })
+    await created.close()
   })
 
   it('names the conflict without the stored value', async () => {
