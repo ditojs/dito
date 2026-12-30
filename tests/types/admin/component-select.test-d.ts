@@ -3,6 +3,18 @@ import type { Fields, SelectSchema, MultiselectSchema } from '@ditojs/admin'
 import type { Address, Entry, ParentWithAddress } from './fixtures.ts'
 
 describe('SelectSchema', () => {
+  it('accepts callbacks without options', () => {
+    const isLoaded = false as boolean
+    assertType<SelectSchema<Entry>>({
+      type: 'select',
+      options: () => (isLoaded ? ['draft'] : undefined)
+    })
+    assertType<SelectSchema<Entry>>({
+      type: 'select',
+      options: { data: () => async () => (isLoaded ? ['draft'] : null) }
+    })
+  })
+
   it('accepts simple string array options', () => {
     assertType<SelectSchema<Entry>>({
       type: 'select',

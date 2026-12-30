@@ -41,10 +41,10 @@ export type DisplaySchema<$Item = any, $Value = any> = {
     TextOrHtml | number | null | undefined
   >
   /**
-   * The provided string is applied to the class property of the html
-   * elements of the value.
+   * CSS class(es) added to the cells of the column. Accepts a string or an
+   * object of class-boolean pairs.
    */
-  class?: string
+  class?: string | Record<string, boolean>
   /**
    * The provided string is applied to the style property of the html
    * elements of the value.

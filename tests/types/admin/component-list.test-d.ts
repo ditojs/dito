@@ -30,6 +30,11 @@ describe('ListSchema', () => {
     })
   })
 
+  it('accepts classes of columns as strings and objects', () => {
+    assertType<ColumnSchema<Entry>>({ class: 'wide' })
+    assertType<ColumnSchema<Entry>>({ class: { wide: true } })
+  })
+
   it('accepts columns as a record of ColumnSchema', () => {
     assertType<ListSchema<Entry>>({
       type: 'list',

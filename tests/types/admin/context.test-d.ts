@@ -34,6 +34,10 @@ describe('SchemaContext', () => {
     expectTypeOf<Ctx['item']>().not.toHaveProperty('spacer')
   })
 
+  it('item is `any` without an item type', () => {
+    expectTypeOf<SchemaContext['item']>().toBeAny()
+  })
+
   it('item preserves data keys', () => {
     type Ctx = SchemaContext<Entry>
     expectTypeOf<Ctx['item']>().not.toBeAny()

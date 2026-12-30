@@ -52,11 +52,13 @@ export type Api = ApiConfig &
   >
 
 /**
- * Strips properties with `never` values from a type.
+ * Strips properties with `never` values from a type. `any` stays `any`, which
+ * the mapped type alone turns into an object with any keys. A conditional type
+ * around both would only relate the contexts of equal items to each other.
  */
 export type OmitNever<T> = {
   [K in keyof T as [T[K]] extends [never] ? never : K]: T[K]
-} & {}
+} & (0 extends 1 & T ? any : unknown)
 
 export type LiteralUnion<T extends U, U = string> =
   T | (U & Record<never, never>)

@@ -2,7 +2,11 @@ import { vi } from 'vitest'
 import { toRaw } from 'vue'
 import { flushPromises, type DOMWrapper } from '@vue/test-utils'
 import { mountAdmin, mountForm, mountSchema } from '../test/mount.ts'
-import type { MultiselectSchema, SchemaContext } from '../schema/index.ts'
+import type {
+  MultiselectSchema,
+  SchemaContext,
+  SelectSchema
+} from '../schema/index.ts'
 
 describe('useOptions()', () => {
   afterEach(() => {
@@ -24,6 +28,18 @@ describe('useOptions()', () => {
         data: { genre: null }
       })
       expect(getErrors('genre')).toEqual(['Genres are offline'])
+    })
+
+    it.each<[string, SelectSchema['options']]>([
+      ['callbacks', () => undefined],
+      ['promises', async () => null],
+      ['functions of callbacks', { data: () => async () => undefined }]
+    ])('has no options without a value of %s', async (_, options) => {
+      const { getContext } = await mountForm({
+        schema: { fields: { genre: { type: 'select', options } } },
+        data: { genre: null }
+      })
+      expect(getContext('genre').options).toEqual([])
     })
 
     it('refuses options data that is not an array', async () => {

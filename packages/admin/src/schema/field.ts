@@ -509,13 +509,18 @@ export type SchemaOptionsOption<$Value> =
   | { label: string; value: $Value }
   | $Value
 
+// Without a value, there are no options:
+type LoadedOptions<$Option> = OrPromiseOf<
+  SchemaOptionsOption<$Option>[] | null | undefined
+>
+
 export type SchemaOptions<$Item, $Option = any> =
   | SchemaOptionsOption<$Option>[]
   // The short form of `{ data }`:
   | SchemaValueCallback<
       $Item,
       {},
-      SchemaValue<$Item, {}, OrPromiseOf<SchemaOptionsOption<$Option>[]>>
+      SchemaValue<$Item, {}, LoadedOptions<$Option>>
     >
   | {
       /**
@@ -534,7 +539,7 @@ export type SchemaOptions<$Item, $Option = any> =
       data?: SchemaValue<
         $Item,
         {},
-        SchemaValue<$Item, {}, OrPromiseOf<SchemaOptionsOption<$Option>[]>>
+        SchemaValue<$Item, {}, LoadedOptions<$Option>>
       >
       /**
        * Either the key of the option property which should be treated as
