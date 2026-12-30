@@ -6,7 +6,7 @@
     the admin asks to log in, also when the login is cancelled.
   - When another user logs in, the admin loads its start page. Waiting saves
     aren't sent in the name of the other user anymore, also when they logged in
-    in another tab.
+    in another tab, which a message tells.
   - `logout()` asks about unsaved changes and loads the start page. Code after
     it may not run anymore.
 - **admin:** `context.user` of schema callbacks isn't `null` anymore, so checks

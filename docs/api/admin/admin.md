@@ -377,8 +377,9 @@ A loaded page belongs to one user:
 - Once the server's session expired, the user, the views and unsaved changes
   stay, and the next request asks to log in. The same user then goes on, and
   the request is sent again. When the login is cancelled, the request fails.
-- When another user logs in, also in another tab, the admin loads its start page
-  instead, without sending the request and without the unsaved changes. The
+- When another user logs in, the admin loads its start page instead, without
+  sending the request and without the unsaved changes. If they logged in in
+  another tab, the next request first shows a message about it. The
   promises that wait for the user don't settle then. Requests to the API carry
   the id of the page's user in the `Dito-User` header, see
   [the logged-in user](../../guide/server/users.md#the-logged-in-user).
