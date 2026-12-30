@@ -262,10 +262,21 @@ onMounted(async () => {
   // `beforeunload` can't wait for them:
   domOn(window, {
     beforeunload: (event: BeforeUnloadEvent) => {
-      if (adminContext.routes.some(route => route.isDirty)) {
+      if (
+        !adminContext.session.leaving &&
+        adminContext.routes.some(route => route.isDirty)
+      ) {
         event.preventDefault()
         // Required by older browsers to show the warning:
         event.returnValue = ''
+      }
+    },
+
+    // Browsers may keep the page of a user who logged out, and restore it with
+    // the back button:
+    pageshow: (event: PageTransitionEvent) => {
+      if (event.persisted && adminContext.session.leaving) {
+        location.reload()
       }
     }
   })

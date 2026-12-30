@@ -10,7 +10,9 @@ import {
   createInvalidPasswordNotification,
   isPasskeyPromptCancelled
 } from '../dialogs/authentication.ts'
+import { confirmDiscard } from './dialogs.ts'
 import { getUserResources } from './resource.ts'
+import { waitUntilSubmitted } from './RouteContext.ts'
 import type { ViewRegistry } from './ViewRegistry.ts'
 import type { AdminContext } from './AdminContext.ts'
 import type { Api } from './types.ts'
@@ -30,9 +32,8 @@ export interface LoginOptions {
   redirectAfterLogin?: string
 }
 
-// The views depend on the user, so we resolve them for each login and clear
-// them once the user is logged out. The session sets the user that the admin
-// context hands out.
+// A loaded page belongs to one user: the session sets the user once, and
+// resolves the views for it. A logout or another user loads the start page.
 
 export class Session {
   readonly #adminContext: AdminContext
@@ -43,11 +44,14 @@ export class Session {
   readonly #user: ShallowRef<AdminUser | null>
   #renewal: Promise<void> | null = null
   #logins = 0
-  // The responses of `request({ cache: 'global' })`, kept for the same user:
+  // The responses of `request({ cache: 'global' })`:
   /** @internal */
   loadCache: Record<string, Promise<any>> = {}
   /** @internal */
   capabilities: Capabilities = {}
+  // Set once the page is left for the start page:
+  /** @internal */
+  leaving = false
 
   /** @internal */
   constructor({
@@ -91,8 +95,8 @@ export class Session {
       this.#fetchCapabilities(),
       this.#loadUser()
     ])
-    this.#setUser(user)
     if (user) {
+      await this.#setUser(user)
       await this.#resolveViews()
     } else {
       await this.login()
@@ -139,12 +143,15 @@ export class Session {
     }
     if (user) {
       const { redirectAfterLogin } = this.#login
-      if (redirectAfterLogin) {
+      const hasViews = !!this.#viewRegistry.routeTree
+      if (redirectAfterLogin && !hasViews) {
         location.replace(redirectAfterLogin)
       } else {
-        this.#setUser(user)
+        await this.#setUser(user)
         this.#logins++
-        await this.#resolveViews()
+        if (!hasViews) {
+          await this.#resolveViews()
+        }
       }
       return user
     } else {
@@ -262,11 +269,22 @@ export class Session {
     }
   }
 
-  /** Logs out, and resolves to whether it worked. */
+  /**
+   * Asks about unsaved changes, logs out and loads the start page. Resolves to
+   * whether it worked.
+   */
   async logout(): Promise<boolean> {
+    const { routes } = this.#adminContext
+    await Promise.all(routes.map(waitUntilSubmitted))
+    if (
+      routes.some(route => route.isDirty) &&
+      !(await confirmDiscard({ adminContext: this.#adminContext }))
+    ) {
+      return false
+    }
     try {
       await this.#request(this.#users.logout)
-      this.#setUser(null)
+      this.#loadStartPage()
       return true
     } catch (error) {
       console.error(error)
@@ -277,7 +295,9 @@ export class Session {
   /** Fetches the user of the server's session. */
   async fetchUser() {
     const user = await this.#loadUser()
-    this.#setUser(user)
+    if (user) {
+      await this.#setUser(user)
+    }
     return user
   }
 
@@ -351,15 +371,20 @@ export class Session {
     return logins !== this.#logins
   }
 
-  #setUser(user: AdminUser | null) {
-    const previousUser = this.#user.value
-    if (!user || user.id !== previousUser?.id) {
-      this.loadCache = {}
+  async #setUser(user: AdminUser) {
+    const pageUser = this.#user.value
+    if (pageUser && pageUser.id !== user.id) {
+      this.#loadStartPage()
+      // Don't settle, so that requests waiting for the user are neither sent
+      // again nor fail before the page is left:
+      await new Promise(() => {})
     }
-    this.#user.value = user && Object.setPrototypeOf(user, AdminUser.prototype)
-    if (!user && previousUser) {
-      this.#viewRegistry.clear()
-    }
+    this.#user.value = Object.setPrototypeOf(user, AdminUser.prototype)
+  }
+
+  #loadStartPage() {
+    this.leaving = true
+    location.replace(this.#adminContext.router.resolve('/').href)
   }
 
   // Log in again if the views can't be resolved, e.g. as the API refuses the

@@ -26,17 +26,16 @@ describe('AdminContext', () => {
     }
   }
 
-  // Mounts an admin that logs users in with their username, and logs them in
+  // Mounts an admin without a user, which logs them in with their username
   // without asking for their credentials.
   async function mountAdminWithLogin() {
     const admin = await mountAdmin({
       views,
       request: ({ method, url, data }) =>
-        method === 'post' && url === '/users/logout'
-          ? { data: { success: true } }
-          : method === 'post' && url === '/users/login'
-            ? { data: { user: { id: 2, username: (data as Data).username } } }
-            : null
+        method === 'post' && url === '/users/login'
+          ? { data: { user: { id: 2, username: (data as Data).username } } }
+          : null,
+      user: null
     })
     admin.context.attachDialogsAndNotifications({
       showDialog: async <$Result>() =>
@@ -56,16 +55,15 @@ describe('AdminContext', () => {
   })
 
   it('says why the login dialog returns when the views fail', async () => {
-    let shouldFail = false
     const admin = await mountAdmin({
       views: () => {
-        if (shouldFail) throw new Error('Forbidden')
-        return views
+        throw new Error('Forbidden')
       },
       request: ({ method, url, data }) =>
         method === 'post' && url === '/users/login'
           ? { data: { user: { id: 2, username: (data as Data).username } } }
-          : null
+          : null,
+      user: null
     })
     const notify = vi.fn()
     const showDialog = vi
@@ -73,7 +71,6 @@ describe('AdminContext', () => {
       .mockResolvedValueOnce({ username: 'reader', password: 'x' })
       .mockResolvedValue(null)
     admin.context.attachDialogsAndNotifications({ showDialog, notify })
-    shouldFail = true
     vi.spyOn(console, 'error').mockImplementation(() => {})
     await admin.context.session.login()
     expect(notify).toHaveBeenCalledWith(
@@ -86,8 +83,6 @@ describe('AdminContext', () => {
     const admin = await mountAdminWithLogin()
     const { context } = admin
     const username = computed(() => context.user?.username ?? null)
-    expect(username.value).toBe('tester')
-    await context.session.logout()
     expect(username.value).toBe(null)
     await context.session.login()
     expect(username.value).toBe('reader')
@@ -103,10 +98,6 @@ describe('AdminContext', () => {
       Object.keys(context.flattenedViews)
     )
     const nodeCount = computed(() => context.routeTree?.nodes.length ?? 0)
-    expect(viewNames.value).toEqual(['library'])
-    expect(flattenedViewNames.value).toEqual(['books'])
-    expect(nodeCount.value).toBe(1)
-    await context.session.logout()
     expect(viewNames.value).toEqual([])
     expect(flattenedViewNames.value).toEqual([])
     expect(nodeCount.value).toBe(0)

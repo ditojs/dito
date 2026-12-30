@@ -44,6 +44,8 @@ const defaultBodyLimit = 1024 * 1024
 // The headers of the records of model controllers:
 const versionHeader = 'Dito-Record-Version'
 const recordGraphHeader = 'Dito-Record-Graph'
+// The id of the user that a page of the admin belongs to:
+export const userHeader = 'Dito-User'
 
 // Hono's `etag()` drops headers outside `RETAINED_304_HEADERS` on 304
 // responses, which would strip the CORS headers that `cors()` set earlier:
@@ -85,13 +87,15 @@ export function createHonoMiddleware({
       )
     }
     // Admins on other origins read the versions and graphs of records, and
-    // send the versions back. Without a list of allowed headers, all
-    // requested headers are allowed:
+    // send the versions and their user. Without a list of allowed headers,
+    // all requested headers are allowed:
     middleware.push(
       cors({
         ...options,
         exposeHeaders: [versionHeader, recordGraphHeader, ...exposeHeaders],
-        ...(allowHeaders && { allowHeaders: [versionHeader, ...allowHeaders] })
+        ...(allowHeaders && {
+          allowHeaders: [versionHeader, userHeader, ...allowHeaders]
+        })
       })
     )
   }

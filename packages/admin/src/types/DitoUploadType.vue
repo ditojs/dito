@@ -257,7 +257,7 @@ const uploadPath = computed(() =>
 
 const uploadOptions = computed(() =>
   uploadPath.value
-    ? getUploadOptions(adminContext.api, uploadPath.value)
+    ? getUploadOptions(adminContext.api, uploadPath.value, adminContext.user)
     : null
 )
 

@@ -187,7 +187,7 @@ describe('createHonoMiddleware()', () => {
     expect(await getHeader(true, allow, 'OPTIONS')).toBe(null)
     expect(
       await getHeader({ allowHeaders: ['X-Token'] }, allow, 'OPTIONS')
-    ).toBe('Dito-Record-Version,X-Token')
+    ).toBe('Dito-Record-Version,Dito-User,X-Token')
   })
 })
 

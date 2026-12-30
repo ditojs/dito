@@ -486,7 +486,8 @@ describe('DitoUploadType', () => {
     // `DitoAdmin` adds the JSON `Content-Type` to the API headers, which would
     // break the multipart form data of uploads:
     expect(wrapper.findComponent(VueUpload).props('headers')).toEqual({
-      Authorization: 'Bearer secret'
+      'Authorization': 'Bearer secret',
+      'Dito-User': '1'
     })
     const xhr = { withCredentials: false }
     getComponent('file')!.onInputFilter({ xhr })

@@ -9,8 +9,8 @@ import type { AdminOptions } from '../schema/admin.ts'
 
 type Account = NonNullable<AdminOptions['account']>
 
-// The views are resolved anew for each login, as the schemas may depend on the
-// user, e.g. through functions or modules that request the API.
+// The views are resolved once a user is logged in, as the schemas may depend on
+// the user, e.g. through functions or modules that request the API.
 
 export class ViewRegistry {
   #api: Api
@@ -20,7 +20,6 @@ export class ViewRegistry {
   #routeComponents: RouteComponents
   #views = shallowRef<Record<string, Schema>>({})
   #routeTree = shallowRef<RouteTree | null>(null)
-  #removeRoutes: (() => void) | null = null
 
   constructor({
     api,
@@ -68,24 +67,19 @@ export class ViewRegistry {
     )
     const routeTree = new RouteTree(views, this.#api, hiddenViews)
     const { fullPath } = this.#router.currentRoute.value
-    this.#removeRoutes?.()
-    this.#removeRoutes = addRoutes(this.#router, [
+    const routes: RouteRecordRaw[] = [
       { name: 'root', path: '/', components: {} },
       ...routeTree.createRouteRecords(this.#routeComponents)
-    ])
+    ]
+    for (const route of routes) {
+      this.#router.addRoute(route)
+    }
     // Only provide the views once their routes are added, as `DitoMenu` links
     // to them by their names:
     this.#routeTree.value = routeTree
     this.#views.value = views
     this.#router.replace(fullPath)
     return true
-  }
-
-  // The routes stay until the views are resolved again:
-  clear(): Promise<unknown> {
-    this.#views.value = {}
-    this.#routeTree.value = null
-    return this.#router.push('/')
   }
 }
 
@@ -105,13 +99,4 @@ async function resolveAccountViews(
         }
       }
     : {}
-}
-
-function addRoutes(router: Router, routes: RouteRecordRaw[]): () => void {
-  const removers = routes.map(route => router.addRoute(route))
-  return () => {
-    for (const remove of removers) {
-      remove()
-    }
-  }
 }

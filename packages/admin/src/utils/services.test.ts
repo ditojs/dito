@@ -580,7 +580,7 @@ describe('services', () => {
           url: '/books'
         })
       ).rejects.toThrow('Unauthorized')
-      expect(admin.context.user).toBe(null)
+      expect(admin.context.user).toMatchObject({ username: 'reader' })
     })
 
     it('throws refused requests while the session lasts', async () => {
@@ -637,22 +637,21 @@ describe('services', () => {
       expect(admin.context.user!.username).toBe('reader')
     })
 
-    it(`doesn't fetch the user again after patching without a logged-in user`, async () => {
-      const { admin, state, getSessionRequestCount } = await mountWithUsers()
-      state.loggedIn = false
-      await admin.context.session.fetchUser()
-      expect(admin.context.user).toBe(null)
-      const count = getSessionRequestCount()
-      const response = await sendRequest(
-        { adminContext: admin.context } as RequestServices,
-        {
-          method: 'patch',
-          url: '/books/1',
-          data: { title: 'Updated' }
-        }
-      )
-      expect(response.data).toEqual({ title: 'Updated' })
-      expect(getSessionRequestCount()).toBe(count)
+    it('names the user of the page in requests to the API', async () => {
+      const { admin, request } = await mountWithUsers()
+      const services = { adminContext: admin.context } as RequestServices
+      const getHeaders = async (options: object) => {
+        await sendRequest(services, { url: '/books', ...options })
+        return request.mock.lastCall![0].headers
+      }
+      expect(await getHeaders({})).toEqual({ 'Dito-User': '1' })
+      expect(await getHeaders({ headers: { 'X-Token': 'a' } })).toEqual({
+        'X-Token': 'a',
+        'Dito-User': '1'
+      })
+      expect(
+        await getHeaders({ url: 'https://other.test/books' })
+      ).toBeUndefined()
     })
 
     it(`doesn't check the user for internal requests`, async () => {

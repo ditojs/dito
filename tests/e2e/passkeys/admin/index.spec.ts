@@ -57,7 +57,6 @@ test.describe('passkeys', () => {
     // Log out, and in again with the passkey:
     await getAccountButton(page).click()
     await page.getByRole('menuitem', { name: 'Sign Out' }).click()
-    await page.locator('button.dito-login').click()
     await page.getByRole('button', { name: 'Sign In with Passkey' }).click()
     await expect(getAccountButton(page)).toHaveText('ada')
     const [credential] = await Credential.query()

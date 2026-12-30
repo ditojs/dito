@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import AdminUser from '../AdminUser.ts'
 import {
   request,
   fetchBlob,
@@ -328,10 +329,20 @@ describe('getUploadOptions()', () => {
         'Authorization': 'Bearer secret'
       }
     })
-    expect(getUploadOptions(api, 'items/upload/file')).toEqual({
+    expect(getUploadOptions(api, 'items/upload/file', null)).toEqual({
       headers: { Authorization: 'Bearer secret' },
       withCredentials: false
     })
+  })
+
+  it('names the user of the page only to the API', () => {
+    const api = createApi({})
+    const user = Object.assign(new AdminUser(), { id: 'ä/1' })
+    const getHeaders = (url: string) => getUploadOptions(api, url, user).headers
+    expect(getHeaders('items/upload/file')).toEqual({
+      'Dito-User': '%C3%A4%2F1'
+    })
+    expect(getHeaders('https://elsewhere.org/upload')).toEqual({})
   })
 
   it('sends credentials only to the API with CORS credentials', () => {
@@ -339,14 +350,16 @@ describe('getUploadOptions()', () => {
       headers: { Authorization: 'Bearer secret' },
       cors: { credentials: true }
     })
-    expect(getUploadOptions(api, 'items/upload/file')).toEqual({
+    expect(getUploadOptions(api, 'items/upload/file', null)).toEqual({
       headers: { Authorization: 'Bearer secret' },
       withCredentials: true
     })
-    expect(getUploadOptions(api, 'https://elsewhere.org/upload')).toEqual({
-      headers: {},
-      withCredentials: false
-    })
+    expect(getUploadOptions(api, 'https://elsewhere.org/upload', null)).toEqual(
+      {
+        headers: {},
+        withCredentials: false
+      }
+    )
   })
 })
 

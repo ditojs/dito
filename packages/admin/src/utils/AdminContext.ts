@@ -89,7 +89,7 @@ export class AdminContext implements Pick<
     this.#viewRegistry = viewRegistry
   }
 
-  /** The logged in user, `null` when logged out. */
+  /** The logged in user, `null` before the first login. */
   get user(): AdminUser | null {
     return this.#user.value
   }

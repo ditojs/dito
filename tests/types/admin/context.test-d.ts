@@ -43,10 +43,9 @@ describe('SchemaContext', () => {
     }>()
   })
 
-  it('user is null when logged out', () => {
+  it('user has the helpers of `AdminUser`', () => {
     type Ctx = SchemaContext<Entry>
-    expectTypeOf<null>().toExtend<Ctx['user']>()
-    expectTypeOf<NonNullable<Ctx['user']>['hasRole']>().returns.toBeBoolean()
+    expectTypeOf<Ctx['user']['hasRole']>().returns.toBeBoolean()
   })
 
   it('parentItemDataPath is null for root items', () => {

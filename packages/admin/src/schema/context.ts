@@ -144,8 +144,8 @@ export type SchemaContext<$Item = any> = {
    * copy/paste operations.
    */
   readonly clipboardItem: any
-  /** The currently authenticated user, `null` when logged out. */
-  readonly user: AdminUser | null
+  /** The currently authenticated user. */
+  readonly user: AdminUser
   /** The admin API configuration, completed with the defaults. */
   readonly api: Api
   /** The schema definition for the current field. */

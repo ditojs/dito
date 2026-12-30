@@ -1063,6 +1063,30 @@ describe('authorize', () => {
       ...def
     })
 
+  it('answers 401 to the pages of other users', async () => {
+    const handler = vi.fn(() => 'ok')
+    const create = (user: User | null) =>
+      setup(
+        [
+          defineController({
+            path: 'fonts',
+            actions: { get: { authorize: true, handler } }
+          })
+        ],
+        { user }
+      )
+    const get = async (user: User | null, headers?: Record<string, string>) =>
+      (await create(user).request('/api/fonts', { headers })).status
+    expect(await get(editor, { 'Dito-User': '1' })).toBe(401)
+    expect(handler).not.toHaveBeenCalled()
+    expect(await get(editor, { 'Dito-User': '2' })).toBe(200)
+    expect(await get(editor)).toBe(200)
+    // Without a user, the action decides, as for expired sessions:
+    expect(await get(null, { 'Dito-User': '1' })).toBe(200)
+    const user = { id: 'ä/1', roles: [] }
+    expect(await get(user, { 'Dito-User': '%C3%A4%2F1' })).toBe(200)
+  })
+
   it('answers 401 without a user and 403 without a role', async () => {
     const anonymous = setup([controller()], { user: null })
     const response = await request(anonymous, 'GET', '/api/fonts')

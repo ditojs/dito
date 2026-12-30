@@ -7,9 +7,12 @@ import {
   type RouteLocationRaw
 } from 'vue-router'
 import { isPathWithin } from '../utils/route.ts'
-import { confirm } from '../utils/dialogs.ts'
+import { confirmDiscard } from '../utils/dialogs.ts'
+import {
+  waitUntilSubmitted,
+  type RouteContext
+} from '../utils/RouteContext.ts'
 import type { AdminContext } from '../utils/AdminContext.ts'
-import type { RouteContext } from '../utils/RouteContext.ts'
 
 export function useLeaveGuard(
   routeContext: RouteContext,
@@ -54,25 +57,14 @@ export function useLeaveGuard(
         )
         hasPreventedLeavingInvalidData = !ok
       } else {
-        // Data stays dirty while it's submitted, so wait for the submits, also
-        // of the form in the route's components:
-        const models = [
-          routeContext.dataContext.model,
-          routeContext.componentForm?.dataContext.model
-        ]
-        for (const model of models) {
-          if (model?.hasPendingSubmits) {
-            await model.waitUntilSubmitted()
-          }
-        }
+        // Data stays dirty while it's submitted:
+        await waitUntilSubmitted(routeContext)
         if (routeContext.isDirty) {
-          discardConfirmation ??= confirm(
-            { adminContext },
-            'You have unsaved changes. Do you want to discard them?',
-            { action: 'Discard' }
-          ).finally(() => {
-            discardConfirmation = null
-          })
+          discardConfirmation ??= confirmDiscard({ adminContext }).finally(
+            () => {
+              discardConfirmation = null
+            }
+          )
           ok = await discardConfirmation
         }
       }

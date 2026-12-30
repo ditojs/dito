@@ -27,6 +27,7 @@ import {
   toError,
   queryValidation
 } from './errors.ts'
+import { userHeader } from './hono.ts'
 import type {
   ApiAdapter,
   ControllerDefinition,
@@ -92,6 +93,12 @@ export function createApi({
       // Only the id, to not log personal data:
       if (user && c.var.logger) {
         c.set('logger', c.var.logger.child({ user: { id: user.id } }))
+      }
+      // Pages of the admin belong to one user, while another tab can log in as
+      // another one. With 401, the admin fetches the user and notices:
+      const pageUserId = c.req.header(userHeader)
+      if (user && pageUserId && pageUserId !== encodeURIComponent(user.id)) {
+        throw new HttpError(401, 'Another user is logged in.')
       }
       await next()
       // Work that outlives the request runs its later callbacks at once:
