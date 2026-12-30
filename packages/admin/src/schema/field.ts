@@ -1,5 +1,7 @@
 import type { Component as VueComponent } from 'vue'
 import type { Html } from '@ditojs/utils'
+import type { SetOptional } from 'type-fest'
+import type { LoadableSchemas } from '../utils/types.ts'
 import type {
   ItemEventHandler,
   SchemaContext,
@@ -7,7 +9,7 @@ import type {
   SchemaValueCallback,
   ToggleEventHandler
 } from './context.ts'
-import type { Buttons, Columns, FormSchema, ResolvableForm } from './form.ts'
+import type { Columns, FormSchema, ResolvableForm } from './form.ts'
 import type { Resource } from './api.ts'
 import type {
   ButtonSchema,
@@ -48,8 +50,23 @@ export interface SchemaToggle<$Item = any> {
   onToggle?: ToggleEventHandler<$Item>
 }
 
+/**
+ * The handlers of native events of the input element, e.g. `onKeydown()`. The
+ * ones left out are events that schemas emit themselves.
+ */
+type NativeEventHandlers<$Item> = {
+  [
+    $Name in Exclude<
+      keyof HTMLElementEventMap,
+      'change' | 'error' | 'input' | 'load' | 'toggle'
+    > as `on${Capitalize<$Name>}`
+  ]?: ItemEventHandler<$Item>
+}
+
 /** The schema settings shared by all fields. */
-export interface FieldSchemaBase<$Item> extends SchemaBase<$Item> {
+export interface FieldSchemaBase<$Item>
+  extends SchemaBase<$Item>,
+    NativeEventHandlers<$Item> {
   /**
    * Only displays the field if the schema value is `true`.
    */
@@ -291,9 +308,7 @@ export interface SourceSettings<$Item, $Parent = any> {
    * Multiple form schemas keyed by item type, for
    * sources with polymorphic content.
    */
-  forms?: {
-    [key: string]: ResolvableForm
-  }
+  forms?: LoadableSchemas<FormSchema>
   /**
    * The label given to items. If no itemLabel is given,
    * the default is the 'name' property of the item,
@@ -301,12 +316,15 @@ export interface SourceSettings<$Item, $Parent = any> {
    * and other defaults.
    * Callbacks return text, or `html` values for HTML.
    */
-  itemLabel?: SchemaValue<$Item, {}, SchemaLabel> | false
+  itemLabel?:
+    | SchemaLabel
+    | SchemaValueCallback<$Item, {}, SchemaLabel | null | undefined>
+    | false
   /**
    * The columns displayed in the table. Can be an array
    * of property names or an object with column schemas.
    */
-  columns?: Columns<$Item> | (keyof $Item)[]
+  columns?: Columns<$Item, $Parent> | (keyof $Item)[]
   /**
    * Buttons that switch the scope of the list. A scope with `filter` sends
    * the argument of each filter by its name, as `filter=name:args`, and
@@ -322,7 +340,11 @@ export interface SourceSettings<$Item, $Parent = any> {
           | {
               label?: string
               hint?: string
-              filter?: SchemaValue<$Parent, {}, Record<string, unknown>>
+              filter?: SchemaValue<
+                $Parent,
+                {},
+                Record<string, unknown> | null | undefined
+              >
               order?: string
               defaultScope?: boolean
             }
@@ -613,7 +635,7 @@ export interface NumberSettings<$Item> {
   /**
    * The minimum and maximum value.
    */
-  range?: SchemaValue<$Item, {}, [number, number]>
+  range?: SchemaValue<$Item, {}, [number, number] | null | undefined>
   /**
    * When defined, buttons with up and down arrows are added next to the input
    * field. Which when pressed will add or subtract `step` from the value.
@@ -653,7 +675,7 @@ export type TextOrHtml =
 export type SchemaLabel =
   | TextOrHtml
   | {
-      text?: string | Html
+      text?: string | Html | null
       prefix?: OrArrayOf<SchemaAffix>
       suffix?: OrArrayOf<SchemaAffix>
     }
@@ -662,14 +684,16 @@ export type SchemaLabel =
  * Text, HTML created with the `html` template of `@ditojs/utils`, or an object
  * that describes the content of the affix.
  */
-export type SchemaAffix =
+export type SchemaAffix<$Item = any> =
   | string
   | Html
   | ({
       /** Conditionally display the affix. */
-      if?: SchemaValue<any, {}, boolean>
+      if?: SchemaValue<$Item, {}, boolean>
       /** Classes added to the affix. */
       class?: string
+      /** Styles added to the affix. */
+      style?: string | Partial<CSSStyleDeclaration>
       /**
        * Only show the affix while the input is hovered, in place of the other
        * affixes of its side, e.g. the clear button.
@@ -712,7 +736,7 @@ export type SchemaAffix =
           title?: string
           disabled?: boolean
           /** Called with the context of the field. */
-          onClick?: ItemEventHandler
+          onClick?: ItemEventHandler<$Item>
         }
     ))
 
@@ -721,11 +745,11 @@ export interface AffixSettings<$Item> {
   /**
    * Prefix content displayed before the input.
    */
-  prefix?: OrArrayOf<SchemaAffix>
+  prefix?: OrArrayOf<SchemaAffix<$Item>>
   /**
    * Suffix content displayed after the input.
    */
-  suffix?: OrArrayOf<SchemaAffix>
+  suffix?: OrArrayOf<SchemaAffix<$Item>>
 }
 
 /**
@@ -756,7 +780,7 @@ export interface SchemaBase<$Item> {
    * the parent's data unless their schema defines its
    * own `data` property.
    */
-  panels?: Record<string, PanelSchema<$Item>>
+  panels?: LoadableSchemas<PanelSchema<$Item>>
 
   /**
    * Called after a value change is committed. Fires
@@ -1006,23 +1030,7 @@ export type Fields<$Item = any> = 0 extends 1 & $Item
                 | SectionSchema<$Item>
     }
 
-/**
- * The schemas of all field types, by their `type`. Apps add the types that they
- * define with `defineType()`, or with functions in `api.defaults` that turn
- * them into other types:
- *
- * @example
- * ```ts
- * import type { FieldSchemaBase } from '@ditojs/admin'
- *
- * declare module '@ditojs/admin' {
- *   interface SchemaByType<$Item, $Parent> {
- *     rating: FieldSchemaBase<$Item> & { type: 'rating'; maximum?: number }
- *   }
- * }
- * ```
- */
-export interface SchemaByType<$Item = any, $Parent = any> {
+interface BuiltInSchemaByType<$Item = any, $Parent = any> {
   'button': ButtonSchema<$Item>
   'checkbox': CheckboxSchema<$Item>
   'checkboxes': CheckboxesSchema<$Item>
@@ -1063,6 +1071,35 @@ export interface SchemaByType<$Item = any, $Parent = any> {
   'panel': PanelSchema<$Item>
   'unknown': never
 }
+
+/**
+ * The schemas of all field types, by their `type`. Apps add the types that they
+ * define with `defineType()`, or with functions in `api.defaults` that turn
+ * them into other types:
+ *
+ * @example
+ * ```ts
+ * import type { FieldSchemaBase } from '@ditojs/admin'
+ *
+ * declare module '@ditojs/admin' {
+ *   interface SchemaByType<$Item, $Parent> {
+ *     rating: FieldSchemaBase<$Item> & { type: 'rating'; maximum?: number }
+ *   }
+ * }
+ * ```
+ */
+export interface SchemaByType<$Item = any, $Parent = any>
+  extends BuiltInSchemaByType<$Item, $Parent> {}
+
+/** Buttons, and fields of the types that apps add to `SchemaByType`. */
+export type Buttons<$Item> = Record<
+  string,
+  | SetOptional<ButtonSchema<$Item>, 'type'>
+  | SchemaByType<$Item, $Item>[Exclude<
+      keyof SchemaByType,
+      keyof BuiltInSchemaByType
+    >]
+>
 
 export type OrRecordOf<T> = T | Record<string, T>
 

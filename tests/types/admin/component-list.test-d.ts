@@ -43,6 +43,58 @@ describe('ListSchema', () => {
     })
   })
 
+  it('types the item of `if` in columns as the one that holds the list', () => {
+    assertType<ListSchema<Entry, Parent>>({
+      type: 'list',
+      columns: {
+        title: {
+          if({ item }) {
+            expectTypeOf(item).toEqualTypeOf<Parent>()
+            return true
+          }
+        }
+      }
+    })
+  })
+
+  it('accepts loaded forms', () => {
+    const book = { type: 'form' as const, fields: {} }
+    assertType<ListSchema<Entry>>({
+      type: 'list',
+      forms: () => Promise.resolve({ book })
+    })
+    assertType<ListSchema<Entry>>({
+      type: 'list',
+      forms: Promise.resolve({ default: { book } })
+    })
+    assertType<ListSchema<Entry>>({
+      type: 'list',
+      forms: { book: () => Promise.resolve({ default: book }) }
+    })
+    assertType<ListSchema<Entry>>({
+      type: 'list',
+      // @ts-expect-error - views aren't forms
+      forms: Promise.resolve({ book: { type: 'view' as const } })
+    })
+  })
+
+  it('accepts form labels in item labels', () => {
+    assertType<ListSchema<Entry>>({
+      type: 'list',
+      itemLabel: ({ formLabel }) => ({ text: formLabel, suffix: '*' })
+    })
+  })
+
+  it('accepts item labels and scopes without a result', () => {
+    assertType<ListSchema<Entry>>({
+      type: 'list',
+      itemLabel: ({ item }) => item.title || null,
+      scopes: {
+        mine: { filter: ({ user }) => (user ? { author: user.id } : null) }
+      }
+    })
+  })
+
   it('column render callback receives typed value', () => {
     assertType<ListSchema<Entry>>({
       type: 'list',

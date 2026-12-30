@@ -279,10 +279,11 @@ in forms without tabs.
 ### routeQuery
 
 ```ts
-context.routeQuery: Record<string, string | (string | null)[]>
+context.routeQuery: Record<string, string | null | (string | null)[]>
 ```
 
-The query parameters of the current URL.
+The query parameters of the current URL, `null` for those without a value, e.g.
+`?debug`.
 
 ### sourceQuery
 
@@ -477,6 +478,7 @@ the API check the session first.
 | `options.resource`       | `Resource`                               | A resource, resolved relative to the nearest form or list with a resource.                                                                                                             |
 | `options.method`         | `HttpMethod`                             | Defaults to `'get'`, or the `method` of `resource`.                                                                                                                                    |
 | `options.query`          | `Record<string, any> \| [string, any][]` | The query parameters.                                                                                                                                                                  |
+| `options.headers`        | `Record<string, string>`                 | Additional HTTP headers.                                                                                                                                                               |
 | `options.data`           | `unknown`                                | The request body.                                                                                                                                                                      |
 | `options.signal`         | `AbortSignal`                            | Aborts the request.                                                                                                                                                                    |
 | `options.abortOnUnmount` | `boolean`                                | Ends the request when the component unmounts: its promise doesn't settle then, so the code that awaits it doesn't run on. Not with `cache`, as other components share cached requests. |

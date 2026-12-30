@@ -1,8 +1,17 @@
 import { expectTypeOf, assertType, describe, it } from 'vitest'
-import type { Buttons } from '@ditojs/admin'
+import type { Buttons, FormSchema, ViewSchema } from '@ditojs/admin'
 import type { Entry } from './fixtures.ts'
 
 describe('Buttons', () => {
+  it('removes the default buttons of forms with `false`', () => {
+    assertType<FormSchema<Entry>>({
+      type: 'form',
+      buttons: { cancel: false, submit: false }
+    })
+    // @ts-expect-error - only forms have default buttons
+    assertType<ViewSchema<Entry>>({ type: 'view', buttons: { submit: false } })
+  })
+
   it('accepts button without type', () => {
     assertType<Buttons<Entry>>({
       save: { text: 'Save' }

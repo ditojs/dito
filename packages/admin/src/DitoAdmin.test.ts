@@ -69,7 +69,7 @@ describe('DitoAdmin', () => {
   })
 
   it('provides the settings of the `dito` object to its context', () => {
-    window.dito = { settings: { rootClass: 'global' } }
+    window.dito = { base: '/', api: {}, settings: { rootClass: 'global' } }
     const settings = { rootClass: 'library', forceDragFallback: true }
     expect(createAdmin({ dito: { settings } }).context.settings).toBe(settings)
     expect(createAdmin({ dito: {} }).context.settings).toEqual({})

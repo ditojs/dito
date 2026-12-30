@@ -1,7 +1,8 @@
 import type { Component as VueComponent } from 'vue'
 import type { Html } from '@ditojs/utils'
-import type { SetOptional } from 'type-fest'
+import type { LoadableSchemas } from '../utils/types.ts'
 import type {
+  Buttons,
   Fields,
   Resolvable,
   RouteSchemaBase,
@@ -14,7 +15,6 @@ import type {
   SchemaValue,
   SchemaValueCallback
 } from './context.ts'
-import type { ButtonSchema } from './types.ts'
 
 /**
  * How a value of an item is displayed, read-only: in the cells of the columns
@@ -54,10 +54,15 @@ export type DisplaySchema<$Item = any, $Value = any> = {
   if?: SchemaValue<$Item, {}, boolean>
 }
 
-export type ColumnSchema<$Item = any, $Value = any> = DisplaySchema<
-  $Item,
-  $Value
+export type ColumnSchema<$Item = any, $Value = any, $Parent = any> = Omit<
+  DisplaySchema<$Item, $Value>,
+  'if'
 > & {
+  /**
+   * Whether to display the column, for all items: callbacks receive the
+   * context of the list, whose `item` holds the list.
+   */
+  if?: SchemaValue<$Parent, {}, boolean>
   /**
    * Whether the column should be sortable. Sortable columns are sorted by
    * value and not by rendered name.
@@ -77,12 +82,12 @@ export type ColumnSchema<$Item = any, $Value = any> = DisplaySchema<
  */
 export type ResolvableForm<$Item = any> = Resolvable<FormSchema<$Item>>
 
-export type Columns<$Item = any> = 0 extends 1 & $Item
-  ? { [key: string]: ColumnSchema | undefined }
+export type Columns<$Item = any, $Parent = any> = 0 extends 1 & $Item
+  ? { [key: string]: ColumnSchema<any, any, $Parent> | undefined }
   : {
-      [K in keyof $Item]?: ColumnSchema<$Item, $Item[K]>
+      [K in keyof $Item]?: ColumnSchema<$Item, $Item[K], $Parent>
     } & {
-      [key: string]: ColumnSchema<$Item> | undefined
+      [key: string]: ColumnSchema<$Item, any, $Parent> | undefined
     }
 
 export type Details<$Item = any> = 0 extends 1 & $Item
@@ -93,13 +98,8 @@ export type Details<$Item = any> = 0 extends 1 & $Item
       [key: string]: DisplaySchema<$Item> | undefined
     }
 
-export type Buttons<$Item> = Record<
-  string,
-  SetOptional<ButtonSchema<$Item>, 'type'>
->
-
 export interface FormSchema<$Item = any>
-  extends RouteSchemaBase<$Item>,
+  extends Omit<RouteSchemaBase<$Item>, 'buttons'>,
     SchemaToggle<$Item> {
   type: 'form'
 
@@ -152,8 +152,7 @@ export interface FormSchema<$Item = any>
   /**
    * Display several forms in different tabs within the form.
    */
-  tabs?: Record<
-    string,
+  tabs?: LoadableSchemas<
     Omit<FormSchema<$Item>, 'tabs' | 'type'> & {
       type: 'tab'
       /**
@@ -164,6 +163,11 @@ export interface FormSchema<$Item = any>
   >
   /** The form's fields. */
   fields?: Fields<$Item>
+  /**
+   * Buttons added to the default ones, `cancel` and `submit`, or merged into
+   * them. `false` removes a default button.
+   */
+  buttons?: Record<string, Buttons<$Item>[string] | false>
   /**
    * The data of the form in the format of the server's model properties,
    * instead of `fields`, with the admin's keywords such as `if`, `exclude`

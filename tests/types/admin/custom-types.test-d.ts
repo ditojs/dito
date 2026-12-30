@@ -134,6 +134,30 @@ describe('Custom types', () => {
     })
   })
 
+  it('accepts the types in buttons', () => {
+    defineForm<Entry>({
+      type: 'form',
+      buttons: {
+        rating: {
+          type: 'rating',
+          maximum({ item }) {
+            expectTypeOf(item).toEqualTypeOf<Entry>()
+            return item.title.length
+          }
+        },
+        // Buttons without a `type` are still buttons:
+        archive: {
+          text: 'Archive',
+          onClick({ item }) {
+            expectTypeOf(item).toEqualTypeOf<Entry>()
+          }
+        },
+        // @ts-expect-error It's `maximum`.
+        stars: { type: 'rating', maximun: 5 }
+      }
+    })
+  })
+
   it('rejects unknown options and types', () => {
     defineForm<Entry>({
       type: 'form',

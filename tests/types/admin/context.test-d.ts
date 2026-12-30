@@ -1,5 +1,5 @@
 import { expectTypeOf, assertType, describe, it } from 'vitest'
-import { useDitoContext } from '@ditojs/admin'
+import { DitoAdmin, useDitoContext } from '@ditojs/admin'
 import type {
   SchemaContext,
   SchemaValue,
@@ -189,6 +189,28 @@ describe('SchemaContext', () => {
     assertType<SchemaValue<Entry, {}, string>>(
       (ctx: SchemaContext<Entry>) => ctx.item.title
     )
+  })
+})
+
+describe('dito', () => {
+  it('always has the base, api and settings', () => {
+    expectTypeOf(dito).toEqualTypeOf<Required<GlobalConfig>>()
+    expectTypeOf(window.dito).toEqualTypeOf<Required<GlobalConfig>>()
+    // Options can leave them out:
+    assertType<ConstructorParameters<typeof DitoAdmin>[1]>({ dito: {} })
+  })
+})
+
+describe('DitoAdmin', () => {
+  it('accepts views as the default export of a module', () => {
+    const books = Promise.resolve({ books: { type: 'view' as const } })
+    type Options = ConstructorParameters<typeof DitoAdmin>[1]
+    assertType<Options>({
+      views: () => Promise.resolve({ default: { books } })
+    })
+    assertType<Options>({
+      views: () => Promise.resolve({ default: [books] })
+    })
   })
 })
 

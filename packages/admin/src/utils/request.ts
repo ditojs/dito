@@ -81,13 +81,15 @@ export function getRequestCacheKey({
   method,
   url,
   query,
-  data
+  data,
+  headers
 }: Record<string, any>): string {
   return [
     method || 'get',
     url,
     JSON.stringify(query || ''),
-    JSON.stringify(data || '')
+    JSON.stringify(data || ''),
+    JSON.stringify(headers || '')
   ].join(' ')
 }
 

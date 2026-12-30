@@ -14,7 +14,7 @@ export {
   validateRecord
 } from './records.ts'
 export type { RecordData } from './recordData.ts'
-export type { RecordOf } from './recordTypes.ts'
+export type { RecordOf, ShapeNameOf } from './recordTypes.ts'
 export type { Database, Register } from './register.ts'
 export { serializeResult } from './serialize.ts'
 export {

@@ -509,18 +509,18 @@ customCss: { type: 'code', language: 'css', lines: 10, resizable: true }
 `null` when the editor is empty, whatever empty nodes it holds. Every mark, node
 and tool is off unless enabled.
 
-| Option        | Type                                                                                      | Default      | Description                                                                                     |
-| ------------- | ----------------------------------------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------- |
-| `type`        | `'markup'`                                                                                |              | Required.                                                                                       |
-| `marks`       | `{ bold?, italic?, underline?, strike?, small?, code?, subscript?, superscript?, link? }` |              | The inline formats to enable, each `boolean`.                                                   |
-| `nodes`       | `{ blockquote?, codeBlock?, heading?, horizontalRule?, orderedList?, bulletList? }`       |              | The blocks to enable. `heading` is `true` for all levels, or an array of levels, e.g. `[2, 3]`. |
-| `tools`       | `{ history?, footnotes? }`                                                                |              | Undo/redo and footnotes.                                                                        |
-| `hardBreak`   | `boolean`                                                                                 | `false`      | Enter inserts a line break instead of a new paragraph.                                          |
-| `whitespace`  | `SchemaValue<'collapse' \| 'preserve' \| 'preserve-all'>`                                 | `'collapse'` | How whitespace in the HTML is parsed.                                                           |
-| `enableRules` | `SchemaValue<boolean \| { input: boolean, paste: boolean }>`                              | `false`      | Enables TipTap's input and paste rules, e.g. `**bold**`.                                        |
-| `lines`       | `SchemaValue<number>`                                                                     | `10`         | The number of visible lines.                                                                    |
-| `resizable`   | `SchemaValue<boolean>`                                                                    | `false`      | Whether the editor can be resized.                                                              |
-| `nullable`    | `boolean`                                                                                 | `true`       | `false` stores no value as `''` instead of `null`, see [Empty values](#empty-values).           |
+| Option        | Type                                                                                            | Default      | Description                                                                                                                                                 |
+| ------------- | ----------------------------------------------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`        | `'markup'`                                                                                      |              | Required.                                                                                                                                                   |
+| `marks`       | `{ bold?, italic?, underline?, strike?, small?, code?, subscript?, superscript?, link? }`       |              | The inline formats to enable, each `boolean`.                                                                                                               |
+| `nodes`       | `{ paragraph?, blockquote?, codeBlock?, heading?, horizontalRule?, orderedList?, bulletList? }` |              | The blocks to enable. `heading` is `true` for all levels, or an array of levels, e.g. `[2, 3]`. Paragraphs always work, `paragraph` adds a button for them. |
+| `tools`       | `{ history?, footnotes? }`                                                                      |              | Undo/redo and footnotes.                                                                                                                                    |
+| `hardBreak`   | `boolean`                                                                                       | `false`      | Enter inserts a line break instead of a new paragraph.                                                                                                      |
+| `whitespace`  | `SchemaValue<'collapse' \| 'preserve' \| 'preserve-all'>`                                       | `'collapse'` | How whitespace in the HTML is parsed.                                                                                                                       |
+| `enableRules` | `SchemaValue<boolean \| { input: boolean, paste: boolean }>`                                    | `false`      | Enables TipTap's input and paste rules, e.g. `**bold**`.                                                                                                    |
+| `lines`       | `SchemaValue<number>`                                                                           | `10`         | The number of visible lines.                                                                                                                                |
+| `resizable`   | `SchemaValue<boolean>`                                                                          | `false`      | Whether the editor can be resized.                                                                                                                          |
+| `nullable`    | `boolean`                                                                                       | `true`       | `false` stores no value as `''` instead of `null`, see [Empty values](#empty-values).                                                                       |
 
 ```js
 summary: {
@@ -1090,6 +1090,9 @@ chapters: {
 
 Cells and headers get the classes `dito-cell--{name}` and
 `dito-column--{name}`, with the name hyphenated.
+
+The `if` of a column shows it for all items, so its callbacks receive the
+context of the list, whose `item` is the one that holds the list.
 
 #### DisplaySchema
 

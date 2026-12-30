@@ -324,6 +324,9 @@ declare module '@ditojs/drizzle' {
   }
   ```
 
+  `ShapeNameOf<typeof Book>` has the names of its shapes, for functions that take
+  one.
+
 - Records are untyped (`Record<string, any>`) where the shape doesn't tell what it
   loads: with a `query` of its own, or in a constant annotated as `Shape`. Write
   `satisfies Shape` instead, which keeps the names. In such constants and in

@@ -181,7 +181,7 @@ export async function mountAdmin({
     return request(options)
   })
   // `createAdmin()` provides the `dito` object as `window.dito` too:
-  window.dito = { base: '/', settings }
+  window.dito = { base: '/', api: {}, settings }
   const dito: DitoAdmin = new DitoAdmin(element, {
     dito: window.dito,
     api: server

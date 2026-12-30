@@ -7,7 +7,9 @@ import {
   patchRecord,
   type Database,
   type RecordData,
-  type Shape
+  type RecordOf,
+  type Shape,
+  type ShapeNameOf
 } from '@ditojs/drizzle'
 import { getBookId, getTime, renameBook } from './functions.ts'
 import { Article, Book, Edition } from './models.ts'
@@ -268,3 +270,12 @@ export async function countBooks(database: Database): Promise<number> {
   database.nope()
   return database.transaction(transaction => countBooks(transaction))
 }
+
+// Apps can type functions that take the name of a shape:
+declare function getBook<TShape extends ShapeNameOf<typeof Book>>(
+  shape: TShape
+): RecordOf<typeof Book, TShape>
+
+expectTypeOf(getBook('tiny')).toEqualTypeOf<Tiny>()
+// @ts-expect-error Unknown shape.
+getBook('nope')

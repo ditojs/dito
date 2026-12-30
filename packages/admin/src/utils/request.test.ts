@@ -314,6 +314,9 @@ describe('getRequestCacheKey()', () => {
     expect(
       getRequestCacheKey({ ...options, data: { title: 'Ulysses' } })
     ).not.toBe(key)
+    expect(
+      getRequestCacheKey({ ...options, headers: { Accept: 'text/csv' } })
+    ).not.toBe(key)
   })
 })
 

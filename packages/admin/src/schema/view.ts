@@ -1,8 +1,12 @@
 import type { Component as VueComponent } from 'vue'
 import type {
+  Loadable,
+  LoadableSchema,
+  LoadableSchemas
+} from '../utils/types.ts'
+import type {
   Field,
   Fields,
-  OrPromiseOf,
   Resolvable,
   RouteSchemaBase,
   TextOrHtml
@@ -21,8 +25,15 @@ export interface MenuSchema<$Item = any> {
    * @defaultValue Camelized from `label`.
    */
   name?: string
-  /** Sub-views shown as menu items under this group. */
-  items: Record<string, OrPromiseOf<View<$Item>>>
+  /**
+   * Sub-views shown as menu items under this group, also as an array of views
+   * with names, e.g. of dynamic imports of modules that export one view by
+   * name.
+   */
+  items: Loadable<
+    | Record<string, LoadableSchema<View<$Item>>>
+    | LoadableSchema<View<$Item>>[]
+  >
 }
 
 export type View<$Item = any> =
@@ -50,8 +61,7 @@ export interface ViewSchema<$Item = any> extends RouteSchemaBase<$Item> {
    * Display several schemas in different tabs within
    * the view.
    */
-  tabs?: Record<
-    string,
+  tabs?: LoadableSchemas<
     Omit<ViewSchema<$Item>, 'tabs' | 'type'> & {
       type: 'tab'
       /**

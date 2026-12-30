@@ -2,6 +2,7 @@ import type { Component as VueComponent } from 'vue'
 import type { DateFormat, Html, TimeFormat } from '@ditojs/utils'
 import type {
   AffixSettings,
+  Buttons,
   ClipboardConfig,
   DataSettings,
   Fields,
@@ -26,7 +27,7 @@ import type {
   ToggleEventHandler
 } from './context.ts'
 import type { ApiConfig, Resource } from './api.ts'
-import type { Buttons, Details, FormSchema, ResolvableForm } from './form.ts'
+import type { Details, FormSchema, ResolvableForm } from './form.ts'
 import type { ItemAdapter } from '../utils/schema/types.ts'
 import type { Services } from '../utils/services.ts'
 
@@ -309,6 +310,8 @@ export interface MarkupSchema<$Item = any> extends FieldSchemaBase<$Item> {
     link?: boolean
   }
   nodes?: {
+    /** Whether to show a button that turns other blocks into paragraphs. */
+    paragraph?: boolean
     blockquote?: boolean
     codeBlock?: boolean
     /**
@@ -413,7 +416,7 @@ export interface UploadSchema<$Item = any, $FileItem = $Item>
   /**
    * URL or function returning URL for file thumbnails.
    */
-  thumbnailUrl?: SchemaValue<$FileItem, {}, string>
+  thumbnailUrl?: SchemaValue<$FileItem, {}, string | null | undefined>
   /**
    * URL or function returning URL for file downloads.
    */
@@ -469,7 +472,7 @@ export interface MultiselectSchema<$Item = any, $Option = any>
          * available in the context. Returns matching
          * options, optionally as a promise.
          */
-        filter?: SchemaValueCallback<
+        filter: SchemaValueCallback<
           $Item,
           { readonly searchTerm: string },
           OrPromiseOf<SchemaOptionsOption<$Option>[]>
