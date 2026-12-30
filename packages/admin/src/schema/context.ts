@@ -1,11 +1,16 @@
 import type { format as utilsFormat, Html } from '@ditojs/utils'
 import type { Router as VueRouter } from 'vue-router'
-import type { LiteralUnion, OmitNever } from '../utils/types.ts'
+import type {
+  Api,
+  LiteralUnion,
+  OmitNever,
+  QueryEntries,
+  QueryRecord
+} from '../utils/types.ts'
 import type AdminUser from '../AdminUser.ts'
-import type { ApiConfig, HttpMethod, Resource } from './api.ts'
-import type { Field, Fields, OrArrayOf } from './field.ts'
+import type { HttpMethod, Resource } from './api.ts'
+import type { Buttons, Field, Fields, OrArrayOf } from './field.ts'
 import type { PageSchema, View, ViewSchema } from './view.ts'
-import type { Buttons } from './form.ts'
 
 // The user and the context of the admin are declared by their classes:
 export type { default as AdminUser } from '../AdminUser.ts'
@@ -141,8 +146,8 @@ export type SchemaContext<$Item = any> = {
   readonly clipboardItem: any
   /** The currently authenticated user, `null` when logged out. */
   readonly user: AdminUser | null
-  /** The admin API configuration. */
-  readonly api: ApiConfig
+  /** The admin API configuration, completed with the defaults. */
+  readonly api: Api
   /** The schema definition for the current field. */
   readonly schema: Field | null
   /** All registered top-level views. */
@@ -217,7 +222,7 @@ export type SchemaContext<$Item = any> = {
    */
   readonly selectedTab: string | null
   /** Current URL query parameters. */
-  readonly routeQuery: Record<string, string | (string | null)[]>
+  readonly routeQuery: Record<string, string | null | (string | null)[]>
   /**
    * The query of the nearest list as the server reads it, e.g.
    * its page, order and filters, with those of its scope, or
@@ -280,9 +285,9 @@ export type SchemaContext<$Item = any> = {
        * @defaultValue `'get'`, or the `method` of `resource`
        */
       method?: HttpMethod
-      query?:
-        | Record<string, string | number | (string | number)[]>
-        | [string, string | number][]
+      query?: QueryRecord | QueryEntries | null
+      /** Additional HTTP headers to include. */
+      headers?: Record<string, string>
       data?: unknown
       /** Abort signal to cancel the request. */
       signal?: AbortSignal
@@ -360,7 +365,7 @@ export type SchemaContext<$Item = any> = {
     (options: {
       url: string
       filename?: string
-      query?: Record<string, any>
+      query?: Record<string, any> | null
     }): void
   }
   /**
@@ -563,8 +568,9 @@ export type SchemaContext<$Item = any> = {
      * Body text, escaped, or HTML created with the
      * `html` template of `@ditojs/utils`. Each entry
      * is a paragraph, newlines in text become `<br>`,
-     * and `false` and `null` entries are skipped.
+     * and `false`, `null` and `undefined` entries are
+     * skipped.
      */
-    text: OrArrayOf<string | Html | false | null>
+    text: OrArrayOf<string | Html | false | null | undefined>
   }): void
 }

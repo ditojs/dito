@@ -115,7 +115,7 @@ See [Events](./events.md).
 | `SourceField<$Item, $Parent>`       | The union of the schemas that hold items: lists, objects and trees.                                             |
 | `SchemaByType<$Item, $Parent>`      | Maps each type name to its schema type. Apps add their own types, see [`defineType()`](#definetype).            |
 | `ButtonSchema<$Item>`               | `type: 'button' \| 'submit'`.                                                                                   |
-| `Buttons<$Item>`                    | A record of button schemas, whose `type` is optional.                                                           |
+| `Buttons<$Item>`                    | A record of button schemas, whose `type` is optional, and of the types that apps add.                           |
 | `CheckboxSchema<$Item>`             | `type: 'checkbox'`.                                                                                             |
 | `CheckboxesSchema<$Item>`           | `type: 'checkboxes'`.                                                                                           |
 | `CodeSchema<$Item>`                 | `type: 'code'`.                                                                                                 |
@@ -188,6 +188,11 @@ See [Schemas](./schemas.md).
 | `OrFunctionReturning<T>` | `T \| (() => T)`                                                         |
 | `Resolvable<T>`          | A value, record, promise or function, resolved to `T` or a record of it. |
 
+The schemas in `views`, in `items` of menus, in `tabs` and `panels`, and in
+`forms` of lists and objects can also be loaded, one by one or all at once: by a
+promise or a function that returns one, e.g. `() => import('./book.js')`, of a
+module that exports one schema, or all of them as its default export.
+
 ## TypeDescriptor
 
 A type descriptor defines a type of fields: the Vue component that
@@ -252,8 +257,8 @@ defineType({
 rating: { type: 'rating', maximum: 10, label: 'Rating' }
 ```
 
-In TypeScript, add the schema of the type to `SchemaByType`, so that fields
-accept it. This also works for types that functions in
+In TypeScript, add the schema of the type to `SchemaByType`, so that fields and
+`buttons` accept it. This also works for types that functions in
 [`api.defaults`](./admin.md#defaults) turn into other types:
 
 ```ts

@@ -503,6 +503,20 @@ passed as the last `<Variables = {}>` type argument to `defineMixin()`,
 `Middleware` (for example, [`ModelVariables` and `RelationVariables`](#queries-of-actions)
 in `@ditojs/objection`).
 
+`database` is `any`, as its type depends on the adapter. Apps set it for all
+their controllers and actions, e.g. to the `Database` that `@ditojs/drizzle` types
+from `Register`:
+
+```ts
+import type { Database } from '@ditojs/drizzle'
+
+declare module '@ditojs/server' {
+  interface DitoVariables {
+    database: Database
+  }
+}
+```
+
 ### DitoContext
 
 ```ts

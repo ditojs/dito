@@ -1476,6 +1476,29 @@ describe('DitoListType', () => {
   })
 
   describe('columns', () => {
+    it('passes the item that holds the list to `if`', async () => {
+      const items: Data[] = []
+      await mountForm({
+        schema: {
+          fields: {
+            songs: {
+              type: 'list',
+              columns: {
+                title: {
+                  if({ item }: SchemaContext) {
+                    items.push(item)
+                    return true
+                  }
+                }
+              }
+            }
+          }
+        },
+        data: { name: 'Album', songs: [{ title: 'One' }] }
+      })
+      expect(new Set(items.map(({ name }) => name))).toEqual(new Set(['Album']))
+    })
+
     it('renders the cells of the columns with `render()`', async () => {
       const { findField } = await mountSchema({
         schema: {

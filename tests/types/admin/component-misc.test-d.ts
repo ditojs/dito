@@ -50,6 +50,25 @@ describe('MenuSchema', () => {
     })
   })
 
+  it('accepts items as an array of imports or a function', () => {
+    const books = Promise.resolve({ books: { type: 'view' as const } })
+    assertType<MenuSchema<Entry>>({ type: 'menu', items: [books] })
+    assertType<MenuSchema<Entry>>({ type: 'menu', items: () => [books] })
+  })
+
+  it('accepts items that are modules with one view', () => {
+    const books = Promise.resolve({ books: { type: 'view' as const } })
+    assertType<MenuSchema<Entry>>({ type: 'menu', items: { books } })
+    assertType<MenuSchema<Entry>>({
+      type: 'menu',
+      items: { books: () => books }
+    })
+    assertType<MenuSchema<Entry>>({
+      type: 'menu',
+      items: () => Promise.resolve({ default: [books] })
+    })
+  })
+
   it('View union accepts both ViewSchema and MenuSchema', () => {
     const viewSchema: View<Entry> = {
       type: 'view',

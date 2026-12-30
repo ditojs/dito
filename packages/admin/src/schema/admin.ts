@@ -1,6 +1,7 @@
 import type { MaybeRefOrGetter } from 'vue'
+import type { Loadable, LoadableSchema } from '../utils/types.ts'
 import type { ApiConfig, GlobalConfig, Resource } from './api.ts'
-import type { Fields, OrFunctionReturning, OrPromiseOf } from './field.ts'
+import type { Fields } from './field.ts'
 import type { FormSchema, ResolvableForm } from './form.ts'
 import type { View } from './view.ts'
 
@@ -8,16 +9,17 @@ import type { View } from './view.ts'
 // doesn't export.
 
 declare global {
-  const dito: GlobalConfig
+  // `createAdmin()` always provides `base`, `api` and `settings`:
+  const dito: Required<GlobalConfig>
   interface Window {
-    dito: GlobalConfig
+    dito: Required<GlobalConfig>
   }
 }
 
 export type DitoAdminOptions<
-  $Views extends Record<string, OrPromiseOf<View>> = Record<
+  $Views extends Record<string, LoadableSchema<View>> = Record<
     string,
-    OrPromiseOf<View>
+    LoadableSchema<View>
   >
 > = AdminOptions & {
   /**
@@ -34,11 +36,9 @@ export type DitoAdminOptions<
    *
    * @defaultValue `{}`
    */
-  views?: OrFunctionReturning<
-    OrPromiseOf<
-      | $Views
-      | OrFunctionReturning<OrPromiseOf<View | Record<string, View>>>[]
-    >
+  views?: Loadable<
+    | $Views
+    | LoadableSchema<View>[]
   >
 }
 
@@ -82,5 +82,5 @@ export type UseDitoFormOptions<$Item = any> = Omit<
    *
    * @defaultValue `null`
    */
-  id?: MaybeRefOrGetter<string | number | null>
+  id?: MaybeRefOrGetter<string | number | null | undefined>
 }

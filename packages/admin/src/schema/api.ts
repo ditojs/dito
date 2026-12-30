@@ -1,6 +1,10 @@
 import type { DateFormat, NumberFormat, TimeFormat } from '@ditojs/utils'
 import type { RequireAtLeastOne } from 'type-fest'
-import type { LiteralUnion } from '../utils/types.ts'
+import type {
+  LiteralUnion,
+  QueryEntries,
+  QueryRecord
+} from '../utils/types.ts'
 import type { Field } from './field.ts'
 import type { FormSchema } from './form.ts'
 import type { PageSchema, ViewSchema } from './view.ts'
@@ -46,10 +50,7 @@ export type RequestMethod = <T>(options: {
    */
   data?: unknown
   /** URL query parameters. */
-  query?:
-    | Record<string, string | number | (string | number)[]>
-    | [string, string | number][]
-    | null
+  query?: QueryRecord | QueryEntries | null
   /** Additional HTTP headers to include. */
   headers?: Record<string, string> | null
   /** Abort signal to cancel the request. */
@@ -114,7 +115,7 @@ export interface ApiResource {
    */
   parent?: ApiResource
   /** Query parameters appended to the request URL. */
-  query?: Record<string, string | number | (string | number)[]>
+  query?: QueryRecord
 }
 
 /**
@@ -248,10 +249,7 @@ export interface ApiConfig {
    */
   getApiUrl?: (options: {
     url: string
-    query?:
-      | Record<string, string | number | (string | number)[]>
-      | [string, string | number][]
-      | null
+    query?: QueryRecord | QueryEntries | null
   }) => string
 
   /**
@@ -301,7 +299,7 @@ type ResourceOptions = RequireAtLeastOne<{
   method?: HttpMethod
   data?: unknown
   /** Query parameters appended to the request URL. */
-  query?: Record<string, string | number | (string | number)[]>
+  query?: QueryRecord
 }>
 
 /**

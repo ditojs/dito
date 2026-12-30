@@ -47,6 +47,7 @@ describe('useDitoForm()', () => {
   it('takes ids as refs, and null to create items', () => {
     useDitoForm({ resource: 'products', id: ref<string | null>(null) })
     useDitoForm({ resource: 'products', id: null })
+    useDitoForm({ resource: 'products', id: ref<string>() })
   })
 
   it('takes forms without a resource', () => {

@@ -26,6 +26,39 @@ describe('SchemaContext', () => {
     context.download({ url: '/export', query: { format: 'csv' } })
     context.request({ url: '/books', signal: new AbortController().signal })
   })
+
+  it('has the api completed with its defaults', () => {
+    const { api } = {} as SchemaContext<Entry>
+    expectTypeOf(api.getApiUrl({ url: 'books' })).toBeString()
+    expectTypeOf(api.locale).toBeString()
+  })
+
+  it('has `null` for query parameters without a value', () => {
+    const { routeQuery } = {} as SchemaContext<Entry>
+    expectTypeOf(routeQuery.debug).toEqualTypeOf<
+      string | null | (string | null)[]
+    >()
+  })
+
+  it('accepts headers and left out query parameters in request()', () => {
+    const context = {} as SchemaContext<Entry>
+    const search = undefined as string | undefined
+    context.request({
+      url: '/books',
+      query: { published: true, author: null, tags: ['a', 'b'], search },
+      headers: { Accept: 'text/csv' }
+    })
+    context.request({ url: '/books', query: [['published', true]] })
+    context.request({ url: '/books', query: null })
+    context.download({ url: '/books', query: context.sourceQuery })
+    // @ts-expect-error - objects aren't query parameters
+    context.request({ url: '/books', query: { filter: { id: 1 } } })
+  })
+
+  it('skips missing paragraphs in notify()', () => {
+    const context = {} as SchemaContext<Entry>
+    context.notify({ text: ['Saved', undefined as string | undefined] })
+  })
 })
 
 describe('field options', () => {
@@ -51,6 +84,80 @@ describe('field options', () => {
       columns: {
         title: { render: ({ value }) => html`<b>${value}</b>` }
       }
+    })
+  })
+
+  it('types the context of affixes and accepts their styles', () => {
+    assertType<Fields<Entry>>({
+      title: {
+        type: 'text',
+        prefix: { text: '#', style: { opacity: '0.5' } },
+        suffix: {
+          type: 'button',
+          text: 'Copy',
+          if: ({ item }) => {
+            expectTypeOf(item).toEqualTypeOf<Entry>()
+            return true
+          },
+          onClick: ({ item }) => {
+            expectTypeOf(item).toEqualTypeOf<Entry>()
+          }
+        }
+      }
+    })
+  })
+
+  it('accepts handlers of native events', () => {
+    assertType<Fields<Entry>>({
+      title: {
+        type: 'text',
+        onKeydown({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Entry>()
+        }
+      }
+    })
+    assertType<Fields<Entry>>({
+      // @ts-expect-error - there is no such event
+      title: { type: 'text', onKeydwon() {} }
+    })
+  })
+
+  it('accepts callbacks without a thumbnail', () => {
+    assertType<Fields<Entry>>({
+      title: { type: 'upload', thumbnailUrl: () => null }
+    })
+  })
+
+  it('accepts loaded tabs and panels', () => {
+    const tab = { type: 'tab' as const, label: 'Main', fields: {} }
+    const panel = { type: 'panel' as const, fields: {} }
+    assertType<FormSchema<Entry>>({
+      type: 'form',
+      tabs: { main: Promise.resolve({ default: tab }) },
+      panels: { info: () => Promise.resolve({ panel }) }
+    })
+    assertType<ViewSchema<Entry>>({
+      type: 'view',
+      tabs: { main: () => Promise.resolve({ tab }) }
+    })
+  })
+
+  it('accepts ranges without limits and buttons for paragraphs', () => {
+    assertType<Fields<Entry>>({
+      id: { type: 'number', range: () => null },
+      title: { type: 'markup', nodes: { paragraph: true } }
+    })
+  })
+
+  it('needs a filter to search options', () => {
+    assertType<MultiselectSchema<Entry>>({
+      type: 'multiselect',
+      search: { filter: () => [], debounce: 300 }
+    })
+    assertType<MultiselectSchema<Entry>>({
+      type: 'multiselect',
+      // @ts-expect-error - only `filter` finds options
+      search: { debounce: 300 }
     })
   })
 
