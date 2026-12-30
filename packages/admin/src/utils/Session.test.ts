@@ -170,10 +170,14 @@ describe('Session', () => {
   })
 
   it('loads the start page once another tab logged in another user', async () => {
-    const { server, load, save, getDialog } = await mountEditedForm()
+    const { server, load, save, click, getDialog } = await mountEditedForm()
     server.user = grace
     await save()
-    expect(getDialog()).toBeUndefined()
+    expect(getDialog()!.text()).toContain(
+      'Another user is logged in. Unsaved changes were not saved.'
+    )
+    expect(load).not.toHaveBeenCalled()
+    await click('OK')
     expect(load).toHaveBeenCalledExactlyOnceWith('/')
     expect(server.patched).toEqual([])
   })

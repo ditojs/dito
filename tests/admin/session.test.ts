@@ -425,7 +425,8 @@ describe('Session', () => {
 
     it('loads the start page instead of sending requests', async () => {
       await logIn()
-      const { context } = await mount()
+      const admin = await mount()
+      const { context } = admin
       const load = mockPageLoad()
       await logInAsGrace()
       const settled = vi.fn()
@@ -433,6 +434,11 @@ describe('Session', () => {
         { adminContext: context, resourceContext: null },
         { url: 'users/capabilities' }
       ).then(settled, settled)
+      const dialog = await answerDialog(admin, 'OK')
+      // There are no unsaved changes to mention:
+      expect(dialog.get('.dito-confirm-message').text()).toBe(
+        'Another user is logged in.'
+      )
       await vi.waitFor(
         () => expect(load).toHaveBeenCalledExactlyOnceWith('/'),
         waitOptions
@@ -443,10 +449,12 @@ describe('Session', () => {
 
     it('loads the start page when the user is fetched', async () => {
       await logIn()
-      const { context } = await mount()
+      const admin = await mount()
+      const { context } = admin
       const load = mockPageLoad()
       await logInAsGrace()
       context.session.fetchUser()
+      await answerDialog(admin, 'OK')
       await vi.waitFor(
         () => expect(load).toHaveBeenCalledExactlyOnceWith('/'),
         waitOptions

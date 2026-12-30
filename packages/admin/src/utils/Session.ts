@@ -10,7 +10,7 @@ import {
   createInvalidPasswordNotification,
   isPasskeyPromptCancelled
 } from '../dialogs/authentication.ts'
-import { confirmDiscard } from './dialogs.ts'
+import { alert, confirmDiscard } from './dialogs.ts'
 import { getUserResources } from './resource.ts'
 import { waitUntilSubmitted } from './RouteContext.ts'
 import type { ViewRegistry } from './ViewRegistry.ts'
@@ -296,6 +296,15 @@ export class Session {
   async fetchUser() {
     const user = await this.#loadUser()
     if (user) {
+      if (this.#isOtherUser(user)) {
+        const isDirty = this.#adminContext.routes.some(route => route.isDirty)
+        await alert(
+          { adminContext: this.#adminContext },
+          `Another user is logged in.${
+            isDirty ? ' Unsaved changes were not saved.' : ''
+          }`
+        )
+      }
       await this.#setUser(user)
     }
     return user
@@ -372,14 +381,18 @@ export class Session {
   }
 
   async #setUser(user: AdminUser) {
-    const pageUser = this.#user.value
-    if (pageUser && pageUser.id !== user.id) {
+    if (this.#isOtherUser(user)) {
       this.#loadStartPage()
       // Don't settle, so that requests waiting for the user are neither sent
       // again nor fail before the page is left:
       await new Promise(() => {})
     }
     this.#user.value = Object.setPrototypeOf(user, AdminUser.prototype)
+  }
+
+  #isOtherUser(user: AdminUser): boolean {
+    const pageUser = this.#user.value
+    return !!pageUser && pageUser.id !== user.id
   }
 
   #loadStartPage() {
