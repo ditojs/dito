@@ -12,6 +12,7 @@ import type {
   TextOrHtml
 } from './field.ts'
 import type { SchemaValue } from './context.ts'
+import type { TabSchema } from './form.ts'
 
 export interface MenuSchema<$Item = any> {
   type: 'menu'
@@ -62,13 +63,8 @@ export interface ViewSchema<$Item = any> extends RouteSchemaBase<$Item> {
    * the view.
    */
   tabs?: LoadableSchemas<
-    Omit<ViewSchema<$Item>, 'tabs' | 'type'> & {
-      type: 'tab'
-      /**
-       * Whether this tab is selected by default.
-       */
-      defaultTab?: SchemaValue<$Item, {}, boolean>
-    }
+    // Tabs of views can also display a single field, as views do:
+    TabSchema<$Item> & Pick<ViewSchema<$Item>, 'field'>
   >
   /**
    * The single field that the view displays instead of `fields`, e.g. a list.

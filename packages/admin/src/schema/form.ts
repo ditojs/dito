@@ -98,6 +98,18 @@ export type Details<$Item = any> = 0 extends 1 & $Item
       [key: string]: DisplaySchema<$Item> | undefined
     }
 
+/** A tab of a form, view or section. */
+export type TabSchema<$Item = any> = Omit<
+  FormSchema<$Item>,
+  'tabs' | 'type'
+> & {
+  type: 'tab'
+  /**
+   * Whether this tab is selected by default.
+   */
+  defaultTab?: SchemaValue<$Item, {}, boolean>
+}
+
 export interface FormSchema<$Item = any>
   extends Omit<RouteSchemaBase<$Item>, 'buttons'>,
     SchemaToggle<$Item> {
@@ -152,15 +164,7 @@ export interface FormSchema<$Item = any>
   /**
    * Display several forms in different tabs within the form.
    */
-  tabs?: LoadableSchemas<
-    Omit<FormSchema<$Item>, 'tabs' | 'type'> & {
-      type: 'tab'
-      /**
-       * Whether this tab is selected by default.
-       */
-      defaultTab?: SchemaValue<$Item, {}, boolean>
-    }
-  >
+  tabs?: LoadableSchemas<TabSchema<$Item>>
   /** The form's fields. */
   fields?: Fields<$Item>
   /**
