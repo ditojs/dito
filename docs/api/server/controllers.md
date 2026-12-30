@@ -278,7 +278,7 @@ type Authorize<Variables = {}> =
   | boolean
   | string
   | AuthorizeFunction<Variables>
-  | (string | AuthorizeFunction<Variables>)[]
+  | readonly (string | AuthorizeFunction<Variables>)[]
 ```
 
 | Value    | Authorized when                                                                                                            |
@@ -293,6 +293,32 @@ Denied requests respond with 401 without a user, and with 403 with one. An
 action without `authorize` at any level makes
 [`createApi()`](#createapi) throw. See
 [Authorization](../../guide/server/controllers.md#authorization) for examples.
+
+### The type of user
+
+`authorize` also types the `user` of handlers. It isn't `null` behind roles and
+behind functions that are type guards for it:
+
+```ts
+const isCustomer = (
+  context: Pick<RequestContext, 'user'>
+): context is { user: Customer } => context.user?.type === 'customer'
+```
+
+In a list, each function has to be one. The `authorize` of an action replaces
+that of its controller, for the type too. `user` keeps its `null`:
+
+- Behind `true` and behind other functions. Asynchronous functions can't be type
+  guards.
+- In `defineAction()` without its own `authorize`, as TypeScript doesn't see that
+  of the controller there.
+- In controllers with `mixins`, in actions without their own `authorize`, as an
+  action of a mixin can have one that lets anyone in.
+- In mixins, in the `relations` of model controllers, and in model controllers of
+  `@ditojs/objection`, except in `defineAction()` with its own `authorize`.
+
+The types only see one controller. When another layer opens its action with
+`authorize: true`, `user` can be `null` despite its type.
 
 ### isAuthorized()
 
@@ -522,8 +548,8 @@ declare module '@ditojs/server' {
 ```
 
 Apps with several kinds of users name them all, as in `Admin | Customer | null`,
-those without roles with `roles?: undefined`. The `null` stays in actions that
-need a role too, as another layer can replace their `authorize`.
+those without roles with `roles?: undefined`. Handlers get `user` without the
+`null` where [`authorize`](#the-type-of-user) guarantees one.
 
 ### DitoContext
 

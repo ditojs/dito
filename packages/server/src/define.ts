@@ -1,13 +1,34 @@
 import type { z } from 'zod'
 import type {
+  ActionAuths,
   ActionDefinition,
+  Authorize,
+  AuthorizedActions,
   ControllerDefinition,
-  MixinDefinition
+  LayeredAuthorize,
+  MixinDefinition,
+  UserVariables
 } from './types.ts'
 
-// Only give the controller its types.
-export function defineController(definition: ControllerDefinition) {
-  return definition
+// Only give the controller its types, and its handlers the `user` that
+// `authorize` guarantees.
+export function defineController<
+  const Auth extends Authorize | undefined = Authorize | undefined,
+  const Auths extends ActionAuths = {},
+  Mixins = unknown
+>(
+  definition: Omit<ControllerDefinition, 'authorize' | 'mixins' | 'actions'> & {
+    authorize?: Auth
+    mixins?: Mixins & readonly MixinDefinition[]
+    actions?: AuthorizedActions<
+      Auths,
+      LayeredAuthorize<Auth, Mixins>,
+      {},
+      Record<string, unknown>
+    >
+  }
+): ControllerDefinition {
+  return definition as ControllerDefinition
 }
 
 // Only give the mixin its types.
@@ -24,9 +45,20 @@ export function defineMixin<Variables = {}>(
 export function defineAction<
   Q extends z.ZodType | undefined = undefined,
   D extends z.ZodType | undefined = undefined,
-  Variables = {}
+  Variables = {},
+  const Auth extends Authorize | undefined = undefined
 >(
-  definition: ActionDefinition<Q, D, Variables>
-): ActionDefinition<NoInfer<Q>, NoInfer<D>, Variables> {
-  return definition
+  definition: Omit<
+    ActionDefinition<Q, D, Variables>,
+    'authorize' | 'handler'
+  > & {
+    authorize?: Auth
+    handler: ActionDefinition<
+      Q,
+      D,
+      Variables & UserVariables<Auth>
+    >['handler']
+  }
+): ActionDefinition<NoInfer<Q>, NoInfer<D>, Variables> & { authorize?: any } {
+  return definition as ActionDefinition<any, any, Variables>
 }
