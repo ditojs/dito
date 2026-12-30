@@ -4,8 +4,10 @@ import {
   HttpError,
   createValidationError,
   type Actions,
+  type Authorize,
   type ControllerDefinition,
   type Handler,
+  type MixinDefinition,
   type RequestContext
 } from '@ditojs/server'
 import {
@@ -14,11 +16,13 @@ import {
   defineListAction as defineServerListAction,
   extendContext,
   getRelationGraph,
+  type ActionAuths,
+  type AuthorizedActions,
   type BaseModelControllerDefinition,
   type FetchRecordsOptions,
+  type LayeredAuthorize,
   type ListOptions as ServerListOptions,
   type MiddlewareContext,
-  type ModelActions,
   type PatchRecordOptions
 } from '@ditojs/server/internal'
 import { isArray, pick } from '@ditojs/utils'
@@ -214,17 +218,26 @@ type NoInferEach<T> = T extends unknown ? NoInfer<T> : never
 
 export function defineModelController<
   TModel extends AnyModel,
-  const TFind extends FindOf<TModel> = {}
+  const TFind extends FindOf<TModel> = {},
+  const Auth extends Authorize<ModelVariables> | undefined =
+    | Authorize<ModelVariables>
+    | undefined,
+  const Auths extends ActionAuths = {},
+  Mixins = unknown
 >(
   definition: Omit<
     ModelControllerDefinition,
-    'model' | 'find' | 'actions' | 'relations'
+    'model' | 'authorize' | 'find' | 'mixins' | 'actions' | 'relations'
   > & {
     model: TModel
+    authorize?: Auth
+    mixins?: Mixins & readonly MixinDefinition<ModelVariables>[]
     find?:
       | (TFind & CheckedFind<TModel, TFind>)
       | ((context: RequestContext) => TFind)
-    actions?: ModelActions<
+    actions?: AuthorizedActions<
+      Auths,
+      LayeredAuthorize<Auth, Mixins>,
       TypedVariables<TModel, TFind>,
       DefaultResults<NoInfer<TModel>, NoInferEach<TFind>>
     >

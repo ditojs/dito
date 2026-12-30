@@ -168,8 +168,10 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
 
       // Authorizes the logged-in user for their own record, in model
       // controllers of these users:
-      isSelf: ({ model: controllerModel, user, id }: ModelContext) => (
-        controllerModel === model && !!user && id === user.id
+      isSelf: (context: ModelContext): context is { user: U } => (
+        context.model === model &&
+        !!context.user &&
+        context.id === context.user.id
       )
     },
     () => adapter

@@ -150,7 +150,7 @@ export type Authorize<Variables = {}> =
   | boolean
   | string
   | AuthorizeFunction<Variables>
-  | (string | AuthorizeFunction<Variables>)[]
+  | readonly (string | AuthorizeFunction<Variables>)[]
 
 // A handler returns data, which Dito sends as JSON, or a `Response`.
 export type Handler<
@@ -196,12 +196,13 @@ export interface ActionDefinition<
 type ActionValue<
   Variables,
   PlainHandler = Handler<Record<string, string>, any, Variables>,
-  ObjectHandler = Handler<any, any, Variables>
+  ObjectHandler = Handler<any, any, Variables>,
+  Auth = Authorize<Variables>
 > =
   | true
   | PlainHandler
   | (Omit<ActionSettings, 'authorize' | 'middleware'> & {
-      authorize?: Authorize<Variables>
+      authorize?: Auth
       middleware?: Middleware<Variables> | Middleware<Variables>[]
       query?: z.ZodType
       data?: z.ZodType
@@ -212,14 +213,24 @@ export type Actions<Variables = {}> = {
   [key in ActionKey]?: ActionValue<Variables>
 }
 
-// The default actions of model controllers, by what they return.
-interface DefaultResults {
-  'get': unknown
-  'post': unknown
-  'get :id': unknown
-  'patch :id': unknown
-  'delete :id': unknown
-}
+type SignedInUser = NonNullable<(ContextVariableMap & DitoVariables)['user']>
+
+// The user that a value of `authorize` guarantees: roles need one, and
+// functions can narrow theirs as type guards.
+type AuthorizedUser<Value> = Value extends string
+  ? SignedInUser
+  : Value extends (context: any) => context is infer Context
+    ? Context extends { user: infer User }
+      ? User
+      : null
+    : null
+
+// The `user` of handlers behind `authorize`. In a list, each value has to
+// guarantee one. While TypeScript doesn't know it yet, it is `never`:
+export type UserVariables<
+  Auth,
+  User = AuthorizedUser<Auth extends readonly (infer Value)[] ? Value : Auth>
+> = [User] extends [never] ? {} : null extends User ? {} : { user: User }
 
 // NOTE: Keys such as `get :id` also match the pattern of the other actions, so
 // TypeScript compares the handlers of both. Those of methods are compared
@@ -228,21 +239,50 @@ type LooseHandler<Query, Variables> = {
   handle(context: HandlerContext<Query, any, Variables>): unknown
 }['handle']
 
-// The actions of model controllers whose adapter knows what `next()` returns in
-// the default ones.
-export type ModelActions<Variables, Results extends DefaultResults> = {
-  [key in keyof DefaultResults]?: ActionValue<
+type HandlerOf<Key, Query, Variables, Results> = Key extends keyof Results
+  ? Handler<Query, any, Variables, Results[Key]>
+  : LooseHandler<Query, Variables>
+
+// The `authorize` of an action replaces that of its controller. It is unknown
+// for actions without one:
+type OwnAuthorize<Auth, ControllerAuth> = unknown extends Auth
+  ? ControllerAuth
+  : Auth
+
+// The actions of a controller, with the `user` that their `authorize`
+// guarantees. `Auths` holds the inferred `authorize` of each, `ControllerAuth`
+// that of the controller, and `Results` what `next()` returns.
+export type AuthorizedActions<Auths, ControllerAuth, Variables, Results> = {
+  [Key in keyof Auths]?: ActionValue<
     Variables,
-    Handler<Record<string, string>, any, Variables, Results[key]>,
-    Handler<any, any, Variables, Results[key]>
+    HandlerOf<
+      Key,
+      Record<string, string>,
+      Variables & UserVariables<ControllerAuth>,
+      Results
+    >,
+    HandlerOf<
+      Key,
+      any,
+      Variables & UserVariables<OwnAuthorize<Auths[Key], ControllerAuth>>,
+      Results
+    >,
+    Auths[Key] & Authorize<Variables>
   >
-} & {
-  [key in Exclude<ActionKey, keyof DefaultResults>]?: ActionValue<
-    Variables,
-    LooseHandler<Record<string, string>, Variables>,
-    LooseHandler<any, Variables>
-  >
-}
+} & { [Key in Exclude<keyof Auths, ActionKey>]?: never }
+
+// Any constraint but `unknown` keeps TypeScript from inferring the `authorize`
+// of all actions as soon as one has none:
+export type ActionAuths = { [key in ActionKey]?: unknown }
+
+// The actions of mixins can have an `authorize` that lets anyone in, so with
+// `mixins`, that of the controller doesn't guarantee a user. `Mixins` stays
+// unknown without them.
+// NOTE: It is only inferred from lists of plain `MixinDefinition` if the
+// property has another type than theirs, such as a readonly list.
+export type LayeredAuthorize<Auth, Mixins> = unknown extends Mixins
+  ? Auth
+  : undefined
 
 // A reusable part of a controller: a controller without `path`. `Variables`
 // are those of the controller's own context, see `RequestContext`.

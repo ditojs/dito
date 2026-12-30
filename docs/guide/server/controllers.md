@@ -366,7 +366,9 @@ throw createValidationError([
 - A list of roles and functions: any of them lets the user in. The functions
   only run if no role does.
 
-Denied requests respond with 401 without a user, and with 403 with one.
+Denied requests respond with 401 without a user, and with 403 with one. In
+TypeScript, `authorize` also decides whether the `user` of a handler can be
+`null`, see [The type of user](../../api/server/controllers.md#the-type-of-user).
 
 Staff notes belong to the user who wrote them: everyone on the staff may read
 them, but only their author or an admin may change them:
