@@ -42,6 +42,7 @@ interface MountOptions {
   api?: ApiConfig
   settings?: Record<string, any>
   capabilities?: Capabilities
+  user?: { id: number; username: string } | null
   options?: Record<string, any>
 }
 
@@ -146,7 +147,7 @@ export async function mountForm({
 // requests instead. The admin starts at `path`. `api` is merged into the API
 // settings, e.g. `api.defaults` or `api.formats`, `settings` are the ones of
 // the `dito` object, and `capabilities` those of the users API, which they
-// override with a `server`.
+// override with a `server`. `user` is the logged-in user, `null` for none.
 export async function mountAdmin({
   views,
   request = null,
@@ -155,6 +156,7 @@ export async function mountAdmin({
   api = {},
   settings = {},
   capabilities = {},
+  user = { id: 1, username: 'tester' },
   options = {}
 }: { views: Views } & MountOptions) {
   if (server) {
@@ -171,7 +173,7 @@ export async function mountAdmin({
   const requestStub = vi.fn(async (options: RequestOptions) => {
     const { method = 'get', url } = options
     if (method === 'get' && url === '/users/self') {
-      return { data: { id: 1, username: 'tester' } }
+      return { data: user && { ...user } }
     } else if (method === 'get' && url === '/users/capabilities') {
       return { data: capabilities }
     }

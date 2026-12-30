@@ -57,7 +57,6 @@ test.describe('TOTP', () => {
     // current one confirmed the setup:
     await getAccountButton(page).click()
     await page.getByRole('menuitem', { name: 'Sign Out' }).click()
-    await page.locator('button.dito-login').click()
     await loginWithPassword(page)
     const dialog = page.getByRole('dialog')
     await dialog

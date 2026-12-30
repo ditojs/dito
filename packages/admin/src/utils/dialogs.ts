@@ -28,6 +28,14 @@ export async function confirm(
   return result !== undefined
 }
 
+export function confirmDiscard(services: DialogServices) {
+  return confirm(
+    services,
+    'You have unsaved changes. Do you want to discard them?',
+    { action: 'Discard' }
+  )
+}
+
 export async function prompt<$Value = unknown>(
   { adminContext }: DialogServices,
   message: Message,

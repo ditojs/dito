@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import { watch } from 'vue'
-import { mountAdmin, isForm } from '../test/mount.ts'
+import { mountAdmin } from '../test/mount.ts'
 import { ViewRegistry } from './ViewRegistry.ts'
 import DitoView from '../components/DitoView.vue'
 
@@ -50,89 +50,14 @@ describe('ViewRegistry', () => {
     expect(providedPaths).toEqual(['/catalog/authors'])
   })
 
-  it('replaces the routes of the previous views', async () => {
-    const { admin, viewRegistry } = await createViewRegistry({
-      books: { type: 'view', label: 'Books', fields: {} }
-    })
-    expect(await viewRegistry.resolve()).toBe(true)
-    expect(await viewRegistry.resolve()).toBe(true)
-    const paths = admin.router.getRoutes().map(route => route.path)
-    expect(paths.filter(path => path === '/books')).toHaveLength(1)
-  })
-
   it('returns false when the views fail to resolve', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    let shouldFail = false
     const { viewRegistry } = await createViewRegistry(async () => {
-      if (shouldFail) throw new Error('Forbidden')
-      return { books: { type: 'view', label: 'Books', fields: {} } }
+      throw new Error('Forbidden')
     })
-    expect(await viewRegistry.resolve()).toBe(true)
-    shouldFail = true
     expect(await viewRegistry.resolve()).toBe(false)
     expect(error).toHaveBeenCalledWith(new Error('Forbidden'))
-    expect(Object.keys(viewRegistry.views)).toEqual(['books'])
-  })
-
-  it('clears the views and navigates home', async () => {
-    const { admin, viewRegistry } = await createViewRegistry({
-      books: { type: 'view', label: 'Books', fields: {} }
-    })
-    await viewRegistry.resolve()
-    await admin.navigate('/books')
-    await viewRegistry.clear()
     expect(viewRegistry.views).toEqual({})
     expect(viewRegistry.routeTree).toBe(null)
-    // The routes stay until the views are resolved again:
-    const paths = admin.router.getRoutes().map(route => route.path)
-    expect(paths).toContain('/books')
-    expect(admin.router.currentRoute.value.path).toBe('/')
-  })
-})
-
-describe('ViewRegistry across sessions', () => {
-  // ditojs/dito#187: The views are set up anew for each login from the same
-  // schema objects, and their forms need their routes again.
-  it('sets up the routes of forms again after logging in again', async () => {
-    const admin = await mountAdmin({
-      views: {
-        books: {
-          type: 'view',
-          label: 'Books',
-          field: {
-            type: 'list',
-            resource: { path: 'books' },
-            form: { type: 'form', fields: { title: { type: 'text' } } }
-          }
-        }
-      },
-      request({ method = 'get', url }) {
-        if (method === 'post' && url === '/users/logout') {
-          return { data: { success: true } }
-        }
-        if (method === 'post' && url === '/users/login') {
-          return { data: { user: { id: 1, username: 'tester' } } }
-        }
-        if (method === 'get' && url === '/books') {
-          return { data: [{ id: 1, title: 'Dune' }] }
-        }
-        if (method === 'get' && url === '/books/1') {
-          return { data: { id: 1, title: 'Dune' } }
-        }
-        throw new Error(`Unexpected request: ${method} ${url}`)
-      }
-    })
-    const { session } = admin.context
-    admin.context.attachDialogsAndNotifications({
-      showDialog: async <$Result>() =>
-        ({ username: 'tester', password: 'x' }) as $Result,
-      notify: vi.fn()
-    })
-    await session.logout()
-    expect(admin.context.user).toBe(null)
-    expect(await session.login()).toEqual({ id: 1, username: 'tester' })
-    await admin.navigate('/books/1')
-    const form = admin.getRouteComponent(isForm)
-    expect(form?.data).toEqual({ id: 1, title: 'Dune' })
   })
 })

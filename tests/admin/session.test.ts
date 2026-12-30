@@ -8,6 +8,7 @@ import type {
   RequestMethod,
   View
 } from '../../packages/admin/src/schema/index.ts'
+import { sendRequest } from '../../packages/admin/src/utils/services.ts'
 import AdminUser from '../../packages/admin/src/AdminUser.ts'
 import { sentPasswordResets } from '../e2e/passkeys/app.ts'
 import { Session } from '../e2e/passkeys/models/Session.ts'
@@ -57,6 +58,10 @@ const waitForUser = (admin: Admin) =>
     expect(admin.context.user?.username).toBe('ada')
     expect(admin.context.routeTree).not.toBe(null)
   }, waitOptions)
+
+// Tests can't leave the page, so page loads are only recorded:
+const mockPageLoad = () =>
+  vi.spyOn(location, 'replace').mockImplementation(() => {})
 
 // Registers a passkey of the authenticator for `ada`, through the API:
 async function registerPasskey() {
@@ -361,26 +366,23 @@ describe('Session', () => {
   })
 
   describe('logout()', () => {
-    it('clears the user and the views and navigates home', async () => {
+    it('ends the session and loads the start page', async () => {
       await logIn()
       const admin = await mount({ path: '/books?tab=details#title' })
+      const load = mockPageLoad()
       expect(await admin.context.session.logout()).toBe(true)
-      expect(admin.context.user).toBe(null)
-      expect(admin.context.views).toEqual({})
-      expect(admin.context.routeTree).toBe(null)
-      await vi.waitFor(() =>
-        expect(admin.router.currentRoute.value.fullPath).toBe('/')
-      )
+      expect(load).toHaveBeenCalledExactlyOnceWith('/')
+      const [session] = await Session.query()
+      expect(session?.value.passport).toBeUndefined()
     })
 
-    it('clears the user when the session ended on the server', async () => {
+    it('loads the start page when the session already ended', async () => {
       await logIn()
       const admin = await mount()
-      // The session ended on the server, e.g. as it expired:
+      const load = mockPageLoad()
       await Session.query().delete()
       expect(await admin.context.session.logout()).toBe(true)
-      expect(admin.context.user).toBe(null)
-      expect(admin.context.routeTree).toBe(null)
+      expect(load).toHaveBeenCalledExactlyOnceWith('/')
     })
 
     it('logs a failing logout request and keeps the user', async () => {
@@ -413,51 +415,58 @@ describe('Session', () => {
     })
   })
 
-  describe('global load cache', () => {
-    // Any value stands in for the cached promises:
-    const cachedResponse = { data: 'cached' } as unknown as Promise<unknown>
-
-    it('clears it when the user logs out', async () => {
-      await logIn()
-      const { context } = await mount()
-      context.session.loadCache.books = cachedResponse
-      await context.session.logout()
-      expect(context.session.loadCache).toEqual({})
-    })
-
-    it('clears it when another user logs in', async () => {
-      await logIn()
-      const { context } = await mount()
-      context.session.loadCache.books = cachedResponse
+  describe('with another user in another tab', () => {
+    // Logs in through the API, which shares the session cookie like a tab:
+    async function logInAsGrace() {
       await User.query().insert({ username: 'grace', password: 'secret' })
       await post('logout')
       await post('login', { username: 'grace', password: 'secret' })
-      await context.session.ensureUser()
-      expect(context.user).toMatchObject({ username: 'grace' })
-      expect(context.session.loadCache).toEqual({})
-    })
+    }
 
-    it('keeps it when the same user is fetched again', async () => {
+    it('loads the start page instead of sending requests', async () => {
       await logIn()
       const { context } = await mount()
-      context.session.loadCache.books = cachedResponse
-      await context.session.ensureUser()
-      expect(context.session.loadCache).toEqual({ books: cachedResponse })
+      const load = mockPageLoad()
+      await logInAsGrace()
+      const settled = vi.fn()
+      sendRequest(
+        { adminContext: context, resourceContext: null },
+        { url: 'users/capabilities' }
+      ).then(settled, settled)
+      await vi.waitFor(
+        () => expect(load).toHaveBeenCalledExactlyOnceWith('/'),
+        waitOptions
+      )
+      expect(context.user).toMatchObject({ username: 'ada' })
+      expect(settled).not.toHaveBeenCalled()
+    })
+
+    it('loads the start page when the user is fetched', async () => {
+      await logIn()
+      const { context } = await mount()
+      const load = mockPageLoad()
+      await logInAsGrace()
+      context.session.fetchUser()
+      await vi.waitFor(
+        () => expect(load).toHaveBeenCalledExactlyOnceWith('/'),
+        waitOptions
+      )
     })
   })
 
   describe('fetchUser()', () => {
-    it('clears the user and the views and navigates home on expiry', async () => {
+    it('keeps the page of the user on expiry', async () => {
       await logIn()
-      const admin = await mount({ path: '/books?tab=details#title' })
+      const path = '/books?tab=details#title'
+      const admin = await mount({ path })
+      await vi.waitFor(() =>
+        expect(admin.router.currentRoute.value.fullPath).toBe(path)
+      )
       await Session.query().delete()
       expect(await admin.context.session.fetchUser()).toBe(null)
-      expect(admin.context.user).toBe(null)
-      expect(admin.context.views).toEqual({})
-      expect(admin.context.routeTree).toBe(null)
-      await vi.waitFor(() =>
-        expect(admin.router.currentRoute.value.fullPath).toBe('/')
-      )
+      expect(admin.context.user).toMatchObject({ username: 'ada' })
+      expect(Object.keys(admin.context.views)).toEqual(['books'])
+      expect(admin.router.currentRoute.value.fullPath).toBe(path)
     })
 
     it('notifies when the session request fails', async () => {

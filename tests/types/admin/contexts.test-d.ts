@@ -16,8 +16,8 @@ import type { DataModel } from '@ditojs/admin'
 describe('contexts', () => {
   it('provides the context of the admin', () => {
     expectTypeOf<DitoAdmin['context']>().toEqualTypeOf<AdminContext>()
-    expectTypeOf<AdminContext['user']>().toEqualTypeOf<SchemaContext['user']>()
-    expectTypeOf<SchemaContext['user']>().toEqualTypeOf<AdminUser | null>()
+    expectTypeOf<AdminContext['user']>().toEqualTypeOf<AdminUser | null>()
+    expectTypeOf<SchemaContext['user']>().toEqualTypeOf<AdminUser>()
     expectTypeOf<AdminContext['notify']>()
       .toEqualTypeOf<SchemaContext['notify']>()
     expectTypeOf<AdminContext['showDialog']>()

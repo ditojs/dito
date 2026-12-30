@@ -91,3 +91,15 @@ export interface RouteContext {
   getFormPath(componentPath: string): string | null
   close(): Promise<boolean>
 }
+
+// Also waits for the submits of the form in the route's components:
+export async function waitUntilSubmitted({
+  dataContext,
+  componentForm
+}: RouteContext) {
+  for (const model of [dataContext.model, componentForm?.dataContext.model]) {
+    if (model?.hasPendingSubmits) {
+      await model.waitUntilSubmitted()
+    }
+  }
+}

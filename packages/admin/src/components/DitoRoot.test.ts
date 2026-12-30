@@ -134,53 +134,11 @@ describe('DitoRoot', () => {
     })
   })
 
-  describe('session', () => {
-    it('registers the views again after logging out and in', async () => {
-      const admin = await mountAdmin({
-        views: {
-          books: {
-            type: 'view',
-            label: 'Books',
-            fields: { title: { type: 'text' } }
-          }
-        },
-        request: ({ method, url, data }) =>
-          method === 'post' && url === '/users/logout'
-            ? { data: null }
-            : method === 'post' && url === '/users/login'
-              ? { data: { user: { id: 1, username: (data as Data).username } } }
-              : null
-      })
-      const { session } = admin.context
-      await admin.navigate('/books')
-      await session.logout()
-      await flushPromises()
-      expect(admin.context.views).toEqual({})
-      expect(admin.router.currentRoute.value.path).toBe('/')
-      expect(admin.wrapper.find('.dito-view').exists()).toBe(false)
-
-      await admin.wrapper.find('button.dito-login').trigger('click')
-      await flushPromises()
-      const dialog = admin.wrapper.find('.dito-dialog')
-      await enterValue(dialog.find('input[name="username"]'), 'reader')
-      await enterValue(dialog.find('input[name="password"]'), 'secret')
-      await dialog.find('button[type="submit"]').trigger('click')
-      await flushPromises()
-      expect(admin.context.user!.username).toBe('reader')
-      expect(Object.keys(admin.context.views)).toEqual(['books'])
-      await admin.navigate('/books')
-      expect(
-        admin.wrapper.find('.dito-view input[name="title"]').exists()
-      ).toBe(true)
-    })
-  })
-
   describe('login dialog', () => {
     const mountLoggedOut = async (capabilities: Capabilities) => {
       const request = vi.fn(({ method, url, data }) => {
         // Users named 'totp-user' have TOTP:
         const responses = {
-          '/users/logout': null,
           '/users/login':
             data?.username === 'totp-user'
               ? { codeRequired: true }
@@ -194,11 +152,12 @@ describe('DitoRoot', () => {
           ? { data: responses[url as keyof typeof responses] }
           : null
       })
-      const admin = await mountAdmin({ views: {}, request, capabilities })
-      await admin.context.session.logout()
-      await flushPromises()
-      await admin.wrapper.find('button.dito-login').trigger('click')
-      await flushPromises()
+      const admin = await mountAdmin({
+        views: {},
+        request,
+        capabilities,
+        user: null
+      })
       return { admin, request, dialog: admin.wrapper.find('.dito-dialog') }
     }
 

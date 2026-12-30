@@ -43,7 +43,7 @@ new DitoAdmin(element, options)
 | `options.views`                    | `Record<string, View> \| Promise \| () => …` | The top-level views and menus, keyed by name. Also a promise or a function returning them, e.g. a module namespace or a dynamic `import()`, or an array of modules that each export one named view. Resolved anew for each login. Default `{}`. See [Views](./schemas.md#view).                                                                         |
 | `options.api`                      | [`ApiConfig`](#apiconfig)                    | The API configuration, deep-merged over `dito.api`.                                                                                                                                                                                                                                                                                                     |
 | `options.dito`                     | [`GlobalConfig`](#globalconfig)              | The global configuration. Defaults to `globalThis.dito`, which `createAdmin()` provides.                                                                                                                                                                                                                                                                |
-| `options.login.additionalFields`   | `Fields`                                     | Fields added to the login dialog after `username` and `password`. Their values are sent with the credentials.                                                                                                                                                                                                                                           |
+| `options.login.additionalFields`   | `Fields`                                     | Fields added to the login dialog after `username` and `password`. Their values are sent with the credentials. Before the first login, `user` is `null` in their callbacks, against its type.                                                                                                                                                            |
 | `options.login.redirectAfterLogin` | `string`                                     | A URL to load after a successful login, instead of resolving the views in place.                                                                                                                                                                                                                                                                        |
 | `options.spinner`                  | `{ size?: string, color?: string } \| null`  | Size and color of the loading spinner in the header. `null` hides it.                                                                                                                                                                                                                                                                                   |
 | `options.account.settings`         | `Form \| Promise \| () => …`                 | The form of the account settings, which the account menu opens at `/account/settings`, to edit the logged-in user through the [`users/self`](#users). Also a promise or a function returning it, e.g. a dynamic `import()`. Its `label` is the view's label, default `'Settings'`. See [Account settings](../../guide/admin/views.md#account-settings). |
@@ -264,9 +264,9 @@ const { user, session } = admin.context
 
 The context of the admin, as `admin.context`. It holds the logged-in user, the
 session that logs users in and out, the resolved views, and shows dialogs and
-notifications outside of schemas. `user`, `views` and `flattenedViews` change
-with each login and are reactive, so components and computed values that read
-them update.
+notifications outside of schemas. `user`, `views` and `flattenedViews` are
+reactive, so components and computed values that read them update once the user
+is logged in.
 
 Inside schemas, [`SchemaContext`](./context.md) offers the user, views,
 `showDialog()`, `confirm()`, `prompt()`, `alert()` and `notify()` too.
@@ -287,8 +287,8 @@ The resolved [API configuration](#apiconfig). Read-only.
 admin.context.user: AdminUser | null
 ```
 
-The logged-in user as `self` or the login returned it, or `null`
-when logged out. Read-only; it changes through the [session](#session).
+The logged-in user as `self` or the login returned it, or `null` before the
+first login. Read-only; it's set by the [session](#session).
 
 #### settings
 
@@ -369,9 +369,20 @@ admin.context.session
 ```
 
 Logs users in and out through the [`api.users`](#users)
-resources. Logging in resolves the views anew, as they may depend on the
-user; logging out clears them. Logging out or in as another user clears the
-responses cached with `request({ cache: 'global' })`.
+resources. The views are resolved after the first login, as they may depend on
+the user.
+
+A loaded page belongs to one user:
+
+- Once the server's session expired, the user, the views and unsaved changes
+  stay, and the next request asks to log in. The same user then goes on, and
+  the request is sent again. When the login is cancelled, the request fails.
+- When another user logs in, also in another tab, the admin loads its start page
+  instead, without sending the request and without the unsaved changes. The
+  promises that wait for the user don't settle then. Requests to the API carry
+  the id of the page's user in the `Dito-User` header, see
+  [the logged-in user](../../guide/server/users.md#the-logged-in-user).
+- Logging out loads the start page too.
 
 #### login()
 
@@ -388,7 +399,8 @@ again after wrong codes, and for the password when the user cancels or the
 login expires. With `hasPasswordReset` in the [capabilities](#capabilities), it requests a password
 reset instead when the user chooses Forgot? in the password field, and then
 asks to log in again.
-With `login.redirectAfterLogin`, a successful login loads that URL instead.
+With `login.redirectAfterLogin`, a successful first login loads that URL
+instead.
 
 ##### Return value
 
@@ -400,20 +412,14 @@ A promise of the logged-in user, or `null` if the user cancels.
 session.logout(): Promise<boolean>
 ```
 
-Logs out through `logout` under [`api.users`](#users).
+Waits for running saves, asks about unsaved changes, logs out through `logout`
+under [`api.users`](#users), and then loads the start page of the admin. Code
+after it may not run anymore.
 
 ##### Return value
 
-A promise of whether the logout request succeeded. On `false`, the user stays
-logged in.
-
-##### Example
-
-```js
-if (await admin.context.session.logout()) {
-  location.href = '/'
-}
-```
+A promise of whether the user was logged out. On `false`, as the user keeps the
+unsaved changes or the request failed, the user stays logged in.
 
 #### fetchUser()
 
@@ -422,7 +428,7 @@ session.fetchUser(): Promise<AdminUser | null>
 ```
 
 Fetches the user of the server's session through `self` under
-[`api.users`](#users), and sets it as the admin's user.
+[`api.users`](#users), and updates the admin's user.
 
 ##### Return value
 

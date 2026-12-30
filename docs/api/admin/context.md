@@ -298,11 +298,11 @@ outside of lists, inside forms and in `itemLabel()`.
 ### user
 
 ```ts
-context.user: AdminUser | null
+context.user: AdminUser
 ```
 
-The logged-in user, `null` when logged out. See
-[AdminUser](./admin.md#adminuser).
+The logged-in user. See [AdminUser](./admin.md#adminuser), and
+[`login.additionalFields`](./admin.md#parameters) for the exception.
 
 ### api
 
@@ -482,7 +482,7 @@ the API check the session first.
 | `options.data`           | `unknown`                                | The request body.                                                                                                                                                                      |
 | `options.signal`         | `AbortSignal`                            | Aborts the request.                                                                                                                                                                    |
 | `options.abortOnUnmount` | `boolean`                                | Ends the request when the component unmounts: its promise doesn't settle then, so the code that awaits it doesn't run on. Not with `cache`, as other components share cached requests. |
-| `options.cache`          | `'local' \| 'global'`                    | Caches the response: `'global'` for the session, until the user changes; `'local'` while the route of the form or view, or the dialog, is shown.                                       |
+| `options.cache`          | `'local' \| 'global'`                    | Caches the response: `'global'` for the session, until the page is loaded again; `'local'` while the route of the form or view, or the dialog, is shown.                               |
 
 #### Return value
 

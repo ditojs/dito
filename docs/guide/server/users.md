@@ -251,6 +251,10 @@ them. Requests without access respond with status 401 without a login, and with
 since the login, has no user. See
 [Controllers: authorization](controllers.md#authorization).
 
+Requests with a `Dito-User` header, as the admin sends it with the id of the
+user that its page belongs to, also respond with 401 when another user is logged
+in, e.g. in another tab.
+
 The model defines `roles`. For roles that depend on other values, make them a
 [computed property](models.md#computed-properties) with a getter, and add
 helpers of your own where your code asks for roles:

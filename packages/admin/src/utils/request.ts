@@ -1,5 +1,6 @@
 import { isAbsoluteUrl, isString } from '@ditojs/utils'
 import { formatQuery, type Query } from './route.ts'
+import type AdminUser from '../AdminUser.ts'
 import type { Api } from './types.ts'
 import type {
   RequestMethod,
@@ -115,10 +116,25 @@ export async function fetchBlob(api: RequestApi, url: string): Promise<Blob> {
   return response.blob()
 }
 
-export function getUploadOptions(api: RequestApi, url: string) {
+// Another tab can log in as another user, so tell the API whose page this is.
+// Ids are encoded, as headers only hold Latin-1:
+export function getUserHeaders(
+  user: AdminUser | null
+): Record<string, string> {
+  return user ? { 'Dito-User': encodeURIComponent(user.id) } : {}
+}
+
+export function getUploadOptions(
+  api: RequestApi,
+  url: string,
+  user: AdminUser | null
+) {
   const { headers, credentials } = getFetchOptions(api, url)
   return {
-    headers: omitContentType(headers),
+    headers: {
+      ...omitContentType(headers),
+      ...(api.isApiUrl(url) && getUserHeaders(user))
+    },
     withCredentials: credentials === 'include'
   }
 }

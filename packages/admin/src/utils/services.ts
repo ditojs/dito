@@ -6,7 +6,7 @@ import {
   getMemberResource,
   getUserResources
 } from './resource.ts'
-import { getRequestCacheKey } from './request.ts'
+import { getRequestCacheKey, getUserHeaders } from './request.ts'
 import type { AdminContext } from './AdminContext.ts'
 import type { DataContext } from './DataContext.ts'
 import type { ResourceContext, SubmitOptions } from './ResourceContext.ts'
@@ -112,6 +112,9 @@ export async function sendRequest(
   }
   method ||= resourceRequest?.method
   const checkUser = !internal && api.isApiUrl(url)
+  if (checkUser) {
+    headers = { ...headers, ...getUserHeaders(adminContext.user) }
+  }
   const send = () => api.request({ method, url, query, data, headers, signal })
   const response = checkUser ? await session.send(send) : await send()
   // Fetch the own user again when it changed, through its member or `self`:
