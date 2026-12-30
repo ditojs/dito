@@ -110,6 +110,7 @@ See [Events](./events.md).
 | `MenuSchema<$Item>`                 | `type: 'menu'`, a group of views in the navigation.                                                             |
 | `FormSchema<$Item>`                 | `type: 'form'`.                                                                                                 |
 | `ResolvableForm<$Item>`             | A form, a record of forms, or a promise or function returning them.                                             |
+| `TabSchema<$Item>`                  | `type: 'tab'`, in the `tabs` of forms, views and sections.                                                      |
 | `Field<$Item>`                      | The union of all field schemas.                                                                                 |
 | `Fields<$Item>`                     | A record of field schemas, keyed by the names of their values.                                                  |
 | `SourceField<$Item, $Parent>`       | The union of the schemas that hold items: lists, objects and trees.                                             |

@@ -1388,8 +1388,8 @@ saved an item.
 
 ### Tabs
 
-`tabs` of views, forms and sections map names to tab schemas: the options of
-a form or view without `tabs` and `type`, plus:
+`TabSchema`. `tabs` of views, forms and sections map names to tab schemas: the
+options of a form without `tabs` and `type`, in views also `field`, plus:
 
 | Option       | Type                            | Default            | Description                                            |
 | ------------ | ------------------------------- | ------------------ | ------------------------------------------------------ |

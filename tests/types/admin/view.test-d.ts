@@ -1,5 +1,11 @@
 import { expectTypeOf, assertType, describe, it } from 'vitest'
-import type { FormSchema, View } from '@ditojs/admin'
+import type {
+  FormSchema,
+  SectionSchema,
+  TabSchema,
+  View,
+  ViewSchema
+} from '@ditojs/admin'
 import { html } from '@ditojs/utils'
 import type { Entry } from './fixtures.ts'
 
@@ -201,5 +207,65 @@ describe('List filters', () => {
         }
       }
     }
+  })
+})
+
+describe('TabSchema', () => {
+  type Book = { title: string }
+
+  const tab: TabSchema<Book> = {
+    type: 'tab',
+    label: 'Details',
+    defaultTab: ({ item }) => {
+      expectTypeOf(item).toEqualTypeOf<Book>()
+      return true
+    },
+    fields: {
+      title: { type: 'text' }
+    }
+  }
+
+  it('types tabs of forms, views and sections kept on their own', () => {
+    assertType<FormSchema<Book>>({ type: 'form', tabs: { tab } })
+    assertType<ViewSchema<Book>>({ type: 'view', tabs: { tab } })
+    assertType<SectionSchema<Book>>({ type: 'section', tabs: { tab } })
+    assertType<FormSchema<Book>>({
+      type: 'form',
+      tabs: { tab: () => Promise.resolve({ tab }) }
+    })
+  })
+
+  it('refuses wrong options', () => {
+    // @ts-expect-error Tabs have no tabs.
+    assertType<TabSchema<Book>>({ type: 'tab', tabs: {} })
+    // @ts-expect-error Not a tab.
+    assertType<TabSchema<Book>>({ type: 'form' })
+    assertType<ViewSchema<Book>>({
+      type: 'view',
+      // @ts-expect-error Unknown option.
+      tabs: { tab: { type: 'tab', nope: true } }
+    })
+  })
+
+  it('types the callbacks of tabs written directly in views', () => {
+    assertType<ViewSchema<Book>>({
+      type: 'view',
+      tabs: {
+        tab: {
+          type: 'tab',
+          if: ({ item }) => {
+            expectTypeOf(item).toEqualTypeOf<Book>()
+            return true
+          },
+          buttons: {
+            check: {
+              onClick: ({ item }) => {
+                expectTypeOf(item).toEqualTypeOf<Book>()
+              }
+            }
+          }
+        }
+      }
+    })
   })
 })

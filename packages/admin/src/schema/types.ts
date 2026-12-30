@@ -27,7 +27,12 @@ import type {
   ToggleEventHandler
 } from './context.ts'
 import type { ApiConfig, Resource } from './api.ts'
-import type { Details, FormSchema, ResolvableForm } from './form.ts'
+import type {
+  Details,
+  FormSchema,
+  ResolvableForm,
+  TabSchema
+} from './form.ts'
 import type { ItemAdapter } from '../utils/schema/types.ts'
 import type { Services } from '../utils/services.ts'
 
@@ -561,13 +566,7 @@ type SectionContent<$Data, $Item = $Data> = {
    * Display several schemas in different tabs
    * within the section.
    */
-  tabs?: Record<
-    string,
-    Omit<FormSchema<$Data>, 'tabs' | 'type'> & {
-      type: 'tab'
-      defaultTab?: SchemaValue<$Data, {}, boolean>
-    }
-  >
+  tabs?: Record<string, TabSchema<$Data>>
 }
 
 /**
