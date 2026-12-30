@@ -76,18 +76,21 @@ export interface CustomComponentProps<
   errorsElementId?: string | null
 }
 
-/** The events of the custom components of `type: 'component'` schemas. */
+/**
+ * The events of the custom components of `type: 'component'` schemas, for
+ * `defineEmits<CustomComponentEmits>()`.
+ */
 export interface CustomComponentEmits<$Value = any> {
   /**
    * Changes the value of the component, through `parseValue()`, which emits
    * the schema's `input` event.
    */
-  'update:modelValue': (value: $Value) => void
+  'update:modelValue': [value: $Value]
   /** Ends the change of the value, which emits the schema's `change` event. */
-  'change': () => void
+  'change': []
   /** Emit the schema's events, and `blur` validates the value. */
-  'focus'?: () => void
-  'blur'?: () => void
+  'focus': []
+  'blur': []
 }
 
 export interface InputSchema<$Item = any>
@@ -221,6 +224,10 @@ export interface CodeSchema<$Item = any> extends FieldSchemaBase<$Item> {
    */
   type: 'code'
   /**
+   * Whether to trim whitespace from the value.
+   */
+  trim?: boolean
+  /**
    * Whether to store no value as `null`. `false` stores `''` instead, for
    * properties that aren't `nullable` on the server.
    *
@@ -322,7 +329,7 @@ export interface MarkupSchema<$Item = any> extends FieldSchemaBase<$Item> {
     /**
      * The heading levels to support, or `true` for all levels.
      */
-    heading?: true | (1 | 2 | 3 | 4 | 5 | 6)[]
+    heading?: boolean | (1 | 2 | 3 | 4 | 5 | 6)[]
     horizontalRule?: boolean
     orderedList?: boolean
     bulletList?: boolean

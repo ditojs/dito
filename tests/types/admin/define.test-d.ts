@@ -124,6 +124,27 @@ describe('defineField()', () => {
     defineForm<Entry>({ type: 'form', fields: { title } })
   })
 
+  it('returns fields that forms accept with only `$Item`', () => {
+    const title = defineField<Entry>({ type: 'text' })
+    expectTypeOf(title).toExtend<Field<Entry>>()
+    defineForm<Entry>({ type: 'form', fields: { title } })
+    type Event = { id: number; isOpen: boolean; date: Date }
+    defineForm<Event>({
+      type: 'form',
+      fields: {
+        id: defineField<Event>({ type: 'number' }),
+        isOpen: defineField<Event>({ type: 'switch' }),
+        date: defineField<Event, 'date'>({ type: 'date' })
+      }
+    })
+  })
+
+  it('defines panels by their type', () => {
+    const panel = defineField({ type: 'panel', fields: {} })
+    defineForm({ type: 'form', panels: { panel } })
+    defineField<Entry, 'panel'>({ type: 'panel', fields: {} })
+  })
+
   it('rejects unknown options', () => {
     // @ts-expect-error It's `label`.
     defineField({ type: 'color', lable: 'Color' })

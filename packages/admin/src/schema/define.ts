@@ -29,7 +29,8 @@ export function defineForm<$Item = any>(
  */
 export function defineField<
   $Item = any,
-  $Type extends keyof SchemaByType = keyof SchemaByType
+  // Panels aren't fields, so forms would refuse a result that includes them:
+  $Type extends keyof SchemaByType = Exclude<keyof SchemaByType, 'panel'>
 >(
   field: { type: $Type } & SchemaByType<NoInfer<$Item>>[$Type]
 ): SchemaByType<$Item>[$Type] {

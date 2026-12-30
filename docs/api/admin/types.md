@@ -58,9 +58,9 @@ export const books = defineView<Book>({
 | `defineField<$Item>()` | `Field<$Item>`      | Defines a field, e.g. to share it between forms.                                       |
 
 `defineField()` returns the schema of the field's type, e.g. `ColorSchema`.
-With `$Item`, TypeScript can't infer that type, so name it as well:
-`defineField<Book, 'color'>()`. Without it, the result can be any field, which
-forms with an `$Item` refuse.
+With `$Item`, TypeScript can't infer that type, and the result can be any field.
+Forms accept it for texts, numbers and booleans. For other values and for panels,
+name the type as well: `defineField<Book, 'date'>()`.
 
 Without `$Item`, the `item` of callbacks isn't typed. JavaScript has no type
 arguments, so it types the `item` with a `@type` comment instead, e.g.

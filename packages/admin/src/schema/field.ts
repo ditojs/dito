@@ -126,15 +126,22 @@ export interface FieldSchemaBase<$Item>
   /**
    * The width of the field. The value can either be given in percent
    * (e.g. '20%' or a value between 0 and 1), as a fraction (e.g. '1/3'), in
-   * CSS units (e.g. '200px'), or as 'auto' to have the width depend on its
-   * contents or as 'fill' to fill left over space. A leading '>' lets the
-   * field grow beyond its width, and '<' shrink below it (e.g. '>50%').
-   * A line will contain multiple fields until their widths exceed 100%.
+   * CSS units (e.g. '200px' or 'calc(50% - 8px)'), or as 'auto' to have the
+   * width depend on its contents or as 'fill' to fill left over space. A
+   * leading '>' lets the field grow beyond its width, and '<' shrink below it
+   * (e.g. '>50%'). A line will contain multiple fields until their widths
+   * exceed 100%.
    */
   width?: SchemaValue<
     $Item,
     {},
-    'auto' | 'fill' | number | `${'' | '>' | '<'}${number}${string}`
+    | 'fill'
+    | number
+    | `${'' | '>' | '<'}${
+        | 'auto'
+        | `${number}${string}`
+        | `${'calc' | 'clamp' | 'max' | 'min'}(${string})`
+      }`
   >
 
   /**
