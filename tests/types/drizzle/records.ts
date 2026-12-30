@@ -1,4 +1,5 @@
 import { expectTypeOf } from 'vitest'
+import { z } from 'zod'
 import { defineAction, type Middleware } from '@ditojs/server'
 import {
   defineModelController,
@@ -192,6 +193,81 @@ defineModelController({
           }
         })
       }
+    }
+  }
+})
+
+// `next()` returns what the default actions do:
+defineModelController({
+  model: Book,
+  path: 'books',
+  find: 'back',
+  actions: {
+    'get': async ({ next }) => {
+      expectTypeOf(await next()).toEqualTypeOf<
+        BookRecord[] | { results: BookRecord[]; total: number }
+      >()
+    },
+    async 'get :id'({ next }) {
+      expectTypeOf(await next()).toEqualTypeOf<BookRecord>()
+    },
+    'patch :id': {
+      handler: async ({ next }) => {
+        expectTypeOf(await next()).toEqualTypeOf<BookRecord>()
+      }
+    },
+    'post': async ({ next }) => {
+      expectTypeOf(await next()).toEqualTypeOf<BookRecord>()
+    },
+    'delete :id': async ({ next }) => {
+      expectTypeOf(await next()).toEqualTypeOf<{ count: number }>()
+    },
+    'get :id/cover': async ({ next }) => {
+      expectTypeOf(await next()).toBeUnknown()
+    },
+    // @ts-expect-error Unknown member.
+    'get :id/title': ({ nope }) => nope
+  },
+  relations: {
+    editions: {
+      actions: {
+        'get :id': async ({ next }) => {
+          expectTypeOf(await next()).toBeUnknown()
+        }
+      }
+    }
+  }
+})
+defineModelController({
+  model: Book,
+  path: 'books',
+  find: 'back',
+  actions: {
+    // The model isn't known yet within `defineAction()`:
+    'post': defineAction({
+      data: z.object({ name: z.string() }),
+      handler: async ({ data, next }) => {
+        expectTypeOf(data.name).toEqualTypeOf<string>()
+        expectTypeOf(await next()).toBeUnknown()
+      }
+    }),
+    'get :id/cover': defineAction({
+      query: z.object({ width: z.number() }),
+      handler: ({ query }) => {
+        expectTypeOf(query.width).toEqualTypeOf<number>()
+      }
+    }),
+    // @ts-expect-error Unknown member.
+    'get :id': ({ nope }) => nope
+  }
+})
+defineModelController({
+  model: Book,
+  path: 'books',
+  find: { query: async () => [] },
+  actions: {
+    'get :id': async ({ next }) => {
+      expectTypeOf(await next()).toBeAny()
     }
   }
 })

@@ -19,10 +19,12 @@ export interface User {
   roles?: string[] | null
 }
 
-// The handles of the database and the logger, which adapters type by
-// augmenting `DitoVariables`, such as `@ditojs/objection`. Properties of
-// `DitoVariables` itself couldn't change their types.
+// The variables that adapters and apps type by augmenting `DitoVariables`, such
+// as `@ditojs/objection`. Properties of `DitoVariables` itself couldn't change
+// their types.
 interface DefaultVariables {
+  // The signed-in user, or null.
+  user: User | null
   // The database handle of the request, from `connect()` of the API's
   // adapter, such as the knex instance. During a transaction, the
   // transaction's handle.
@@ -51,8 +53,6 @@ export interface Logger {
 // The variables of each request on Hono's context. Dito sets these, and its
 // packages add their own by augmenting this interface.
 export interface DitoVariables extends DefaultVariables {
-  // The signed-in user, or null.
-  user: User | null
   // The `onError` of the API, for errors that no response reports, such as
   // those of work that outlives the request.
   onError: ReportError
@@ -103,18 +103,20 @@ export type RequestContext<
     params: Record<string, string>
   }
 
-// The context of a handler, built for each request and each layer.
+// The context of a handler, built for each request and each layer. `Result` is
+// what the handler beneath returns.
 export type HandlerContext<
   Query = Record<string, any>,
   Data = any,
-  Variables = {}
+  Variables = {},
+  Result = unknown
 > = RequestContext<Query, Data, Variables> & {
   // The result of the `query` schema, else the first value of each
   // parameter.
   query: Query
   // Runs the handler of the same key in the layer beneath, and returns its
   // result. That handler sees the changes that this one makes to its context.
-  next: () => Promise<unknown>
+  next: () => Promise<Result>
 }
 
 // Hono's context, with the variables of the controller's own context in
@@ -154,8 +156,9 @@ export type Authorize<Variables = {}> =
 export type Handler<
   Query = Record<string, any>,
   Data = any,
-  Variables = {}
-> = (context: HandlerContext<Query, Data, Variables>) => unknown
+  Variables = {},
+  Result = unknown
+> = (context: HandlerContext<Query, Data, Variables, Result>) => unknown
 
 type Output<S, Default> = S extends z.ZodType ? z.output<S> : Default
 
@@ -190,19 +193,55 @@ export interface ActionDefinition<
 // `true` routes the handler of the same key in the layer beneath. A function
 // is the handler. An object without `handler` keeps the handler beneath and
 // adds settings.
-type ActionValue<Variables> =
+type ActionValue<
+  Variables,
+  PlainHandler = Handler<Record<string, string>, any, Variables>,
+  ObjectHandler = Handler<any, any, Variables>
+> =
   | true
-  | Handler<Record<string, string>, any, Variables>
+  | PlainHandler
   | (Omit<ActionSettings, 'authorize' | 'middleware'> & {
       authorize?: Authorize<Variables>
       middleware?: Middleware<Variables> | Middleware<Variables>[]
       query?: z.ZodType
       data?: z.ZodType
-      handler?: Handler<any, any, Variables>
+      handler?: ObjectHandler
     })
 
 export type Actions<Variables = {}> = {
   [key in ActionKey]?: ActionValue<Variables>
+}
+
+// The default actions of model controllers, by what they return.
+interface DefaultResults {
+  'get': unknown
+  'post': unknown
+  'get :id': unknown
+  'patch :id': unknown
+  'delete :id': unknown
+}
+
+// NOTE: Keys such as `get :id` also match the pattern of the other actions, so
+// TypeScript compares the handlers of both. Those of methods are compared
+// loosely, which lets the types of `next()` differ.
+type LooseHandler<Query, Variables> = {
+  handle(context: HandlerContext<Query, any, Variables>): unknown
+}['handle']
+
+// The actions of model controllers whose adapter knows what `next()` returns in
+// the default ones.
+export type ModelActions<Variables, Results extends DefaultResults> = {
+  [key in keyof DefaultResults]?: ActionValue<
+    Variables,
+    Handler<Record<string, string>, any, Variables, Results[key]>,
+    Handler<any, any, Variables, Results[key]>
+  >
+} & {
+  [key in Exclude<ActionKey, keyof DefaultResults>]?: ActionValue<
+    Variables,
+    LooseHandler<Record<string, string>, Variables>,
+    LooseHandler<any, Variables>
+  >
 }
 
 // A reusable part of a controller: a controller without `path`. `Variables`

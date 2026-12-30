@@ -222,8 +222,9 @@ schemas.
 type Handler<
   Query = Record<string, any>,
   Data = any,
-  Variables = {}
-> = (context: HandlerContext<Query, Data, Variables>) => unknown
+  Variables = {},
+  Result = unknown
+> = (context: HandlerContext<Query, Data, Variables, Result>) => unknown
 ```
 
 | Result       | Response                                                                 |
@@ -251,7 +252,7 @@ members:
 | `action`   | `string`                            | The key of the action that runs, such as `post :id/publish`.                                                                                                                                                                                                    |
 | `logger`   | [`Logger`](#logger) ` \| undefined` | The logger of the request, `undefined` without the `logger` of [`createHono()`](#createhono).                                                                                                                                                                   |
 | `onError`  | [`ReportError`](#reporterror)       | The `onError` of the API, for errors that no response reports, such as those of work that outlives the request.                                                                                                                                                 |
-| `next`     | `() => Promise<unknown>`            | Runs the handler of the same key in the layer beneath, and returns its result. That handler sees the changes that this one makes to its context. Without a handler beneath, it resolves to `undefined`.                                                         |
+| `next`     | `() => Promise<unknown>`            | Runs the handler of the same key in the layer beneath, and returns its result. That handler sees the changes that this one makes to its context. Without a handler beneath, it resolves to `undefined`. Model controllers of `@ditojs/drizzle` type it.         |
 
 The context also has the other variables of `c.var` as members, such as those
 that the middleware of the app sets, and reads them as they are at that
@@ -441,7 +442,8 @@ interface User {
 ```
 
 The signed-in user of a request, such as the model of
-[`createUsers()`](./auth.md). A user without `roles` has none.
+[`createUsers()`](./auth.md). A user without `roles` has none. Apps type their
+own users through [`DitoVariables`](#ditovariables).
 
 ### ReportError
 
@@ -497,25 +499,31 @@ The variables of each request on Hono's context, `c.var`: `user`, `database`,
 `data` is set after the validation, so the middleware of actions and layers
 can read and replace it. `DitoEnv` is the environment of Hono with these
 variables, `{ Variables: DitoVariables }`. Controller-specific variables are
-passed as the last `<Variables = {}>` type argument to `defineMixin()`,
+passed as the `<Variables = {}>` type argument to `defineMixin()`,
 `defineAction()`, `MixinDefinition`, `ControllerDefinition`, `ActionDefinition`,
 `Actions`, `Handler`, `Authorize`, `RequestContext`, `HandlerContext`, and
 `Middleware` (for example, [`ModelVariables` and `RelationVariables`](#queries-of-actions)
 in `@ditojs/objection`).
 
-`database` is `any`, as its type depends on the adapter. Apps set it for all
-their controllers and actions, e.g. to the `Database` that `@ditojs/drizzle` types
-from `Register`:
+`database` is `any`, as its type depends on the adapter, and `user` a
+[`User`](#user). Apps set both for all their controllers and actions, e.g. to the
+`Database` that `@ditojs/drizzle` types from `Register`, and to what `find` of
+`createUsers()` loads:
 
 ```ts
-import type { Database } from '@ditojs/drizzle'
+import type { Database, RecordOf } from '@ditojs/drizzle'
 
 declare module '@ditojs/server' {
   interface DitoVariables {
     database: Database
+    user: RecordOf<typeof Admin, 'session'> | null
   }
 }
 ```
+
+Apps with several kinds of users name them all, as in `Admin | Customer | null`,
+those without roles with `roles?: undefined`. The `null` stays in actions that
+need a role too, as another layer can replace their `authorize`.
 
 ### DitoContext
 
