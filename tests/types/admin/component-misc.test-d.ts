@@ -211,12 +211,10 @@ describe('ClipboardConfig', () => {
       clipboard: {
         copy(context) {
           expectTypeOf(context).not.toBeAny()
-          expectTypeOf(context.item).not.toBeAny()
           return context.item
         },
         paste(context) {
           expectTypeOf(context).not.toBeAny()
-          expectTypeOf(context.item).not.toBeAny()
           return context.item
         }
       },

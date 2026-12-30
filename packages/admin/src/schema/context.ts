@@ -441,7 +441,7 @@ export type SchemaContext<$Item = any> = {
    * new data, which forms merge into their item to keep the
    * identity of its objects.
    */
-  resetItem(data?: Record<string, any>): $Item
+  resetItem(data?: Record<string, any>): OmitNever<$Item>
   /**
    * Merges `data`, e.g. values that the server changed, into
    * the data of the form, view, dialog or panel with its own
@@ -451,7 +451,7 @@ export type SchemaContext<$Item = any> = {
    * the data stays as clean or dirty as it is. Returns the
    * data.
    */
-  mergeItem(data: Record<string, any>): $Item
+  mergeItem(data: Record<string, any>): OmitNever<$Item>
   /**
    * Shows a modal dialog and resolves with the value that
    * it's closed with: its data when submitted, `undefined`

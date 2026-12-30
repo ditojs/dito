@@ -5,7 +5,9 @@ import type {
   Field,
   PanelSchema,
   ButtonSchema,
-  ResolvableForm
+  ResolvableForm,
+  SchemaContext,
+  ViewSchema
 } from '@ditojs/admin'
 import type { Entry, Parent } from './fixtures.ts'
 
@@ -121,5 +123,52 @@ describe('Variance: typed schemas assignable to any', () => {
       } satisfies FormSchema<Entry>
     }
     assertType<Record<string, ResolvableForm>>(forms)
+  })
+})
+
+describe('Annotated callbacks', () => {
+  type Item = { id: number; name: string }
+  type ItemWithButton = Item & { save: never }
+
+  it('are accepted in schemas without an item type', () => {
+    const view = {
+      type: 'view',
+      field: {
+        type: 'list',
+        columns: {
+          name: { render: ({ item }: SchemaContext<Item>) => item.name }
+        }
+      }
+    } satisfies ViewSchema<Item>
+    assertType<View>(view)
+    const hasName = ({ item }: { item: { name: string } }) => !!item.name
+    assertType<FormSchema>({
+      type: 'form',
+      fields: { name: { type: 'text', if: hasName } }
+    })
+  })
+
+  it('are shared by items that only differ in their `never` keys', () => {
+    const onClick = ({ item }: SchemaContext<Item>) => item.id
+    const onChange = ({ item }: SchemaContext<ItemWithButton>) => item.id
+    assertType<FormSchema<ItemWithButton>>({
+      type: 'form',
+      fields: { save: { type: 'button', onClick } }
+    })
+    assertType<FormSchema<Item>>({
+      type: 'form',
+      fields: { name: { type: 'text', onChange } }
+    })
+  })
+
+  it('are refused for other items', () => {
+    const onChange = ({ item }: SchemaContext<{ name: number }>) => item.name
+    assertType<FormSchema<Item>>({
+      type: 'form',
+      fields: {
+        // @ts-expect-error
+        name: { type: 'text', onChange }
+      }
+    })
   })
 })

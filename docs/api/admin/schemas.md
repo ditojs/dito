@@ -1106,7 +1106,7 @@ the cells of the [columns](#columns) of lists, and in the `details` of
 | `label`     | `TextOrHtml`                                        | the labelized key | The label of the value, the header of columns.                                                                         |
 | `render`    | `SchemaValueCallback<TextOrHtml \| number \| null>` |                   | Returns the text, number or `html` of the value, see [Text and HTML](#text-and-html). Receives `value` in the context. |
 | `component` | `Resolvable<VueComponent>`                          |                   | A Vue component that renders the value.                                                                                |
-| `class`     | `string`                                            |                   | CSS classes of the value's cell.                                                                                       |
+| `class`     | `string \| Record<string, boolean>`                 |                   | CSS classes of the value's cell.                                                                                       |
 | `style`     | `string \| object`                                  |                   | Styles of the value's cell.                                                                                            |
 | `if`        | `SchemaValue<boolean>`                              | `true`            | Shows the value only if `true`.                                                                                        |
 
