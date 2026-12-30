@@ -46,6 +46,15 @@ describe('DitoCodeType', () => {
     await vi.waitFor(() => expect(onChange).toHaveBeenCalledOnce())
   })
 
+  it('sends trimmed values with `trim`', async () => {
+    const { submit } = await mountForm({
+      schema: { fields: { snippet: { type: 'code', trim: true } } },
+      data: { snippet: '\n const a = 1 \n' },
+      request: ({ data }) => ({ data })
+    })
+    expect(await submit()).toMatchObject({ snippet: 'const a = 1' })
+  })
+
   it('updates the editor when the value changes', async () => {
     const { findField, data, settle } = await mountSchema({
       schema: { fields: { snippet: { type: 'code' } } },

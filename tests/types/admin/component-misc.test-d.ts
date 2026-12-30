@@ -1,4 +1,5 @@
 import { expectTypeOf, assertType, describe, it } from 'vitest'
+import { defineEmits } from 'vue'
 import { html } from '@ditojs/utils'
 import type {
   MenuSchema,
@@ -66,6 +67,15 @@ describe('MenuSchema', () => {
     assertType<MenuSchema<Entry>>({
       type: 'menu',
       items: () => Promise.resolve({ default: [books] })
+    })
+  })
+
+  it('accepts a condition and a path', () => {
+    assertType<View<Entry>>({
+      type: 'menu',
+      if: ({ user }) => !!user?.hasRole('editor'),
+      path: 'catalog',
+      items: {}
     })
   })
 
@@ -263,9 +273,15 @@ describe('CustomComponentProps and CustomComponentEmits', () => {
     type RatingSchema = FieldSchemaBase<Entry> & { max?: number }
     expectTypeOf<CustomComponentProps<Entry, number, RatingSchema>['schema']>()
       .toEqualTypeOf<RatingSchema>()
-    expectTypeOf<CustomComponentEmits<number>['update:modelValue']>()
-      .parameter(0)
-      .toBeNumber()
+    const emit = defineEmits<CustomComponentEmits<number>>()
+    emit('update:modelValue', 1)
+    emit('change')
+    emit('focus')
+    emit('blur')
+    // @ts-expect-error Not a number.
+    emit('update:modelValue', '1')
+    // @ts-expect-error Unknown event.
+    emit('select')
     // `update:modelValue` emits the schema's `input` event:
     expectTypeOf<CustomComponentEmits>().not.toHaveProperty('input')
   })

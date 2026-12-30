@@ -158,14 +158,14 @@ when it is set, and so do panels with their own `data`.
 Fields are laid out in lines, which hold fields until their widths
 exceed 100%.
 
-| `width` value                     | Meaning                                                      |
-| --------------------------------- | ------------------------------------------------------------ |
-| `number` between 0 and 1, `'1/3'` | A fraction of the line.                                      |
-| `'20%'`                           | A percentage of the line.                                    |
-| `'auto'`                          | As wide as the content.                                      |
-| `'fill'`                          | Fills the space left in the line.                            |
-| `'>50%'`, `'<50%'`                | The width, growing (`>`) or shrinking (`<`) to fit the line. |
-| `'200px'`                         | A width in CSS units.                                        |
+| `width` value                     | Meaning                                                                |
+| --------------------------------- | ---------------------------------------------------------------------- |
+| `number` between 0 and 1, `'1/3'` | A fraction of the line.                                                |
+| `'20%'`                           | A percentage of the line.                                              |
+| `'auto'`, `'>auto'`               | As wide as the content, or growing from it.                            |
+| `'fill'`                          | Fills the space left in the line.                                      |
+| `'>50%'`, `'<50%'`                | The width, growing (`>`) or shrinking (`<`) to fit the line.           |
+| `'200px'`, `'calc(50% - 8px)'`    | A width in CSS units, or from `calc()`, `min()`, `max()` or `clamp()`. |
 
 `align` places a field vertically in its line, when other fields in it are
 taller: `'top'` (the default), `'center'` or `'bottom'`. The label moves with
@@ -497,6 +497,7 @@ background: { type: 'color', alpha: true, presets: ['#ffffff', '#000000'] }
 | `indentSize` | `SchemaValue<number>`  | `2`            | The indentation size.                                                                 |
 | `lines`      | `SchemaValue<number>`  | `3`            | The number of visible lines.                                                          |
 | `resizable`  | `SchemaValue<boolean>` | `false`        | Whether the editor can be resized.                                                    |
+| `trim`       | `boolean`              | `false`        | Trims whitespace from the value when it's serialized.                                 |
 | `nullable`   | `boolean`              | `true`         | `false` stores no value as `''` instead of `null`, see [Empty values](#empty-values). |
 
 ```js
@@ -509,18 +510,18 @@ customCss: { type: 'code', language: 'css', lines: 10, resizable: true }
 `null` when the editor is empty, whatever empty nodes it holds. Every mark, node
 and tool is off unless enabled.
 
-| Option        | Type                                                                                            | Default      | Description                                                                                                                                                 |
-| ------------- | ----------------------------------------------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`        | `'markup'`                                                                                      |              | Required.                                                                                                                                                   |
-| `marks`       | `{ bold?, italic?, underline?, strike?, small?, code?, subscript?, superscript?, link? }`       |              | The inline formats to enable, each `boolean`.                                                                                                               |
-| `nodes`       | `{ paragraph?, blockquote?, codeBlock?, heading?, horizontalRule?, orderedList?, bulletList? }` |              | The blocks to enable. `heading` is `true` for all levels, or an array of levels, e.g. `[2, 3]`. Paragraphs always work, `paragraph` adds a button for them. |
-| `tools`       | `{ history?, footnotes? }`                                                                      |              | Undo/redo and footnotes.                                                                                                                                    |
-| `hardBreak`   | `boolean`                                                                                       | `false`      | Enter inserts a line break instead of a new paragraph.                                                                                                      |
-| `whitespace`  | `SchemaValue<'collapse' \| 'preserve' \| 'preserve-all'>`                                       | `'collapse'` | How whitespace in the HTML is parsed.                                                                                                                       |
-| `enableRules` | `SchemaValue<boolean \| { input: boolean, paste: boolean }>`                                    | `false`      | Enables TipTap's input and paste rules, e.g. `**bold**`.                                                                                                    |
-| `lines`       | `SchemaValue<number>`                                                                           | `10`         | The number of visible lines.                                                                                                                                |
-| `resizable`   | `SchemaValue<boolean>`                                                                          | `false`      | Whether the editor can be resized.                                                                                                                          |
-| `nullable`    | `boolean`                                                                                       | `true`       | `false` stores no value as `''` instead of `null`, see [Empty values](#empty-values).                                                                       |
+| Option        | Type                                                                                            | Default      | Description                                                                                                                                                                   |
+| ------------- | ----------------------------------------------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`        | `'markup'`                                                                                      |              | Required.                                                                                                                                                                     |
+| `marks`       | `{ bold?, italic?, underline?, strike?, small?, code?, subscript?, superscript?, link? }`       |              | The inline formats to enable, each `boolean`.                                                                                                                                 |
+| `nodes`       | `{ paragraph?, blockquote?, codeBlock?, heading?, horizontalRule?, orderedList?, bulletList? }` |              | The blocks to enable. `heading` is `true` for all levels, `false` for none, or an array of levels, e.g. `[2, 3]`. Paragraphs always work, `paragraph` adds a button for them. |
+| `tools`       | `{ history?, footnotes? }`                                                                      |              | Undo/redo and footnotes.                                                                                                                                                      |
+| `hardBreak`   | `boolean`                                                                                       | `false`      | Enter inserts a line break instead of a new paragraph.                                                                                                                        |
+| `whitespace`  | `SchemaValue<'collapse' \| 'preserve' \| 'preserve-all'>`                                       | `'collapse'` | How whitespace in the HTML is parsed.                                                                                                                                         |
+| `enableRules` | `SchemaValue<boolean \| { input: boolean, paste: boolean }>`                                    | `false`      | Enables TipTap's input and paste rules, e.g. `**bold**`.                                                                                                                      |
+| `lines`       | `SchemaValue<number>`                                                                           | `10`         | The number of visible lines.                                                                                                                                                  |
+| `resizable`   | `SchemaValue<boolean>`                                                                          | `false`      | Whether the editor can be resized.                                                                                                                                            |
+| `nullable`    | `boolean`                                                                                       | `true`       | `false` stores no value as `''` instead of `null`, see [Empty values](#empty-values).                                                                                         |
 
 ```js
 summary: {
@@ -1268,12 +1269,14 @@ forms are routed under the view's path, e.g. `/admin/books/1`.
 
 `MenuSchema`. Groups views under one entry of the navigation menu.
 
-| Option  | Type                                                         | Default           | Description                                                                                                                                                                                |
-| ------- | ------------------------------------------------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `type`  | `'menu'`                                                     |                   | Required.                                                                                                                                                                                  |
-| `label` | `string`                                                     |                   | The label in the menu.                                                                                                                                                                     |
-| `name`  | `string`                                                     | camelized `label` | The name of the group.                                                                                                                                                                     |
-| `items` | `Record<string, View \| Promise<View>> \| array \| function` |                   | The views of the group, like the `views` of [`DitoAdmin`](./admin.md#parameters): also an array of `import()`s of modules that each export one named view, or a function returning either. |
+| Option  | Type                                                         | Default             | Description                                                                                                                                                                                |
+| ------- | ------------------------------------------------------------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `type`  | `'menu'`                                                     |                     | Required.                                                                                                                                                                                  |
+| `label` | `string`                                                     |                     | The label in the menu.                                                                                                                                                                     |
+| `name`  | `string`                                                     | camelized `label`   | The name of the group.                                                                                                                                                                     |
+| `path`  | `string`                                                     | the normalized name | The URL path that the paths of the views start with.                                                                                                                                       |
+| `if`    | `SchemaValue<boolean>`                                       | `true`              | Shows the group in the menu, and lets its views be opened by their URLs.                                                                                                                   |
+| `items` | `Record<string, View \| Promise<View>> \| array \| function` |                     | The views of the group, like the `views` of [`DitoAdmin`](./admin.md#parameters): also an array of `import()`s of modules that each export one named view, or a function returning either. |
 
 ```js
 const views = {

@@ -534,6 +534,20 @@ describe('DitoMarkupType', () => {
     })
   })
 
+  it('leaves headings out with `nodes.heading: false`', async () => {
+    const { findField } = await mountSchema({
+      schema: {
+        fields: {
+          body: { type: 'markup', nodes: { heading: false, bulletList: true } }
+        }
+      },
+      data: { body: '<h1>Loomings</h1>' }
+    })
+    const field = findField('body')
+    expect(getButtonLabels(field)).toHaveLength(1)
+    expect(field.find('.ProseMirror h1').exists()).toBe(false)
+  })
+
   it('supports all heading levels with `nodes.heading: true`', async () => {
     const { getComponent } = await mountSchema({
       schema: {

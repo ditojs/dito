@@ -40,6 +40,38 @@ describe('DitoMenu', () => {
     const items = admin.wrapper.findAll('.dito-menu__item')
     expect(items.map(item => item.text())).toEqual(['Books', 'Archive'])
   })
+
+  it('hides groups by their `if`, and blocks the URLs of their views', async () => {
+    const openAuthors = async (isShown: boolean) => {
+      const admin = await mountAdmin({
+        views: {
+          ...views,
+          catalog: {
+            type: 'menu',
+            label: 'Catalog',
+            path: 'shop',
+            if: isShown,
+            items: { authors: { type: 'view', label: 'Authors', fields: {} } }
+          }
+        }
+      })
+      await admin.navigate('/shop/authors')
+      return {
+        path: admin.router.currentRoute.value.path,
+        labels: admin.wrapper
+          .findAll('.dito-menu > .dito-menu__item > .dito-menu__link')
+          .map(link => link.text())
+      }
+    }
+    expect(await openAuthors(true)).toEqual({
+      path: '/shop/authors',
+      labels: ['Books', 'Archive', 'Catalog', 'Authors']
+    })
+    expect(await openAuthors(false)).toEqual({
+      path: '/',
+      labels: ['Books', 'Archive']
+    })
+  })
 })
 
 describe('DitoMenu links', () => {

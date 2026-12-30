@@ -142,6 +142,25 @@ describe('field options', () => {
     })
   })
 
+  it('accepts widths that grow with their content, and CSS functions', () => {
+    assertType<Fields<Entry>>({
+      id: { type: 'number', width: '>auto' },
+      title: { type: 'text', width: 'calc(50% - 8px)' }
+    })
+    assertType<Fields<Entry>>({
+      id: { type: 'number', width: '>min(50%, 200px)' },
+      // @ts-expect-error Unknown keyword.
+      title: { type: 'text', width: 'wide' }
+    })
+  })
+
+  it('accepts markup without headings and trimmed code', () => {
+    assertType<Fields<Entry>>({
+      title: { type: 'markup', nodes: { heading: false } }
+    })
+    assertType<Fields<Entry>>({ title: { type: 'code', trim: true } })
+  })
+
   it('accepts ranges without limits and buttons for paragraphs', () => {
     assertType<Fields<Entry>>({
       id: { type: 'number', range: () => null },

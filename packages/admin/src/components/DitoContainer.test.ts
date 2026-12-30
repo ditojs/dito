@@ -136,15 +136,22 @@ describe('DitoContainer', () => {
   })
 
   it('passes widths in native units on as they are', async () => {
-    const [pixels] = await mountWidths(['200px'])
+    const [pixels, calc] = await mountWidths(['200px', 'calc(50% - 8px)'])
     expect(pixels.basis).toBe('200px')
+    expect(calc.basis).toBe('calc(50% - 8px)')
   })
 
   it('grows and shrinks containers with width operators', async () => {
-    const [grow, shrink, fill] = await mountWidths(['>50%', '<50%', 'fill'])
+    const [grow, shrink, fill, auto] = await mountWidths([
+      '>50%',
+      '<50%',
+      'fill',
+      '>auto'
+    ])
     expect(grow).toMatchObject({ grow: '1', shrink: '0', basis: '50%' })
     expect(shrink).toMatchObject({ grow: '0', shrink: '1', basis: '50%' })
     expect(fill).toMatchObject({ grow: '1', shrink: '0', basis: 'auto' })
+    expect(auto).toMatchObject({ grow: '1', shrink: '0', basis: 'auto' })
   })
 
   it('aligns containers vertically in their line', async () => {

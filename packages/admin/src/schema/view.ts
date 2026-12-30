@@ -27,6 +27,17 @@ export interface MenuSchema<$Item = any> {
    */
   name?: string
   /**
+   * The URL path that the paths of the views start with.
+   *
+   * @defaultValue The normalized name.
+   */
+  path?: string
+  /**
+   * Conditionally display the group in the menu. Otherwise, the URLs of its
+   * views redirect to the start page.
+   */
+  if?: SchemaValue<{}, {}, boolean>
+  /**
    * Sub-views shown as menu items under this group, also as an array of views
    * with names, e.g. of dynamic imports of modules that export one view by
    * name.
