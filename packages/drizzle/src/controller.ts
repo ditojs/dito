@@ -18,6 +18,7 @@ import {
   type FetchRecordsOptions,
   type ListOptions as ServerListOptions,
   type MiddlewareContext,
+  type ModelActions,
   type PatchRecordOptions
 } from '@ditojs/server/internal'
 import { isArray, pick } from '@ditojs/utils'
@@ -170,6 +171,18 @@ type TypedVariables<TModel extends AnyModel, TFind> = [TModel] extends [never]
   ? ModelVariables
   : ModelVariables<NoInfer<TModel>, NoInferEach<TFind>>
 
+// What the default actions return, and so `next()` in the handlers above them:
+interface DefaultResults<TModel extends AnyModel, TFind> {
+  'get': RecordList<DefaultRecord<TModel, TFind>>
+  'post': DefaultRecord<TModel, TFind>
+  'get :id': DefaultRecord<TModel, TFind>
+  'patch :id': DefaultRecord<TModel, TFind>
+  'delete :id': { count: number }
+}
+
+type DefaultRecord<TModel extends AnyModel, TFind> =
+  IsUnclearFind<TModel, TFind> extends true ? any : FoundRecord<TModel, TFind>
+
 type RelationDefinitions<TModel extends AnyModel> =
   TModel extends Model<any, infer TRelations>
     ? {
@@ -211,7 +224,10 @@ export function defineModelController<
     find?:
       | (TFind & CheckedFind<TModel, TFind>)
       | ((context: RequestContext) => TFind)
-    actions?: Actions<TypedVariables<TModel, TFind>>
+    actions?: ModelActions<
+      TypedVariables<TModel, TFind>,
+      DefaultResults<NoInfer<TModel>, NoInferEach<TFind>>
+    >
     relations?: RelationDefinitions<TModel>
   }
 ): ControllerDefinition {

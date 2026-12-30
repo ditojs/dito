@@ -353,6 +353,9 @@ Saves, hooks and controllers are typed by their model too:
   `database`. In `defineAction()`, in the controller's own `authorize` and
   `middleware`, and for the records of relation controllers, the model and its
   records are untyped.
+- In these actions, `next()` returns what the default action does, such as the
+  record in `patch :id`. The types don't know the mixins of the controller, which
+  can return something else.
 - Definitions whose `find` or options are only known as `Find` or `ListOptions`
   are declared as `ModelControllerDefinition`, which leaves them untyped.
 - Ids have the type of the column called `id`, even if another one is the
