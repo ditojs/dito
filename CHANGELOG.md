@@ -3,6 +3,94 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 9.6.0 (2026-12-31)
+
+### Behaviour changes
+
+- **server:** `createApi()` answers 401 to requests with a `Dito-User` header, as
+  the admin sends it, when another user is logged in. `createHono()` allows the
+  header for other origins. Apps with CORS middleware of their own need to add
+  it to their allowed headers.
+- **server, drizzle:** The `user` of handlers has no `null` in its type where
+  `authorize` guarantees a user, with roles or type guards, so checks for it can
+  show errors of linters. See
+  [The type of user](docs/api/server/controllers.md#the-type-of-user).
+- **admin:** Some types describe what the code does more precisely, which can
+  show errors in apps that relied on them:
+  - The `item` in `if` of columns is the one that holds the list.
+  - `context.routeQuery` has `null` for parameters without a value.
+  - `search` of multiselects needs a `filter`.
+  - Callbacks of `prefix` and `suffix` have a typed `item`.
+  - Tests that assign `window.dito` need to set `base`, `api` and `settings`.
+  - `tabs`, `panels` and `forms` can be promises and functions, so types that
+    read their entries, e.g. `FormSchema['tabs'][string]`, no longer work.
+- **admin:** The members of the type `CustomComponentEmits` are the arguments of
+  the events, as Vue expects them, instead of functions, so types that read them,
+  e.g. `CustomComponentEmits['change']`, change.
+- **admin:** Without an item type, `SchemaContext['item']` is `any` instead of
+  an object with any keys. Types that use it as such an object need
+  `Record<string, any>` instead.
+- **admin:** The types no longer accept `path` in the tabs of views, which had no
+  effect.
+- **admin:** A loaded page belongs to one user, see
+  [`session`](docs/api/admin/admin.md#session):
+  - Once the session expired, the user, the views and unsaved changes stay while
+    the admin asks to log in, also when the login is cancelled.
+  - When another user logs in, the admin loads its start page. Waiting saves
+    aren't sent in the name of the other user anymore, also when they logged in
+    in another tab, which a message tells.
+  - `logout()` asks about unsaved changes and loads the start page. Code after
+    it may not run anymore.
+- **admin:** `context.user` of schema callbacks isn't `null` anymore, so checks
+  for it can go. Only fields of the login dialog have no user before the first
+  login.
+- **drizzle:** `next()` has a type in the default actions of model controllers,
+  so casting its result to an unrelated type can show an error.
+
+### New
+
+- **server:** Apps can type the signed-in `user` of all their controllers, by
+  adding `user` to the interface `DitoVariables`.
+- **server:** Functions of `authorize` can be type guards that type `user`, and
+  `authorize` accepts readonly lists.
+- **auth:** `users.isSelf` is a type guard for `user`.
+- **admin:** `TabSchema` types the tabs of forms, views and sections, e.g. to keep
+  them in files of their own.
+- **drizzle:** `ShapeNameOf` has the names of the shapes of a model, to type
+  functions that take one and return `RecordOf`.
+- **drizzle:** `next()` returns the typed records in `get`, `post`, `get :id` and
+  `patch :id` of model controllers, and `{ count: number }` in `delete :id`.
+
+### Fixes
+
+- **admin:** The types accept more of what already works:
+  - Field types that apps add to `SchemaByType` in `buttons`, and `false` for
+    the default buttons of forms.
+  - Views, `items` of menus, `tabs`, `panels`, and `forms` of lists and objects
+    that are loaded with `import()`.
+  - Handlers of native events such as `onKeydown()`, `style` of affixes, and
+    `paragraph` in `nodes` of markup fields.
+  - `headers`, and booleans and missing values in the `query` of requests.
+  - Callbacks of `itemLabel`, `thumbnailUrl`, `range` and the `filter` of scopes
+    that return nothing.
+- **admin:** `context.request()` with `cache` no longer shares the answers of
+  requests that only differ in their `headers`.
+- **admin:** The types have `context.api` with its defaults, and `base`, `api`
+  and `settings` of the global `dito`, as always set.
+- **admin:** `defineEmits<CustomComponentEmits>()` types the events of custom
+  components, instead of refusing all of them.
+- **admin:** Forms with an `$Item` accept the result of `defineField<Item>()` for
+  texts, numbers and booleans, without naming the type of the field.
+- **admin:** The types accept more of what already works: `if` and `path` of
+  menus, the widths `'>auto'` and `'calc(50% - 8px)'`, `heading: false` in `nodes`
+  of markup fields, and `trim` in code fields.
+- **admin:** Views and forms whose callbacks annotate their context, e.g. as
+  `SchemaContext<Item>`, are accepted where schemas have no item type, such as
+  the `views` of the admin.
+- **admin:** The types of callbacks for `options` accept `null` and `undefined`,
+  those of `class` in columns accept objects, and `resetItem()` and
+  `mergeItem()` return the type of `item`.
+
 ## 9.5.0 (2026-12-30)
 
 ### Behaviour changes
