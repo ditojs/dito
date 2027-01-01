@@ -3,6 +3,72 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 9.8.0 (2027-01-01)
+
+### Behaviour changes
+
+- **server, auth:** Changing the `roles` of users in model controllers, and
+  creating users with `roles`, needs confirmed access, as changing passwords
+  does. The admin asks for it. Other clients get status 403 with
+  `confirmationRequired`, see
+  [Confirmed access](docs/guide/server/users.md#confirmed-access).
+- **server:** Errors with a `status` below 500 but without `expose`, such as
+  those of requests to other services, answer with the generic message of their
+  status instead of their own. Throw an `HttpError` or a `ResponseError`, or set
+  `expose: true`, for messages that clients should see, see
+  [Plain errors](docs/guide/server/errors.md#plain-errors).
+- **app, objection, drizzle:** Saving a file of a private storage in a field of
+  another storage answers 400 instead of copying it. To copy one in server code,
+  read it with `storage.readFile()` and save a new file with
+  `AssetFile.create()`, see
+  [Files of other storages](docs/guide/server/storages.md#files-of-other-storages).
+  - Before you change the `storage` of a field away from a private one, move its
+    files and their asset records, as saves no longer copy them over.
+- **auth, objection, drizzle:** Passwords are stored with Argon2id instead of
+  bcrypt, which ignores everything after 72 bytes. Hashes of bcrypt keep
+  working, and logins replace them, which ends the user's other sessions once,
+  see [Password hashes](docs/guide/server/users.md#password-hashes).
+  - Columns for hashes need room for 97 characters.
+  - Older versions of Dito.js can't read the new hashes.
+  - A `UserSource` of your own keeps its hashes, unless it has `setHash()`.
+- **auth:** `confirmedAccess.expiresAfter` of `createUsers()` replaces
+  `reconfirmAfter`, which throws now.
+- **auth:** Wrong passwords make their client wait: logins and `confirm-access`
+  answer 429 with `Retry-After` after 5 wrong passwords for a username, or 50 in
+  15 minutes, from the same address, and while 5 passwords of an address are
+  compared, see
+  [Limits on passwords](docs/guide/server/users.md#limits-on-passwords).
+  - Show the message of the answer in login forms of your own.
+  - Behind a proxy, set the `proxy` option of `createHono()` to the number of
+    proxies, as the limits need the address of the client.
+  - Set `limitLogins: false` in `createUsers()` to turn these limits off.
+- **auth, objection, drizzle:** Passwords are compared one after another. While
+  50 wait, further ones answer 503 with `Retry-After`.
+- **auth:** `users.verifyLogin()` throws an `HttpError` in these cases, where it
+  only resolved to `null` before.
+- **auth:** Password resets by link also remove the user's passkeys, see
+  [Password reset](docs/guide/server/users.md#password-reset). TOTP stays.
+- **all:** Node.js 24.7 or newer is needed.
+
+### New
+
+- **app, server, objection, drizzle:** `extensions` in the `assets` of models
+  and the `uploads` of controllers sets the allowed file extensions, e.g.
+  `cover: { storage: 'covers', extensions: ['jpg', 'png'] }`. Uploads of other
+  files answer 415, saves that add them fail, and files are stored with the
+  type of their extension. See
+  [`static assets`](docs/api/server/model.md#static-assets).
+- **auth:** `confirmedAccess.propertyChanges` of `createUsers()` names further
+  properties of users whose changes need confirmed access.
+
+### Fixes
+
+- **server:** `getClientAddress()` leaves out the port, and the brackets of IPv6
+  addresses, that some proxies add in `X-Forwarded-For`.
+- **admin:** Once the session expired, uploads ask to log in before they send
+  the files, and confirmations of the access end with the login instead of
+  asking for the password again and again.
+
 ## 9.7.0 (2027-01-01)
 
 ### Behaviour changes
