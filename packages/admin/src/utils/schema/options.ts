@@ -62,7 +62,8 @@ export function groupOptions(
   options: any[],
   getGroup: (option: any) => string
 ) {
-  const groups: Record<string, { label: string; options: any[] }> = {}
+  const groups: Record<string, { label: string; options: any[] }> =
+    Object.create(null)
   const results = []
   for (const option of options) {
     const label = getGroup(option)

@@ -447,6 +447,26 @@ describe('services', () => {
       expect(getResourceUrl(services, resource)).toBe('/books?a=1')
     })
 
+    it.each([
+      [7, '7'],
+      ['7,en', '7,en'],
+      ['ada@example.com', 'ada@example.com'],
+      ['a/b', 'a%2Fb'],
+      ['../a\\b', '..%2Fa%5Cb'],
+      ['a?b#c', 'a%3Fb%23c'],
+      // Routed forms take their ids from the URL, where they're encoded:
+      ['a%2Fb%20c', 'a%2Fb%20c']
+    ])('keeps the member id %o in one path segment', async (id, segment) => {
+      const { admin } = await mountSchema({
+        schema: { fields: { title: { type: 'text' } } }
+      })
+      const services = { adminContext: admin.context, resourceContext: null }
+      const book = { type: 'member', path: 'books', id }
+      expect(getResourceUrl(services, book)).toBe(`/books/${segment}`)
+      expect(getResourceUrl(services, { path: 'authors', parent: book }))
+        .toBe(`/books/${segment}/authors`)
+    })
+
     it('resolves resources in views with resources', async () => {
       const { getContext } = await mountSchema({
         schema: {

@@ -164,6 +164,11 @@ describe('useDitoForm()', () => {
     ).toBe('120')
   })
 
+  it('loads items whose ids contain slashes', async () => {
+    const { request } = await mountProductPage({ path: '/products/chairs%2F7' })
+    expect(request.mock.lastCall![0].url).toBe('/products/chairs%2F7')
+  })
+
   it('loads the item of the next id', async () => {
     const { admin, page } = await mountProductPage()
     await admin.navigate('/products/9')

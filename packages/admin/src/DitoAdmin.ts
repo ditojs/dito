@@ -90,7 +90,10 @@ export default class DitoAdmin {
       },
 
       member(resource: Resource) {
-        return `${this.default(resource)}/${resource.id}`
+        // Keep the id in one segment. Only encode what would end it, as the ids
+        // of routed forms come from the URL and may be encoded already:
+        const id = `${resource.id}`.replace(/[/\\?#]/g, encodeURIComponent)
+        return `${this.default(resource)}/${id}`
       },
 
       upload(resource: Resource) {
