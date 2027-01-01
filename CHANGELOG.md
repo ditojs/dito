@@ -3,6 +3,78 @@
 The changes of each release of Dito.js. For upgrading to a new major
 version, see the upgrade guides in `docs/`.
 
+## 9.7.0 (2027-01-01)
+
+### Behaviour changes
+
+- **server, objection, drizzle:** With `graph: true`, `post` and `patch :id` of
+  model controllers save what the record owns, and links that only change the
+  record itself or a join table. Other relations answer 400 until the controller
+  names them, e.g. `graph: { related: ['orders'] }`, see
+  [Saving related records](docs/guide/server/controllers.md#saving-related-records).
+  In apps with `graph: true`:
+  - Name the relations without `owner: true` or `ownedRelations` whose lists or
+    single records forms edit, also below owned ones, e.g. `'sets.cuts'`.
+  - Set `exclude: true` on lists without a `resource` that forms only show.
+  - On Drizzle, single records that hold the key, which saves ignored before,
+    can't be named. Make the relation owned, or exclude them.
+  - On Objection, also name relations with `graphOptions` that set `added`, or
+    `removed` to `'delete'`, and links to records whose id is hidden.
+- **app:** Empty strings in `app.keys` throw an error when the application is
+  created. Set a secret, or leave `app.keys` out in development.
+- **objection:** `post` actions of model controllers ignore client-supplied
+  values for database-generated integer primary keys, on the record and on new
+  owned records in graphs, matching `@ditojs/drizzle`. Explicit non-generated
+  primary keys (such as strings or required ids), seeds, and direct model
+  queries stay writable.
+- **auth:** `createUsers()` throws if one of its `secrets` is empty or missing,
+  e.g. because an environment variable isn't set.
+- **admin:** More mistakes in the fields of typed items are type errors:
+  - `undefined` as a field of records such as `Record<string, unknown>`, which
+    fails when the schema is set up.
+  - Forms and callbacks of lists with several types of items, e.g.
+    `(Image | Text)[]`, that only accept one of them. Use `forms` for a form per
+    type.
+- **admin:** `markup` fields only keep links to addresses that TipTap allows:
+  relative ones, `http:`, `https:`, `mailto:`, `tel:` and a few more. Links to
+  others, e.g. with custom schemes, and links without an address are shown as
+  text, and are stored as text once the field is edited.
+- **admin:** `login.redirectAfterLogin` only opens `http:` and `https:`
+  addresses, relative ones included. With anything else, the views load as
+  usual.
+- **admin:** `api.resources.member()` encodes `/`, `\`, `?` and `#` in ids, so
+  that they stay in one segment of the URL.
+
+### Fixes
+
+- **server:** `createValidationError()` handles field paths matching
+  `Object.prototype` property names such as `toString` or `constructor`.
+- **server:** The request log encodes control characters in the paths of its
+  messages, so that each request stays on one line. The `path` field is
+  unchanged.
+- **app:** Invalid and incomplete MP4 and MOV files are stored without
+  dimensions with `readDimensions`, and the dimensions after boxes with a 64-bit
+  size are found.
+- **app:** The dimensions of PNM images are only read from the first 4 KB.
+- **app:** Uploads with `readDimensions` or `readColorProfile` take less time
+  when they arrive in many small chunks.
+- **objection:** `post` and `patch :id` of model controllers leave out
+  `belongsTo` relations whose foreign key property is hidden or is the model's
+  version property.
+- **objection:** Relation controllers check the parent's `find` before
+  `fetchRecord()` runs inside a child action's `authorize`.
+- **admin:** Callbacks inside fields of `any`, `unknown` and `any[]` values, and
+  in lists with several types of items, have types instead of an implicit
+  `any`.
+- **admin:** Schemas of `Record<string, unknown>` and untyped schemas are
+  assignable to each other, e.g. `Field<Record<string, unknown>>` and `Field`.
+- **admin:** `options.group` works with groups named like properties of objects,
+  e.g. `constructor`.
+- **utils:** `clone()` copies own `__proto__` properties as own data properties
+  without changing the clone's prototype.
+- **utils:** `stripHtml()` strips tags in linear time on strings with many
+  unclosed `<` characters.
+
 ## 9.6.0 (2026-12-31)
 
 ### Behaviour changes
