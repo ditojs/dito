@@ -68,7 +68,8 @@ anyone load them, a role or a list of roles needs a user with one of them, and
 a function decides itself. `users` are the users that it checks, as passed to
 `createApi()`: the admin's users log in through their actions, e.g. at
 `/api/users`, see [Users](../server/users.md). The rest of the admin, e.g. its
-login, is public.
+login, is public, also code that the views import from outside of `views`, e.g.
+from `forms/`, which can be read without a login.
 
 `settings` holds `rootClass`, a class for the admin's root element, and
 `forceDragFallback`, see

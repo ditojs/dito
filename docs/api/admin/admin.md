@@ -401,7 +401,15 @@ login expires. With `hasPasswordReset` in the [capabilities](#capabilities), it 
 reset instead when the user chooses Forgot? in the password field, and then
 asks to log in again.
 With `login.redirectAfterLogin`, a successful first login loads that URL
-instead.
+instead. It opens `http:` and `https:` addresses, also relative ones and ones
+of other sites, and ignores anything else. Apps that fill it from the URL of
+the page must only accept addresses of their own site:
+
+```js
+const isOwnUrl =
+  URL.parse(url, document.baseURI)?.origin === location.origin
+const login = { redirectAfterLogin: isOwnUrl ? url : undefined }
+```
 
 ##### Return value
 

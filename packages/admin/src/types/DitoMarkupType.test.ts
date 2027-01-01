@@ -403,6 +403,55 @@ describe('DitoMarkupType', () => {
       )
     })
 
+    it.each([
+      '<a href="https://example.com/?a=1&amp;b=2" title="Novel">Emma</a>',
+      '<a href="http://example.com" title="">Emma</a>',
+      '<a href="/typefaces/emma">Emma</a>',
+      '<a href="emma.html">Emma</a>',
+      '<a href="1815">Emma</a>',
+      '<a href="../books/emma?page=2">Emma</a>',
+      '<a href="//example.com/emma">Emma</a>',
+      '<a href="#chapter-1">Emma</a>',
+      '<a href="mailto:emma@example.com">Emma</a>',
+      '<a href="tel:+41441234567">Emma</a>'
+    ])('keeps the HTML of %s', async link => {
+      const { getComponent, data } = await mountLinkSchema(`<p>${link}</p>`)
+      getComponent('body')!.editor.commands.insertContentAt(1, 'By ')
+      await vi.waitFor(() => expect(data.body).toBe(`<p>By ${link}</p>`))
+    })
+
+    it.each([
+      {},
+      { disabled: true },
+      { readonly: true }
+    ])('only shows the text of links to scripts with %o', async options => {
+      const body = '<p>By <a href="javascript:void(0)">Emma</a></p>'
+      const { findField, data, settle } = await mountSchema({
+        schema: { fields: { body: { ...schema.fields.body, ...options } } },
+        data: { body }
+      })
+      const editor = findField('body').find('.ProseMirror')
+      expect(editor.element.innerHTML).toBe('<p>By Emma</p>')
+      // Also when the value changes, which stays as it is until it's edited:
+      data.body = body.replace('By', 'For')
+      await settle()
+      expect(editor.element.innerHTML).toBe('<p>For Emma</p>')
+      expect(data.body).toBe(body.replace('By', 'For'))
+    })
+
+    it('only pastes the text of links to scripts', async () => {
+      const { getComponent, data } = await mountLinkSchema('<p>Emma</p>')
+      getComponent('body')!.editor.view.pasteHTML(
+        '<a href="javascript:void(0)">Persuasion</a> and ' +
+        '<a href="https://example.com">Emma</a>'
+      )
+      await vi.waitFor(() =>
+        expect(data.body).toBe(
+          '<p>Persuasion and <a href="https://example.com">Emma</a></p>'
+        )
+      )
+    })
+
     it('removes links with the remove button', async () => {
       const { admin, findField, data } = await mountLinkSchema(
         '<p><a href="https://example.com">Emma</a></p>'

@@ -765,9 +765,12 @@ html`<p>${title} by ${['Hanna', html`<br>`, 'Barbera']}</p>`.value
 // '<p><b>Tom &amp; Jerry</b> by Hanna<br>Barbera</p>'
 ```
 
-Trusted HTML from elsewhere, e.g. the value of a `markup` field, passes as an
-array of strings, like the strings of a template, and isn't escaped:
-`html([item.description])`.
+Trusted HTML from elsewhere, e.g. an SVG icon that the app imports with
+`import bookIcon from './book.svg?raw'`, passes as an array of strings, like
+the strings of a template, and isn't escaped: `html([bookIcon])`.
+
+The values of `markup` fields aren't trusted HTML, since the server stores what
+clients send. Sanitize them on the server before passing them to `html([…])`.
 
 Escaping makes values safe as text and as attribute values in quotes, but not
 as URLs: `` html`<a href="${url}">` `` still runs a `javascript:` URL when the

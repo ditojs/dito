@@ -144,7 +144,7 @@ export class Session {
     if (user) {
       const { redirectAfterLogin } = this.#login
       const hasViews = !!this.#viewRegistry.routeTree
-      if (redirectAfterLogin && !hasViews) {
+      if (redirectAfterLogin && !hasViews && isHttpUrl(redirectAfterLogin)) {
         location.replace(redirectAfterLogin)
       } else {
         await this.#setUser(user)
@@ -437,4 +437,12 @@ export class Session {
       text: responseError
     })
   }
+}
+
+// Resolve relative URLs like `location.replace()` does:
+function isHttpUrl(url: string): boolean {
+  return (
+    URL.canParse(url, document.baseURI) &&
+    /^https?:$/.test(new URL(url, document.baseURI).protocol)
+  )
 }
