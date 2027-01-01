@@ -2,9 +2,15 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { AssetError } from '@ditojs/app'
+import { AssetError, AssetFile } from '@ditojs/app'
 import { createApi, defineController } from '@ditojs/server'
-import { AssetModel, Model, type ModelProperties } from './index.ts'
+import {
+  AssetModel,
+  Model,
+  defineModelController,
+  type ModelProperties
+} from './index.ts'
+import { createRequest } from './test/createRequest.ts'
 import {
   createTestApp,
   createTestDatabase,
@@ -320,5 +326,188 @@ describe('ObjectionAdapter.addForeignAssets() security guards', () => {
       await destroyTestApp(app)
       await fs.rm(tempDir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('saves with files of other storages', () => {
+  class Page extends Model {
+    declare id: number
+
+    static override properties: ModelProperties = {
+      bookId: { type: 'integer', foreign: true, nullable: true },
+      scan: { type: 'asset', nullable: true }
+    }
+
+    static override assets = {
+      scan: { storage: 'covers' }
+    }
+  }
+
+  class Book extends Model {
+    declare id: number
+
+    static override properties: ModelProperties = {
+      cover: { type: 'asset', nullable: true },
+      contract: { type: 'asset', nullable: true },
+      content: { type: 'object', nullable: true }
+    }
+
+    static override relations: any = {
+      pages: {
+        relation: 'hasMany',
+        from: 'Book.id',
+        to: 'Page.bookId',
+        owner: true
+      }
+    }
+
+    static override assets = {
+      'cover': { storage: 'covers' },
+      'contract': { storage: 'contracts' },
+      'content/**/file': { storage: 'covers' }
+    }
+  }
+
+  class Asset extends AssetModel {
+    declare count: number
+  }
+
+  let tempDir: string
+  let app: ReturnType<typeof createTestApp>
+  let request: ReturnType<typeof createRequest>
+
+  beforeAll(async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dito-objection-copies-'))
+    const createDiskConfig = (name: string, config = {}) => ({
+      type: 'disk',
+      path: path.join(tempDir, name),
+      nestedFolders: false,
+      ...config
+    })
+    app = createTestApp({
+      models: { Book, Page, Asset },
+      config: {
+        app: { keys: ['test-signing-key'] },
+        storages: {
+          covers: createDiskConfig('covers', {
+            url: 'https://cdn.example/covers/'
+          }),
+          flyers: createDiskConfig('flyers', {
+            url: 'https://cdn.example/flyers/'
+          }),
+          contracts: createDiskConfig('contracts'),
+          letters: createDiskConfig('letters', {
+            url: 'https://cdn.example/letters/',
+            public: false
+          })
+        }
+      }
+    })
+    for (const name of Object.keys(app.storages)) {
+      await fs.mkdir(path.join(tempDir, name))
+    }
+    await app.setup()
+    await createTestDatabase(app)
+    request = createRequest(
+      [
+        defineModelController({
+          model: Book,
+          path: 'books',
+          authorize: true,
+          find: { with: { pages: {} } },
+          graph: true,
+          actions: { post: true }
+        })
+      ],
+      { onError: () => {} }
+    )
+  })
+
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await Page.query().delete()
+    await Book.query().delete()
+    await Asset.query().delete()
+    for (const storage of Object.values(app.storages)) {
+      for (const key of await storage.listKeys()) {
+        await storage.removeFile({ key })
+      }
+    }
+  })
+
+  afterAll(async () => {
+    await destroyTestApp(app)
+    await fs.rm(tempDir, { recursive: true, force: true })
+  })
+
+  // Returns the file as clients receive it, signed:
+  async function createFile(storageName: string, name: string) {
+    const storage = app.getStorage(storageName)!
+    const file = AssetFile.create({ name, data: name })
+    await storage.addFile(file, file.data!)
+    await app.adapter.createAssets(storage, [file], 1)
+    const signed = { ...file }
+    storage.signAssetFile(signed)
+    return signed
+  }
+
+  const listKeys = (storageName: string) =>
+    app.getStorage(storageName)!.listKeys()
+
+  it.each<[string, string, (file: object) => object]>([
+    ['a public storage', 'covers', file => ({ cover: file })],
+    ['a private storage', 'contracts', file => ({ contract: file })],
+    ['nested data', 'covers', file => ({ content: { sections: [{ file }] } })],
+    ['related records', 'covers', file => ({ pages: [{ scan: file }] })]
+  ])(
+    'refuses to copy private files to %s',
+    async (_, storageName, createData) => {
+      const file = await createFile('letters', 'letter.txt')
+      const readFile = vi.spyOn(app.getStorage('letters')!, 'readFile')
+      const { status, data } = await request(
+        'POST',
+        'books',
+        createData(file)
+      )
+      expect(status).toBe(400)
+      expect(data.message).toBe(
+        `Unable to copy private file 'letter.txt' to storage '${storageName}'`
+      )
+      expect(readFile).not.toHaveBeenCalled()
+      expect(await listKeys(storageName)).toEqual([])
+      expect(await Book.query()).toEqual([])
+    }
+  )
+
+  it('stores none of several files when one of them is private', async () => {
+    const sections = [
+      { file: await createFile('flyers', 'flyer.txt') },
+      { file: await createFile('letters', 'letter.txt') }
+    ]
+    const addFile = vi.spyOn(app.getStorage('covers')!, 'addFile')
+    const { status } = await request('POST', 'books', { content: { sections } })
+    expect(status).toBe(400)
+    expect(addFile).not.toHaveBeenCalled()
+  })
+
+  it('reuses private files in their own storage', async () => {
+    const file = await createFile('contracts', 'contract.txt')
+    const { status, data } = await request('POST', 'books', { contract: file })
+    expect(status).toBe(201)
+    expect(data.contract.key).toBe(file.key)
+    expect(await listKeys('contracts')).toEqual([file.key])
+    expect((await Asset.query().findOne('key', file.key))!.count).toBe(2)
+  })
+
+  it('copies files of public storages to private ones', async () => {
+    const file = await createFile('flyers', 'flyer.txt')
+    const { status, data } = await request('POST', 'books', { contract: file })
+    expect(status).toBe(201)
+    expect(data.contract.key).not.toBe(file.key)
+    expect(data.contract).not.toHaveProperty('url')
+    const contracts = app.getStorage('contracts')!
+    expect((await contracts.readFile(data.contract)).toString()).toBe(
+      'flyer.txt'
+    )
   })
 })

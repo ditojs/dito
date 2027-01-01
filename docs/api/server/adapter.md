@@ -369,8 +369,10 @@ await adapter.addForeignAssets(storage, files, transaction?, config?)
 
 Imports files without asset records from their `data`, or their `url` if the
 storage's `allowedImports` allow it (`file://` and HTTP URLs), and creates their
-records. Files of assets in another storage are copied to `storage` under a new
-key. Returns `Promise<AssetFile[]>`: the imported and copied files. `config` is
+records. Files of other public storages are copied to `storage` under a new key,
+and files of other private storages throw an `AssetError`, see
+[Files of other storages](../../guide/server/storages.md#files-of-other-storages).
+Returns `Promise<AssetFile[]>`: the imported and copied files. `config` is
 the entry of the model's [`assets`](model.md#static-assets): with `maxSize`, in
 bytes or as a string like `'10MB'`, imports from URLs and copies of larger files
 fail with an `AssetError`, and `readDimensions` and `readColorProfile` read the
