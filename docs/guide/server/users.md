@@ -573,6 +573,9 @@ valid. A link works until `expiresAfter`, or until one of these values changes,
 so the new hash makes each link work once, and a login ends the links too. The
 user logs in with the new password afterwards.
 
+The new password also ends the user's sessions and removes their passkeys, in
+case someone else added one. Users add their own again. TOTP stays on.
+
 Each user gets at most one email per `resendAfter`, by default a minute:
 further requests in between answer the same, but send nothing. The times of
 the last emails are kept in memory, per process. Limit the rate of these

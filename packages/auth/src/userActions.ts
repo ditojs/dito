@@ -249,7 +249,9 @@ export function defineUserActions<U extends AuthUser>({
         }
       }),
 
-      // The new hash ends the link and the user's other sessions.
+      // The new hash ends the link and the user's other sessions. Their
+      // passkeys go too, as someone else may have added one. TOTP stays, as the
+      // link doesn't replace the second factor:
       'post password-reset-confirm': defineAction({
         data: z.object({
           token: createRequiredString('token'),
@@ -259,6 +261,7 @@ export function defineUserActions<U extends AuthUser>({
           const user = await passwordReset.findUser(data.token)
           if (!user) throw createAuthError('Invalid or expired token', 400)
           await setPassword(source, user, data.password)
+          await credentials?.delete(user, 'passkey')
         }
       })
     }),
