@@ -7,7 +7,7 @@ import {
   setSignedCookie as setHonoSignedCookie
 } from 'hono/cookie'
 import type { CookieOptions } from 'hono/utils/cookie'
-import { isEmpty, parseDuration } from '@ditojs/utils'
+import { isEmpty, isString, parseDuration } from '@ditojs/utils'
 import type { DitoEnv } from '@ditojs/server'
 import { createAuthError } from './authentication.ts'
 import {
@@ -290,6 +290,10 @@ export function createSessions<U extends AuthUser>(
   }
   if (secrets.length === 0) {
     throw new Error('Unable to sign cookies without secrets.')
+  }
+  // Secrets of missing environment variables are undefined or empty:
+  if (!secrets.every(secret => isString(secret) && secret)) {
+    throw new Error('Unable to sign cookies with empty or missing secrets.')
   }
 
   // The value of a cookie that one of `secrets` signed, or null.

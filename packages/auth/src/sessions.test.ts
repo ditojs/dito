@@ -406,6 +406,11 @@ describe('sessions', () => {
     expect(() => setup({ store, source: admins, secrets: [] })).toThrow(
       'Unable to sign cookies without secrets.'
     )
+    for (const secret of ['', undefined as any]) {
+      expect(() =>
+        setup({ store, source: admins, secrets: [...secrets, secret] })
+      ).toThrow('Unable to sign cookies with empty or missing secrets.')
+    }
   })
 
   it('confirms the access, and asks for it after it expired', async () => {

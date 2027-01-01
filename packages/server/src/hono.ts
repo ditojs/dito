@@ -199,6 +199,12 @@ function createLoggerMiddleware(
       // Leave out the query, as tokens travel in it:
       const { method, path } = c.req
       const durationMs = Math.round(performance.now() - start)
+      // Hono decodes the path. Encode its control characters and line breaks
+      // again, so that each request stays on one line:
+      const escapedPath = path.replace(
+        /[\p{Cc}\p{Zl}\p{Zp}]/gu,
+        encodeURIComponent
+      )
       requestLogger.info(
         {
           method,
@@ -208,7 +214,7 @@ function createLoggerMiddleware(
           // Only the id, to not log personal data:
           ...(user && { user: { id: user.id } })
         },
-        `${method} ${path} ${status} ${durationMs}ms`
+        `${method} ${escapedPath} ${status} ${durationMs}ms`
       )
     }
   }
