@@ -19,11 +19,21 @@ const graphHeader = 'Dito-Record-Graph'
 class Step extends Model {
   declare id: number
   declare title: string
+  declare parentId: number | null
 
   static override properties: ModelProperties = {
     title: { type: 'string', required: true },
     planId: { type: 'integer', foreign: true, nullable: true },
+    parentId: { type: 'integer', foreign: true, nullable: true },
     cost: { type: 'integer', hidden: true, nullable: true }
+  }
+
+  static override relations: any = {
+    parent: {
+      relation: 'belongsTo',
+      from: 'Step.parentId',
+      to: 'Step.id'
+    }
   }
 }
 
@@ -65,6 +75,35 @@ class Note extends Model {
   }
 }
 
+class Slug extends Model {
+  declare id: string
+  declare title: string
+
+  static override properties: ModelProperties = {
+    id: { type: 'string', primary: true, required: true },
+    title: { type: 'string', required: true }
+  }
+}
+
+class Card extends Model {
+  declare id: number
+  declare title: string
+  declare planId: number | null
+
+  static override properties: ModelProperties = {
+    title: { type: 'string', required: true },
+    planId: { type: 'integer', foreign: true, hidden: true, nullable: true }
+  }
+
+  static override relations: any = {
+    plan: {
+      relation: 'belongsTo',
+      from: 'Card.planId',
+      to: 'Plan.id'
+    }
+  }
+}
+
 const actions = {
   'get': true,
   'post': true,
@@ -77,7 +116,7 @@ describe('saves of model controllers', () => {
   let request: ReturnType<typeof createRequest>
 
   beforeAll(async () => {
-    app = createTestApp({ models: { Plan, Step, Note } })
+    app = createTestApp({ models: { Plan, Step, Note, Slug, Card } })
     await app.setup()
     await createTestDatabase(app)
     const define = (
@@ -137,11 +176,15 @@ describe('saves of model controllers', () => {
           }
         }
       }),
-      define('steps', { model: Step, graph: true, delta: true })
+      define('steps', { model: Step, graph: true, delta: true }),
+      define('slugs', { model: Slug }),
+      define('cards', { model: Card, graph: true })
     ])
   })
 
   afterEach(async () => {
+    await Card.query().delete()
+    await Slug.query().delete()
     await Step.query().delete()
     await Plan.query().delete()
     await Note.query().delete()
@@ -314,6 +357,60 @@ describe('saves of model controllers', () => {
         expect(status).toBe(200)
         expect(data).toMatchObject({ id, name: 'Changed' })
       }
+    })
+
+    it('leaves out generated ids on post and in new owned graph records', async () => {
+      const plain = await request('POST', 'plain-plans', {
+        id: 99999,
+        name: 'Plain'
+      })
+      expect(plain.status).toBe(201)
+      expect(plain.data.id).not.toBe(99999)
+
+      const graph = await request('POST', 'plans', {
+        id: 99998,
+        name: 'Graph',
+        steps: [
+          { '#id': 'first', 'id': 88888, 'title': 'One' },
+          { title: 'Two', parent: { '#ref': 'first' } }
+        ]
+      })
+      expect(graph.status).toBe(201)
+      expect(graph.data.id).not.toBe(99998)
+      const first = graph.data.steps.find((step: Step) => step.title === 'One')
+      const second = graph.data.steps.find((step: Step) => step.title === 'Two')
+      expect(first.id).not.toBe(88888)
+      expect(second.parentId).toBe(first.id)
+
+      // App-supplied ids and direct model inserts stay writable:
+      const slug = await request('POST', 'slugs', {
+        id: 'intro',
+        title: 'Intro'
+      })
+      expect(slug.status).toBe(201)
+      expect(slug.data.id).toBe('intro')
+      const direct = await Note.query().insertAndFetch({
+        id: 77777,
+        text: 'Direct'
+      })
+      expect(direct.id).toBe(77777)
+    })
+
+    it('leaves out belongsTo relations whose foreign key is hidden', async () => {
+      const plan = await insertPlan()
+      const created = await request('POST', 'cards', {
+        title: 'Card',
+        plan: { id: plan.id }
+      })
+      expect(created.status).toBe(201)
+      expect((await Card.query().findById(created.data.id))!.planId).toBeNull()
+
+      const patched = await request('PATCH', `cards/${created.data.id}`, {
+        title: 'Changed',
+        plan: { id: plan.id }
+      })
+      expect(patched.status).toBe(200)
+      expect((await Card.query().findById(created.data.id))!.planId).toBeNull()
     })
   })
 

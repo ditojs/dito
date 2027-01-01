@@ -99,6 +99,7 @@ export interface RelationDefinition<Variables = ModelVariables>
 interface ObjectionRelation {
   name: string
   relatedModelClass: typeof Model
+  ownerProp: { props: string[] }
   joinTableExtras: { aliasProp: string }[]
   isOneToOne(): boolean
 }
@@ -323,8 +324,12 @@ class ObjectionModelController extends ModelController<
       this.relation && !this.relation.isOwned
         ? await this.relation.relateRecord(query, data)
         : this.definition.graph
-          ? await query.insertGraphAndFetch(getWritableData(this.model, data))
-          : await query.insertAndFetch(getWritableData(this.model, data))
+          ? await query.insertGraphAndFetch(
+              getWritableData(this.model, data, { isInsert: true })
+            )
+          : await query.insertAndFetch(
+              getWritableData(this.model, data, { isInsert: true })
+            )
     const id = record.$id()
     // Make sure the saved record still matches the controller's `find`/relation
     // so the transaction rolls back if not:
@@ -528,21 +533,38 @@ function getRelations(model: typeof Model) {
 }
 
 // Keep what clients may write, also in the related records of graphs: not the
-// properties that are hidden from them, nor the versions that saves count.
+// properties that are hidden from them, nor the versions that saves count, nor
+// database-generated ids on inserts.
 function getWritableData(
   model: typeof Model,
-  data: Record<string, any>
+  data: Record<string, any>,
+  { isInsert = false } = {}
 ): Record<string, any> {
   const { hiddenAttributes, versionProperty } = model
+  const generatedId = isInsert ? getGeneratedIdProperty(model) : null
   const relations = getRelations(model)
+  const definitions = model.definition.relations
+  const isBlockedBelongsTo = (name: string) => (
+    definitions[name]?.relation === 'belongsTo' &&
+    relations[name].ownerProp.props.some(
+      prop => hiddenAttributes.includes(prop) || prop === versionProperty
+    )
+  )
   const getRelatedData = (name: string, value: unknown) =>
     isPlainObject(value)
-      ? getWritableData(relations[name].relatedModelClass, value)
+      ? getWritableData(relations[name].relatedModelClass, value, {
+          isInsert: isInsert && !!definitions[name]?.owner
+        })
       : value
   return Object.fromEntries(
     Object.entries(data)
       .filter(
-        ([key]) => !hiddenAttributes.includes(key) && key !== versionProperty
+        ([key]) => (
+          !hiddenAttributes.includes(key) &&
+          key !== versionProperty &&
+          key !== generatedId &&
+          !isBlockedBelongsTo(key)
+        )
       )
       .map(([key, value]) => [
         key,
@@ -553,4 +575,21 @@ function getWritableData(
           : value
       ])
   )
+}
+
+// Migrations turn single, optional integer primary keys into `increments()`:
+function getGeneratedIdProperty(model: typeof Model): string | null {
+  const ids = model.getIdPropertyArray()
+  if (ids.length === 1) {
+    const [id] = ids
+    const property = model.getProperty(id)
+    if (
+      property?.type === 'integer' &&
+      !property.required &&
+      !property.foreign
+    ) {
+      return id
+    }
+  }
+  return null
 }
