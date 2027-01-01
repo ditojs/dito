@@ -376,7 +376,9 @@ Returns `Promise<AssetFile[]>`: the imported and copied files. `config` is
 the entry of the model's [`assets`](model.md#static-assets): with `maxSize`, in
 bytes or as a string like `'10MB'`, imports from URLs and copies of larger files
 fail with an `AssetError`, and `readDimensions` and `readColorProfile` read the
-attributes of the files, see [`storage.addFile()`](storage.md#addfile).
+attributes of the files, see [`storage.addFile()`](storage.md#addfile). With
+`extensions`, imports of other files fail too, and the files get the type of
+their extension. Copies aren't checked here, but when models are saved.
 
 ### handleModifiedAssets()
 

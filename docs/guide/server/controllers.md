@@ -1162,7 +1162,7 @@ after `app.setup()`.
 Model controllers route the upload actions of their model's
 [`assets`](storages.md) with `uploads: true`, or with an object using the same
 keys as the model's `assets` (data paths, wildcards included) mapped to `true`
-or overrides of `maxSize`, `maxFiles` and `authorize`:
+or overrides of `maxSize`, `extensions`, `maxFiles` and `authorize`:
 
 ```js
 import { defineModelController } from '@ditojs/objection'
@@ -1190,6 +1190,8 @@ controller, everyone can upload files.
 
 The `maxSize` of the asset limits the size of its files, and `maxFiles` their
 number in one request, by default 100: uploads over these limits answer 413.
+Uploads without one of the `extensions` of the asset answer 415. Overrides only
+apply to uploads, while saves check the files with the settings of the model.
 Uploads take files only: other fields answer 400.
 
 `uploads` reads the adapter of the model, so define such controllers once

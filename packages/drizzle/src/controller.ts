@@ -74,7 +74,7 @@ declare module '@ditojs/server' {
 
 type ModelUploadSettings = Pick<
   UploadDefinition,
-  'maxSize' | 'maxFiles' | 'authorize'
+  'maxSize' | 'extensions' | 'maxFiles' | 'authorize'
 >
 
 export type ListOptions = ServerListOptions<Find>

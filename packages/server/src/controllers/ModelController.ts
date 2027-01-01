@@ -76,6 +76,7 @@ export const recordVersionKey = 'get :id/record-version'
 
 export interface ModelUploadSettings {
   maxSize?: number | string
+  extensions?: string | string[]
   maxFiles?: number
   authorize?: Authorize<any>
 }

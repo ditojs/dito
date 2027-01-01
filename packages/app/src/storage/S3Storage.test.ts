@@ -637,6 +637,18 @@ describe('S3Storage', () => {
       expect(file.path).toBeUndefined()
     })
 
+    it('puts added files with the type of their extension', async () => {
+      const storage = await createS3Storage()
+      const file = AssetFile.create({
+        name: 'image.jpg',
+        type: 'text/html',
+        data: 'content'
+      })
+      await storage.addFile(file, file.data!, { extensions: ['jpg'] })
+      expect(file.type).toBe('image/jpeg')
+      expect(objects.get(file.key)!.ContentType).toBe('image/jpeg')
+    })
+
     it('puts added files larger than a part in one request', async () => {
       const storage = await createS3Storage()
       const data = Buffer.concat(createChunks(9 * MB))

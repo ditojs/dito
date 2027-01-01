@@ -50,16 +50,22 @@ function createDocumentClass() {
   return class Document extends Model {
     declare id: number
     declare file: AssetFile | null
+    declare scan: AssetFile | null
 
     static override properties: ModelProperties = {
       file: {
+        type: 'object',
+        nullable: true
+      },
+      scan: {
         type: 'object',
         nullable: true
       }
     }
 
     static override assets = {
-      file: { storage: 'memory' }
+      file: { storage: 'memory' },
+      scan: { storage: 'memory', extensions: ['pdf'] }
     }
   }
 }
@@ -92,6 +98,15 @@ describe('asset handling without an Asset model', () => {
     })
     await Document.query().deleteById(document.id)
     expect(await Document.query()).toEqual([])
+  })
+
+  it('checks the extensions of new files', async () => {
+    const pdf = AssetFile.create({ name: 'scan.pdf', data: 'scan' })
+    const text = AssetFile.create({ name: 'scan.txt', data: 'scan' })
+    await Document.query().insert({ scan: pdf })
+    await expect(Document.query().insert({ scan: text })).rejects.toThrow(
+      `Unsupported extension of file 'scan.txt': Allowed are 'pdf'.`
+    )
   })
 
   it('returns arrays from all asset methods', async () => {

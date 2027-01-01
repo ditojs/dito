@@ -11,6 +11,7 @@ import type {
   Storage
 } from '@ditojs/app'
 import type {
+  ModelAssets,
   ModelProperties,
   ModelProperty,
   ModelRelations,
@@ -405,6 +406,15 @@ describe('Model properties — shared', () => {
       cover: { type: 'asset', nullable: true },
       images: { type: 'array', items: { type: 'asset' } },
       author: { type: 'Author' }
+    })
+  })
+
+  it('accepts the extensions of assets as a list or a string', () => {
+    assertType<ModelAssets>({
+      cover: { storage: 'covers', extensions: ['jpg', 'png'] },
+      scan: { storage: 'scans', extensions: 'pdf, tiff' },
+      // @ts-expect-error - patterns only work in the admin
+      video: { storage: 'videos', extensions: /\.mp4$/ }
     })
   })
 

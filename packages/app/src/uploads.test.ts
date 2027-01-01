@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import awsLite from '@aws-lite/client'
 import {
   Application,
   ResponseError,
@@ -49,7 +50,15 @@ describe('createUploadActions()', () => {
         log: false,
         app: { keys: ['uploads-test-key'] },
         storages: {
-          files: { type: 'disk', path: directory, nestedFolders: false }
+          files: { type: 'disk', path: directory, nestedFolders: false },
+          bucket: {
+            type: 's3',
+            bucket: 'library-covers',
+            s3: {
+              region: 'ch-dk-2',
+              credentials: { accessKeyId: 'key', secretAccessKey: 'secret' }
+            }
+          }
         }
       },
       adapters: { main: adapter }
@@ -204,5 +213,72 @@ describe('createUploadActions()', () => {
     )
     expect(withField.caught).toBeInstanceOf(ResponseError)
     expect((withField.caught as ResponseError).status).toBe(400)
+  })
+
+  async function uploadFile(
+    name: string,
+    config: Omit<UploadConfig, 'storage'>,
+    storage = 'files'
+  ) {
+    const body = new FormData()
+    body.append('file', new Blob(['content'], { type: 'text/html' }), name)
+    const { result, caught } = await runUpload(
+      { file: { storage, ...config } },
+      'post upload/file',
+      { body }
+    )
+    return (caught as ResponseError)?.status ?? (result as AssetFile[])[0].type
+  }
+
+  it.each([
+    [['jpg', 'png']],
+    [['.JPG', ' .Png ']],
+    ['jpg,png'],
+    ['.jpg, .PNG'],
+    ['png,, jpg,']
+  ])('takes files with the extensions %j', async extensions => {
+    expect(await uploadFile('image.jpg', { extensions })).toBe('image/jpeg')
+    expect(await uploadFile('image.PNG', { extensions })).toBe('image/png')
+    expect(await uploadFile('image.gif', { extensions })).toBe(415)
+    expect(await uploadFile('image', { extensions })).toBe(415)
+  })
+
+  it('takes extensions with several parts', async () => {
+    const extensions = ['tar.gz']
+    expect(await uploadFile('a.tar.gz', { extensions })).toBe(
+      'application/gzip'
+    )
+    expect(await uploadFile('a.gz', { extensions })).toBe(415)
+  })
+
+  it('takes no files with empty `extensions`', async () => {
+    expect(await uploadFile('image.jpg', { extensions: [] })).toBe(415)
+    expect(await uploadFile('image.jpg', { extensions: '' })).toBe(415)
+  })
+
+  it('stores a generic type for extensions without one', async () => {
+    expect(await uploadFile('a.unknown', { extensions: 'unknown' })).toBe(
+      'application/octet-stream'
+    )
+  })
+
+  it('sends the type of the extension to S3 storages', async () => {
+    // S3 can't be reached in tests, so aws-lite mocks its responses:
+    const { testing } = awsLite
+    testing.enable()
+    try {
+      testing.mock('S3.CreateMultipartUpload', { UploadId: 'upload' })
+      testing.mock('S3.UploadPart', { ETag: '"etag"' })
+      testing.mock('S3.CompleteMultipartUpload', {})
+      const extensions = ['jpg']
+      expect(await uploadFile('image.jpg', { extensions }, 'bucket')).toBe(
+        'image/jpeg'
+      )
+      expect(
+        testing.getLastRequest('S3.CreateMultipartUpload').request.ContentType
+      ).toBe('image/jpeg')
+    } finally {
+      testing.disable()
+    }
   })
 })

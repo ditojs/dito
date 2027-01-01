@@ -45,7 +45,7 @@ declare module '@ditojs/server' {
 
 type ModelUploadSettings = Pick<
   UploadDefinition,
-  'maxSize' | 'maxFiles' | 'authorize'
+  'maxSize' | 'extensions' | 'maxFiles' | 'authorize'
 >
 
 // The variables that model controllers add to the context of their actions,

@@ -19,7 +19,11 @@ import {
 import { readColorProfile } from './colorProfile.ts'
 import { readMediaAttributes } from './mediaAttributes.ts'
 import { AssetError } from '../errors/AssetError.ts'
-import { keyExtensionPattern, resolveFileUrl } from '../utils/asset.ts'
+import {
+  getExtensionType,
+  keyExtensionPattern,
+  resolveFileUrl
+} from '../utils/asset.ts'
 import type { Readable } from 'stream'
 import type { Class } from 'type-fest'
 import type { Application } from '../app/Application.ts'
@@ -321,6 +325,9 @@ export class Storage<
     data: Buffer | string,
     config: PlainObject = {}
   ) {
+    if (config.extensions != null) {
+      file.type = getExtensionType(file.key)
+    }
     await this._addFile(file, data)
     file.size = Buffer.byteLength(data)
     // Read the attributes that uploads of the asset would read:

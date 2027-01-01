@@ -12,6 +12,7 @@ export {
 } from './adapters.ts'
 export {
   checkImportSize,
+  checkNewAssetFiles,
   escapeLike,
   fetchImport,
   getAssetFiles,

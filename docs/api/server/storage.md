@@ -167,7 +167,8 @@ const file = await storage.addFile(file, data, config?)
 Writes `data` to the storage under `file.key`, sets `file.size` and
 `file.url`, and turns `file` into an [`AssetFile`](#assetfile) of this
 storage, in place. For images and videos, it also sets the attributes that
-`config` asks for, as [`readFileAttributes()`](#readfileattributes) does.
+`config` asks for, as [`readFileAttributes()`](#readfileattributes) does. With
+`extensions` in `config`, `file.type` becomes the type of the key's extension.
 
 #### Parameters
 

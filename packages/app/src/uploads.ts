@@ -6,13 +6,16 @@ import {
   parseFileSize
 } from '@ditojs/utils'
 import type { Adapter } from './adapters.ts'
+import { checkFileExtension } from './assets.ts'
 import { ResponseError } from './errors/ResponseError.ts'
 import type { AssetFile } from './storage/AssetFile.ts'
 import type { StorageFile } from './storage/Storage.ts'
+import { getExtensionType } from './utils/asset.ts'
 
 export interface UploadConfig {
   storage: string
   maxSize?: number | string
+  extensions?: string | string[]
   readDimensions?: boolean
   readColorProfile?: boolean
   authorize?: unknown
@@ -55,7 +58,7 @@ function createUploadHandler(
   const fieldName = getFieldNamePattern(dataPath)
   // The `maxSize` of the asset also limits its uploads. Other fields aren't
   // read, and multer would keep them in memory:
-  const { maxSize } = settings
+  const { maxSize, extensions } = settings
   const limits = {
     fileSize: maxSize == null ? undefined : parseFileSize(maxSize),
     files: maxFiles,
@@ -74,8 +77,22 @@ function createUploadHandler(
     const receive = multer({
       limits,
       storage: storage.getUploadStorage(settings)!,
-      fileFilter: (_request, file, callback) =>
-        callback(null, fieldName.test(file.fieldname))
+      fileFilter: (_request, file, callback) => {
+        const isIncluded = fieldName.test(file.fieldname)
+        if (isIncluded && extensions != null) {
+          const name = file.originalname
+          try {
+            // The storage creates its keys in the same way:
+            const key = storage.getUniqueKey(name)
+            checkFileExtension({ key, name }, extensions, 415)
+          } catch (error) {
+            return callback(error as Error)
+          }
+          // Storages store this type, instead of the one that the client named:
+          file.mimetype = getExtensionType(name)
+        }
+        callback(null, isIncluded)
+      }
     }).any()
     // Node's request and response, from `@hono/node-server`:
     const { incoming, outgoing } = context.env
