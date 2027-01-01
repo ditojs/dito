@@ -95,6 +95,13 @@ export function clone<T>(value: T, options?: {
               desc.value = handleValue(desc.value)
             }
             Reflect.defineProperty(copy, key, desc)
+          } else if (key === '__proto__') {
+            Object.defineProperty(copy, key, {
+              value: handleValue(value[key]),
+              enumerable: true,
+              configurable: true,
+              writable: true
+            })
           } else {
             copy[key] = handleValue(value[key as string])
           }

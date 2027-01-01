@@ -164,4 +164,16 @@ describe('clone()', () => {
     const result = clone(promise)
     expect(await result).toStrictEqual(1)
   })
+
+  it('should copy own __proto__ properties without changing the prototype', () => {
+    const object = JSON.parse('{"__proto__":{"a":1},"b":2}')
+    const copy = clone(object)
+    expect(Object.getPrototypeOf(copy)).toBe(Object.prototype)
+    expect(copy.a).toBeUndefined()
+    expect(Object.hasOwn(copy, '__proto__')).toBe(true)
+    expect(Object.getOwnPropertyDescriptor(copy, '__proto__')?.value).toEqual({
+      a: 1
+    })
+    expect(copy.b).toBe(2)
+  })
 })
