@@ -2,13 +2,19 @@ import { vi } from 'vitest'
 import crypto from 'crypto'
 import fs from 'fs/promises'
 import path from 'path'
+import { execFile } from 'child_process'
+import { promisify } from 'util'
 import { PassThrough, Readable } from 'stream'
+import * as leather from 'leather'
 import { Application } from '../app/Application.ts'
 import { Storage } from './Storage.ts'
 import { AssetFile, isUnverifiedImport } from './AssetFile.ts'
 import type multer from 'multer'
 import type { PlainObject } from '../types.ts'
 import type { StorageFile, UploadRequest } from './Storage.ts'
+
+// Only to count the calls, the functions stay the real ones:
+vi.mock('leather', { spy: true })
 
 function createApp(app: PlainObject = { keys: ['test-secret'] }) {
   return new Application({
@@ -230,6 +236,52 @@ function createPngHeader(width: number, height: number) {
   buffer[24] = 8
   buffer[25] = 6
   return buffer
+}
+
+function createBox(type: string, ...contents: Buffer[]) {
+  const header = Buffer.alloc(8)
+  const content = Buffer.concat(contents)
+  header.writeUInt32BE(header.length + content.length)
+  header.write(type, 4, 'latin1')
+  return Buffer.concat([header, content])
+}
+
+// Creates a box whose size follows its type, in 64 bits.
+function createLargeBox(type: string, content: Buffer) {
+  const header = Buffer.alloc(16)
+  header.writeUInt32BE(1)
+  header.write(type, 4, 'latin1')
+  header.writeBigUInt64BE(BigInt(header.length + content.length), 8)
+  return Buffer.concat([header, content])
+}
+
+function createTrack(handler: string, width = 0, height = 0) {
+  const trackHeader = Buffer.alloc(84)
+  trackHeader.writeUInt16BE(width, 76)
+  trackHeader.writeUInt16BE(height, 80)
+  return createBox(
+    'trak',
+    createBox('tkhd', trackHeader),
+    createBox('edts', Buffer.alloc(28)),
+    createBox(
+      'mdia',
+      createBox('mdhd', Buffer.alloc(24)),
+      createBox('hdlr', Buffer.alloc(8), Buffer.from(handler), Buffer.alloc(13))
+    )
+  )
+}
+
+function createVideo(brand = 'isom', ...boxes: Buffer[]) {
+  return Buffer.concat([
+    createBox('ftyp', Buffer.from(brand), Buffer.alloc(8)),
+    ...boxes,
+    createBox(
+      'moov',
+      createBox('mvhd', Buffer.alloc(100)),
+      createTrack('soun'),
+      createTrack('vide', 1920, 1080)
+    )
+  ])
 }
 
 // The file that the storage engine passes on, with the uploaded data:
@@ -466,6 +518,104 @@ describe('Storage: file operations', () => {
     await expect(storage.listFiles()).rejects.toThrow(
       `Unable to list the files of storage 'test'.`
     )
+  })
+})
+
+describe('Storage: dimensions of videos', () => {
+  const addVideo = (data: Buffer) =>
+    createMemoryStorage().addFile(
+      { key: 'movie.mp4', name: 'movie.mp4', type: 'video/mp4' },
+      data,
+      { readDimensions: true }
+    )
+
+  it.each(['isom', 'M4V ', 'qt  '])(
+    `reads the video track of '%s' files`,
+    async brand => {
+      expect(await addVideo(createVideo(brand))).toMatchObject({
+        width: 1920,
+        height: 1080
+      })
+    }
+  )
+
+  it('reads videos with their index after the data', async () => {
+    const data = Buffer.alloc(1000, 1)
+    const padding = createBox('free', Buffer.alloc(16))
+    for (const box of [createBox('mdat', data), createLargeBox('mdat', data)]) {
+      expect(await addVideo(createVideo('isom', box, padding))).toMatchObject({
+        width: 1920,
+        height: 1080
+      })
+    }
+  })
+
+  it('stores invalid and incomplete videos without dimensions', async () => {
+    // Reading can't be stopped from within the process, so use one of its own
+    // with a deadline:
+    const videos = [
+      // Boxes that are smaller than their header:
+      ...[2, 4, 7].map(size => {
+        const box = createBox('hdlr')
+        box.writeUInt32BE(size)
+        return createVideo('isom', box).subarray(0, 28)
+      }),
+      createVideo('isom', createLargeBox('free', Buffer.alloc(0)).fill(0, 8)),
+      // A handler without content, and a video that ends before its track:
+      createVideo('isom', createBox('hdlr')).subarray(0, 28),
+      createVideo().subarray(0, 200)
+    ]
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      [
+        '--conditions=@ditojs/source',
+        '--input-type=module',
+        '--eval',
+        `
+        import { Application, Storage } from '${
+          new URL('../index.ts', import.meta.url)
+        }'
+        const app = new Application({ config: { log: false } })
+        const storage = new Storage(app, 'videos', {})
+        for (const video of ${
+          JSON.stringify(videos.map(video => video.toString('base64')))
+        }) {
+          const file = await storage.addFile(
+            { key: 'movie.mp4', name: 'movie.mp4', type: 'video/mp4' },
+            Buffer.from(video, 'base64'),
+            { readDimensions: true }
+          )
+          console.log('width' in file)
+        }
+        process.exit()
+        `
+      ],
+      { timeout: 10_000 }
+    )
+    expect(stdout.trim().split('\n')).toEqual(videos.map(() => 'false'))
+  })
+})
+
+describe('Storage: dimensions of PNM images', () => {
+  const addImage = (data: Buffer) =>
+    createMemoryStorage().addFile(
+      { key: 'scan.ppm', name: 'scan.ppm', type: 'image/x-portable-pixmap' },
+      data,
+      { readDimensions: true }
+    )
+
+  it('reads them from the start of the file', async () => {
+    const head = Buffer.from('P6\n# Scanned in 1928\n640 480\n255\n')
+    const image = Buffer.concat([head, Buffer.alloc(100_000)])
+    expect(await addImage(image)).toMatchObject({ width: 640, height: 480 })
+  })
+
+  it('only looks for them there', async () => {
+    const lines = Buffer.alloc(1_000_000, '\n')
+    const start = performance.now()
+    const file = await addImage(Buffer.concat([Buffer.from('P6\n'), lines]))
+    expect(performance.now() - start).toBeLessThan(500)
+    expect(file).not.toHaveProperty('width')
   })
 })
 
@@ -809,6 +959,38 @@ describe('Storage: uploads', () => {
     const result = (await promise) as UploadedFile
     expect(file.width).toBeUndefined()
     expect(result.data).toEqual(Buffer.concat([head, Buffer.from('rest')]))
+  })
+
+  it('parses the head of uploads again only once it has doubled', async () => {
+    const storage = createMemoryStorage()
+    storage.storage = createUploadEngine()
+    const readMediaAttributes = vi.mocked(leather.readMediaAttributes)
+    readMediaAttributes.mockClear()
+    const chunks = Array.from({ length: 256 }, () => Buffer.alloc(1024))
+    const file = createUpload(chunks)
+    const result = (await storage._handleUpload({} as UploadRequest, file, {
+      readDimensions: true
+    })) as UploadedFile
+    // After 1, 2, 4, … 256 chunks, and at the end:
+    expect(readMediaAttributes).toHaveBeenCalledTimes(10)
+    expect(result.data).toEqual(Buffer.concat(chunks))
+  })
+
+  it('reads dimensions that are only complete at the end', async () => {
+    const storage = createMemoryStorage()
+    storage.storage = createUploadEngine()
+    const video = createVideo('isom', createBox('mdat', Buffer.alloc(300)))
+    const chunks = [
+      video.subarray(0, 400),
+      video.subarray(400, 500),
+      video.subarray(500)
+    ]
+    const file = createUpload(chunks, 'video/mp4')
+    const result = (await storage._handleUpload({} as UploadRequest, file, {
+      readDimensions: true
+    })) as UploadedFile
+    expect(file).toMatchObject({ width: 1920, height: 1080 })
+    expect(result.data).toEqual(video)
   })
 
   test('handles empty media uploads with `readDimensions`', async () => {

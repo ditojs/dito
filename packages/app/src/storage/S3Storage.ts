@@ -3,7 +3,6 @@
 import { callbackify } from 'util'
 import { PassThrough, Readable } from 'stream'
 import { fileTypeFromBuffer } from 'file-type'
-import { readMediaAttributes } from 'leather'
 import { isString } from '@ditojs/utils'
 import {
   Storage,
@@ -11,6 +10,7 @@ import {
   type StorageFile,
   type UploadRequest
 } from './Storage.ts'
+import { readMediaAttributes } from './mediaAttributes.ts'
 import { importPeer } from '../utils/module.ts'
 import type multer from 'multer'
 import type { AssetFile, AssetFileObject } from './AssetFile.ts'
@@ -330,8 +330,8 @@ async function getContentType({ mimetype, stream }: StorageFile) {
 async function getFileTypeFromBuffer(buffer: Buffer) {
   try {
     const fileType = await fileTypeFromBuffer(buffer)
-    // Use leather as fall-back for better media file mime type detection.
-    return fileType?.mime || readMediaAttributes(buffer)?.mime || null
+    // Fall back to our media reader, which knows more types of media files.
+    return fileType?.mime || readMediaAttributes(buffer).mime || null
   } catch {}
   return null
 }
