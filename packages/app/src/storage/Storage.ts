@@ -4,7 +4,6 @@ import crypto from 'crypto'
 import multer from 'multer'
 import picomatch from 'picomatch'
 import { PassThrough } from 'stream'
-import { readMediaAttributes } from 'leather'
 import {
   hyphenate,
   isPlainObject,
@@ -18,6 +17,7 @@ import {
   type AssetFileObject
 } from './AssetFile.ts'
 import { readColorProfile } from './colorProfile.ts'
+import { readMediaAttributes } from './mediaAttributes.ts'
 import { AssetError } from '../errors/AssetError.ts'
 import { keyExtensionPattern, resolveFileUrl } from '../utils/asset.ts'
 import type { Readable } from 'stream'
@@ -515,8 +515,9 @@ export class Storage<
       attributes: MediaAttributes
       stream: PassThrough
     }>((resolve, reject) => {
-      let data: Buffer | null = null
-      let attributes: MediaAttributes = {}
+      const chunks: Buffer[] = []
+      let length = 0
+      let nextLength = 0
 
       const cleanup = () => {
         file.stream
@@ -525,40 +526,45 @@ export class Storage<
           .off('error', onError)
       }
 
-      const done = (hasUploadEnded = false) => {
-        cleanup()
-        if (config.readDimensions && !('width' in attributes)) {
-          this.app.emit('error', new Error('Unable to determine image size'))
-        }
-        const stream = new PassThrough()
-        if (hasUploadEnded) {
-          // Nothing is left to pipe. `data` is still `null` if the upload is
-          // empty, which `end()` accepts.
-          stream.end(data)
+      const read = (hasUploadEnded: boolean) => {
+        const data = Buffer.concat(chunks)
+        const { attributes, isComplete } = readAttributes(data, config)
+        // Give up on media without the attributes in their head, instead of
+        // buffering and parsing the whole upload:
+        if (isComplete || hasUploadEnded || length >= headLength) {
+          cleanup()
+          if (config.readDimensions && !('width' in attributes)) {
+            this.app.emit('error', new Error('Unable to determine image size'))
+          }
+          const stream = new PassThrough()
+          if (hasUploadEnded) {
+            // Nothing is left to pipe:
+            stream.end(data)
+          } else {
+            file.stream.on('error', error => stream.destroy(error))
+            stream.write(data)
+            file.stream.pipe(stream)
+          }
+          resolve({ attributes, stream })
         } else {
-          file.stream.on('error', error => stream.destroy(error))
-          stream.write(data)
-          file.stream.pipe(stream)
+          // Parsing starts over each time, so wait for twice the data:
+          nextLength = Math.min(length * 2, headLength)
         }
-        resolve({ attributes, stream })
       }
 
-      const onEnd = () => done(true)
+      const onData = (chunk: Buffer) => {
+        chunks.push(chunk)
+        length += chunk.length
+        if (length >= nextLength) {
+          read(false)
+        }
+      }
+
+      const onEnd = () => read(true)
 
       const onError = (error: Error) => {
         cleanup()
         reject(error)
-      }
-
-      const onData = (chunk: Buffer) => {
-        data = data ? Buffer.concat([data, chunk]) : chunk
-        const result = readAttributes(data, config)
-        attributes = result.attributes
-        // Give up on media without the attributes in their head, instead of
-        // buffering and parsing the whole upload:
-        if (result.isComplete || data.length >= headLength) {
-          done()
-        }
       }
 
       file.stream
@@ -611,8 +617,8 @@ function readAttributes(data: Buffer, config: PlainObject) {
     } catch {
       // Ignore errors in `readMediaAttributes()` on partial data.
     }
-    // On partial data, sometimes we get results back from leather without
-    // actual dimensions, so check for that.
+    // On partial data, sometimes we get results back without actual dimensions,
+    // so check for that.
     if (size?.mime && (size.width > 0 || size.height > 0)) {
       attributes.width = size.width
       attributes.height = size.height

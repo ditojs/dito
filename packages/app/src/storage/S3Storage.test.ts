@@ -1,4 +1,6 @@
+import { execFile } from 'child_process'
 import { PassThrough, Readable } from 'stream'
+import { promisify } from 'util'
 import awsLite from '@aws-lite/client'
 import { Application } from '../app/Application.ts'
 import { S3Storage } from './S3Storage.ts'
@@ -426,6 +428,59 @@ describe('S3Storage', () => {
         ContentType: 'application/octet-stream',
         Body: Buffer.from('plain text')
       })
+    })
+
+    it('detects the mime-type of incomplete videos', async () => {
+      // Detection can't be stopped from within the process, so use one of its
+      // own with a deadline:
+      const { stdout } = await promisify(execFile)(
+        process.execPath,
+        [
+          '--conditions=@ditojs/source',
+          '--input-type=module',
+          '--eval',
+          `
+          import { Readable } from 'stream'
+          import awsLite from '${import.meta.resolve('@aws-lite/client')}'
+          import { Application } from '${
+            new URL('../index.ts', import.meta.url)
+          }'
+          const { testing } = awsLite
+          testing.enable()
+          testing.mock('S3.CreateMultipartUpload', { UploadId: 'upload' })
+          testing.mock('S3.UploadPart', { ETag: 'etag' })
+          testing.mock('S3.CompleteMultipartUpload', {})
+          const config = ${JSON.stringify({ bucket: 'videos', s3: s3Config })}
+          const app = new Application({
+            config: {
+              log: false,
+              storages: { videos: { type: 's3', ...config } }
+            }
+          })
+          await app.setup()
+          // A box of an unknown type, and a handler without content:
+          const video = Buffer.alloc(28)
+          video.writeUInt32BE(20)
+          video.write('abcd', 4)
+          video.writeUInt32BE(4, 20)
+          video.write('hdlr', 24)
+          app.getStorage('videos').getUploadStorage({})._handleFile(
+            {},
+            { originalname: 'movie', stream: Readable.from([video]) },
+            error => {
+              if (error) throw error
+              const { request } = testing.getLastRequest(
+                'S3.CreateMultipartUpload'
+              )
+              console.log(request.ContentType)
+              process.exit()
+            }
+          )
+          `
+        ],
+        { timeout: 10_000 }
+      )
+      expect(stdout.trim()).toBe('video/mp4')
     })
 
     it('falls back for unknown data in a single chunk', async () => {

@@ -7,3 +7,9 @@ declare module 'leather' {
     height: number
   }
 }
+
+declare module 'leather/util' {
+  export function lazystream(input: Buffer): {
+    identifier(): string | undefined
+  }
+}
