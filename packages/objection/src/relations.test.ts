@@ -757,6 +757,44 @@ describe('relations of model controllers', () => {
     expect(parentIds).toEqual([first.id])
   })
 
+  it("checks the parent's `find` before `authorize` fetches a child record", async () => {
+    const titles: string[] = []
+    const findParams: unknown[] = []
+    let allow = false
+    const request = createOrdersRequest(
+      {
+        lines: {
+          actions: {
+            'get :id': {
+              authorize: async ({ fetchRecord }) => {
+                titles.push((await fetchRecord()).title)
+                return allow
+              }
+            }
+          }
+        }
+      },
+      {
+        find: ({ params }) => {
+          findParams.push(params.id)
+          return { where: { name: 'Open 1' } }
+        }
+      },
+      ['editor']
+    )
+    expect(
+      (await request('GET', `orders/${second.id}/lines/${otherLine.id}`)).status
+    ).toBe(404)
+    expect(titles).toEqual([])
+    expect(findParams).toEqual([`${second.id}`])
+    allow = true
+    expect(
+      (await request('GET', `orders/${first.id}/lines/${line.id}`)).status
+    ).toBe(200)
+    expect(titles).toEqual(['One'])
+    expect(findParams).toEqual([`${second.id}`, `${first.id}`])
+  })
+
   it('finds its records through its own `find`', async () => {
     const titles: Find = { properties: { id: true, title: true } }
     const getKeys = async (relation: Partial<RelationDefinition> = {}) => {
