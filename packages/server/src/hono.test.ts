@@ -282,7 +282,7 @@ describe('createHono()', () => {
     hono.get('/invalid', fail(400, true))
     hono.get('/hidden', fail(503, false))
     hono.get('/unavailable', fail(503, true))
-    // Errors of other libraries don't say whether their data is for clients:
+    // Errors of other libraries don't say whether they are for clients:
     hono.get('/other', fail(400))
     const answer = async (path: string) => {
       const response = await hono.request(`http://localhost/${path}`)
@@ -305,7 +305,7 @@ describe('createHono()', () => {
     expect(reported).toHaveLength(2)
     expect(await answer('other')).toEqual({
       status: 400,
-      body: { message: 'boom', status: 400 }
+      body: { message: 'Bad Request', status: 400 }
     })
     expect(reported).toHaveLength(3)
   })

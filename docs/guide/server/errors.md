@@ -76,12 +76,13 @@ throw new Error('Stock service timed out')
 // Responds 500 with { "message": "Internal Server Error", "status": 500 }
 ```
 
-So throw a `ResponseError` for messages meant for clients. Other errors with a
-`status` below 500 describe the request and send their message too. The
-`expose` flag decides otherwise: errors with `expose: true` send their
-message and data, and errors with `expose: false` send the generic message of
-their status. A `ResponseError` sends its message and data below status 500,
-and from 500 on only with `expose: true`.
+So throw a `ResponseError` for messages meant for clients. It sends its message
+and data below status 500, and from 500 on only with `expose: true`. With
+`expose: false`, it sends the generic message of its status.
+
+Errors of other libraries send their message and data only with
+`expose: true`. Without `expose`, they may come from a request to another
+service, so they respond with their `status` and its generic message.
 
 ## Error classes
 

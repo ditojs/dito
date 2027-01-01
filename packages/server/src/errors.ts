@@ -203,10 +203,10 @@ function getFieldErrors(issues: readonly ValidationIssue[]) {
   return errors
 }
 
-// Convert errors with a numeric `status` between 400 and 599, such as those of
-// http-errors. Their message is exposed if `expose` is true, by default below
-// 500. Errors with `expose` true also send their `data`, as the
-// `ResponseError`s of `@ditojs/app` do.
+// Convert errors with a numeric `status` between 400 and 599. Only errors that
+// are meant for the client send their message, which `expose` decides, by
+// default true below 500. Errors with `expose` true also send their `data`, as
+// the `ResponseError`s of `@ditojs/app` do.
 function convertStatusError(error: unknown) {
   const { status, expose, message, data } = (error ?? {}) as {
     status?: unknown
@@ -219,7 +219,10 @@ function convertStatusError(error: unknown) {
     : isNumber(status) && status >= 400 && status <= 599
       ? new HttpError(status, {
           ...(expose === true && isPlainObject(data) && data),
-          message: ((expose ?? status < 500) && message) || undefined,
+          message:
+            isClientError(error) && (expose ?? status < 500)
+              ? message || undefined
+              : undefined,
           cause: error
         })
       : undefined
