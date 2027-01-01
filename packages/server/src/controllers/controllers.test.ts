@@ -379,15 +379,26 @@ describe('shared controller helpers', () => {
     it('guards checkUserChanges relation lookups with Object.hasOwn() and checks action/body helpers', async () => {
       const confirm = vi.fn(async () => {})
       const config = {
-        loginModel: 'Editor',
+        isLoginModel: (model: string) => model === 'Editor',
         getModel: (model: string) => ({
-          usernameProperty: model === 'Editor' ? 'username' : undefined,
+          userSettings:
+            model === 'Editor'
+              ? { username: 'username', propertyChanges: [] }
+              : undefined,
+          properties: { username: {} },
           relations:
             model === 'Desk'
-              ? [{ name: 'editor', model: 'Editor', getId: (r: any) => r.id }]
+              ? [
+                  {
+                    name: 'editor',
+                    model: 'Editor',
+                    owned: true,
+                    getId: (r: any) => r.id
+                  }
+                ]
               : []
         }),
-        readUsername: async () => 'ada'
+        readProperties: async () => ({ username: 'ada' })
       }
       // Inherited relation property on prototype must not be traversed:
       const data = Object.create({
@@ -398,7 +409,8 @@ describe('shared controller helpers', () => {
         1,
         data,
         { checkConfirmedAccess: confirm },
-        config
+        config,
+        true
       )
       expect(confirm).not.toHaveBeenCalled()
 
@@ -408,7 +420,8 @@ describe('shared controller helpers', () => {
         1,
         { editor: { id: 1, username: 'bob' } },
         { checkConfirmedAccess: confirm },
-        config
+        config,
+        true
       )
       expect(confirm).toHaveBeenCalledTimes(1)
 

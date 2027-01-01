@@ -76,6 +76,7 @@ const userSettings = new WeakMap<
       username: string
       hash: string
       minPasswordLength: number
+      propertyChanges: string[]
     }
   >
 >()
@@ -153,10 +154,16 @@ export function createUserSource<U extends AuthUser = AuthUser>(
       hash = 'hash',
       lastLogin = 'lastLogin'
     } = {},
-    minPasswordLength = 8
+    minPasswordLength = 8,
+    confirmedAccess: { propertyChanges = [] } = {}
   }: Parameters<UsersAdapter['createUserSource']>[2] = {}
 ): UserSource<U> {
-  for (const property of [username, hash, lastLogin]) {
+  for (const property of [
+    username,
+    hash,
+    lastLogin,
+    ...propertyChanges
+  ]) {
     if (!Object.hasOwn(userModel.columns, property)) {
       throw new Error(
         `Unknown property '${property}' on user model '${userModel.name}'.`
@@ -173,7 +180,8 @@ export function createUserSource<U extends AuthUser = AuthUser>(
   settingsByModel.set(userModel, {
     username,
     hash,
-    minPasswordLength
+    minPasswordLength,
+    propertyChanges
   })
 
   // The shape adds the columns that authentication reads, as `hash`, which is

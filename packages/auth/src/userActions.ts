@@ -41,8 +41,11 @@ export interface DefineUserActionsOptions<U extends AuthUser>
   passkeys?: boolean | PasskeysOptions
   totp?: TotpOptions
   passwordReset?: PasswordResetOptions<U>
-  // In milliseconds or as a duration such as `'24h'`, ten minutes by default.
-  reconfirmAfter?: number | string
+  confirmedAccess?: {
+    // How long logins and confirmations confirm the access, in milliseconds or
+    // as a duration such as `'24h'`, ten minutes by default.
+    expiresAfter?: number | string
+  }
   // Minimum length for new passwords, never checked at login. Without it, the
   // user source enforces its own minimum.
   minPasswordLength?: number
@@ -65,6 +68,7 @@ export function defineUserActions<U extends AuthUser>({
   name,
   minPasswordLength,
   limitLogins,
+  confirmedAccess,
   afterLogin,
   ...options
 }: UserActionsOptions<U>) {
@@ -72,7 +76,9 @@ export function defineUserActions<U extends AuthUser>({
     minPasswordLength !== undefined
       ? createPasswordSchema(minPasswordLength)
       : createRequiredString('password')
-  const reconfirmAfter = parseDuration(options.reconfirmAfter ?? '10m')
+  const confirmationDuration = parseDuration(
+    confirmedAccess?.expiresAfter ?? '10m'
+  )
   const passkeyOptions = options.passkeys === true ? {} : options.passkeys
   const passkeys = passkeyOptions
     ? createPasskeys({ ...passkeyOptions, name, credentials })
@@ -115,7 +121,7 @@ export function defineUserActions<U extends AuthUser>({
     delete session.value.registrationChallenge
     delete session.value.authenticationChallenge
     try {
-      session.confirmAccess(user, reconfirmAfter)
+      session.confirmAccess(user, confirmationDuration)
       await afterLogin?.(extendContext(context, { user }))
       return { user }
     } catch (error) {
@@ -226,7 +232,7 @@ export function defineUserActions<U extends AuthUser>({
           if (!code) return { codeRequired: true }
           await totp.verifyCode(context, user, code)
         }
-        getSession(context).confirmAccess(user, reconfirmAfter)
+        getSession(context).confirmAccess(user, confirmationDuration)
       }
     }),
 

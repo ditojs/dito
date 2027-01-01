@@ -318,7 +318,8 @@ export abstract class ModelController<
             isWrite ? id : null,
             data,
             context.session,
-            this._getUserChanges(context)
+            this._getUserChanges(context),
+            this.definition.graph
           )
         }
         const result = await next()

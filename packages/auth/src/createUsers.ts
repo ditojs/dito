@@ -77,11 +77,16 @@ export interface CreateUsersOptions<U extends AuthUser = any, Find = any>
   // login. Defaults to 8 on the built-in adapters; a custom `UserSource`
   // validates its own passwords.
   minPasswordLength?: number
+  confirmedAccess?: DefineUserActionsOptions<U>['confirmedAccess'] & {
+    // Further properties of the users whose changes need confirmed access in
+    // model controllers, as those of the password, the username and `roles` do:
+    propertyChanges?: (keyof U & string)[]
+  }
 }
 
 type UserSourceOptions = Pick<
   CreateUsersOptions,
-  'properties' | 'minPasswordLength'
+  'properties' | 'minPasswordLength' | 'confirmedAccess'
 >
 
 export type Users<U extends AuthUser = any> = ReturnType<typeof createUsers<U>>
@@ -96,6 +101,7 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
     credentials: credentialsOptions,
     properties,
     minPasswordLength,
+    confirmedAccess,
     limitLogins,
     ...options
   }: CreateUsersOptions<U, Find>
@@ -118,10 +124,16 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
       }. Expected a positive integer.`
     )
   }
+  if ('reconfirmAfter' in options) {
+    throw new Error(
+      'Unsupported option `reconfirmAfter`: use `confirmedAccess.expiresAfter`.'
+    )
+  }
   const store = adapter.createSessionStore(sessionModel)
   const source: UserSource<U> = adapter.createUserSource(model, find, {
     properties,
-    minPasswordLength
+    minPasswordLength,
+    confirmedAccess
   })
   const credentials = credentialsOptions
     ? adapter.createCredentials(
@@ -161,6 +173,7 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
             credentials,
             secrets,
             minPasswordLength,
+            confirmedAccess,
             limitLogins
           }),
           resolveId: ({ model: controllerModel, user, id }: ModelContext) =>

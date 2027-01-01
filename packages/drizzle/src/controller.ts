@@ -527,20 +527,23 @@ class DrizzleModelController extends ModelController<
 
   // @override
   protected override _getUserChanges({ database, user }: RequestContext) {
+    const loginModel = getRecordModel(user)
     return {
-      loginModel: getRecordModel(user),
+      isLoginModel: (model: AnyModel) => !loginModel || model === loginModel,
       getModel: (model: AnyModel) => ({
-        usernameProperty: getUserSettings(this.model.adapter, model)?.username,
+        userSettings: getUserSettings(this.model.adapter, model),
+        properties: model.columns,
         relations: Object.values(model.relations).map(
-          ({ name, model: related }) => ({
+          ({ name, model: related, owned }) => ({
             name,
             model: related,
+            owned,
             getId: (row: Row) => row[related.idColumn]
           })
         )
       }),
-      readUsername: async (model: AnyModel, id: unknown, property: string) =>
-        (await findKeysById(database, model, id, [property]))?.[property]
+      readProperties: (model: AnyModel, id: unknown, properties: string[]) =>
+        findKeysById(database, model, id, properties)
     }
   }
 

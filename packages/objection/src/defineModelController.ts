@@ -414,17 +414,31 @@ class ObjectionModelController extends ModelController<
 
   // @override
   protected override _getUserChanges({ database, user }: RequestContext) {
+    const getUserSettings = (model: typeof Model) => {
+      const settings = model.adapter.getUserSettings(model)
+      const { properties, propertyChanges } = settings
+      return { username: properties.username, propertyChanges }
+    }
+    const loginModel = (user as Model | null)?.constructor as
+      typeof Model | undefined
     return {
-      loginModel: (user as Model | null)?.constructor as
-        typeof Model | undefined,
+      // Models that share a table, as sub-classes can, store the same users,
+      // so the settings of the logged-in user's model count for all of them:
+      isLoginModel: (model: typeof Model) => (
+        !loginModel ||
+        model.adapter === loginModel.adapter &&
+        model.tableName === loginModel.tableName
+      ),
       getModel: (model: typeof Model) => ({
-        usernameProperty: hasMixin(model, UserMixin)
-          ? model.adapter.getUserSettings(model).properties.username
+        userSettings: hasMixin(model, UserMixin)
+          ? getUserSettings(loginModel ?? model)
           : undefined,
+        properties: model.definition.properties,
         relations: Object.values(getRelations(model)).map(
           ({ name, relatedModelClass }) => ({
             name,
             model: relatedModelClass,
+            owned: !!model.definition.relations[name]!.owner,
             getId: (related: Record<string, any>) => {
               const ids = relatedModelClass
                 .getIdPropertyArray()
@@ -434,11 +448,8 @@ class ObjectionModelController extends ModelController<
           })
         )
       }),
-      readUsername: async (
-        model: typeof Model,
-        id: unknown,
-        property: string
-      ) => (await model.query(database).findById(id as Id))?.[property]
+      readProperties: async (model: typeof Model, id: unknown) =>
+        await model.query(database).findById(id as Id)
     }
   }
 
