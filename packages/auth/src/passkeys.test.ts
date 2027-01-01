@@ -139,6 +139,32 @@ describe('passkeys()', () => {
     expect(store.credentials).toEqual([])
   })
 
+  it('ends with password resets, but not with password changes', async () => {
+    const send = vi.fn()
+    const { api } = setup({
+      store,
+      source: createSource('Admin', [ada, bob]),
+      name: 'Dito',
+      passkeys: true,
+      passwordReset: { confirmUrl: 'https://example.com/#{token}', send }
+    })
+    client = createClient(api.fetch)
+    for (const username of ['bob', 'ada']) {
+      await client.post('/admins/login', { username, password: 'secret' })
+      await register(`key-${username}`)
+    }
+    await client.post('/admins/password', { password: 'changed' })
+    expect((await client.get('/admins/passkeys')).data).toHaveLength(1)
+    await client.post('/admins/password-reset', { username: 'ada' })
+    const token = send.mock.calls[0][0].url.split('#')[1]
+    const reset = (password: string) =>
+      client.post('/admins/password-reset-confirm', { token, password })
+    expect((await reset('')).status).toBe(400)
+    expect(store.credentials).toHaveLength(2)
+    expect((await reset('new secret')).status).toBe(204)
+    expect(store.credentials.map(({ key }) => key)).toEqual(['key-bob'])
+  })
+
   it('answers failed registrations with 400', async () => {
     await client.post('/admins/login', { username: 'ada', password: 'secret' })
     await client.post('/admins/passkey-options')
