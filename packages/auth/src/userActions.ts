@@ -12,6 +12,7 @@ import {
 import { extendContext } from '@ditojs/server/internal'
 import { createAuthError, authenticationTimeout } from './authentication.ts'
 import type { Credential, Credentials } from './credentials.ts'
+import { limitAttempts, type LimitOptions } from './loginLimits.ts'
 import { createPasskeys, type PasskeysOptions } from './passkeys.ts'
 import {
   createPasswordReset,
@@ -31,7 +32,8 @@ import {
 // The login, session and security actions of the admin. The app adds CSRF
 // protection.
 
-export interface DefineUserActionsOptions<U extends AuthUser> {
+export interface DefineUserActionsOptions<U extends AuthUser>
+  extends LimitOptions {
   // The name that browsers and authenticator apps show, such as the app's
   // name. Passkeys and TOTP need it.
   name?: string
@@ -62,6 +64,7 @@ export function defineUserActions<U extends AuthUser>({
   secrets,
   name,
   minPasswordLength,
+  limitLogins,
   afterLogin,
   ...options
 }: UserActionsOptions<U>) {
@@ -144,7 +147,9 @@ export function defineUserActions<U extends AuthUser>({
         if (!username || !password) {
           throw createAuthError('Missing credentials', 400)
         }
-        const user = await verifyLogin(source, username, password)
+        const user = await verifyLogin(source, username, password, {
+          limitLogins
+        })
         if (!user) throw createAuthError('Password or username is incorrect')
         if (await hasTotp(user)) {
           if (!totp) {
@@ -204,7 +209,14 @@ export function defineUserActions<U extends AuthUser>({
           ) {
             throw createAuthError('Passkey is incorrect')
           }
-        } else if (!(await source.verifyPassword(user, password))) {
+        } else if (
+          !(await limitAttempts(
+            source,
+            source.getUsername(user),
+            { limitLogins },
+            () => source.verifyPassword(user, password)
+          ))
+        ) {
           throw createAuthError('Password is incorrect')
         } else if (await hasTotp(user)) {
           if (!totp) {

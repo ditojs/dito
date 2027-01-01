@@ -295,6 +295,59 @@ describe('users of Objection models', () => {
     })
   })
 
+  it('limits wrong passwords, also those of `verifyLogin()` in actions of the app', async () => {
+    const hono = createHono({ proxy: true })
+    hono.route(
+      '/',
+      createApi({
+        users: members,
+        controllers: [
+          defineController({
+            path: 'account',
+            mixins: [members.defineActions()],
+            actions: {
+              'post sign-in': {
+                authorize: true,
+                handler: async ({ data: { username, password } }) => ({
+                  id: (
+                    (await members.verifyLogin(username, password))?.id ?? null
+                  )
+                })
+              }
+            }
+          })
+        ]
+      })
+    )
+    const post = (action: string, address: string, password: string) =>
+      createClient(hono.fetch).request(
+        'POST',
+        `/account/${action}`,
+        { username: 'ada', password },
+        { headers: { 'X-Forwarded-For': address } }
+      )
+    for (let i = 0; i < 3; i++) {
+      expect((await post('login', '203.0.113.1', 'wrong')).status).toBe(401)
+    }
+    for (let i = 0; i < 2; i++) {
+      expect(await post('sign-in', '203.0.113.1', 'wrong')).toMatchObject({
+        status: 200,
+        data: { id: null }
+      })
+    }
+    for (const action of ['login', 'sign-in']) {
+      const refused = await post(action, '203.0.113.1', 'open sesame')
+      expect(refused).toMatchObject({
+        status: 429,
+        data: { message: 'Too many attempts' }
+      })
+      expect(refused.headers.get('Retry-After')).toBe('60')
+      expect((await post(action, '203.0.113.2', 'open sesame')).status).toBe(
+        200
+      )
+    }
+  })
+
   describe('passwords', () => {
     it('keeps the session, and ends the other ones', async () => {
       const client = createTestClient()

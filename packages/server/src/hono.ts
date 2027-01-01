@@ -1,4 +1,4 @@
-import { Hono, type MiddlewareHandler } from 'hono'
+import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { cors } from 'hono/cors'
 import { csrf } from 'hono/csrf'
@@ -233,11 +233,22 @@ export function createForwardedMiddleware(
       // A copy would start to read the body, after which Node resets keep-alive
       // connections of bodies that the app leaves unread.
       setRequestUrl(request, url)
-      const address = getForwardedValue(request, 'X-Forwarded-For', hops)
+      // Some proxies add the port, and brackets around IPv6 addresses:
+      const address = getForwardedValue(
+        request,
+        'X-Forwarded-For',
+        hops
+      )?.replace(/^\[(.*)\](:\d+)?$|^([\d.]+):\d+$/, '$1$3')
       if (address) c.set('clientAddress', address)
     }
     await next()
   }
+}
+
+// The client's address: the one of `X-Forwarded-For` with the `proxy` option of
+// `createHono()`, else the one of the socket, as `@hono/node-server` passes it.
+export function getClientAddress(c: Context): string | undefined {
+  return c.var.clientAddress ?? c.env?.incoming?.socket.remoteAddress
 }
 
 // Each proxy adds its value on the right, so the first trusted proxy's is the

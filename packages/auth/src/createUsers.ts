@@ -96,6 +96,7 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
     credentials: credentialsOptions,
     properties,
     minPasswordLength,
+    limitLogins,
     ...options
   }: CreateUsersOptions<U, Find>
 ) {
@@ -140,7 +141,7 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
       findById: source.findById,
       findByUsername: source.findByUsername,
       verifyLogin: (username: unknown, password: unknown) =>
-        verifyLogin(source, username, password),
+        verifyLogin(source, username, password, { limitLogins }),
       login: (user: U) => login(source, user),
       setPassword: (user: U, password: string) =>
         setPassword(source, user, password),
@@ -159,7 +160,8 @@ export function createUsers<U extends AuthUser = AuthUser, Find = any>(
             source,
             credentials,
             secrets,
-            minPasswordLength
+            minPasswordLength,
+            limitLogins
           }),
           resolveId: ({ model: controllerModel, user, id }: ModelContext) =>
             controllerModel === model && id === 'self' ? user?.id : id

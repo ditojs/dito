@@ -977,6 +977,88 @@ describe('Drizzle UsersAdapter with @ditojs/auth', () => {
     await deleteRecord(adapter, db, AdminUser, carolId)
   })
 
+  it('limits wrong passwords, also those of `verifyLogin()` in actions of the app', async () => {
+    const right = 'erin-password'
+    const [erin] = await insertRows(db, usersTable, {
+      username: 'erin',
+      displayName: 'Erin',
+      active: true,
+      hash: await hashPassword(right)
+    })
+    const unlimited = createUsers(AdminUser, {
+      secrets: ['session-secret-0123456789abcdef'],
+      session: { model: Session, expiresAfter: '1h' },
+      limitLogins: false
+    })
+    const limitedHono = createHono({ csrf: false, proxy: true })
+    limitedHono.route(
+      '/',
+      createApi({
+        users,
+        controllers: [
+          defineController({
+            path: 'users',
+            mixins: [users.defineActions()],
+            actions: {
+              'post sign-in': {
+                authorize: true,
+                handler: async ({ data: { username, password } }) => ({
+                  id: (await users.verifyLogin(username, password))?.id ?? null
+                })
+              },
+              'post unlimited': {
+                authorize: true,
+                handler: async ({ data: { username, password } }) => ({
+                  id: (
+                    (await unlimited.verifyLogin(username, password))?.id ??
+                    null
+                  )
+                })
+              }
+            }
+          })
+        ]
+      })
+    )
+    const post = async (action: string, address: string, password: string) => {
+      const response = await limitedHono.request(`/users/${action}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': address
+        },
+        body: JSON.stringify({ username: 'erin', password })
+      })
+      return {
+        status: response.status,
+        retryAfter: response.headers.get('Retry-After'),
+        data: await response.json()
+      }
+    }
+    for (let i = 0; i < 3; i++) {
+      expect((await post('login', '203.0.113.1', 'wrong')).status).toBe(401)
+    }
+    for (let i = 0; i < 2; i++) {
+      expect(await post('sign-in', '203.0.113.1', 'wrong')).toMatchObject({
+        status: 200,
+        data: { id: null }
+      })
+    }
+    for (const action of ['login', 'sign-in']) {
+      expect(await post(action, '203.0.113.1', right)).toMatchObject({
+        status: 429,
+        retryAfter: '60',
+        data: { message: 'Too many attempts' }
+      })
+      expect((await post(action, '203.0.113.2', right)).status).toBe(200)
+    }
+    expect(await post('unlimited', '203.0.113.1', right)).toMatchObject({
+      status: 200,
+      data: { id: erin.id }
+    })
+    await deleteRecord(adapter, db, AdminUser, erin.id)
+  })
+
   it('ignores c.var.database from another adapter in createUserSource()', async () => {
     const [dana] = await insertRows(db, usersTable, {
       username: 'dana',

@@ -303,6 +303,18 @@ describe('createForwardedMiddleware()', () => {
     expect((await response.json()).url).toBe('http://shop.test:8443/')
   })
 
+  it.for([
+    ['203.0.113.7:5678', '203.0.113.7'],
+    ['[2001:db8::1]:5678', '2001:db8::1'],
+    ['[2001:db8::1]', '2001:db8::1'],
+    ['2001:db8::1', '2001:db8::1']
+  ])('reads the address of the client %s as %s', async ([value, address]) => {
+    const response = await echo(true).request('http://backend:4040/', {
+      headers: { 'X-Forwarded-For': value }
+    })
+    expect((await response.json()).address).toBe(address)
+  })
+
   it('ignores protocols other than HTTP, and hosts with more than a port', async () => {
     const invalidHeaders: Record<string, string>[] = [
       { 'X-Forwarded-Proto': 'javascript' },

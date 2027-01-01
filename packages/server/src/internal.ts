@@ -9,6 +9,7 @@ export {
 } from './compose.ts'
 export type { ResolvedAction } from './compose.ts'
 export { bodyValidation, queryValidation, toError } from './errors.ts'
+export { getClientAddress } from './hono.ts'
 export { convertQueryValue } from './query.ts'
 export type {
   ActionAuths,

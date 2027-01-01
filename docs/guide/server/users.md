@@ -222,15 +222,53 @@ This controller also serves `PATCH /api/users/self`, with which the admin's
 [account settings](../admin/views.md#account-settings) save the user.
 `GET /api/users/self` stays the action of the users above.
 
-Wrong passwords don't lock accounts, so that others can't lock users out:
-limit the rate of the requests of login, `confirm-access` and password resets
-per client in the proxy in front of the app instead. The limit also protects the
-other requests: passwords are compared on the main thread, so many parallel
-logins keep the process busy. Logins with unknown usernames compare the password
-against a dummy hash, so they take about as long as wrong passwords.
-
 The actions rely on the protection against cross-site request forgery that
 `createHono()` adds, see [Controllers](controllers.md).
+
+### Limits on passwords
+
+Wrong passwords make their client wait:
+
+| Wrong passwords                               | Wait                                                         |
+| --------------------------------------------- | ------------------------------------------------------------ |
+| 5 for the same username from the same address | 1 minute, doubling with each further one, 15 minutes at most |
+| 50 from the same address within 15 minutes    | Until the 15 minutes are over, for all usernames             |
+
+Until then, `login`, the password of `confirm-access` and
+[`users.verifyLogin()`](../../api/server/auth.md#users) answer 429 with
+`'Too many attempts'` and a `Retry-After` header of the seconds to wait, also for
+the right password. The admin shows this message, and clients of your own should
+too. The count of a username and address ends with the right password, or one
+hour after the last wrong one. Unknown usernames count and answer like known
+ones.
+
+At most 5 passwords of an address are compared at once. Further ones get the same
+answer, with a wait of a second.
+
+The address is that of
+[`getClientAddress()`](../../api/server/controllers.md#getclientaddress), so an
+app behind proxies needs the right number in the `proxy` option of
+[`createHono()`](../../api/server/controllers.md#createhono). Otherwise, all
+visitors share the address of a proxy, and the limits with it. Private and local
+addresses have no limits, and the addresses of an IPv6 network (/64) count as
+one. The counts are kept in memory, per process.
+
+If the proxy has limits of its own, turn these off:
+
+```js
+const users = createUsers(User, {
+  // …
+  limitLogins: false
+})
+```
+
+There is no limit per username alone, as others could lock users out with it.
+Against guesses that come from many addresses, users can protect their logins
+with [two-factor authentication](#two-factor-authentication).
+
+With or without these limits, each process compares passwords one after another
+and answers other requests in between. While 50 passwords wait, further ones
+answer 503 with `Retry-After: 5`.
 
 ## The logged-in user
 
@@ -537,8 +575,8 @@ user logs in with the new password afterwards.
 
 Each user gets at most one email per `resendAfter`, by default a minute:
 further requests in between answer the same, but send nothing. The times of
-the last emails are kept in memory, per process. Limit the rate of requests
-per client in the proxy in front of the app, like that of [logins](#actions).
+the last emails are kept in memory, per process. Limit the rate of these
+requests per client in the proxy in front of the app.
 
 ## Confirmed access
 
