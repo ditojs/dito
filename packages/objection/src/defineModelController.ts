@@ -5,6 +5,7 @@ import {
   RelationController,
   checkUnboundedMaxRows,
   createRequestContext,
+  extendContext,
   getRelationGraph,
   type BaseModelControllerDefinition,
   type FetchRecordsOptions,
@@ -224,6 +225,7 @@ class ObjectionModelController extends ModelController<
     id: Id,
     shape: Shape | undefined
   ) {
+    await this.relation?.checkParent(context)
     await applyShape(
       this.#createModelQuery(context),
       getCheckShape(this.model, shape)
@@ -238,6 +240,7 @@ class ObjectionModelController extends ModelController<
     id: Id,
     shape: Shape
   ) {
+    await this.relation?.checkParent(context)
     return this.#createQuery(context, shape).findById(id).throwIfNotFound()
   }
 
@@ -252,6 +255,7 @@ class ObjectionModelController extends ModelController<
       maxRows
     }: FetchRecordsOptions<Shape, Condition>
   ) {
+    await this.relation?.checkParent(context)
     const query = this.#createQuery(context, shape)
     if (orderBy) {
       query.clearOrder()
@@ -418,6 +422,7 @@ class ObjectionRelationController extends RelationController<
   RelationDefinition<any>
 > {
   #relation!: ObjectionRelation
+  #parentChecks = new WeakMap<Request, Promise<void>>()
   isOwned = false
 
   // @override
@@ -452,12 +457,28 @@ class ObjectionRelationController extends RelationController<
   }
 
   // @override
-  protected override async _setupParent(
+  protected override _setupParent(
     _c: MiddlewareContext<any>,
-    parentContext: RequestContext,
-    parentId: Id
+    parentContext: RequestContext
   ) {
-    await this.parent.checkExists(parentContext, parentId, { force: true })
+    return this.checkParent(parentContext)
+  }
+
+  checkParent(context: RequestContext): Promise<void> {
+    const request = context.req.raw
+    if (!this.#parentChecks.has(request)) {
+      const parentId = this.getParentId(context)
+      // Always expose the parent id as `params.id`, also when called from
+      // child `authorize` (`fetchRecord`) before `setupParent` runs:
+      const parentContext = extendContext(context, {
+        params: { ...context.params, id: context.params.parentId! }
+      })
+      this.#parentChecks.set(
+        request,
+        this.parent.checkExists(parentContext, parentId, { force: true })
+      )
+    }
+    return this.#parentChecks.get(request)!
   }
 
   // @override
