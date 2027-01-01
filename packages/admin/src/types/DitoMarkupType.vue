@@ -101,34 +101,30 @@ const Small = Mark.create({
   }
 })
 
+// Parsing and rendering stay with `Link`, which checks the addresses. The text
+// of links that it refuses stays:
 const LinkWithTitle = Link.extend({
   inclusive: false,
+
+  addOptions() {
+    return {
+      ...this.parent!(),
+      // Don't add a `target`, `rel` or `class`:
+      HTMLAttributes: {}
+    }
+  },
 
   addAttributes() {
     return {
       href: {
-        default: null
+        default: null,
+        // `Link` checks strings, but tiptap converts numeric attributes:
+        parseHTML: element => element.getAttribute('href')
       },
       title: {
         default: null
       }
     }
-  },
-
-  parseHTML() {
-    return [
-      {
-        tag: 'a',
-        getAttrs: element => ({
-          href: element.getAttribute('href'),
-          title: element.getAttribute('title')
-        })
-      }
-    ]
-  },
-
-  renderHTML({ HTMLAttributes }) {
-    return ['a', HTMLAttributes, 0]
   }
 })
 </script>

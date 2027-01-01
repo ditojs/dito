@@ -508,7 +508,10 @@ customCss: { type: 'code', language: 'css', lines: 10, resizable: true }
 
 `MarkupSchema`. A rich text editor, based on TipTap, whose value is HTML, and
 `null` when the editor is empty, whatever empty nodes it holds. Every mark, node
-and tool is off unless enabled.
+and tool is off unless enabled. Links to addresses that TipTap doesn't allow,
+e.g. with custom schemes, are shown as text and lose their link when the field
+is edited. The server stores what clients send, so sanitize the value there
+before rendering it as HTML, see [`html`](../utils.md#html).
 
 | Option        | Type                                                                                            | Default      | Description                                                                                                                                                                   |
 | ------------- | ----------------------------------------------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

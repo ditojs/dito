@@ -248,9 +248,9 @@ export const users = {
 }
 ```
 
-`if` only hides the admin's interface. Protect the data on the server, with
-the `authorize` settings of the controllers, see
-[Controllers](../server/controllers.md#authorization).
+`if` only hides the admin's interface: logged-in users still receive the code
+of hidden views. Protect the data on the server, with the `authorize` settings
+of the controllers, see [Controllers](../server/controllers.md#authorization).
 
 The admin resolves its views again for each login: a `views` function is
 called again, e.g. to load schemas that depend on the API.

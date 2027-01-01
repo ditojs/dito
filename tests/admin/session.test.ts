@@ -363,6 +363,30 @@ describe('Session', () => {
       await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/welcome'))
       expect(admin.context.routeTree).toBe(null)
     })
+
+    it('redirects to addresses of other sites', async () => {
+      const redirectAfterLogin = 'https://example.com/welcome'
+      const admin = await mount({ options: { login: { redirectAfterLogin } } })
+      const load = mockPageLoad()
+      await logInWithDialog(admin)
+      await vi.waitFor(() =>
+        expect(load).toHaveBeenCalledExactlyOnceWith(redirectAfterLogin)
+      )
+    })
+
+    it.each([
+      'javascript:void(0)',
+      'data:text/html,Welcome',
+      'https://'
+    ])('loads the views instead of redirecting to %s', async url => {
+      const admin = await mount({
+        options: { login: { redirectAfterLogin: url } }
+      })
+      const load = mockPageLoad()
+      await logInWithDialog(admin)
+      await waitForUser(admin)
+      expect(load).not.toHaveBeenCalled()
+    })
   })
 
   describe('logout()', () => {
