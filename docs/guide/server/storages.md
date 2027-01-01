@@ -162,9 +162,9 @@ replaced or removed.
 
 Model controllers route the upload actions of their model's `assets` with
 `uploads: true` (or an object using the same keys as the model's `assets`,
-including wildcards, mapped to `true` or overrides of `maxSize`, `maxFiles` and
-`authorize`). Controllers without a model use `defineUploads()` of
-`@ditojs/objection` in `mixins`:
+including wildcards, mapped to `true` or overrides of `maxSize`, `extensions`,
+`maxFiles` and `authorize`). Controllers without a model use `defineUploads()`
+of `@ditojs/objection` in `mixins`:
 
 ```js
 import { defineModelController } from '@ditojs/objection'
@@ -192,9 +192,20 @@ data and saves it. The admin's `upload` type does all of this, see the
 [admin guide](../admin/fields.md).
 
 The `accept`, `extensions` and `maxSize` of the admin's `upload` type only
-apply in the browser. On the server, the `maxSize` of the model's asset limits
-uploads, see [`static assets`](../../api/server/model.md#static-assets):
-without it, their size has no limit.
+apply in the browser. On the server, the `maxSize` and `extensions` of the
+model's asset limit the files, see
+[`static assets`](../../api/server/model.md#static-assets). Without them, files
+of any size and type are stored:
+
+```js
+static assets = {
+  cover: {
+    storage: 'covers',
+    maxSize: '10MB',
+    extensions: ['jpg', 'png', 'webp']
+  }
+}
+```
 
 Uploads can have their own `authorize` and limits, and any controller can
 have them, see [Controllers](controllers.md#uploads).

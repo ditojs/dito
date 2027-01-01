@@ -450,6 +450,18 @@ describe('Handlers of Drizzle model controllers', () => {
     })
   })
 
+  it('override the extensions of uploads', () => {
+    defineModelController({
+      ...base,
+      uploads: { cover: { extensions: ['jpg'] }, scan: { extensions: 'pdf' } }
+    })
+    defineModelController({
+      ...base,
+      // @ts-expect-error Patterns only work in the admin.
+      uploads: { cover: { extensions: /\.jpg$/ } }
+    })
+  })
+
   it('refuse unknown names', () => {
     // @ts-expect-error Unknown shape.
     defineModelController({ ...base, find: 'nope' })

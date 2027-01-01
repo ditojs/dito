@@ -19,6 +19,7 @@ import {
 } from '@ditojs/utils'
 import { QueryBuilder } from '../query/index.ts'
 import {
+  checkNewAssetFiles,
   EventEmitter,
   formatDatabaseFile,
   getAssetFiles
@@ -94,6 +95,13 @@ export interface ModelAsset {
    * or copy from other storages, in bytes or as a string like `'10MB'`.
    */
   maxSize?: string | number
+  /**
+   * The allowed extensions of files that are uploaded or new to the property,
+   * as a list or separated by commas.
+   *
+   * @example ['jpg', 'png', 'webp']
+   */
+  extensions?: string | string[]
 }
 
 /** Map of property names to their asset configurations. */
@@ -1400,6 +1408,9 @@ const Implementation = class Model extends ObjectionModel {
           : isDelete
             ? []
             : beforeItems.map(() => inputItems[0])
+        for (const [index, item] of afterItems.entries()) {
+          checkNewAssetFiles(assets, item, beforeItems[index])
+        }
 
         const beforeFilesPerDataPath = getFilesPerAssetDataPath(
           this,

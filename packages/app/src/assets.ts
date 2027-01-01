@@ -2,7 +2,8 @@ import {
   asArray,
   formatFileSize,
   getEntriesAtDataPath,
-  isArray
+  isArray,
+  isString
 } from '@ditojs/utils'
 import { AssetError } from './errors/AssetError.ts'
 import type { AssetFile, AssetFileObject } from './storage/AssetFile.ts'
@@ -84,6 +85,67 @@ export function getAssetFiles(json: PlainObject, dataPaths: string[]) {
     }
   }
   return files
+}
+
+// Check the files that are new to their field. Those that the record has there
+// already stay valid, whatever their extension:
+export function checkNewAssetFiles(
+  assets: Record<string, { extensions?: string | string[] }>,
+  values: PlainObject,
+  stored: PlainObject = {}
+) {
+  const dataPaths = Object.keys(assets)
+  if (dataPaths.some(dataPath => assets[dataPath].extensions != null)) {
+    const getId = (dataPath: string, file: AssetFile) =>
+      `${dataPath}:${file.key}`
+    const storedIds = new Set(
+      getAssetFiles(stored, dataPaths).map(
+        ({ file, dataPath }) => getId(dataPath, file)
+      )
+    )
+    for (const { file, dataPath } of getAssetFiles(values, dataPaths)) {
+      // Values without a key aren't files, such as raw SQL:
+      if (isString(file.key) && !storedIds.has(getId(dataPath, file))) {
+        checkFileExtension(file, assets[dataPath].extensions)
+      }
+    }
+  }
+}
+
+// Files are served under their key, so its extension counts as well as the one
+// of the name:
+export function checkFileExtension(
+  { key, name }: Pick<AssetFileObject, 'key' | 'name'>,
+  extensions: string | string[] | undefined,
+  status = 400
+) {
+  if (extensions != null) {
+    const allowed = asArray(
+      isString(extensions) ? extensions.split(',') : extensions
+    )
+      .map(extension => extension.trim().replace(/^\./, '').toLowerCase())
+      .filter(Boolean)
+    const hasExtension = (value: unknown, extensions: string[]) => (
+      isString(value) &&
+      extensions.some(
+        extension => value.toLowerCase().endsWith(`.${extension}`)
+      )
+    )
+    // Keys only keep the last part of extensions like `tar.gz`:
+    const keyExtensions = allowed.map(
+      extension => extension.split('.').at(-1)!
+    )
+    if (!(hasExtension(name, allowed) && hasExtension(key, keyExtensions))) {
+      throw new AssetError({
+        message: `Unsupported extension of file '${
+          name ?? key
+        }': Allowed are ${
+          allowed.map(extension => `'${extension}'`).join(', ') || 'none'
+        }.`,
+        status
+      })
+    }
+  }
 }
 
 // Imports follow no redirects, which could leave the allowed sources, store no

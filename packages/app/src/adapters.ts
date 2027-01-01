@@ -3,6 +3,7 @@ import pico from 'picocolors'
 import { groupBy, mapConcurrently, parseFileSize } from '@ditojs/utils'
 import type { Application } from './app/Application.ts'
 import {
+  checkFileExtension,
   checkImportSize,
   fetchImport,
   mergeAssetFile,
@@ -336,6 +337,7 @@ export abstract class Adapter<
               const targetFile = asset
                 ? { ...file, key: storage.getUniqueKey(file.name) }
                 : { ...file }
+              checkFileExtension(targetFile, config.extensions)
               importedFile = await storage.addFile(targetFile, data, config)
             } else {
               // Files without data or URL are previously uploaded assets whose

@@ -18,7 +18,7 @@ import {
   isPlainObject
 } from '@ditojs/utils'
 import type { AssetFile, Storage } from '@ditojs/app'
-import { getAssetFiles } from '@ditojs/app/internal'
+import { checkNewAssetFiles, getAssetFiles } from '@ditojs/app/internal'
 import type { Session } from '@ditojs/auth'
 import type { DrizzleAdapter } from './adapter.ts'
 import { formatDatabaseRow, setAssetUrls } from './assets.ts'
@@ -542,7 +542,7 @@ async function writeInsert(
       return adapter.app
     }
   })
-  await importForeignAssets(ctx, model, values)
+  await importForeignAssets(ctx, model, undefined, values)
   collectRowAssetDiff(ctx, model, undefined, values)
   const row = await model.dialect.insert(
     tx,
@@ -590,7 +590,7 @@ async function writeUpdate(
     }
   })
   const { [model.idColumn]: _id, ...afterHook } = hookItem
-  await importForeignAssets(ctx, model, afterHook)
+  await importForeignAssets(ctx, model, stored, afterHook)
   const changes = getChanges(model, stored, afterHook)
   let row: Row
   if (Object.keys(changes).length > 0) {
@@ -824,9 +824,11 @@ async function runSave<T>(
 async function importForeignAssets(
   ctx: SaveContext,
   model: Model,
+  stored: Row | undefined,
   values: Row
 ) {
   const { adapter, tx } = ctx
+  checkNewAssetFiles(model.assets, values, stored)
   const dataPaths = Object.keys(model.assets)
   if (!adapter.assets || dataPaths.length === 0) return
   const entries = getAssetFiles(values, dataPaths)

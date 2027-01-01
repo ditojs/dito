@@ -151,7 +151,12 @@ export const Book = defineModel({
   timestamps: true,
   // Asset fields keyed by Dito data path (supports `*` and `**` wildcards):
   assets: {
-    cover: { storage: 'covers', maxSize: '5MB', readDimensions: true },
+    cover: {
+      storage: 'covers',
+      maxSize: '5MB',
+      extensions: ['jpg', 'png', 'webp'],
+      readDimensions: true
+    },
     'documents/*': { storage: 'covers' }
   },
   // Computed properties, and what the columns don't say about their values, in
@@ -216,7 +221,9 @@ All supported `defineModel()` keys:
 - `timestamps`: when `true`, saves populate `createdAt` and `updatedAt` and
   ignore client-supplied values for them.
 - `assets`: map from data path to
-  `{ storage, maxSize?, readDimensions?, readColorProfile? }`.
+  `{ storage, maxSize?, extensions?, readDimensions?, readColorProfile? }`. See
+  [`static assets`](https://github.com/ditojs/dito/blob/main/docs/api/server/model.md#static-assets)
+  for what they do.
 - `properties`: column validation rules (`@ditojs/schema` keywords inferred from
   the Drizzle column's type, nullability, length, enum, and defaults, overridden
   by the rule) plus read-only computed properties with either `sql: t => SQL` or

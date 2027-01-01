@@ -191,7 +191,7 @@ static hooks = {
 
 ```js
 static assets = {
-  [dataPath]: { storage, readDimensions?, readColorProfile?, maxSize? }
+  [dataPath]: { storage, readDimensions?, readColorProfile?, maxSize?, extensions? }
 }
 ```
 
@@ -205,10 +205,23 @@ writes import, copy, create or replace, see
 bytes or as a string like `'10MB'`, limits the files that writes import from
 the storage's `allowedImports` URLs or copy from other storages: larger files
 fail the write with an [`AssetError`](errors.md). It also limits the uploads
-of [`defineUploads()`](controllers.md#defineuploads). A place
-in the data that several data paths reach belongs to the first of them, with
-its storage and options, and counts once. With an asset model registered (see
-[`AssetMixin`](#assetmixin)), files are imported, reference-counted and
+of [`defineUploads()`](controllers.md#defineuploads).
+
+`extensions` lists the allowed file extensions, as an array or a string
+separated by commas, in any case and with or without a dot: `['jpg', 'png']` or
+`'jpg, png'`. Unlike in the admin, regular expressions aren't supported, and an
+empty list allows no files. Both the `name` and the `key` of a file need an
+allowed extension. Uploads of other files answer 415 before they are stored.
+Writes that add other files to the property, also files that they reuse from
+other properties, import, copy or create, fail with an
+[`AssetError`](errors.md). Files that the record already has in the property
+stay valid. With `extensions`, files are stored with the `type` of their
+extension, not the one that the client named. Files reused within a storage
+aren't stored again and keep their `type`. The content of files isn't inspected.
+
+A place in the data that several data paths reach belongs to the first of them,
+with its storage and options, and counts once. With an asset model registered
+(see [`AssetMixin`](#assetmixin)), files are imported, reference-counted and
 released automatically, see [Adapter assets](adapter.md#assets).
 
 ```js

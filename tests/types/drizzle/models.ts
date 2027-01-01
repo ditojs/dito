@@ -18,6 +18,10 @@ export const Book = defineTimedModel({
       to: r.genres.id.through(r.bookGenres.genreId)
     })
   }),
+  assets: {
+    cover: { storage: 'covers', extensions: ['jpg', 'png'] },
+    sample: { storage: 'samples', extensions: 'pdf, epub' }
+  },
   properties: {
     secret: { hidden: true },
     isNew: { sql: table => sql<boolean>`${table.createdAt} > now()` },

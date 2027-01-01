@@ -103,6 +103,8 @@ export type ModelShapes = Record<string, Shape | (() => Shape)>
 export interface AssetFieldConfig {
   storage: string
   maxSize?: number | string
+  // The allowed extensions of new files, as a list or separated by commas:
+  extensions?: string | string[]
   // Whether the files of images store their width and height, and the color
   // space of their embedded profile, like `'gray'`, `'rgb'` or `'cmyk'`:
   readDimensions?: boolean

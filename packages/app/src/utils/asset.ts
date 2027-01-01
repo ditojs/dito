@@ -1,4 +1,5 @@
 import path from 'path'
+import mime from 'mime-types'
 import { isString } from '@ditojs/utils'
 import type { PlainObject } from '../types.ts'
 
@@ -10,6 +11,10 @@ export function resolveFileUrl(url: string) {
   return url?.startsWith('file://')
     ? `file://${path.resolve(url.slice(7))}`
     : url
+}
+
+export function getExtensionType(name: string) {
+  return mime.lookup(name) || 'application/octet-stream'
 }
 
 // Reads add the `url` of the file's storage, so it isn't stored. Signatures are
