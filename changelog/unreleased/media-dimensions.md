@@ -1,3 +1,8 @@
+### Behaviour changes
+
+- **app:** Empty strings in `app.keys` throw an error when the application is
+  created. Set a secret, or leave `app.keys` out in development.
+
 ### Fixes
 
 - **app:** Invalid and incomplete MP4 and MOV files are stored without

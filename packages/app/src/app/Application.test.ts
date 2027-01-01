@@ -51,6 +51,17 @@ describe('Application', () => {
       expect(app.config.app).toEqual({})
     })
 
+    it('rejects empty strings in `config.app.keys`', () => {
+      for (const keys of [[''], ['secret', '']]) {
+        expect(() => createApp({ config: { app: { keys } } })).toThrow(
+          'Invalid configuration (app.keys): Keys must not be empty strings.'
+        )
+      }
+      for (const keys of [undefined, [], ['secret']]) {
+        expect(createApp({ config: { app: { keys } } }).keys).toEqual(keys)
+      }
+    })
+
     it('merges the logger options with the defaults', () => {
       const app = createApp()
       expect(app.config.logger).toMatchObject({

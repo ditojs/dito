@@ -79,10 +79,18 @@ hono.use(
   '/covers/*',
   serveStatic({
     root: 'storage/covers',
-    rewriteRequestPath: path => path.slice('/covers'.length)
+    rewriteRequestPath: path => path.slice('/covers'.length),
+    onFound: (path, c) => {
+      c.header('Content-Security-Policy', 'sandbox')
+    }
   })
 )
 ```
+
+With `Content-Security-Policy: sandbox`, browsers run no scripts in uploaded
+files that are opened directly, e.g. HTML or SVG files. It is safer still to
+serve uploads from a separate origin that users don't log in to, such as
+`https://bookshop-files.example`.
 
 `app.getStorage(name)` returns a storage. The
 [`Storage` API](../../api/server/storage.md) lists its methods, e.g.
@@ -183,6 +191,11 @@ respond with an array of file objects. The client puts these into the model's
 data and saves it. The admin's `upload` type does all of this, see the
 [admin guide](../admin/fields.md).
 
+The `accept`, `extensions` and `maxSize` of the admin's `upload` type only
+apply in the browser. On the server, the `maxSize` of the model's asset limits
+uploads, see [`static assets`](../../api/server/model.md#static-assets):
+without it, their size has no limit.
+
 Uploads can have their own `authorize` and limits, and any controller can
 have them, see [Controllers](controllers.md#uploads).
 
@@ -194,8 +207,11 @@ the data of a request, the signature proves that they came from this server
 with their key and metadata unchanged; files without a valid signature are
 rejected with an [`AssetError`](errors.md). The signature isn't stored.
 
+Signatures aren't bound to a user or a record: whoever receives a file object
+with its signature can attach that file elsewhere.
+
 Configure `app.keys`: without them, a random key is used, and signatures
-don't survive restarts of the process.
+don't survive restarts of the process. Empty strings are refused.
 
 ## The asset model
 
