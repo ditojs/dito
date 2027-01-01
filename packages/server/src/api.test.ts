@@ -1411,6 +1411,36 @@ describe('validation', () => {
     })
   })
 
+  it('keeps validation errors keyed by Object.prototype property names', async () => {
+    const api = setup([
+      {
+        path: 'counts',
+        authorize: true,
+        actions: {
+          post: defineAction({
+            data: z.record(z.string(), z.number()),
+            handler: ({ data }) => data
+          })
+        }
+      }
+    ])
+    for (const key of ['toString', 'constructor']) {
+      const response = await request(api, 'POST', '/api/counts', undefined, {
+        headers: { 'Content-Type': 'application/json' },
+        body: `{"${key}":"bad"}`
+      })
+      expect(response.status).toBe(400)
+      expect(response.data.type).toBe('BodyValidation')
+      expect(Object.hasOwn(response.data.errors, key)).toBe(true)
+    }
+    const protoError = createValidationError([
+      { message: 'is invalid', path: ['__proto__'] },
+      { message: 'is invalid', path: ['toString'] }
+    ]).toJSON()
+    expect(Object.hasOwn(protoError.errors!, '__proto__')).toBe(true)
+    expect(Object.hasOwn(protoError.errors!, 'toString')).toBe(true)
+  })
+
   it('parses the JSON body of writes', async () => {
     const api = setup([
       {

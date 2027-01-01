@@ -190,7 +190,7 @@ export const notFound: NotFoundHandler = c =>
   c.json(new HttpError(404).toJSON(), 404)
 
 function getFieldErrors(issues: readonly ValidationIssue[]) {
-  const errors: NonNullable<HttpErrorBody['errors']> = {}
+  const errors: NonNullable<HttpErrorBody['errors']> = Object.create(null)
   for (const { message, path = [], code } of issues) {
     // Key the errors by path, such as `chapters/8/title`, and by `''` for the
     // value itself:
