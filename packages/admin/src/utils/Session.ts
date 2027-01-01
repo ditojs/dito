@@ -42,7 +42,7 @@ export class Session {
   readonly #viewRegistry: ViewRegistry
   readonly #login: LoginOptions
   readonly #user: ShallowRef<AdminUser | null>
-  #renewal: Promise<void> | null = null
+  #renewal: Promise<AdminUser | null> | null = null
   #logins = 0
   // The responses of `request({ cache: 'global' })`:
   /** @internal */
@@ -174,10 +174,19 @@ export class Session {
       try {
         return await this.#request(resource, { ...data, ...codeData })
       } catch (error: any) {
-        this.#notifyError(error)
         // Wrong codes answer 401, missing or expired logins 400 and too many
         // attempts 429:
-        return error.response?.status === 401
+        const isWrongCode = error.response?.status === 401
+        // Confirmations also answer 401 once the session expired:
+        if (
+          isWrongCode &&
+          resource === this.#users.confirmAccess &&
+          !(await this.fetchUser())
+        ) {
+          throw error
+        }
+        this.#notifyError(error)
+        return isWrongCode
           ? this.#requestWithCode(resource, data)
           : null
       }
@@ -188,7 +197,8 @@ export class Session {
 
   // Security changes need a recent login, or a confirmation of the access with
   // the password and the code of users with TOTP, or with a passkey. Ask again
-  // after each failure, and resolve to whether the access was confirmed:
+  // after each failure, and resolve to whether the access was confirmed. If the
+  // session expired meanwhile, a new login confirms the access too:
   /** @internal */
   async confirmAccess(): Promise<boolean> {
     const data = await this.#adminContext.showDialog<
@@ -201,6 +211,7 @@ export class Session {
       )
     )
     if (data) {
+      const logins = this.#logins
       try {
         const users = this.#users
         const body =
@@ -213,8 +224,13 @@ export class Session {
         return response.data?.codeRequired
           ? !!(await this.#requestWithCode(users.confirmAccess, body))
           : true
-      } catch (error) {
-        if (!isPasskeyPromptCancelled(error)) {
+      } catch (error: any) {
+        // The API answers 401 to wrong passwords and to expired sessions:
+        if (error.response?.status === 401 && !(await this.ensureUser())) {
+          return false
+        } else if (logins !== this.#logins) {
+          return true
+        } else if (!isPasskeyPromptCancelled(error)) {
           this.#notifyError(error)
         }
       }
@@ -331,10 +347,15 @@ export class Session {
 
   /**
    * Asks to log in if the session expired, and resolves to the user, or `null`
-   * if the user cancels.
+   * if the user cancels. Calls at the same time share one login.
    */
   async ensureUser(): Promise<AdminUser | null> {
-    return (await this.fetchUser()) || this.login()
+    this.#renewal ||= (async () => (
+      (await this.fetchUser()) || this.login()
+    ))().finally(() => {
+      this.#renewal = null
+    })
+    return this.#renewal
   }
 
   // Send a request to the API with `send()`. The API answers 401 both once the
@@ -368,14 +389,7 @@ export class Session {
   // Requests refused at the same time share one login:
   async #renewExpired(logins: number): Promise<boolean> {
     if (logins === this.#logins) {
-      this.#renewal ||= (async () => {
-        if (!(await this.fetchUser())) {
-          await this.login()
-        }
-      })().finally(() => {
-        this.#renewal = null
-      })
-      await this.#renewal
+      await this.ensureUser()
     }
     return logins !== this.#logins
   }

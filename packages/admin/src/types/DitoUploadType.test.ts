@@ -831,6 +831,86 @@ describe('DitoUploadType', () => {
       ])
     })
 
+    describe('once the session expired', () => {
+      const user = { id: 1, username: 'tester' }
+
+      async function uploadExpired({
+        multiple = false,
+        names = ['scan.pdf']
+      } = {}) {
+        const requests = stubXMLHttpRequest()
+        const form = await mountForm({
+          schema: { fields: { attachment: { type: 'upload', multiple } } },
+          data: { attachment: multiple ? [] : cover },
+          user,
+          request: () => ({ data: { user } })
+        })
+        const request = form.request.getMockImplementation()!
+        form.request.mockImplementation(async options =>
+          options.url === '/users/self' ? { data: null } : request(options)
+        )
+        await form.wrapper
+          .findComponent(VueUpload)
+          .vm.add(
+            names.map(name => new File(['scan'], name, { type: scan.type }))
+          )
+        const click = async (text: string) => {
+          const button = await vi.waitFor(() => {
+            const button = form.wrapper
+              .findAll('.dito-dialog button')
+              .find(button => button.text() === text)
+            expect(button).toBeDefined()
+            return button!
+          })
+          await button.trigger('click')
+        }
+        return { ...form, requests, click }
+      }
+
+      it('asks to log in before it uploads', async () => {
+        const { wrapper, requests, click, data } = await uploadExpired()
+        await vi.waitFor(() =>
+          expect(wrapper.find('input[name="username"]').exists()).toBe(true)
+        )
+        expect(requests).toHaveLength(0)
+        for (const name of ['username', 'password']) {
+          await wrapper.find(`input[name="${name}"]`).setValue('tester')
+        }
+        await click('Sign In')
+        await vi.waitFor(() => expect(requests).toHaveLength(1))
+        requests[0].respond({ ...scan, id: 'stored-1' })
+        await vi.waitFor(() =>
+          expect(data.attachment).toMatchObject({ id: 'stored-1' })
+        )
+      })
+
+      it('keeps the stored file when the login is cancelled', async () => {
+        const { requests, click, data, admin } = await uploadExpired()
+        const notify = vi.spyOn(admin.context, 'notify')
+        await click('Cancel')
+        await vi.waitFor(() => expect(data.attachment).toEqual(cover))
+        expect(requests).toHaveLength(0)
+        expect(notify).toHaveBeenCalledWith(
+          expect.objectContaining({ text: 'Upload denied' })
+        )
+      })
+
+      it('asks only once for several files', async () => {
+        const { requests, click, admin } = await uploadExpired({
+          multiple: true,
+          names: ['a.pdf', 'b.pdf', 'c.pdf']
+        })
+        const notify = vi.spyOn(admin.context, 'notify')
+        const showDialog = vi.spyOn(admin.context, 'showDialog')
+        await click('Cancel')
+        await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(3))
+        // The next file would start after this delay of `VueUpload`:
+        await new Promise(resolve => setTimeout(resolve, 150))
+        expect(showDialog).toHaveBeenCalledTimes(1)
+        expect(requests).toHaveLength(0)
+      })
+    })
+
     it('previews the images that are uploading', async () => {
       const requests = stubXMLHttpRequest()
       const { wrapper, findField } = await mountForm({
