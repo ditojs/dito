@@ -1,9 +1,11 @@
-import { assertType, describe, it } from 'vitest'
+import { assertType, describe, expectTypeOf, it } from 'vitest'
 import type {
   View,
   FormSchema,
   Field,
+  Fields,
   PanelSchema,
+  SectionSchema,
   ButtonSchema,
   ResolvableForm,
   SchemaContext,
@@ -123,6 +125,21 @@ describe('Variance: typed schemas assignable to any', () => {
       } satisfies FormSchema<Entry>
     }
     assertType<Record<string, ResolvableForm>>(forms)
+  })
+})
+
+describe('Variance: schemas of untyped records and of any', () => {
+  type Item = Record<string, unknown>
+
+  it('are assignable to each other', () => {
+    expectTypeOf<Field<Item>>().toExtend<Field>()
+    expectTypeOf<Field>().toExtend<Field<Item>>()
+    expectTypeOf<Fields<Item>>().toExtend<Fields>()
+    expectTypeOf<Fields>().toExtend<Fields<Item>>()
+    expectTypeOf<PanelSchema<Item>>().toExtend<PanelSchema>()
+    expectTypeOf<PanelSchema>().toExtend<PanelSchema<Item>>()
+    expectTypeOf<SectionSchema<Item>>().toExtend<SectionSchema>()
+    expectTypeOf<SectionSchema>().toExtend<SectionSchema<Item>>()
   })
 })
 

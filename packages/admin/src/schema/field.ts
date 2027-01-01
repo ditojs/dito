@@ -331,7 +331,7 @@ export interface SourceSettings<$Item, $Parent = any> {
    * The columns displayed in the table. Can be an array
    * of property names or an object with column schemas.
    */
-  columns?: Columns<$Item, $Parent> | (keyof $Item)[]
+  columns?: Columns<$Item, $Parent> | Extract<keyof $Item, string>[]
   /**
    * Buttons that switch the scope of the list. A scope with `filter` sends
    * the argument of each filter by its name, as `filter=name:args`, and
@@ -1019,27 +1019,36 @@ type OptionField<$Item, $Option> =
 export type Fields<$Item = any> = 0 extends 1 & $Item
   ? Record<string, Field>
   : {
-      [K in keyof $Item]?: [$Item[K]] extends [never]
+      // `Partial` instead of `?`, which would allow `undefined` in records:
+      [K in keyof Partial<$Item>]: [$Item[K]] extends [never]
         ? // Sections and panels that share the data of their schema.
           NonSectionField<$Item> | SectionSchema<$Item> | PanelSchema<$Item>
-        : NonNullable<$Item[K]> extends (infer E)[]
-          ? E extends Record<string, any>
+        : unknown extends $Item[K]
+          ? // Values of type `any` or `unknown` can be edited by any field.
+            | NonUploadField<$Item>
+            | UploadSchema<$Item, any>
+            | SourceField<any, $Item>
+            | SectionSchema<$Item, any>
+            | PanelSchema<$Item>
+          : NonNullable<$Item[K]> extends (infer E)[]
             ?
                 | NonUploadField<$Item>
                 | UploadSchema<$Item, E[]>
-                | SourceField<E, $Item>
-            : // Lists of primitive values edit them wrapped in objects under
-              // the key given by `wrapPrimitives`.
-              NonSourceField<$Item> | SourceField<Record<string, E>, $Item>
-          : NonNullable<$Item[K]> extends Record<string, any>
-            ?
-                | NonOptionField<$Item>
-                | OptionField<$Item, NonNullable<$Item[K]>>
-                | SourceField<NonNullable<$Item[K]>, $Item>
-                | SectionSchema<$Item, NonNullable<$Item[K]>>
-            :
-                | NonSectionField<$Item>
-                | SectionSchema<$Item>
+                // Lists of primitive values edit them wrapped in objects under
+                // the key given by `wrapPrimitives`.
+                | SourceField<
+                    E extends Record<string, any> ? E : Record<string, E>,
+                    $Item
+                  >
+            : NonNullable<$Item[K]> extends Record<string, any>
+              ?
+                  | NonOptionField<$Item>
+                  | OptionField<$Item, NonNullable<$Item[K]>>
+                  | SourceField<NonNullable<$Item[K]>, $Item>
+                  | SectionSchema<$Item, NonNullable<$Item[K]>>
+              :
+                  | NonSectionField<$Item>
+                  | SectionSchema<$Item>
     }
 
 interface BuiltInSchemaByType<$Item = any, $Parent = any> {
