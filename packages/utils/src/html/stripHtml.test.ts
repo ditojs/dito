@@ -29,4 +29,19 @@ describe('stripHtml()', () => {
     expect(stripHtml('  <p>text</p>  ')).toBe('text')
     expect(stripHtml('<p>  text  </p>')).toBe('text')
   })
+
+  it('should keep unclosed < characters and strip nested tags', () => {
+    expect(stripHtml('a < b')).toBe('a < b')
+    expect(stripHtml('<p>1 < 2</p>')).toBe('1 < 2')
+    expect(stripHtml('<scr<b>ipt>alert(1)')).toBe('ipt>alert(1)')
+    expect(stripHtml('<a title="a<b">x</a>')).toBe('x')
+  })
+
+  it('should handle many unclosed < characters in linear time', () => {
+    for (const input of ['<br'.repeat(30000), `>${'<'.repeat(100000)}`]) {
+      const start = performance.now()
+      expect(stripHtml(input)).toBe(input)
+      expect(performance.now() - start).toBeLessThan(250)
+    }
+  })
 })
