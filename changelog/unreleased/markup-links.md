@@ -7,3 +7,10 @@
 - **admin:** `login.redirectAfterLogin` only opens `http:` and `https:`
   addresses, relative ones included. With anything else, the views load as
   usual.
+- **admin:** `api.resources.member()` encodes `/`, `\`, `?` and `#` in ids, so
+  that they stay in one segment of the URL.
+
+### Fixes
+
+- **admin:** `options.group` works with groups named like properties of objects,
+  e.g. `constructor`.

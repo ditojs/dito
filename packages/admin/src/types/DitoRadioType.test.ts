@@ -101,6 +101,36 @@ describe('DitoRadioType', () => {
     expect(data.book).toBe('persuasion')
   })
 
+  it('groups options by names that objects have as properties', async () => {
+    const shelves = ['constructor', '__proto__', 'constructor']
+    const { findField } = await mountSchema({
+      schema: {
+        fields: {
+          book: {
+            type: 'radio',
+            options: {
+              data: shelves.map((shelf, value) => ({
+                label: `Book ${value}`,
+                value,
+                shelf
+              })),
+              group: 'shelf'
+            }
+          }
+        }
+      },
+      data: { book: null }
+    })
+    expect(
+      findField('book')
+        .findAll('fieldset')
+        .map(fieldset => [
+          fieldset.find('legend').text(),
+          fieldset.findAll('label').length
+        ])
+    ).toEqual([['constructor', 2], ['__proto__', 1]])
+  })
+
   it('links each option to its form in `view` when `editable`', async () => {
     const { admin } = await mountAdminWithGenresView({
       fields: {
