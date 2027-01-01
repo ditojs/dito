@@ -200,14 +200,44 @@ export abstract class Adapter<
     const importedFiles: AssetFile[] = []
     if (this._hasAssets() && files.length > 0) {
       const maxBytes = config.maxSize ? parseFileSize(config.maxSize) : Infinity
-      const filesByKey = groupBy(files, file => file.key)
+      const entries = await mapConcurrently(
+        Object.entries(groupBy(files, file => file.key)),
+        async ([key, group]) => ({
+          asset: await this._findAssetByKey(transaction, key),
+          group,
+          hasUnverifiedImport: group.some(file => isUnverifiedImport(file))
+        }),
+        { concurrency: storage.concurrency }
+      )
+      // Check the assets of other storages before any file is read or stored:
+      for (const { asset, group, hasUnverifiedImport } of entries) {
+        if (asset && asset.storage !== storage.name) {
+          const [file] = group
+          if (hasUnverifiedImport) {
+            throw new AssetError(
+              `Invalid asset signature for file '${file.name ?? file.key}'`
+            )
+          }
+          const sourceStorage = this.app.getStorage(asset.storage)
+          if (!sourceStorage) {
+            throw new AssetError(`Unknown storage: '${asset.storage}'.`)
+          }
+          // Signatures don't tell who may read a file, so private files stay
+          // in their storage:
+          if (!sourceStorage.isPublic) {
+            throw new AssetError(
+              `Unable to copy private file '${
+                file.name ?? file.key
+              }' to storage '${
+                storage.name
+              }'`
+            )
+          }
+        }
+      }
       await mapConcurrently(
-        Object.entries(filesByKey),
-        async ([key, group]) => {
-          const asset = await this._findAssetByKey(transaction, key)
-          const hasUnverifiedImport = group.some(file =>
-            isUnverifiedImport(file)
-          )
+        entries,
+        async ({ asset, group, hasUnverifiedImport }) => {
           const mergeFiles = (source: AssetFile | AssetFileObject) => {
             for (const entry of group) {
               mergeAssetFile(entry, source)
@@ -217,11 +247,6 @@ export abstract class Adapter<
             const [file] = group
             let importedFile: AssetFile
             if (asset && asset.storage !== storage.name) {
-              if (hasUnverifiedImport) {
-                throw new AssetError(
-                  `Invalid asset signature for file '${file.name ?? file.key}'`
-                )
-              }
               // Copy assets of other storages under a new key since keys are
               // unique across all storages:
               this.app.logger.info(
@@ -240,11 +265,9 @@ export abstract class Adapter<
                 asset.file.size,
                 maxBytes
               )
-              const sourceStorage = this.app.getStorage(asset.storage)
-              if (!sourceStorage) {
-                throw new AssetError(`Unknown storage: '${asset.storage}'.`)
-              }
-              const data = await sourceStorage.readFile(asset.file)
+              const data = await this.app
+                .getStorage(asset.storage)!
+                .readFile(asset.file)
               importedFile = await storage.addFile(
                 { ...asset.file, key: storage.getUniqueKey(asset.file.name) },
                 data,

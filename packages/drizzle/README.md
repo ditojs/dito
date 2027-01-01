@@ -528,8 +528,9 @@ When an `Asset` model is registered or `assets.model` is set on
   `AssetError` (400).
 - Foreign assets arriving without a matching row in the target storage are
   imported automatically before writing the row:
-  - Assets from another storage in the same app are copied under a new unique
-    key within `maxSize`.
+  - Assets from another public storage in the same app are copied under a new
+    unique key within `maxSize`. Private ones are refused, see
+    [Files of other storages](../../docs/guide/server/storages.md#files-of-other-storages).
   - Server code (including JS/TS seeds) can pass inline
     `AssetFile.create({ name, data })` instances.
   - Plain file objects with a `file://` or `http(s)://` URL matching the

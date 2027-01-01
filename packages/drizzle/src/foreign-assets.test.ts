@@ -133,12 +133,14 @@ async function createHarness(
   const sourceDir = path.join(tempDir, 'source')
   const targetDir = path.join(tempDir, 'target')
   const vaultDir = path.join(tempDir, 'vault')
+  const archiveDir = path.join(tempDir, 'archive')
   const allowedDir = path.join(tempDir, 'allowed')
   const blockedDir = path.join(tempDir, 'blocked')
   await Promise.all([
     fs.mkdir(sourceDir, { recursive: true }),
     fs.mkdir(targetDir, { recursive: true }),
     fs.mkdir(vaultDir, { recursive: true }),
+    fs.mkdir(archiveDir, { recursive: true }),
     fs.mkdir(allowedDir, { recursive: true }),
     fs.mkdir(blockedDir, { recursive: true })
   ])
@@ -178,6 +180,13 @@ async function createHarness(
           path: vaultDir,
           nestedFolders: false,
           allowedImports
+        },
+        archive: {
+          type: 'disk',
+          path: archiveDir,
+          url: 'https://cdn.example/archive/',
+          public: false,
+          nestedFolders: false
         }
       }
     },
@@ -208,6 +217,7 @@ async function createHarness(
     source: app.getStorage('source')!,
     target: app.getStorage('target')!,
     vault: app.getStorage('vault')!,
+    archive: app.getStorage('archive')!,
     hono,
     tempDir,
     allowedDir,
@@ -223,10 +233,11 @@ type Harness = Awaited<ReturnType<typeof createHarness>>
 async function seedSourceFile(
   harness: Harness,
   name: string,
-  content: Buffer | string
+  content: Buffer | string,
+  storage = harness.source
 ) {
-  const key = harness.source.getUniqueKey(name)
-  const stored = await harness.source.addFile(
+  const key = storage.getUniqueKey(name)
+  const stored = await storage.addFile(
     {
       key,
       name,
@@ -237,12 +248,12 @@ async function seedSourceFile(
   )
   await harness.adapter.assets!.createAssets(
     harness.adapter.db,
-    'source',
+    storage.name,
     [stored],
     1
   )
   const signed = { ...stored }
-  harness.source.signAssetFile(signed)
+  storage.signAssetFile(signed)
   return { stored, signed }
 }
 
@@ -364,6 +375,155 @@ describe('foreign assets', () => {
       } finally {
         await harness.cleanup()
       }
+    })
+  })
+
+  describe('files of private storages', () => {
+    let harness: Harness
+
+    beforeEach(async () => {
+      harness = await createHarness(sharedClient)
+    })
+
+    afterEach(() => harness.cleanup())
+
+    const postBook = (data: object) =>
+      harness.hono.request('/books', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(data)
+      })
+
+    it.each([
+      ['public', 'cover', 'target'],
+      ['private', 'privateFile', 'vault']
+    ] as const)(
+      'refuses to copy them to a %s storage',
+      async (_, property, name) => {
+        const { adapter, archive } = harness
+        const { stored, signed } = await seedSourceFile(
+          harness,
+          'contract.txt',
+          'private-content',
+          archive
+        )
+        const readFile = vi.spyOn(archive, 'readFile')
+
+        const response = await postBook({ title: 'Copy', [property]: signed })
+        expect(response.status).toBe(400)
+        expect((await response.json()).message).toBe(
+          `Unable to copy private file 'contract.txt' to storage '${name}'`
+        )
+        expect(readFile).not.toHaveBeenCalled()
+        expect(await harness[name].listKeys()).toEqual([])
+        expect(await adapter.db.select().from(booksTable)).toEqual([])
+        expect(await adapter.assets!.getCount(adapter.db, stored.key)).toBe(1)
+      }
+    )
+
+    it('stores none of several files when one of them is private', async () => {
+      const { archive, target } = harness
+      const { signed: publicFile } = await seedSourceFile(
+        harness,
+        'public.txt',
+        'public'
+      )
+      const { signed: privateFile } = await seedSourceFile(
+        harness,
+        'private.txt',
+        'private',
+        archive
+      )
+      const addFile = vi.spyOn(target, 'addFile')
+
+      const response = await postBook({
+        title: 'Gallery',
+        gallery: [publicFile, privateFile]
+      })
+      expect(response.status).toBe(400)
+      expect(addFile).not.toHaveBeenCalled()
+    })
+
+    it('refuses to copy them in saves of server code', async () => {
+      const { adapter, archive, target } = harness
+      const { stored } = await seedSourceFile(
+        harness,
+        'contract.txt',
+        'private-content',
+        archive
+      )
+      await expect(
+        adapter.db.transaction(tx =>
+          insertRecord(
+            adapter,
+            tx,
+            Book,
+            { title: 'Copy', cover: { ...stored } },
+            { fromClient: false }
+          )
+        )
+      ).rejects.toThrow(
+        `Unable to copy private file 'contract.txt' to storage 'target'`
+      )
+      expect(await target.listKeys()).toEqual([])
+    })
+
+    it('stores copies that server code creates from their data', async () => {
+      const { adapter, archive, target } = harness
+      const { stored } = await seedSourceFile(
+        harness,
+        'contract.txt',
+        'private-content',
+        archive
+      )
+      const { name, type } = stored
+      const cover = AssetFile.create({
+        name,
+        type,
+        data: await archive.readFile(stored)
+      })
+      await adapter.db.transaction(tx =>
+        insertRecord(
+          adapter,
+          tx,
+          Book,
+          { title: 'Copy', cover },
+          { fromClient: false }
+        )
+      )
+      expect((await target.readFile(cover)).toString()).toBe('private-content')
+    })
+
+    it('reuses them in their own storage', async () => {
+      const { adapter, vault } = harness
+      const { stored, signed } = await seedSourceFile(
+        harness,
+        'contract.txt',
+        'private-content',
+        vault
+      )
+      const response = await postBook({ title: 'Reuse', privateFile: signed })
+      expect(response.status).toBe(201)
+      expect((await response.json()).privateFile.key).toBe(stored.key)
+      expect(await vault.listKeys()).toEqual([stored.key])
+      expect(await adapter.assets!.getCount(adapter.db, stored.key)).toBe(2)
+    })
+
+    it('copies files of public storages to private ones', async () => {
+      const { vault } = harness
+      const { stored, signed } = await seedSourceFile(
+        harness,
+        'flyer.txt',
+        'public-content'
+      )
+      const response = await postBook({ title: 'Copy', privateFile: signed })
+      expect(response.status).toBe(201)
+      const { privateFile } = await response.json()
+      expect(privateFile.key).not.toBe(stored.key)
+      expect(privateFile).not.toHaveProperty('url')
+      expect((await vault.readFile(privateFile)).toString()).toBe(
+        'public-content'
+      )
     })
   })
 

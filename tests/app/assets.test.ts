@@ -575,7 +575,9 @@ describe('asset handling across storages', () => {
   }
   class Asset extends AssetMixin(Model) {}
   const app = createTestApp({ models: { Book, Asset } })
-  const covers = new MemoryStorage(app, 'covers', {} as StorageConfig)
+  const covers = new MemoryStorage(app, 'covers', {
+    url: 'https://bookshop.example.com/covers/'
+  } as StorageConfig)
   const scans = new MemoryStorage(app, 'scans', {} as StorageConfig)
   app.addStorage(covers)
   app.addStorage(scans)
@@ -1762,7 +1764,9 @@ describe('attributes of files that are not uploaded', () => {
   const storage = new MemoryStorage(app, 'memory', {
     allowedImports: [`file://${fixtures}/**`]
   } as unknown as StorageConfig)
-  const archive = new MemoryStorage(app, 'archive', {} as StorageConfig)
+  const archive = new MemoryStorage(app, 'archive', {
+    url: 'https://archive.example.com/'
+  } as StorageConfig)
   app.addStorage(storage)
   app.addStorage(archive)
 

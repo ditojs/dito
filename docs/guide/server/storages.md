@@ -208,7 +208,9 @@ with their key and metadata unchanged; files without a valid signature are
 rejected with an [`AssetError`](errors.md). The signature isn't stored.
 
 Signatures aren't bound to a user or a record: whoever receives a file object
-with its signature can attach that file elsewhere.
+with its signature can attach that file to other records, in the fields that
+[its storage allows](#files-of-other-storages). Only send private files to users
+who may read them.
 
 Configure `app.keys`: without them, a random key is used, and signatures
 don't survive restarts of the process. Empty strings are refused.
@@ -306,14 +308,26 @@ covers: {
 `file://` URLs import local files, e.g. `'file:///data/covers/**'`.
 Importing needs the asset model.
 
-Files of the same app that are stored in another storage than the one of their
-field, e.g. pasted from another upload field in the admin, are copied to the
-field's storage under a new key.
-
 A `maxSize` in the model's asset settings limits the size of uploaded,
 imported and copied files, e.g.
 `cover: { storage: 'covers', maxSize: '10MB' }`, see
 [`static assets`](../../api/server/model.md#static-assets).
+
+### Files of other storages
+
+Files of public storages can be saved in fields of other storages, e.g. when they
+are pasted from another upload field in the admin. They are copied to the
+field's storage under a new key.
+
+Files of private storages stay in their storage: saving one in a field of another
+storage answers 400 with an [`AssetError`](errors.md). To copy one on purpose,
+create a new file from its data in server code:
+
+```js
+const { name, type } = book.contract
+const data = await app.getStorage('contracts').readFile(book.contract)
+await book.$patch({ flyer: AssetFile.create({ name, type, data }) })
+```
 
 ## Custom storages
 
