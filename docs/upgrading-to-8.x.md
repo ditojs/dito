@@ -550,7 +550,14 @@ const usersController = defineModelController({
   mixins: [users.defineActions()],
   actions: {
     'get :id': { authorize: users.isSelf },
-    'patch :id': { authorize: users.isSelf }
+    'patch :id': {
+      authorize: users.isSelf,
+      // Users don't change their own roles:
+      handler({ data, next }) {
+        delete data.roles
+        return next()
+      }
+    }
   }
 })
 
