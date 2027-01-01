@@ -83,7 +83,8 @@ export abstract class RelationController<
     }
 
     const child = this._createModelController({
-      graph,
+      // The names in `graph.related` are paths from the parent's model:
+      graph: !!graph,
       delta,
       transacted,
       ...this.definition,
@@ -140,6 +141,9 @@ export abstract class RelationController<
   getParentId(context: Pick<RequestContext, 'req'>): Id {
     return this._parentIds.get(context.req.raw)!
   }
+
+  // Whether `post` links existing records, instead of creating them:
+  abstract get canRelate(): boolean
 
   protected abstract _validateRelation(): void
 

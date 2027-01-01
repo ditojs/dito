@@ -426,14 +426,21 @@ string`) applied to all actions.
   headers with `412`; `get :id` also mounts `get :id/record-version` (returning
   `404` when the model has no version property).
 - `graph: true` enables nested graph writes (including `#id` / `#ref`
-  cross-references); `delta: true` (on the controller or on `patch :id`) accepts
-  delta patches on versioned models.
+  cross-references) of owned records and of links in foreign keys and join
+  tables. To-many relations whose records hold the key need their name, as in
+  `graph: { related: ['orders'] }`, see
+  [Saving related records](../../docs/guide/server/controllers.md#saving-related-records).
+  Related records are only created in owned and in such named relations, and
+  single records that hold the key are only saved in owned ones. `delta: true`
+  (on the controller or on `patch :id`) accepts delta patches on versioned
+  models.
 - `relations` mounts nested sub-controllers for to-many relations at
   `:parentId/<relation>` (the parent's `get :id` must define `authorize`).
   Owned relations create and delete children; non-owned relations link and
   unlink by id. Relation controllers inherit `graph`, `delta`, and `transacted`
-  (not `find` or `mixins`), and require the parent's `get :id` (and `patch :id`
-  for writes) unless they specify their own `authorize`.
+  (not `find`, `mixins` or the names in `graph.related`), and require the
+  parent's `get :id` (and `patch :id` for writes) unless they specify their own
+  `authorize`.
 - Changing an existing user's username or `password` requires confirmed access
   (including within graph saves) when editing users of the logged-in user's
   model; client writes to `properties.hash` are always ignored, while models

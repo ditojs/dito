@@ -622,7 +622,8 @@ These settings apply to the queries of the default handlers:
   for lists that [paginate](../admin/views.md). Set a higher number, or
   `Infinity` for no limit. A `limit()` that a `find` shape sets stays.
 - `graph: true` saves with the [graph methods](queries.md#graphs), so that
-  `post` and `patch :id` also save the related records in the body.
+  `post` and `patch :id` also save related records in the body, see
+  [Saving related records](#saving-related-records).
 
 ```js
 export const books = defineModelController({
@@ -803,6 +804,54 @@ GET /api/books?filter=title:"contains","garden"&filter=price:5,20
 - `defineTextFilter()` and `defineDateRangeFilter()` take what the admin's
   `text` and `date-range` [filters](../admin/lists.md) send, and filter by
   the property of their name, or by those they are given.
+
+### Saving related records
+
+With `graph: true`, `post` and `patch :id` save the record, the records that
+it [owns](relations.md#owners), and links to others that only change the record
+itself or a join table. The `authorize` of a controller doesn't cover the
+records of other models, so relations whose records a save also creates or
+changes need their name in `graph`:
+
+```js
+export const customers = defineModelController({
+  model: Customer,
+  path: 'customers',
+  authorize: 'sales',
+  // Saves of customers also add, move and remove their orders:
+  graph: { related: ['orders'] },
+  actions: { 'get :id': true, 'patch :id': true }
+})
+```
+
+What decides is which table holds the foreign key of a relation that isn't an
+owner:
+
+| Key                                            | With an id or `#ref` | Other records   |
+| ---------------------------------------------- | -------------------- | --------------- |
+| On the record (`belongsTo`) or in a join table | Links the record.    | Needs the name. |
+| On the related records (`hasMany`, `hasOne`)   | Needs the name.      | Needs the name. |
+
+- Without the name, the save responds with 400 and stores nothing. This goes
+  for any value of relations whose key is on the related records, also `[]`,
+  `null` and rows with `#removed`, as these change the related records too.
+  Forms that only show such a list exclude it from their data with
+  `exclude: true`.
+- Names are paths from the model of the controller, such as `'sets.cuts'` for
+  the cuts of the sets that it owns. Relations within a named one need names of
+  their own, while what its records own is saved with them.
+- `defineModelController()` throws for names of unknown relations, and of
+  owners, which need none.
+- Records are linked by the properties that the relation refers to, mostly their
+  id, and by all of them if it is composite. On Objection, records whose id is
+  hidden count as new.
+- On Objection, relations with `graphOptions` that set `added`, or `removed` to
+  `'delete'`, always need the name, as their links change the related records.
+- On Objection, `post` can create the records of named `hasMany` and `hasOne`
+  relations, but not move existing ones to the new record. `patch :id` does both.
+
+The [graph methods](queries.md#graphs) of models don't check names, also not in
+handlers that call them.
 
 ### Stale saves
 
@@ -1062,14 +1111,16 @@ set.
   another parent. The others exist on their own, so linking takes any of
   them, also one that another parent holds: in a has-many relation it then
   moves to this parent, as when a page moves in a tree. Make the relation an
-  owner where each user has their own parents.
+  owner where each user has their own parents. Saves of the parent with
+  `graph` only do so for relations that they
+  [name](#saving-related-records).
 - All actions only find the records of the parent, which the `find` of its
   controller has to find.
 - In the context, `parentId` is the id of the parent, while `id` and
   `fetchRecord()` are those of the related record.
 - Relations use the `graph`, `delta` and `transacted` of their controller,
   unless they set their own. They don't use its `find`, mixins or
-  middleware.
+  middleware, nor the names in its `graph`, which are paths from the parent.
 - Relations that hold a single record aren't routed.
 
 A relation is part of its parent: reading it needs the authorization of the

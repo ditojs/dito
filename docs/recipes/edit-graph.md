@@ -97,7 +97,9 @@ a book and the response of saving it include the author and the chapters.
 With `graph: true`, `POST` and `PATCH` save through the graph methods:
 related models with an id, here the author, are only related, while the
 models of `owner: true` relations, here the chapters, are inserted, updated or
-deleted to match the data. The inlined list has no `resource`, so its chapters
+deleted to match the data. Creating or changing other related models needs
+[their name in `graph`](../guide/server/controllers.md#saving-related-records).
+The inlined list has no `resource`, so its chapters
 are part of the book's data and saved with it.
 
 The `find` also applies to the list of books, which then loads the authors and
