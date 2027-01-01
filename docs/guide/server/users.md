@@ -199,7 +199,13 @@ const account = defineModelController({
   mixins: [users.defineActions()],
   actions: {
     'get :id': { authorize: users.isSelf },
-    'patch :id': { authorize: users.isSelf }
+    'patch :id': {
+      authorize: users.isSelf,
+      handler({ data, next }) {
+        delete data.roles
+        return next()
+      }
+    }
   }
 })
 ```
@@ -208,15 +214,20 @@ In a model controller of the users' model, the actions resolve `self` to the
 id of the logged-in user in the record actions, and respond with 401 for it
 without a login. `users.isSelf` authorizes the logged-in user for their own
 record, also in a list with roles, and denies in controllers of other models.
+It decides whose record may be changed, not which fields: the handler of
+`patch :id` removes those that users may not change themselves, here `roles`,
+before the default handler saves the others.
+
 This controller also serves `PATCH /api/users/self`, with which the admin's
 [account settings](../admin/views.md#account-settings) save the user.
 `GET /api/users/self` stays the action of the users above.
 
 Wrong passwords don't lock accounts, so that others can't lock users out:
 limit the rate of the requests of login, `confirm-access` and password resets
-per client in the proxy in front of the app instead. Logins with unknown
-usernames compare the password against a dummy hash, so they take about as
-long as wrong passwords.
+per client in the proxy in front of the app instead. The limit also protects the
+other requests: passwords are compared on the main thread, so many parallel
+logins keep the process busy. Logins with unknown usernames compare the password
+against a dummy hash, so they take about as long as wrong passwords.
 
 The actions rely on the protection against cross-site request forgery that
 `createHono()` adds, see [Controllers](controllers.md).
@@ -384,7 +395,9 @@ const users = createUsers(User, {
 The passkeys belong to the domain of the requests, and only the pages of the
 request's origin can use them. `passkeys: { domain, origins }` sets another
 domain, e.g. to share them between subdomains, and the origins of the pages
-that may use them, e.g. for an admin on another host than the API.
+that may use them, e.g. for an admin on another host than the API. Set
+`origins` whenever you set `domain`: without it, the origin is still
+taken from each request.
 
 In the browser, `@simplewebauthn/browser` runs the actions against the
 authenticator. A logged-in user adds a passkey:
@@ -473,8 +486,10 @@ request fails, as the actions don't run in a transaction.
 are left, and `DELETE /api/users/totp` turns it off, with
 [confirmed access](#confirmed-access).
 
-Keep the `totp` option for as long as users have TOTP set up: without it, their
-password logins fail like those with a wrong password.
+Keep the `totp` and `credentials` options for as long as users have TOTP set up.
+Without `totp`, their password logins fail like those with a wrong password.
+Without `credentials` too, the app doesn't know of their TOTP, and the password
+alone logs them in.
 
 ## Password reset
 
@@ -578,6 +593,7 @@ const account = defineModelController({
     'patch :id': {
       authorize: users.isSelf,
       handler: async ({ data, fetchRecord, next }) => {
+        delete data.roles
         // Compare with the user that is patched:
         const { email } = await fetchRecord()
         if (data.email !== undefined && data.email !== email) {

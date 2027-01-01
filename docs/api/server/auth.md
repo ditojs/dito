@@ -54,11 +54,11 @@ Returns [`Users`](#users).
 
 Throws if `model.adapter` is missing (the model is not registered with an
 adapter), if called twice for the same model with `createObjectionAdapter()`, if
-`properties.username` is not declared on the model, if `secrets` is empty, if
-`session.expiresAfter` isn't a valid duration, if a default `Session` or
-`Credential` model is missing, and with a `credentials.model` that can't store
-them: with `createObjectionAdapter()`, one without
-[`CredentialMixin`](./model.md#credentialmixin).
+`properties.username` is not declared on the model, if `secrets` is empty or
+holds an empty or missing one, if `session.expiresAfter` isn't a valid duration,
+if a default `Session` or `Credential` model is missing, and with a
+`credentials.model` that can't store them: with `createObjectionAdapter()`, one
+without [`CredentialMixin`](./model.md#credentialmixin).
 
 ### CreateUsersOptions
 
@@ -115,7 +115,7 @@ The result of `createUsers()`. `Users<U>` takes the type of the users.
 | `login(user)`                            | Sets the `lastLogin` of a stored user and logs them in to the session of the request, with a new session id. Throws unless the request runs the `middleware` of these users. Doesn't ask for TOTP codes and doesn't confirm the access.                                                                                                      |
 | `setPassword(user, password)`            | Stores the new password. In a request of these users, the session of the request stays logged in if it is the user's own. The user's other sessions end.                                                                                                                                                                                     |
 | `defineActions()`                        | Returns the mixin with the [actions](#actions) of the users, for [`defineController()`](./controllers.md), with the features of the [options](#createusersoptions). In a model controller of the users' model, it resolves `self` to the id of the logged-in user in the record actions, and responds with 401 for it without a login.       |
-| `isSelf`                                 | A function for `authorize` of record actions: `true` for the logged-in user's own record in model controllers of these users, `false` otherwise, also in controllers of other models.                                                                                                                                                        |
+| `isSelf`                                 | A function for `authorize` of record actions: `true` for the logged-in user's own record in model controllers of these users, `false` otherwise, also in controllers of other models. It doesn't limit the fields, see [Actions](../../guide/server/users.md#actions).                                                                       |
 | `middleware`                             | The Hono middleware that loads the session before, and saves it after the request, also when it fails. `createApi()` and `createAdmin()` run it when they receive the users. As the middleware of an action, it sets `c.var.session` to the session of these users up to the end of the action.                                              |
 | `getUser(c)`                             | Resolves to the user of the session of Hono's context `c`, or to `null`. Throws without the `middleware`.                                                                                                                                                                                                                                    |
 | `readSignedCookie(name)`                 | Resolves to the value of a cookie of the running request that one of `secrets` signed, or to `null`.                                                                                                                                                                                                                                         |

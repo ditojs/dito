@@ -1099,6 +1099,10 @@ export const orders = defineModelController({
 })
 ```
 
+In a controller with `authorize: true`, the relations are open as well, also for
+changes, unless `get :id` and `patch :id` of the parent or the relation set
+their own `authorize`.
+
 Relations read the relations of their model, so define their controllers
 after `app.setup()`.
 
@@ -1129,10 +1133,13 @@ For the assets `cover` and `samplePages`, this adds
 (or `samplePages` with `normalizePaths: false` on `createApi()`). See
 [Uploads](storages.md#uploads) for what they take and respond with.
 
-Each upload can set its own `authorize`. The `maxSize` of the asset limits the
-size of its files, and `maxFiles` their number in one request, by default 100:
-uploads over these limits answer 413. Uploads take files only: other fields
-answer 400.
+Each upload can set its own `authorize`. Without it, the one of the controller
+decides, not the one of `post` or `patch :id`: with `authorize: true` on the
+controller, everyone can upload files.
+
+The `maxSize` of the asset limits the size of its files, and `maxFiles` their
+number in one request, by default 100: uploads over these limits answer 413.
+Uploads take files only: other fields answer 400.
 
 `uploads` reads the adapter of the model, so define such controllers once
 `createObjectionAdapter()` has registered the model.
