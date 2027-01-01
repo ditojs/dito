@@ -595,12 +595,12 @@ Security changes need confirmed access, so that a session alone, e.g. a stolen
 one, can't change how the account logs in: changing the password or the
 username, adding and removing passkeys, and turning TOTP on and off. Logging in
 confirms the access, also with a passkey or with the TOTP code, for the time of
-`reconfirmAfter`:
+`confirmedAccess.expiresAfter`:
 
 ```js
 const users = createUsers(User, {
   // …
-  reconfirmAfter: '10m' // The default
+  confirmedAccess: { expiresAfter: '10m' } // The default
 })
 ```
 
@@ -620,43 +620,42 @@ await post('confirm-access', {
 })
 ```
 
-The write actions of model controllers need it too, to set the
-password of an existing user, also when admins set the passwords of other
-users, and to change the username, as password resets go to it, also for users
-nested in the graphs of other models. This applies to the users of the
-logged-in user's own model, e.g. admins changing admins, not to admins changing
-customers: `authorize` decides who may change whom. New users are created with
-a password without it.
+The write actions of model controllers need it too, to set the password of an
+existing user, also when admins set the passwords of other users, and to change
+the username, as password resets go to it, or the `roles`. This also counts for
+users that are saved in the graphs of other models. It applies to the users of the
+logged-in user's own model, e.g. admins changing admins, and with Objection also
+to those of other models with the same table. It doesn't apply to admins changing
+customers: `authorize` decides who may change whom. New users only need it if
+they get `roles`.
 
-Protect other changes the same way with `checkConfirmedAccess()` of the
-session, which resolves to the logged-in user, e.g. for the `email` that the
-app sends the password resets to:
+Name further properties that are protected the same way on existing users, e.g.
+the `email` that the app sends the password resets to, or those that computed
+`roles` depend on. Creating users with them doesn't need it, so check it in the
+`post` action too where they give access:
 
 ```js
-const account = defineModelController({
-  model: User,
-  path: 'users',
-  mixins: [users.defineActions()],
-  actions: {
-    'get :id': { authorize: users.isSelf },
-    'patch :id': {
-      authorize: users.isSelf,
-      handler: async ({ data, fetchRecord, next }) => {
-        delete data.roles
-        // Compare with the user that is patched:
-        const { email } = await fetchRecord()
-        if (data.email !== undefined && data.email !== email) {
-          await useSession().checkConfirmedAccess()
-        }
-        return next()
-      }
-    }
-  }
+const users = createUsers(User, {
+  // …
+  confirmedAccess: { propertyChanges: ['email', 'active'] }
 })
 ```
 
-Passwords set through the app's own queries aren't covered. Keep such actions
-to admins, or check the confirmed access in them too.
+For other changes, call `checkConfirmedAccess()` of the session, which resolves
+to the logged-in user:
+
+```js
+'post :id/publish': {
+  authorize: 'editor',
+  handler: async ({ id }) => {
+    await useSession().checkConfirmedAccess()
+    // …
+  }
+}
+```
+
+Changes through the app's own queries aren't covered. Keep such actions to
+admins, or check the confirmed access in them too.
 
 ## The admin
 

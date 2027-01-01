@@ -140,13 +140,13 @@ describe('users of Objection models', () => {
     })
 
   function createTestClient({
-    reconfirmAfter,
+    confirmedAccess,
     controllers = [],
     find,
     sendResetLink,
     properties
   }: {
-    reconfirmAfter?: number
+    confirmedAccess?: CreateUsersOptions<Member>['confirmedAccess']
     controllers?: ControllerDefinition[]
     find?: Shape
     sendResetLink?: (context: { url: string }) => void
@@ -156,7 +156,7 @@ describe('users of Objection models', () => {
     let memberModel: typeof Member = Member
     let teamModel: typeof Team = Team
     if (
-      reconfirmAfter !== undefined ||
+      confirmedAccess !== undefined ||
       find !== undefined ||
       sendResetLink !== undefined ||
       properties !== undefined
@@ -185,7 +185,7 @@ describe('users of Objection models', () => {
         credentials: { model: Credential },
         find,
         name: 'Dito',
-        reconfirmAfter,
+        confirmedAccess,
         properties,
         totp: { secret: 'totp secret' },
         passwordReset: sendResetLink && {
@@ -440,7 +440,7 @@ describe('users of Objection models', () => {
     })
 
     it('keeps the session when users of another model change it', async () => {
-      const client = createTestClient({ reconfirmAfter: 0 })
+      const client = createTestClient({ confirmedAccess: { expiresAfter: 0 } })
       // A guest with the id of the logged-in member:
       await Guest.query().insert({
         id: ada.id,
@@ -496,7 +496,7 @@ describe('users of Objection models', () => {
 
   describe('confirmed access', () => {
     it('is needed for passwords and changed usernames', async () => {
-      const client = createTestClient({ reconfirmAfter: 0 })
+      const client = createTestClient({ confirmedAccess: { expiresAfter: 0 } })
       await login(client)
       const patch = (body: object, { id } = bob) =>
         client.request('PATCH', `/members/${id}`, body)
@@ -509,17 +509,148 @@ describe('users of Objection models', () => {
       expect(await patch({ password: 'new sesame' }, ada)).toMatchObject(
         confirmationRequired
       )
-      expect((await patch({ username: 'bob', roles: [] })).status).toBe(200)
+      expect((await patch({ username: 'bob', nickname: 'Bo' })).status).toBe(
+        200
+      )
       expect(await bob.$query()).toMatchObject({
         username: 'bob',
         hash: bob.hash
       })
     })
 
+    it('is needed for changed roles, and for new users with roles', async () => {
+      await bob.$query().patch({ roles: ['author'] })
+      const client = createTestClient({ confirmedAccess: { expiresAfter: 0 } })
+      await login(client)
+      const patch = (body: object) =>
+        client.request('PATCH', `/members/${bob.id}`, body)
+      const post = (body: object) => client.post('/members', body)
+      for (const roles of [['author', 'editor'], [], null]) {
+        expect(await patch({ roles })).toMatchObject(confirmationRequired)
+      }
+      expect(
+        (await patch({ roles: ['author'], nickname: 'Bo' })).status
+      ).toBe(200)
+      expect(await bob.$query()).toMatchObject({
+        roles: ['author'],
+        nickname: 'Bo'
+      })
+      expect(
+        await post({ username: 'eve', roles: ['editor'] })
+      ).toMatchObject(confirmationRequired)
+      expect((await post({ username: 'eve', roles: [] })).status).toBe(201)
+    })
+
+    it('is needed for the properties in `propertyChanges`', async () => {
+      const client = createTestClient({
+        confirmedAccess: {
+          expiresAfter: 0,
+          propertyChanges: ['nickname']
+        }
+      })
+      await login(client)
+      const patch = (body: object) =>
+        client.request('PATCH', `/members/${bob.id}`, body)
+      expect(await patch({ nickname: 'Bo' })).toMatchObject(
+        confirmationRequired
+      )
+      expect((await patch({ nickname: null })).status).toBe(200)
+      expect(
+        (await client.post('/members', { username: 'eve', nickname: 'E' }))
+          .status
+      ).toBe(201)
+      expect(() =>
+        createTestClient({
+          confirmedAccess: { propertyChanges: ['missing' as 'nickname'] }
+        })
+      ).toThrow(/Unknown property 'missing' on user model 'Member\d+'/)
+    })
+
+    it('throws for the option that it replaced', () => {
+      const options = {
+        secrets: ['secret'],
+        session: { model: Session, expiresAfter: '1h' },
+        reconfirmAfter: '10m'
+      }
+      expect(() => createUsers(Member, options)).toThrow(
+        'use `confirmedAccess.expiresAfter`'
+      )
+    })
+
+    it('is needed for other models of the same users', async () => {
+      const client = createTestClient({
+        confirmedAccess: { expiresAfter: 0, propertyChanges: ['nickname'] },
+        controllers: [
+          // The logged-in user is of a sub-class of `Member`:
+          defineModelController({
+            model: Member,
+            path: 'base-members',
+            authorize: true,
+            actions: { 'patch :id': true }
+          })
+        ]
+      })
+      await login(client)
+      const patch = (body: object) =>
+        client.request('PATCH', `/base-members/${bob.id}`, body)
+      expect(await patch({ roles: ['admin'] })).toMatchObject(
+        confirmationRequired
+      )
+      expect(await patch({ nickname: 'Bo' })).toMatchObject(
+        confirmationRequired
+      )
+      expect((await patch({ nickname: null })).status).toBe(200)
+    })
+
+    it(`isn't needed for users in other databases`, async () => {
+      class Customer extends UserModel {
+        static override tableName = 'Member'
+        static override properties = Member.properties
+      }
+      const customerApp = createTestApp({ models: { Customer } })
+      await createTestDatabase(customerApp)
+      await customerApp.setup()
+      try {
+        const { id } = (await Customer.query().insertAndFetch({
+          username: 'cleo',
+          password: 'open sesame'
+        } as object)) as Customer & { id: number }
+        const hono = createHono()
+        hono.route(
+          '/',
+          createApi({
+            users: members,
+            controllers: [
+              defineController({
+                path: 'account',
+                mixins: [members.defineActions()]
+              }),
+              defineModelController({
+                model: Customer,
+                path: 'customers',
+                authorize: true,
+                actions: { 'patch :id': true }
+              })
+            ]
+          })
+        )
+        const client = createClient(hono.fetch)
+        await login(client)
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11 * 60 * 1000 })
+        const { status } = await client.request('PATCH', `/customers/${id}`, {
+          roles: ['buyer']
+        })
+        expect(status).toBe(200)
+      } finally {
+        vi.useRealTimers()
+        await destroyTestApp(customerApp)
+      }
+    })
+
     it('is needed for the username that createUsers() names', async () => {
       await Member.query().patch({ nickname: 'Lovelace' }).findById(ada.id)
       const client = createTestClient({
-        reconfirmAfter: 0,
+        confirmedAccess: { expiresAfter: 0 },
         properties: { username: 'nickname' }
       })
       await login(client, 'Lovelace')
@@ -567,7 +698,7 @@ describe('users of Objection models', () => {
         (await request('PATCH', `members/${bob.id}`, body)).status
       expect(await patch({ password: 'another one' })).toBe(401)
       expect(await patch({ username: 'bo' })).toBe(401)
-      expect(await patch({ roles: [] })).toBe(200)
+      expect(await patch({ nickname: 'Bo' })).toBe(200)
       expect(await bob.$query()).toMatchObject({
         username: 'bob',
         hash: bob.hash
@@ -575,7 +706,7 @@ describe('users of Objection models', () => {
     })
 
     it('is needed for existing users in graphs', async () => {
-      const client = createTestClient({ reconfirmAfter: 0 })
+      const client = createTestClient({ confirmedAccess: { expiresAfter: 0 } })
       const team = await Team.query().insertGraph({
         name: 'One',
         members: [{ username: 'cleo', password: 'open sesame' }]
@@ -606,7 +737,7 @@ describe('users of Objection models', () => {
     })
 
     it(`isn't needed for the users of other models`, async () => {
-      const client = createTestClient({ reconfirmAfter: 0 })
+      const client = createTestClient({ confirmedAccess: { expiresAfter: 0 } })
       const guest = await Guest.query().insertAndFetch({
         username: 'gil',
         password: 'open sesame'
@@ -1556,7 +1687,7 @@ describe('createUsers() settings owned by ObjectionAdapter', () => {
         secrets: ['cookie secret'],
         session: { expiresAfter: '1h' },
         properties: { username: 'email' },
-        reconfirmAfter: 0
+        confirmedAccess: { expiresAfter: 0 }
       })
       const ada = await Customer.query().insertAndFetch({
         email: 'ada@example.com',

@@ -35,6 +35,7 @@ export interface UserSettings {
     lastLogin: string
   }
   minPasswordLength: number
+  propertyChanges: string[]
   credentialModel: ModelClass | null
 }
 
@@ -45,6 +46,7 @@ export const defaultUserSettings: UserSettings = {
     lastLogin: 'lastLogin'
   },
   minPasswordLength: 8,
+  propertyChanges: [],
   credentialModel: null
 }
 
@@ -103,7 +105,12 @@ export function createUserSource(
     ...defaultUserSettings.properties,
     ...options.properties
   }
-  const { minPasswordLength = defaultUserSettings.minPasswordLength } = options
+  const {
+    minPasswordLength = defaultUserSettings.minPasswordLength,
+    confirmedAccess: {
+      propertyChanges = defaultUserSettings.propertyChanges
+    } = {}
+  } = options
   const { username, hash, lastLogin } = properties
   // `UserMixin` stores the hash and the last login under these names:
   if (
@@ -115,12 +122,18 @@ export function createUserSource(
       `last login in 'lastLogin'.`
     )
   }
-  if (!(username in model.definition.properties)) {
-    throw new Error(
-      `Unknown property '${username}' on user model '${model.name}'.`
-    )
+  for (const property of [username, ...propertyChanges]) {
+    if (!(property in model.definition.properties)) {
+      throw new Error(
+        `Unknown property '${property}' on user model '${model.name}'.`
+      )
+    }
   }
-  adapter.setUserSettings(model, { properties, minPasswordLength })
+  adapter.setUserSettings(model, {
+    properties,
+    minPasswordLength,
+    propertyChanges
+  })
   // Logins and sessions read these of each user, also where `find` leaves
   // them out:
   const getShape = (): Shape => {

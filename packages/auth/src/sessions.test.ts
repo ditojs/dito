@@ -351,13 +351,13 @@ describe('sessions', () => {
     )
   })
 
-  it('takes durations as `expiresAfter` and `reconfirmAfter`', async () => {
+  it('takes durations as `expiresAfter`, also of confirmed access', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const { api } = setup({
       store,
       source: admins,
       expiresAfter: '1h',
-      reconfirmAfter: '1m'
+      confirmedAccess: { expiresAfter: '1m' }
     })
     const client = createClient(api.fetch)
     await client.post('/admins/login', { username: 'ada', password: 'secret' })
@@ -373,7 +373,11 @@ describe('sessions', () => {
       `Invalid duration: 'long'`
     )
     expect(() =>
-      setup({ store, source: admins, reconfirmAfter: 'soon' })
+      setup({
+        store,
+        source: admins,
+        confirmedAccess: { expiresAfter: 'soon' }
+      })
     ).toThrow(
       `Invalid duration: 'soon'`
     )
@@ -415,7 +419,11 @@ describe('sessions', () => {
 
   it('confirms the access, and asks for it after it expired', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    const { api } = setup({ store, source: admins, reconfirmAfter: 60_000 })
+    const { api } = setup({
+      store,
+      source: admins,
+      confirmedAccess: { expiresAfter: 60_000 }
+    })
     const client = createClient(api.fetch)
     const body = { password: 'new secret' }
     expect(await client.post('/admins/password', body)).toMatchObject({

@@ -12,7 +12,7 @@ import {
 import { eq } from 'drizzle-orm'
 import { TOTP } from 'otpauth'
 import { Application } from '@ditojs/app'
-import { createUsers, type Users } from '@ditojs/auth'
+import { createUsers, type CreateUsersOptions, type Users } from '@ditojs/auth'
 import { hashPassword, verifyPassword } from '@ditojs/auth/internal'
 import {
   createApi,
@@ -1249,6 +1249,8 @@ describe('confirmed access to the users of model controllers', () => {
     id: serial('id').primaryKey(),
     username: text('username').notNull().unique(),
     name: text('name'),
+    roles: jsonb('roles').$type<string[]>(),
+    activeUntil: timestamp('active_until', { withTimezone: true }),
     hash: text('hash'),
     lastLogin: timestamp('last_login', { withTimezone: true }),
     deskId: integer('desk_id').references(() => desksTable.id)
@@ -1310,6 +1312,8 @@ describe('confirmed access to the users of model controllers', () => {
         id SERIAL PRIMARY KEY,
         username TEXT NOT NULL UNIQUE,
         name TEXT,
+        roles JSONB,
+        active_until TIMESTAMPTZ,
         hash TEXT,
         last_login TIMESTAMPTZ,
         desk_id INTEGER REFERENCES desks(id)
@@ -1364,14 +1368,14 @@ describe('confirmed access to the users of model controllers', () => {
   // An API with the model controllers of all users, and requests to it that
   // keep its cookie. The editors can come from another source than its adapter:
   const createClient = ({
-    reconfirmAfter,
+    confirmedAccess,
     hasUsers = true,
     adapter: apiAdapter = adapter,
     usersAdapter,
     properties,
     controllers = []
   }: {
-    reconfirmAfter?: number
+    confirmedAccess?: CreateUsersOptions['confirmedAccess']
     hasUsers?: boolean
     adapter?: DrizzleAdapter
     usersAdapter?: DrizzleAdapter
@@ -1393,7 +1397,7 @@ describe('confirmed access to the users of model controllers', () => {
       editors = createUsers(EditorModel, {
         secrets: ['session-secret-0123456789abcdef'],
         session: { model: SessionModel, expiresAfter: '1h', secure: false },
-        reconfirmAfter,
+        confirmedAccess,
         properties
       })
     } finally {
@@ -1479,7 +1483,7 @@ describe('confirmed access to the users of model controllers', () => {
   }
 
   it('is needed for changed usernames', async () => {
-    const request = createClient({ reconfirmAfter: 0 })
+    const request = createClient({ confirmedAccess: { expiresAfter: 0 } })
     expect((await login(request)).status).toBe(200)
     const patch = (body: object, { id } = bob) =>
       request('PATCH', `editors/${id}`, body)
@@ -1528,7 +1532,10 @@ describe('confirmed access to the users of model controllers', () => {
         }
       }
     }
-    const request = createClient({ reconfirmAfter: 0, usersAdapter })
+    const request = createClient({
+      confirmedAccess: { expiresAfter: 0 },
+      usersAdapter
+    })
     expect((await login(request)).status).toBe(200)
     expect(
       await request('PATCH', `editors/${bob.id}`, { username: 'bo' })
@@ -1561,8 +1568,68 @@ describe('confirmed access to the users of model controllers', () => {
     expect(await getEditor(bob)).toMatchObject({ username: 'bob', name: 'Bob' })
   })
 
+  it('is needed for changed roles, and for new users with roles', async () => {
+    const roles = ['author']
+    await db
+      .update(editorsTable)
+      .set({ roles })
+      .where(eq(editorsTable.id, cleo.id))
+    const request = createClient({ confirmedAccess: { expiresAfter: 0 } })
+    await login(request)
+    const patch = (body: object) => request('PATCH', `editors/${cleo.id}`, body)
+    const patchDesk = (editor: object) =>
+      request('PATCH', `desks/${desk.id}`, { editors: [editor] })
+    const post = (body: object) => request('POST', 'editors', body)
+    for (const changed of [['author', 'editor'], [], null]) {
+      expect(await patch({ roles: changed })).toMatchObject(
+        confirmationRequired
+      )
+      expect(
+        await patchDesk({ id: cleo.id, roles: changed })
+      ).toMatchObject(confirmationRequired)
+    }
+    expect((await patch({ roles, name: 'Cleo' })).status).toBe(200)
+    expect(await getEditor(cleo)).toMatchObject({ roles, name: 'Cleo' })
+    for (const save of [post, patchDesk]) {
+      expect(await save({ username: 'eve', roles })).toMatchObject(
+        confirmationRequired
+      )
+    }
+    expect((await post({ username: 'eve', roles: [] })).status).toBe(201)
+  })
+
+  it('is needed for the properties in `propertyChanges`', async () => {
+    const activeUntil = new Date('2027-06-01T10:00:00Z')
+    await db
+      .update(editorsTable)
+      .set({ activeUntil })
+      .where(eq(editorsTable.id, bob.id))
+    const request = createClient({
+      confirmedAccess: {
+        expiresAfter: 0,
+        propertyChanges: ['name', 'activeUntil']
+      }
+    })
+    await login(request)
+    const patch = (body: object) => request('PATCH', `editors/${bob.id}`, body)
+    expect(await patch({ name: 'Bob' })).toMatchObject(confirmationRequired)
+    expect(
+      await patch({ activeUntil: '2028-06-01T10:00:00.000Z' })
+    ).toMatchObject(confirmationRequired)
+    // Forms send all properties, also unchanged ones:
+    expect((await patch({ name: null, activeUntil })).status).toBe(200)
+    expect(
+      (await request('POST', 'editors', { username: 'eve', name: 'E' })).status
+    ).toBe(201)
+    expect(() =>
+      createClient({ confirmedAccess: { propertyChanges: ['missing'] } })
+    ).toThrow(
+      `Unknown property 'missing' on user model 'Editor'.`
+    )
+  })
+
   it('is needed for existing users in graphs', async () => {
-    const request = createClient({ reconfirmAfter: 0 })
+    const request = createClient({ confirmedAccess: { expiresAfter: 0 } })
     await login(request)
     const patch = (editor: object) =>
       request('PATCH', `desks/${desk.id}`, { editors: [editor] })
@@ -1578,8 +1645,32 @@ describe('confirmed access to the users of model controllers', () => {
     )
   })
 
+  it('only counts for related users that are saved', async () => {
+    const request = createClient({
+      confirmedAccess: { expiresAfter: 0 },
+      controllers: [
+        defineModelController({
+          path: 'plain-desks',
+          model: Desk,
+          authorize: true,
+          actions: { 'patch :id': true }
+        })
+      ]
+    })
+    await login(request)
+    const patch = (username: string) =>
+      request('PATCH', `plain-desks/${desk.id}`, {
+        name: 'Fiction',
+        editors: [{ id: cleo.id, username }]
+      })
+    const response = await patch('guess')
+    expect(response.status).not.toBe(403)
+    expect(await patch('cleo')).toEqual(response)
+    expect((await getEditor(cleo)).username).toBe('cleo')
+  })
+
   it(`isn't needed for the users of other models`, async () => {
-    const request = createClient({ reconfirmAfter: 0 })
+    const request = createClient({ confirmedAccess: { expiresAfter: 0 } })
     await login(request)
     expect(
       await request('PATCH', `reviewers/${rita.id}`, { username: 'ria' })
@@ -1790,7 +1881,7 @@ describe('confirmed access to the users of model controllers', () => {
     })
 
     it('keeps the session when users of another model change their password', async () => {
-      const request = createClient({ reconfirmAfter: 0 })
+      const request = createClient({ confirmedAccess: { expiresAfter: 0 } })
       // Unless it exists already, create a reviewer with the id of the editor:
       if (rita.id !== ada.id) {
         await db
@@ -1836,7 +1927,7 @@ describe('confirmed access to the users of model controllers', () => {
     })
 
     it('requires confirmed access for password changes, also in graphs, and without a login', async () => {
-      const request = createClient({ reconfirmAfter: 0 })
+      const request = createClient({ confirmedAccess: { expiresAfter: 0 } })
       await login(request)
       expect(
         await request('PATCH', `editors/${bob.id}`, {
@@ -1996,6 +2087,18 @@ describe('confirmed access to the users of model controllers', () => {
         expect(fred!.passwordHash).toMatch(/^\$argon2id\$/)
         expect(await getHash()).toBe(fred!.passwordHash)
         expect(await customUsers.verifyLogin('fred', 'secret')).toEqual(fred)
+        // Logins at the same time all get the stored hash, for their sessions:
+        await insertRows(customAdapter.db, customUsersTable, {
+          username: 'gus',
+          passwordHash: bcryptHash
+        })
+        const logins = await Promise.all([
+          customUsers.verifyLogin('gus', 'secret'),
+          customUsers.verifyLogin('gus', 'secret')
+        ])
+        const gus = await customUsers.findByUsername('gus')
+        expect(gus!.passwordHash).toMatch(/^\$argon2id\$/)
+        expect(logins).toEqual([gus, gus])
       } finally {
         await customClient.close()
       }
@@ -2020,18 +2123,6 @@ describe('confirmed access to the users of model controllers', () => {
         );
       `)
       try {
-        // Logins at the same time all get the stored hash, for their sessions:
-        await insertRows(customAdapter.db, customUsersTable, {
-          username: 'gus',
-          passwordHash: bcryptHash
-        })
-        const logins = await Promise.all([
-          customUsers.verifyLogin('gus', 'secret'),
-          customUsers.verifyLogin('gus', 'secret')
-        ])
-        const gus = await customUsers.findByUsername('gus')
-        expect(gus!.passwordHash).toMatch(/^\$argon2id\$/)
-        expect(logins).toEqual([gus, gus])
         const dupSchema = { dupUsersTable }
         const UnhiddenUser = defineModel({
           schema: dupSchema,
@@ -2128,6 +2219,8 @@ describe('confirmed access to the users of model controllers', () => {
           id SERIAL PRIMARY KEY,
           username TEXT NOT NULL UNIQUE,
           name TEXT,
+          roles JSONB,
+          active_until TIMESTAMPTZ,
           hash TEXT,
           last_login TIMESTAMPTZ,
           desk_id INTEGER REFERENCES desks(id)
