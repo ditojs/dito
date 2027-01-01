@@ -259,7 +259,8 @@ describe('relations of model controllers', () => {
       const patched = await request('PATCH', `orders/${first.id}`, { lines })
       expect(patched.status).toBe(404)
       const posted = await request('POST', 'orders', { name: 'New', lines })
-      expect(posted.status).toBe(409)
+      expect(posted.status).toBe(201)
+      expect(posted.data.lines[0].id).not.toBe(otherLine.id)
       expect(await otherLine.$query()).toMatchObject({
         orderId: second.id,
         title: 'Two'
