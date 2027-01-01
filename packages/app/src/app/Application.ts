@@ -1,6 +1,7 @@
 import util from 'util'
 import pino from 'pino'
 import {
+  asArray,
   isObject,
   isPlainObject,
   isModule,
@@ -179,6 +180,11 @@ export class Application extends EventEmitter {
       logger,
       ...rest
     } = config
+    if (asArray(keys ?? []).includes('')) {
+      throw new Error(
+        'Invalid configuration (app.keys): Keys must not be empty strings.'
+      )
+    }
     this.config = {
       app,
       log:
