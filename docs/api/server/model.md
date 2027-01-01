@@ -891,7 +891,10 @@ const isValid = await user.$verifyPassword(password)
 ```
 
 Returns `Promise<boolean>`: whether `password` matches the stored hash, `false`
-for users without a password and for passwords that aren't strings.
+for users without a password and for passwords that aren't strings. Throws an
+[`HttpError`](./controllers.md#httperror) with status 503 while too many
+passwords wait, see
+[Limits on passwords](../../guide/server/users.md#limits-on-passwords).
 
 #### roles
 

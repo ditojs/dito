@@ -1,9 +1,10 @@
 import { once } from 'node:events'
 import { createAdaptorServer } from '@hono/node-server'
-import { getConnInfo } from '@hono/node-server/conninfo'
-import type { Context, Hono } from 'hono'
+import type { Hono } from 'hono'
 import { parseDuration } from '@ditojs/utils'
 import type { Service } from './types.ts'
+
+export { getClientAddress } from './hono.ts'
 
 export interface ServeOptions {
   port?: number | string
@@ -78,15 +79,6 @@ export async function startServices(services: Service[]) {
     throw error
   }
   return stopServices
-}
-
-// The client's address: the one of `X-Forwarded-For` with the `proxy` option of
-// `createHono()`, else the socket's.
-export function getClientAddress(c: Context): string | undefined {
-  return (
-    c.var.clientAddress ??
-    (c.env?.incoming ? getConnInfo(c).remote.address : undefined)
-  )
 }
 
 function addTimeout(promise: Promise<void>, timeout: number) {

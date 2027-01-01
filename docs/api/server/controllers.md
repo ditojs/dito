@@ -41,7 +41,7 @@ without one. Returns `Hono`.
 | Option          | Type                              | Default | Description                                                                                                                                                                                                                                                                                                                                                       |
 | --------------- | --------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `middleware`    | `MiddlewareHandler[]`             | `[]`    | Hono middleware that runs after forwarded headers are read, before Hono's standard middleware.                                                                                                                                                                                                                                                                    |
-| `proxy`         | `boolean \| number`               | `false` | The number of trusted reverse proxies in front of the app, `true` for one. With it, the URL of requests is the public one of `X-Forwarded-Proto` and `X-Forwarded-Host`, and [`getClientAddress()`](#getclientaddress) reads `X-Forwarded-For`.                                                                                                                   |
+| `proxy`         | `boolean \| number`               | `false` | The number of trusted reverse proxies in front of the app, `true` for one. With it, the URL of requests is the public one of `X-Forwarded-Proto` and `X-Forwarded-Host`, and [`getClientAddress()`](#getclientaddress) reads `X-Forwarded-For`, which the [limits on passwords](../../guide/server/users.md#limits-on-passwords) need.                            |
 | `secureHeaders` | `boolean \| object`               | `true`  | Hono's [`secureHeaders()`](https://hono.dev/docs/middleware/builtin/secure-headers).                                                                                                                                                                                                                                                                              |
 | `cors`          | `boolean \| object`               | `false` | Hono's [`cors()`](https://hono.dev/docs/middleware/builtin/cors). It also exposes `Dito-Record-Version` and `Dito-Record-Graph`, which admins on another origin read, and adds `Dito-Record-Version` and `Dito-User`, which they send, to `allowHeaders`. With `credentials: true`, `origin` must list the allowed origins: `createHono()` throws for any origin. |
 | `etag`          | `boolean \| object`               | `false` | Hono's [`etag()`](https://hono.dev/docs/middleware/builtin/etag). Keeps the CORS response headers on 304 responses, and an app's `retainedHeaders` add to them.                                                                                                                                                                                                   |
@@ -631,8 +631,8 @@ const address = getClientAddress(context)
 ```
 
 Returns the address of the client: the one of `X-Forwarded-For` with the
-`proxy` option of [`createHono()`](#createhono), else the one of the socket.
-Returns `string | undefined`.
+`proxy` option of [`createHono()`](#createhono), without a port, else the one of
+the socket. Returns `string | undefined`.
 
 ## @ditojs/objection
 

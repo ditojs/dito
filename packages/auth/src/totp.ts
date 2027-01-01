@@ -7,7 +7,11 @@ import {
 } from 'node:crypto'
 import { Secret, TOTP } from 'otpauth'
 import type { Context } from 'hono'
-import { createAuthError, authenticationTimeout } from './authentication.ts'
+import {
+  createAuthError,
+  createLimitError,
+  authenticationTimeout
+} from './authentication.ts'
 import type { Credentials } from './credentials.ts'
 import { getSession } from './sessions.ts'
 import {
@@ -153,13 +157,7 @@ export function createTotp({
       )
       // Report the lock already on the attempt that uses up the limit, so
       // clients don't ask for another code:
-      if (lockedUntil) {
-        c.header(
-          'Retry-After',
-          String(Math.ceil((lockedUntil - Date.now()) / 1000))
-        )
-        throw createAuthError('Too many attempts', 429)
-      }
+      if (lockedUntil) throw createLimitError(c, lockedUntil)
       if (!isValid) throw createAuthError('Code is incorrect')
     }
   }

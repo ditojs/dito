@@ -187,6 +187,25 @@ describe('DitoRoot', () => {
       expect(admin.context.user!.username).toBe('passkey-user')
     })
 
+    it('shows the message of refused logins, and asks again', async () => {
+      const { admin, request, dialog } = await mountLoggedOut({})
+      request.mockImplementationOnce(() => {
+        throw Object.assign(new Error('Request failed'), {
+          response: { status: 429, data: { message: 'Too many attempts' } }
+        })
+      })
+      await enterValue(dialog.find('input[name="username"]'), 'reader')
+      await enterValue(dialog.find('input[name="password"]'), 'secret')
+      await dialog.find('button[type="submit"]').trigger('click')
+      await flushPromises()
+      expect(admin.wrapper.find('.dito-notification').text()).toContain(
+        'Too many attempts'
+      )
+      const login = admin.wrapper.findAll('.dito-dialog').at(-1)!
+      expect(login.find('input[name="password"]').exists()).toBe(true)
+      expect(admin.context.user).toBe(null)
+    })
+
     it('sends no passkey with the password', async () => {
       const { admin, request, dialog } = await mountLoggedOut({
         hasPasskeys: true
