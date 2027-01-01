@@ -450,7 +450,7 @@ session.ensureUser(): Promise<AdminUser | null>
 ```
 
 Fetches the user of the server's session, and asks to log in if the session
-expired.
+expired. Calls at the same time share one login.
 
 ##### Return value
 

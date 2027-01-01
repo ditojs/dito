@@ -12,6 +12,7 @@
     :name="dataPath"
     :disabled="disabled"
     :postAction="uploadPath ?? undefined"
+    :customAction="uploadPath ? uploadFile : undefined"
     :headers="uploadOptions?.headers"
     :extensions="extensions"
     :accept="accept"
@@ -185,7 +186,7 @@ import {
 import { confirmAndRemove } from '../utils/dialogs.ts'
 import { getHtml } from '../utils/html.ts'
 import { isArray, clone, formatFileSize } from '@ditojs/utils'
-import VueUpload from 'vue-upload-component'
+import VueUpload, { type VueUploadItem } from 'vue-upload-component'
 import { fileDropTargetsKey } from '../utils/keys.ts'
 import type { Data } from '../utils/types.ts'
 
@@ -538,6 +539,25 @@ function onInputFile(newFile: any, oldFile: any) {
   } else {
     // The upload was removed:
     settleUpload(oldFile.id)
+  }
+}
+
+// Ask to log in first if the session expired, instead of sending the whole file
+// only for the API to refuse it:
+async function uploadFile(
+  file: VueUploadItem,
+  component: InstanceType<typeof VueUpload>
+) {
+  if (await adminContext.session.ensureUser()) {
+    return component.uploadHtml5(file)
+  } else {
+    // Don't ask again for each of the files that wait for their turn:
+    for (const other of component.files) {
+      if (other.fileObject && !other.active && !other.success && !other.error) {
+        component.update(other, { error: 'denied' })
+      }
+    }
+    throw new Error('denied')
   }
 }
 
