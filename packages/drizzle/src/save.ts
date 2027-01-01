@@ -20,6 +20,7 @@ import {
 import type { AssetFile, Storage } from '@ditojs/app'
 import { checkNewAssetFiles, getAssetFiles } from '@ditojs/app/internal'
 import type { Session } from '@ditojs/auth'
+import { hashPassword } from '@ditojs/auth/internal'
 import type { DrizzleAdapter } from './adapter.ts'
 import { formatDatabaseRow, setAssetUrls } from './assets.ts'
 import { convertRow } from './dialects/index.ts'
@@ -36,7 +37,7 @@ import {
 import { scheduleGraphWrites } from './graphSchedule.ts'
 import { createNotFoundError } from './model.ts'
 import { buildWhere } from './shapes.ts'
-import { deleteCredentials, getUserSettings, hashPassword } from './users.ts'
+import { deleteCredentials, getUserSettings } from './users.ts'
 import { getChanges, validateGraphData } from './validation.ts'
 import {
   createVersionConflictError,

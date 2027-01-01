@@ -1,5 +1,4 @@
-import bcrypt from 'bcryptjs'
-import { hashRounds, verifyPassword } from '@ditojs/auth/internal'
+import { hashPasswordSync, verifyPassword } from '@ditojs/auth/internal'
 import { hasMixin, mixin } from '@ditojs/utils'
 import { AuthenticationError, ValidationError } from '@ditojs/app'
 import type * as objection from 'objection'
@@ -154,10 +153,7 @@ export const UserMixin = mixin<ModelClass>(
           set(this: any, password: string) {
             this.#password = password
             if (typeof password === 'string') {
-              this.hash = this.#passwordHash = bcrypt.hashSync(
-                password,
-                hashRounds
-              )
+              this.hash = this.#passwordHash = hashPasswordSync(password)
             }
           },
 

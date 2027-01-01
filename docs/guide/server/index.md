@@ -125,7 +125,7 @@ option. To build an admin interface for the API, see the
 
 ## Installation
 
-Dito.js Server needs Node.js 24 or newer. It is published as an ES module
+Dito.js Server needs Node.js 24.7 or newer. It is published as an ES module
 only, so your project needs `"type": "module"` in its `package.json`, or `.mjs`
 files.
 

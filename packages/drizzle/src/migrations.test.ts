@@ -25,7 +25,7 @@ import { defineModel } from './model.ts'
 import { deleteRecord } from './save.ts'
 import { assets } from './test/demo-schema.ts'
 import { isPostgresTest } from './test/database.ts'
-import { hashPassword } from './users.ts'
+import { hashPassword } from '@ditojs/auth/internal'
 
 const require = createRequire(import.meta.url)
 const kitEntry = require.resolve('drizzle-kit')

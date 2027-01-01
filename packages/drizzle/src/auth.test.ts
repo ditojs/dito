@@ -13,7 +13,7 @@ import { eq } from 'drizzle-orm'
 import { TOTP } from 'otpauth'
 import { Application } from '@ditojs/app'
 import { createUsers, type Users } from '@ditojs/auth'
-import { verifyPassword } from '@ditojs/auth/internal'
+import { hashPassword, verifyPassword } from '@ditojs/auth/internal'
 import {
   createApi,
   createHono,
@@ -28,13 +28,16 @@ import { defineModel } from './model.ts'
 import { insertRecord, patchRecord as patchUserRecord } from './records.ts'
 import { deleteRecord, patchRecord } from './save.ts'
 import type { DrizzleDb } from './types.ts'
-import { hashPassword } from './users.ts'
 import {
   createTestClient,
   drizzle,
   insertRows,
   type TestClient
 } from './test/database.ts'
+
+// The password `secret`, as older versions stored it:
+const bcryptHash =
+  '$2b$04$uddPsxtZYvbfQ/XoaKuQkOAlncblbtzKnvxw1TMlrpIZx/4BJhkJ6'
 
 const usersTable = pgTable('users', {
   id: serial('id').primaryKey(),
@@ -1202,6 +1205,25 @@ describe('Drizzle models of users without createUsers()', () => {
     expect(stored!.updatedAt).toBe(null)
   })
 
+  it('keeps passwords that changed meanwhile', async () => {
+    const source = adapter.createUserSource(Member)
+    await insertRows(adapter.db, usersTable, {
+      username: 'gina',
+      displayName: 'Gina',
+      hash: bcryptHash
+    })
+    const [user, other] = [
+      await source.findByUsername('gina'),
+      await source.findByUsername('gina')
+    ]
+    await source.setPassword(other!, 'a-long-passphrase')
+    expect(await source.setHash!(user!, await hashPassword('secret'))).toBe(
+      false
+    )
+    expect(user!.hash).toBe(bcryptHash)
+    expect((await source.findByUsername('gina'))!.hash).toBe(other!.hash)
+  })
+
   it('refuses to store credentials without a credential model', () => {
     const { db } = adapter
     const LocalMember = defineModel({ schema, table: 'usersTable' })
@@ -1961,6 +1983,19 @@ describe('confirmed access to the users of model controllers', () => {
           'custom-hash-pass'
         )
         expect(verified?.username).toBe('zoe')
+        // Logins replace bcrypt hashes there, also of short passwords:
+        await insertRows(customAdapter.db, customUsersTable, {
+          username: 'fred',
+          passwordHash: bcryptHash
+        })
+        const getHash = async () =>
+          (await customUsers.findByUsername('fred'))!.passwordHash
+        expect(await customUsers.verifyLogin('fred', 'wrong')).toBe(null)
+        expect(await getHash()).toBe(bcryptHash)
+        const fred = await customUsers.verifyLogin('fred', 'secret')
+        expect(fred!.passwordHash).toMatch(/^\$argon2id\$/)
+        expect(await getHash()).toBe(fred!.passwordHash)
+        expect(await customUsers.verifyLogin('fred', 'secret')).toEqual(fred)
       } finally {
         await customClient.close()
       }
@@ -1985,6 +2020,18 @@ describe('confirmed access to the users of model controllers', () => {
         );
       `)
       try {
+        // Logins at the same time all get the stored hash, for their sessions:
+        await insertRows(customAdapter.db, customUsersTable, {
+          username: 'gus',
+          passwordHash: bcryptHash
+        })
+        const logins = await Promise.all([
+          customUsers.verifyLogin('gus', 'secret'),
+          customUsers.verifyLogin('gus', 'secret')
+        ])
+        const gus = await customUsers.findByUsername('gus')
+        expect(gus!.passwordHash).toMatch(/^\$argon2id\$/)
+        expect(logins).toEqual([gus, gus])
         const dupSchema = { dupUsersTable }
         const UnhiddenUser = defineModel({
           schema: dupSchema,

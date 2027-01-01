@@ -3,8 +3,8 @@ import type { User } from '@ditojs/server'
 // What auth reads of users, beside `id` and `roles`. Their JSON goes out to the
 // admin, so it leaves out the hash.
 export interface AuthUser extends User {
-  // The bcrypt hash, or null for users without a password. Sessions end when it
-  // changes.
+  // The hash of the password, or null for users without one. Sessions end when
+  // it changes.
   hash?: string | null
   // A login changes it, which ends password reset links.
   lastLogin?: Date | string | null
@@ -26,6 +26,10 @@ export interface UserSource<U extends AuthUser = AuthUser> {
   // Both store the value at once, and set it on `user`.
   setPassword(user: U, password: string): Promise<void>
   setLastLogin(user: U, lastLogin: Date): Promise<void>
+  // Replaces the user's hash with one of the same password, and sets it on
+  // `user`, unless the stored hash changed since the user was loaded. Resolves
+  // to whether it did so.
+  setHash?(user: U, hash: string): Promise<boolean>
 }
 
 // Read hash / lastLogin through optional source hooks, falling back to the

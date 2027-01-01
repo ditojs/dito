@@ -884,7 +884,7 @@ TypeScript), or `createUsers()` throws. Subclasses inherit their parent's
 
 | Property    | Description                                                                                                                                                                                                |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `password`  | `string`, computed: not stored, with minimum length from `createUsers()` `minPasswordLength` (`8` by default). Setting it stores its bcrypt hash in `hash`; reading it returns `undefined`.                |
+| `password`  | `string`, computed: not stored, with minimum length from `createUsers()` `minPasswordLength` (`8` by default). Setting it stores its hash in `hash`; reading it returns `undefined`.                       |
 | `hash`      | `string`, hidden: never sent to clients. Models that define it again need `hidden: true`, or their setup throws. Input that isn't [`trusted`](#parsejson) can't set it and throws a 400 `ValidationError`. |
 | `lastLogin` | `timestamp`, nullable. Set on each login.                                                                                                                                                                  |
 

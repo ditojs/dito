@@ -1,4 +1,3 @@
-import bcrypt from 'bcryptjs'
 import { and, asc, eq, gt, inArray } from 'drizzle-orm'
 import type {
   AuthUser,
@@ -8,7 +7,7 @@ import type {
   UserSource,
   UsersAdapter
 } from '@ditojs/auth'
-import { hashRounds, verifyPassword } from '@ditojs/auth/internal'
+import { hashPassword, verifyPassword } from '@ditojs/auth/internal'
 import { convertSchema, getIssueMessage } from '@ditojs/schema'
 import { createValidationError } from '@ditojs/server'
 import type { DrizzleAdapter } from './adapter.ts'
@@ -65,10 +64,6 @@ async function validatePassword(
       }
     )
   }
-}
-
-export async function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, hashRounds)
 }
 
 // The properties of the models that are users, as the sources of each adapter
@@ -289,6 +284,28 @@ export function createUserSource<U extends AuthUser = AuthUser>(
           .where(eq(idCol, user.id))
       )
       ;(user as Row)[lastLogin] = value
+    },
+
+    async setHash(user, value) {
+      const { dialect, table } = userModel
+      const count = await dialect.write(
+        adapter.getRequestDatabase(),
+        database =>
+          dialect.updateRows(
+            database,
+            table,
+            { [hash]: value },
+            and(
+              eq(idCol, user.id),
+              eq(userModel.getColumn(hash), (user as Row)[hash])
+            ),
+            idCol
+          )
+      )
+      if (count > 0) {
+        ;(user as Row)[hash] = value
+      }
+      return count > 0
     }
   }
 }

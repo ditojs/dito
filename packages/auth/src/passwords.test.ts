@@ -1,7 +1,13 @@
 import type { AddressInfo } from 'node:net'
+import crypto from 'node:crypto'
+import { syncBuiltinESMExports } from 'node:module'
 import bcrypt from 'bcryptjs'
 import { serve } from '@ditojs/server/node'
-import { hashRounds, verifyPassword } from './internal.ts'
+import {
+  hashPassword,
+  hashPasswordSync,
+  verifyPassword
+} from './internal.ts'
 import { login, setPassword, verifyLogin } from './passwords.ts'
 import {
   createSource,
@@ -12,6 +18,8 @@ import {
   type TestUser
 } from './test/helpers.ts'
 import { createClient } from '../../server/src/test/client.ts'
+
+const argon2Hash = /^\$argon2id\$v=19\$m=19456,t=2,p=1\$[\w+/]{22}\$[\w+/]{43}$/
 
 let store: TestStore
 let ada: TestUser
@@ -25,9 +33,77 @@ beforeEach(async () => {
   admins = createSource('Admin', users)
 })
 
+describe('hashPassword()', () => {
+  it('stores Argon2id with its settings and a salt', async () => {
+    const hashes = [
+      await hashPassword('secret'),
+      await hashPassword('secret'),
+      hashPasswordSync('secret')
+    ]
+    expect(new Set(hashes).size).toBe(3)
+    for (const hash of hashes) {
+      expect(hash).toMatch(argon2Hash)
+      expect(await verifyPassword('secret', hash)).toBe(true)
+      expect(await verifyPassword('wrong', hash)).toBe(false)
+    }
+  })
+
+  it('uses the whole password', async () => {
+    const start = 'ä'.repeat(36)
+    const hash = await hashPassword(`${start}secret`)
+    expect(await verifyPassword(`${start}secret`, hash)).toBe(true)
+    expect(await verifyPassword(`${start}wrong`, hash)).toBe(false)
+  })
+})
+
 describe('verifyPassword()', () => {
+  it('verifies the hashes of other implementations', async () => {
+    // From the tests of the reference implementation of Argon2:
+    const hash = (
+      '$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ$' +
+      'CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc'
+    )
+    expect(await verifyPassword('password', hash)).toBe(true)
+    expect(await verifyPassword('differentpassword', hash)).toBe(false)
+  })
+
+  it('refuses unknown hashes', async () => {
+    for (const hash of ['secret', '$argon2id$', '$argon2i$v=19$m=8,t=1,p=1$']) {
+      expect(await verifyPassword('secret', hash)).toBe(false)
+    }
+  })
+
+  it('runs both methods for all failures, and one for right passwords', async () => {
+    const compare = vi.spyOn(bcrypt, 'compare')
+    const derive = vi.spyOn(crypto, 'timingSafeEqual')
+    // For the named imports to see the spy:
+    syncBuiltinESMExports()
+    try {
+      const hash = await hashPassword('secret')
+      for (const [password, stored, bcryptCount, argon2Count] of [
+        ['secret', hash, 0, 1],
+        ['wrong', hash, 1, 1],
+        ['secret', ada.hash, 1, 0],
+        ['wrong', ada.hash, 1, 1],
+        ['secret', null, 1, 1]
+      ] as const) {
+        compare.mockClear()
+        derive.mockClear()
+        expect(await verifyPassword(password, stored)).toBe(
+          password === 'secret' && !!stored
+        )
+        expect(compare).toHaveBeenCalledTimes(bcryptCount)
+        expect(derive).toHaveBeenCalledTimes(argon2Count)
+      }
+    } finally {
+      compare.mockRestore()
+      derive.mockRestore()
+      syncBuiltinESMExports()
+    }
+  })
+
   it('verifies plain strings against a hash and always runs one comparison', async () => {
-    const hash = await bcrypt.hash('secret', hashRounds)
+    const hash = await bcrypt.hash('secret', 10)
     const compare = vi.spyOn(bcrypt, 'compare')
     try {
       expect(await verifyPassword('secret', hash)).toBe(true)
@@ -137,7 +213,7 @@ describe('verifyPassword()', () => {
       try {
         const { port } = server.address() as AddressInfo
         let compared = 0
-        const hash = await bcrypt.hash('secret', hashRounds)
+        const hash = await bcrypt.hash('secret', 10)
         const passwords = Array.from({ length: 20 }, async () => {
           await verifyPassword('secret', hash)
           compared++
@@ -192,6 +268,54 @@ describe('verifyLogin()', () => {
     } finally {
       compare.mockRestore()
     }
+  })
+})
+
+describe('the hashes of older versions', () => {
+  it('are replaced on logins with the right password', async () => {
+    const { hash } = ada
+    expect(await verifyLogin(admins, 'ada', 'wrong')).toBe(null)
+    expect(ada.hash).toBe(hash)
+    expect(await verifyLogin(admins, 'ada', 'secret')).toBe(ada)
+    expect(ada.hash).toMatch(argon2Hash)
+    const converted = ada.hash
+    expect(await verifyLogin(admins, 'ada', 'secret')).toBe(ada)
+    expect(ada.hash).toBe(converted)
+  })
+
+  it('stay with sources without `setHash()`', async () => {
+    const { hash } = ada
+    const { setHash, ...source } = admins
+    expect(await verifyLogin(source, 'ada', 'secret')).toBe(ada)
+    expect(ada.hash).toBe(hash)
+  })
+
+  it('keep the session that verifies, and end the others', async () => {
+    const source = { ...admins, setHash: undefined as any }
+    const { api } = setup({
+      store,
+      source,
+      controllers: [
+        {
+          path: 'members',
+          authorize: true,
+          actions: {
+            'post verify': async () => {
+              await verifyLogin(source, 'ada', 'secret')
+            }
+          }
+        }
+      ]
+    })
+    const [client, other] = [createClient(api.fetch), createClient(api.fetch)]
+    for (const { post } of [client, other]) {
+      await post('/admins/login', { username: 'ada', password: 'secret' })
+    }
+    source.setHash = admins.setHash
+    await client.post('/members/verify')
+    expect(ada.hash).toMatch(argon2Hash)
+    expect((await client.get('/admins/self')).data).toMatchObject({ id: 1 })
+    expect((await other.get('/admins/self')).data).toBe(undefined)
   })
 })
 

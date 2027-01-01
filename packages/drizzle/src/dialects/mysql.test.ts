@@ -35,7 +35,7 @@ import {
 } from '../records.ts'
 import { createMySQLDatabase, mysqlUrl } from '../test/database.ts'
 import type { AnyModel, DrizzleDb, Row, Where } from '../types.ts'
-import { hashPassword } from '../users.ts'
+import { hashPassword } from '@ditojs/auth/internal'
 
 // These need a server, unlike the other tests:
 const describeMySQL = describe.skipIf(!mysqlUrl)
