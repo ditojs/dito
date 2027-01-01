@@ -401,7 +401,10 @@ such as `Admin-1`.
 
 An action reaches the session of another kind of users by running their
 middleware. Up to the end of the action, `useSession()` and `c.var.session` are
-their session, e.g. to let admins log in as a customer:
+their session, e.g. to let admins log in as a customer. Their middleware stores
+the session on a connection of its own, so turn the
+[transaction](controllers.md#transactions) of the action off: otherwise each
+request needs two connections at once, and blocks if no second one gets free:
 
 ```js
 import { defineController, HttpError } from '@ditojs/server'
@@ -411,6 +414,7 @@ const support = defineController({
   actions: {
     'post :id/impersonate': {
       authorize: 'admin',
+      transacted: false,
       middleware: [customers.middleware],
       handler: async ({ params }) => {
         const customer = await customers.findById(params.id)
