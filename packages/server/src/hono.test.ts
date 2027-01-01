@@ -395,6 +395,25 @@ describe('createHono()', () => {
       ])
     })
 
+    it('logs each request on one line', async () => {
+      const logs: any[] = []
+      const hono = createLoggedHono(logs)
+      await hono.request('http://localhost/a%0D%0Ab%1B%C2%85%E2%80%A8c')
+      await hono.request('http://localhost/%C3%BCber%20uns')
+      expect(logs).toEqual([
+        expect.objectContaining({
+          path: '/a\r\nb\x1b\x85\u2028c',
+          message: expect.stringMatching(
+            /^GET \/a%0D%0Ab%1B%C2%85%E2%80%A8c 404 \d+ms$/
+          )
+        }),
+        expect.objectContaining({
+          path: '/über uns',
+          message: expect.stringMatching(/^GET \/über uns 404 \d+ms$/)
+        })
+      ])
+    })
+
     it('logs errors with the id that the response carries', async () => {
       const logs: any[] = []
       const hono = createHono({ logger: createLogger(logs) })
