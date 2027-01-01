@@ -77,3 +77,87 @@ describe('fields and field', () => {
     })
   })
 })
+
+describe('fields of untyped values', () => {
+  it('types the callbacks of fields in `any` and `unknown` values', () => {
+    type Item = { title: string; data: any; meta: unknown }
+    assertType<Fields<Item>>({
+      data: {
+        type: 'object',
+        itemLabel: ({ item }) => item.name,
+        disabled({ item }) {
+          expectTypeOf(item).toEqualTypeOf<Item>()
+          return !item.title
+        },
+        fields: {
+          active: { type: 'switch', disabled: ({ rootItem }) => !rootItem.id }
+        }
+      },
+      meta: {
+        type: 'list',
+        columns: { name: { render: ({ item }) => item.name } },
+        form: {
+          type: 'form',
+          fields: { name: { type: 'text', if: ({ item }) => item.active } }
+        }
+      }
+    })
+    assertType<Fields<Item>>({
+      data: {
+        type: 'section',
+        nested: true,
+        fields: { name: { type: 'text', if: ({ item }) => item.active } }
+      },
+      meta: { type: 'panel', fields: { title: { type: 'text' } } }
+    })
+  })
+
+  it('types the callbacks of fields in lists of `any`', () => {
+    assertType<Fields<{ entries: any[] }>>({
+      entries: {
+        type: 'list',
+        itemLabel: ({ item }) => item.name,
+        fields: { name: { type: 'text', if: ({ item }) => item.active } }
+      }
+    })
+    assertType<Fields<{ entries: any[] }>>({
+      entries: { type: 'upload', render: ({ item }) => item.length }
+    })
+  })
+
+  it('refuses `undefined` in records', () => {
+    assertType<Fields<Record<string, unknown>>>({
+      // @ts-expect-error
+      title: undefined
+    })
+    assertType<Fields<{ id: number; [key: string]: unknown }>>({
+      title: { type: 'text' }
+    })
+  })
+})
+
+describe('fields of lists with several types of items', () => {
+  it('types the items as any of them', () => {
+    type Image = { type: 'image'; url: string }
+    type Text = { type: 'text'; text: string }
+    assertType<Fields<{ blocks: (Image | Text)[] }>>({
+      blocks: {
+        type: 'list',
+        itemLabel({ item }) {
+          expectTypeOf(item.type).toEqualTypeOf<'image' | 'text'>()
+          return item.type
+        }
+      }
+    })
+    assertType<Fields<{ flags: boolean[] }>>({
+      flags: {
+        type: 'list',
+        wrapPrimitives: 'value',
+        itemLabel({ item }) {
+          expectTypeOf(item.value).toBeBoolean()
+          return `${item.value}`
+        }
+      }
+    })
+  })
+})
