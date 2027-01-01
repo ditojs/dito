@@ -2352,7 +2352,9 @@ describe('errors', () => {
           path: 'fonts',
           authorize: true,
           actions: {
-            'get taken': fail(409, 'Taken'),
+            'get taken': fail(409, 'Taken', true),
+            // As from a request to another service:
+            'get foreign': fail(404, 'Secret'),
             'get hidden': fail(400, 'Secret', false),
             'get busy': fail(503, 'Busy', true),
             'get down': fail(502, 'Secret'),
@@ -2369,6 +2371,10 @@ describe('errors', () => {
     expect(await answer('taken')).toEqual({
       status: 409,
       body: { message: 'Taken', status: 409 }
+    })
+    expect(await answer('foreign')).toEqual({
+      status: 404,
+      body: { message: 'Not Found', status: 404 }
     })
     expect((await answer('hidden')).body.message).toBe('Bad Request')
     expect((await answer('busy')).body.message).toBe('Busy')
