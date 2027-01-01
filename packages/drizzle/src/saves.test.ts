@@ -249,12 +249,12 @@ describe('saves of model controllers', () => {
           }),
           define('graph-imprints', {
             model: Imprint,
-            graph: true,
+            graph: { related: ['books'] },
             find: { with: { books: true } }
           }),
           define('orders', {
             model: Order,
-            graph: true,
+            graph: { related: ['followUps', 'orderItems'] },
             delta: true,
             find: { with: { followUps: true, orderItems: true } }
           }),

@@ -39,6 +39,13 @@ import {
 } from './delta.ts'
 import { parseFilters, type Filter, type ParsedFilter } from './filters.ts'
 import {
+  checkGraph,
+  checkRelatedPaths,
+  getRelatedPaths,
+  type GraphRelation,
+  type GraphSetting
+} from './graph.ts'
+import {
   getListOptions,
   parseListParams,
   type ListOptions,
@@ -95,7 +102,7 @@ export interface BaseModelControllerDefinition<
   find?: FindShape<Shape>
   filters?: Record<string, Filter<Condition>>
   maxRows?: number
-  graph?: boolean
+  graph?: GraphSetting
   delta?: boolean
   uploads?: boolean | Record<string, boolean | ModelUploadSettings>
   relations?: Record<string, RelationDef>
@@ -225,13 +232,14 @@ export abstract class ModelController<
       find: _find,
       filters: _filters,
       maxRows: _maxRows,
-      graph: _graph,
+      graph,
       uploads: _uploads,
       relations = {},
       controllers = [],
       ...layer
     } = this.definition
     const { path, authorize, transacted, delta } = layer
+    this.#checkRelatedPaths(getRelatedPaths(graph))
     const uploadMixin = this.#createUploads()
     const layers = getLayers(layer)
     const keys = layers.flatMap(({ actions = {} }) =>
@@ -501,6 +509,10 @@ export abstract class ModelController<
       'post': async context => {
         const { data, req, status, header } = context
         checkBodyObject(data)
+        // Relations that link their records don't save the data of these:
+        if (!this.relation?.canRelate) {
+          this.#checkGraph(data)
+        }
         const { id, record } = await this._createRecord(context, data)
         const urlPath = new URL(req.url).pathname.replace(/\/$/, '')
         status(201)
@@ -513,6 +525,7 @@ export abstract class ModelController<
       'patch :id': async context => {
         const { id, data } = context
         checkBodyObject(data)
+        this.#checkGraph(data)
         const { [deltaProp]: delta, ...rest } = data
         return this._patchRecord(context, id, rest, {
           delta: !!delta,
@@ -524,6 +537,33 @@ export abstract class ModelController<
       'delete :id': async context => ({
         count: await this._deleteRecord(context, context.id)
       })
+    }
+  }
+
+  #checkRelatedPaths(relatedPaths: string[]) {
+    if (relatedPaths.length > 0) {
+      if (!this.model.adapter) {
+        throw new Error(
+          `Unable to define \`graph.related\` of '${
+            this.modelName
+          }' before it is registered with an adapter.`
+        )
+      }
+      checkRelatedPaths(
+        this.model,
+        relatedPaths,
+        this.definition.path,
+        model => this._getGraphRelations(model)
+      )
+    }
+  }
+
+  #checkGraph(data: Record<string, any>) {
+    const { graph } = this.definition
+    if (graph) {
+      checkGraph(this.model, data, getRelatedPaths(graph), model =>
+        this._getGraphRelations(model)
+      )
     }
   }
 
@@ -601,6 +641,8 @@ export abstract class ModelController<
   protected abstract _getRelationGraph(
     record: Record<string, any>
   ): RelationGraph
+
+  protected abstract _getGraphRelations(model: Model): GraphRelation<Model>[]
 
   protected abstract _parseId(raw: unknown): Id
 

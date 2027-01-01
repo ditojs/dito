@@ -191,7 +191,9 @@ The [graph methods](queries.md#graphs) and the
 - For owner relations, models missing from the graph are deleted, and new
   models are inserted.
 - For other relations, models missing from the graph are only unrelated, and
-  models with ids are related.
+  models with ids are related. Controllers only do so for the relations that
+  they [name](controllers.md#saving-related-records), except for links that
+  don't change the related models.
 
 ## Loading relations
 

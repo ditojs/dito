@@ -412,7 +412,7 @@ describe('graph insert dependency sorting and #ref handling', () => {
             path: 'boards',
             model: Board,
             authorize: true,
-            graph: true,
+            graph: { related: ['items'] },
             find: { with: { items: true } },
             actions
           }),

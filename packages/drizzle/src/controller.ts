@@ -20,6 +20,7 @@ import {
   type AuthorizedActions,
   type BaseModelControllerDefinition,
   type FetchRecordsOptions,
+  type GraphRelation,
   type LayeredAuthorize,
   type ListOptions as ServerListOptions,
   type MiddlewareContext,
@@ -157,7 +158,10 @@ export interface ModelControllerDefinition<Variables = ModelVariables>
   find?: Find
   filters?: Record<string, Filter>
   maxRows?: number
-  graph?: boolean
+  // Whether `post` and `patch :id` save nested relations with the record: those
+  // that it owns, and links to existing records. `related` names the relations
+  // whose records they also create or change, as paths such as `'sets.cuts'`.
+  graph?: boolean | { related: string[] }
   uploads?: boolean | Record<string, boolean | ModelUploadSettings>
   relations?: Record<string, RelationDefinition<Variables>>
 }
@@ -351,6 +355,26 @@ class DrizzleModelController extends ModelController<
   }
 
   // @override
+  protected override _getGraphRelations(
+    model: AnyModel
+  ): GraphRelation<AnyModel>[] {
+    return Object.values(model.relations).map(
+      ({ name, model: related, owned, many, hasForeignKey, through }) => {
+        const changesRelated = !hasForeignKey && !through
+        return {
+          name,
+          model: related,
+          owned,
+          changesRelated,
+          // Saves of these relations refuse other values themselves:
+          isLink: () => true,
+          unsupported: changesRelated && !many && !owned
+        }
+      }
+    )
+  }
+
+  // @override
   protected override _parseId(raw: unknown): RecordId {
     return parseOrThrowId(this.model, raw)
   }
@@ -460,7 +484,7 @@ class DrizzleModelController extends ModelController<
           this.model,
           data,
           {
-            graph: this.definition.graph,
+            graph: !!this.definition.graph,
             forcedValues: this.relation?.getValues(context)
           }
         )) as RecordId)
@@ -481,7 +505,7 @@ class DrizzleModelController extends ModelController<
       id,
       data,
       {
-        graph: this.definition.graph,
+        graph: !!this.definition.graph,
         delta,
         forcedValues: this.relation?.getValues(context),
         nextVersion,
@@ -547,7 +571,8 @@ class DrizzleRelationController extends RelationController<
   #linkColumns: Record<string, Column> = {}
   #parentKeys = new WeakMap<Request, Promise<unknown>>()
 
-  get canRelate() {
+  // @override
+  override get canRelate() {
     return !!this.#relation.through || !this.#relation.owned
   }
 

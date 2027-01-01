@@ -13,7 +13,10 @@ import {
 import { Application, AssetFile } from '@ditojs/app'
 import { createApi, createHono } from '@ditojs/server'
 import { createDrizzleAdapter, type DrizzleAdapter } from './adapter.ts'
-import { defineModelController } from './controller.ts'
+import {
+  defineModelController,
+  type ModelControllerDefinition
+} from './controller.ts'
 import { defineModel } from './model.ts'
 import {
   Address,
@@ -31,7 +34,7 @@ import {
   Printing,
   printings
 } from './test/demo-schema.ts'
-import type { AnyModel, DrizzleDb, Find, Row } from './types.ts'
+import type { AnyModel, DrizzleDb, Row } from './types.ts'
 import {
   createTestClient,
   drizzle,
@@ -153,7 +156,7 @@ describe('Drizzle graph saves', () => {
     const define = (
       path: string,
       model: AnyModel,
-      definition: { graph?: boolean; find?: Find } = {}
+      definition: Pick<ModelControllerDefinition, 'graph' | 'find'> = {}
     ) =>
       defineModelController({
         path,
@@ -173,6 +176,7 @@ describe('Drizzle graph saves', () => {
           }),
           define('plain-books', Book, { graph: false }),
           define('orders', Order, {
+            graph: { related: ['followUps'] },
             find: {
               with: {
                 billingAddress: true,

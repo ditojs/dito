@@ -434,29 +434,21 @@ describe('non-id relations: saves, references, and relation controllers', () => 
     expect(byFk.body.prevUid).toBe('doc-1')
   })
 
-  it('does not treat a non-owned inverse hasOne (`from === id`) as a parent-FK write', async () => {
-    const res = await req('POST', '/api/documents', {
-      uid: 'doc-inv',
-      title: 'Inverse Non-Owned',
-      review: { documentId: 9999 }
-    })
-    // The reference is ignored: it never overwrites `documents.id` with 9999.
-    expect(res.status).toBe(201)
-    expect(res.body.id).not.toBe(9999)
+  it('refuses a non-owned inverse hasOne (`from === id`)', async () => {
+    for (const review of [{ documentId: 9999 }, { id: 5 }]) {
+      const res = await req('POST', '/api/documents', {
+        uid: 'doc-inv',
+        title: 'Inverse Non-Owned',
+        review
+      })
+      expect(res.status).toBe(400)
+      expect(Object.keys(res.body.errors)).toEqual(['review'])
+    }
     const stored = await db
       .select()
       .from(documents)
-      .where(eq(documents.id, 9999))
+      .where(eq(documents.uid, 'doc-inv'))
     expect(stored.length).toBe(0)
-  })
-
-  it('accepts and ignores a reference to a non-owned inverse hasOne', async () => {
-    const res = await req('POST', '/api/documents', {
-      uid: 'doc-inv-ref',
-      title: 'Inverse Reference',
-      review: { id: 5 }
-    })
-    expect(res.status).toBe(201)
   })
 
   it('refuses the relation controller of a parent whose key is null', async () => {

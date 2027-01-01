@@ -195,6 +195,8 @@ await Book.patchGraph(data, {
 
 See the
 [graph methods in the API](../../api/server/query-builder.md#graph-methods).
+Controllers with `graph` limit
+[which related records they save](controllers.md#saving-related-records).
 
 In the graph above, the book is related to the existing author 2, chapter 7
 is patched, and the second chapter is inserted. As `chapters` is an owner

@@ -9,6 +9,7 @@ import {
   getRelationGraph,
   type BaseModelControllerDefinition,
   type FetchRecordsOptions,
+  type GraphRelation,
   type MiddlewareContext,
   type PatchRecordOptions,
   type Version,
@@ -18,10 +19,12 @@ import {
   hasMixin,
   isArray,
   isEmpty,
+  isObject,
   isPlainObject,
   pick,
   pickBy
 } from '@ditojs/utils'
+import { HasManyRelation } from 'objection'
 import { defineUploads, type UploadDefinition } from './defineUploads.ts'
 import type { Condition, Filter } from './filters.ts'
 import { getRecordId } from './getRecordId.ts'
@@ -80,8 +83,10 @@ export interface ModelControllerDefinition<Variables = ModelVariables>
   filters?: Record<string, Filter>
   // The most rows that a list returns, with or without a `range`. Default 1000.
   maxRows?: number
-  // Whether `post` and `patch :id` save nested relations with the record.
-  graph?: boolean
+  // Whether `post` and `patch :id` save nested relations with the record: those
+  // that it owns, and links to existing records. `related` names the relations
+  // whose records they also create or change, as paths such as `'sets.cuts'`.
+  graph?: boolean | { related: string[] }
   // Sub-controllers for relations of the model, keyed by relation name.
   relations?: Record<string, RelationDefinition<Variables>>
   // Upload actions for the model's assets: `true` for all of them, or an
@@ -100,6 +105,7 @@ interface ObjectionRelation {
   name: string
   relatedModelClass: typeof Model
   ownerProp: { props: string[] }
+  relatedProp: { props: string[] }
   joinTableExtras: { aliasProp: string }[]
   isOneToOne(): boolean
 }
@@ -191,6 +197,38 @@ class ObjectionModelController extends ModelController<
     return getRelationGraph(record, item =>
       Object.keys((item as Model).constructor.getRelations())
     )
+  }
+
+  // @override
+  protected override _getGraphRelations(
+    model: typeof Model
+  ): GraphRelation<typeof Model>[] {
+    return Object.values(getRelations(model)).map(relation => {
+      const { name, relatedModelClass } = relation
+      const { owner, graphOptions } = model.definition.relations[name]!
+      const { added = 'relate', removed } = graphOptions ?? {}
+      const keys = relation.relatedProp.props
+      return {
+        name,
+        model: relatedModelClass,
+        owned: !!owner,
+        // With these settings, links also write or delete the related records:
+        changesRelated: (
+          relation instanceof HasManyRelation ||
+          added !== 'relate' ||
+          removed === 'delete'
+        ),
+        // Without its key, which isn't saved if it is hidden, a record is new:
+        isLink: value => (
+          isObject(value) && (
+            value[relatedModelClass.uidRefProp] != null ||
+            keys.every(
+              key => value[key] != null && isWritable(relatedModelClass, key)
+            )
+          )
+        )
+      }
+    })
   }
 
   // @override
@@ -431,6 +469,11 @@ class ObjectionRelationController extends RelationController<
   isOwned = false
 
   // @override
+  override get canRelate() {
+    return !this.isOwned
+  }
+
+  // @override
   protected override _validateRelation() {
     const { model, definition } = this.parent
     const { path } = definition
@@ -532,6 +575,13 @@ function getRelations(model: typeof Model) {
   return model.getRelations() as Record<string, ObjectionRelation>
 }
 
+function isWritable(
+  { hiddenAttributes, versionProperty }: typeof Model,
+  key: string
+) {
+  return !hiddenAttributes.includes(key) && key !== versionProperty
+}
+
 // Keep what clients may write, also in the related records of graphs: not the
 // properties that are hidden from them, nor the versions that saves count, nor
 // database-generated ids on inserts.
@@ -540,15 +590,12 @@ function getWritableData(
   data: Record<string, any>,
   { isInsert = false } = {}
 ): Record<string, any> {
-  const { hiddenAttributes, versionProperty } = model
   const generatedId = isInsert ? getGeneratedIdProperty(model) : null
   const relations = getRelations(model)
   const definitions = model.definition.relations
   const isBlockedBelongsTo = (name: string) => (
     definitions[name]?.relation === 'belongsTo' &&
-    relations[name].ownerProp.props.some(
-      prop => hiddenAttributes.includes(prop) || prop === versionProperty
-    )
+    relations[name].ownerProp.props.some(prop => !isWritable(model, prop))
   )
   const getRelatedData = (name: string, value: unknown) =>
     isPlainObject(value)
@@ -560,8 +607,7 @@ function getWritableData(
     Object.entries(data)
       .filter(
         ([key]) => (
-          !hiddenAttributes.includes(key) &&
-          key !== versionProperty &&
+          isWritable(model, key) &&
           key !== generatedId &&
           !isBlockedBelongsTo(key)
         )

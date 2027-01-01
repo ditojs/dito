@@ -1,5 +1,6 @@
 export * from './delta.ts'
 export * from './filters.ts'
+export * from './graph.ts'
 export * from './lists.ts'
 export * from './ModelController.ts'
 export * from './RelationController.ts'

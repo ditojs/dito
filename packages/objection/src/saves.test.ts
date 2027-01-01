@@ -137,7 +137,7 @@ describe('saves of model controllers', () => {
       define('delta-plans', { ...graph, delta: true }),
       define('step-plans', {
         find: { with: { step: {} } },
-        graph: true,
+        graph: { related: ['step'] },
         delta: true
       }),
       define('whole-plans', {
