@@ -87,6 +87,14 @@ New passwords need at least 8 characters. Pass `minPasswordLength` to
 `createUsers()` to set another length, which also counts when users change or
 reset their password.
 
+### Password hashes
+
+Passwords are stored as Argon2id hashes, in a column with room for at least 97
+characters. Earlier versions stored bcrypt hashes. These keep working, and
+each is replaced when its user logs in, which ends the user's other sessions
+once. To check passwords in code of your own, use
+[`verifyLogin()`](../../api/server/auth.md#users) instead of comparing hashes.
+
 ## Creating users
 
 `createUsers()` takes the registered user model and derives its

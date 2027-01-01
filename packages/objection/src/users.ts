@@ -176,6 +176,18 @@ export function createUserSource(
 
     async setLastLogin(user, value) {
       await user.$query(getTransaction()).patch({ [lastLogin]: value })
+    },
+
+    // Models only change hashes through the password, so write it directly:
+    async setHash(user, value) {
+      const knex = getTransaction() ?? model.knex()
+      const count = await knex(model.tableName)
+        .where({ [model.idColumn as string]: user.id, [hash]: user[hash] })
+        .update({ [hash]: value })
+      if (count > 0) {
+        user[hash] = value
+      }
+      return count > 0
     }
   }
 }

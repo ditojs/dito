@@ -633,9 +633,6 @@ importers:
       '@ditojs/utils':
         specifier: workspace:^
         version: link:../utils
-      bcryptjs:
-        specifier: ^3.0.3
-        version: 3.0.3
       picocolors:
         specifier: ^1.1.1
         version: 1.1.1
@@ -685,9 +682,6 @@ importers:
       '@ditojs/utils':
         specifier: workspace:^
         version: link:../utils
-      bcryptjs:
-        specifier: ^3.0.3
-        version: 3.0.3
       eventemitter2:
         specifier: ^6.4.9
         version: 6.4.9
@@ -849,9 +843,6 @@ importers:
       '@simplewebauthn/server':
         specifier: ^14.2.1
         version: 14.2.1
-      bcryptjs:
-        specifier: ^3.0.3
-        version: 3.0.3
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0

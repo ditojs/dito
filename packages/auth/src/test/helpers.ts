@@ -170,6 +170,10 @@ export function createSource(
     },
     async setLastLogin(user, lastLogin) {
       user.lastLogin = lastLogin
+    },
+    async setHash(user, hash) {
+      user.hash = hash
+      return true
     }
   }
 }

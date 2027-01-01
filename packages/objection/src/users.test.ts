@@ -1,6 +1,6 @@
-import bcrypt from 'bcryptjs'
 import { Application } from '@ditojs/app'
 import { createUsers, type CreateUsersOptions } from '@ditojs/auth'
+import { hashPassword } from '@ditojs/auth/internal'
 import {
   createApi,
   createHono,
@@ -78,6 +78,10 @@ class Team extends Model {
     }
   }
 }
+
+// The password `secret`, as older versions stored it:
+const bcryptHash =
+  '$2b$04$uddPsxtZYvbfQ/XoaKuQkOAlncblbtzKnvxw1TMlrpIZx/4BJhkJ6'
 
 describe('users of Objection models', () => {
   const models = { Session, Credential, Member, Guest, Team }
@@ -349,6 +353,51 @@ describe('users of Objection models', () => {
   })
 
   describe('passwords', () => {
+    const setBcryptHash = () =>
+      app.adapter
+        .knex('Member')
+        .where({ id: ada.id })
+        .update({ hash: bcryptHash })
+
+    it('replaces bcrypt hashes on logins, also of short passwords', async () => {
+      await setBcryptHash()
+      const { username } = ada
+      const getHash = async () => (await members.findByUsername(username))!.hash
+      expect(await members.verifyLogin(username, 'wrong')).toBe(null)
+      expect(await getHash()).toBe(bcryptHash)
+      const user = await members.verifyLogin(username, 'secret')
+      expect(user!.hash).toMatch(/^\$argon2id\$/)
+      expect(await getHash()).toBe(user!.hash)
+      expect(await members.verifyLogin(username, 'secret')).not.toBe(null)
+    })
+
+    it('gives logins at the same time the stored hash', async () => {
+      await setBcryptHash()
+      const logins = await Promise.all([
+        members.verifyLogin(ada.username, 'secret'),
+        members.verifyLogin(ada.username, 'secret')
+      ])
+      const { hash } = (await members.findByUsername(ada.username))!
+      expect(hash).toMatch(/^\$argon2id\$/)
+      expect(logins.map(user => user!.hash)).toEqual([hash, hash])
+    })
+
+    it('keeps passwords that changed meanwhile', async () => {
+      await setBcryptHash()
+      const source = app.adapter.createUserSource(createMemberModel())
+      const user = await source.findById(`${ada.id}`)
+      const other = await source.findById(`${ada.id}`)
+      await source.setPassword(other!, 'a-long-passphrase')
+      expect(
+        await source.setHash!(user!, await hashPassword('secret'))
+      ).toBe(false)
+      expect(user!.hash).toBe(bcryptHash)
+      const stored = await source.findById(`${ada.id}`)
+      expect(
+        await source.verifyPassword(stored!, 'a-long-passphrase')
+      ).toBe(true)
+    })
+
     it('keeps the session, and ends the other ones', async () => {
       const client = createTestClient()
       const other = createTestClient()
@@ -1223,7 +1272,7 @@ describe('createUsers() default and explicit session and credential models', () 
       // Seed pre-existing user with a 6-character password:
       const legacy = await Staff.query().insertAndFetch(
         Staff.fromJson(
-          { username: 'legacy', hash: bcrypt.hashSync('secret', 10) },
+          { username: 'legacy', hash: bcryptHash },
           { trusted: true, skipValidation: true }
         )
       )

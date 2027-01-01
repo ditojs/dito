@@ -44,7 +44,7 @@
     "prepare": "pnpm run build:vite"
   },
   "engines": {
-    "node": ">= 24.0.0"
+    "node": ">= 24.7.0"
   },
   "browserslist": [
     "> 1%",

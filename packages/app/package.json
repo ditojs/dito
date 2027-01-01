@@ -32,7 +32,7 @@
     "dito": "./src/cli/index.ts"
   },
   "engines": {
-    "node": ">= 24.0.0"
+    "node": ">= 24.7.0"
   },
   "browserslist": [
     "node >= 18"

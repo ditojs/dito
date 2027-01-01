@@ -18,7 +18,7 @@ import { defineModel } from '../model.ts'
 import { fetchRecord, insertRecord, patchRecord } from '../records.ts'
 import { createSQLiteDatabase } from '../test/database.ts'
 import type { DrizzleDb, Where } from '../types.ts'
-import { hashPassword } from '../users.ts'
+import { hashPassword } from '@ditojs/auth/internal'
 
 const books = sqliteTable(
   'books',

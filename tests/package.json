@@ -30,7 +30,6 @@
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@simplewebauthn/server": "^14.2.1",
-    "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "1.0.0-rc.6",
     "knex": "^3.3.0",

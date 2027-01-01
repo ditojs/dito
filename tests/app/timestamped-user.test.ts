@@ -181,7 +181,7 @@ describe('UserMixin', () => {
   describe('passwords', () => {
     it('stores a hash instead of the password', async () => {
       const [row] = await app.adapter.knex('Librarian').where('id', alice.id)
-      expect(row.hash).toMatch(/^\$2[aby]\$10\$/)
+      expect(row.hash).toMatch(/^\$argon2id\$/)
       expect(row.password).toBeUndefined()
       expect(alice.password).toBeUndefined()
     })
@@ -203,7 +203,7 @@ describe('UserMixin', () => {
         username: 'carol',
         password: '1234'
       } as any)
-      expect(patron.hash).toMatch(/^\$2[aby]\$10\$/)
+      expect(patron.hash).toMatch(/^\$argon2id\$/)
       expect(patron.password).toBeUndefined()
       expect(await patron.$verifyPassword('1234')).toBe(true)
       expect(() =>

@@ -245,12 +245,12 @@ What the package reads of users, beside the `id` and `roles` of the `User` of
 `@ditojs/server`. The JSON of users goes out to clients, so it leaves out the
 hash.
 
-| Property    | Type                     | Description                                                                                      |
-| ----------- | ------------------------ | ------------------------------------------------------------------------------------------------ |
-| `id`        | `number \| string`       |                                                                                                  |
-| `roles`     | `string[] \| null`       | Optional. The roles that [`authorize`](../../guide/server/controllers.md#authorization) checks.  |
-| `hash`      | `string \| null`         | Optional. The bcrypt hash, or `null` for users without a password. Sessions end when it changes. |
-| `lastLogin` | `Date \| string \| null` | Optional. A login changes it, which ends password reset links.                                   |
+| Property    | Type                     | Description                                                                                        |
+| ----------- | ------------------------ | -------------------------------------------------------------------------------------------------- |
+| `id`        | `number \| string`       |                                                                                                    |
+| `roles`     | `string[] \| null`       | Optional. The roles that [`authorize`](../../guide/server/controllers.md#authorization) checks.    |
+| `hash`      | `string \| null`         | Optional. The hash of the password, or `null` for users without one. Sessions end when it changes. |
+| `lastLogin` | `Date \| string \| null` | Optional. A login changes it, which ends password reset links.                                     |
 
 ## UsersAdapter
 
@@ -295,19 +295,21 @@ interface UserSource<U extends AuthUser = AuthUser> {
   verifyPassword(user: U, password: unknown): Promise<boolean>
   setPassword(user: U, password: string): Promise<void>
   setLastLogin(user: U, lastLogin: Date): Promise<void>
+  setHash?(user: U, hash: string): Promise<boolean>
 }
 ```
 
-| Member             | Description                                                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `name`             | The users' prefix in sessions and credentials, as in `'<name>-<id>'`, e.g. the name of the model. It has no hyphen. |
-| `findById()`       | Resolves to `null` for ids that can't be of a user, as of tampered tokens.                                          |
-| `getUsername()`    | Reads the username property (`properties.username`) from `user`.                                                    |
-| `getHash()`        | Optional. Reads the password hash property (`properties.hash`) from `user`, falling back to `user.hash`.            |
-| `getLastLogin()`   | Optional. Reads the last-login property (`properties.lastLogin`) from `user`, falling back to `user.lastLogin`.     |
-| `verifyPassword()` | Compares passwords also for users without one, so that the response time doesn't tell them apart.                   |
-| `setPassword()`    | Stores the hash of the password at once, and sets it on `user`.                                                     |
-| `setLastLogin()`   | Stores the value at once, and sets it on `user`.                                                                    |
+| Member             | Description                                                                                                                                                                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`             | The users' prefix in sessions and credentials, as in `'<name>-<id>'`, e.g. the name of the model. It has no hyphen.                                                                                                                                   |
+| `findById()`       | Resolves to `null` for ids that can't be of a user, as of tampered tokens.                                                                                                                                                                            |
+| `getUsername()`    | Reads the username property (`properties.username`) from `user`.                                                                                                                                                                                      |
+| `getHash()`        | Optional. Reads the password hash property (`properties.hash`) from `user`, falling back to `user.hash`.                                                                                                                                              |
+| `getLastLogin()`   | Optional. Reads the last-login property (`properties.lastLogin`) from `user`, falling back to `user.lastLogin`.                                                                                                                                       |
+| `verifyPassword()` | Compares passwords also for users without one, so that the response time doesn't tell them apart.                                                                                                                                                     |
+| `setPassword()`    | Stores the hash of the password at once, and sets it on `user`.                                                                                                                                                                                       |
+| `setLastLogin()`   | Stores the value at once, and sets it on `user`.                                                                                                                                                                                                      |
+| `setHash()`        | Optional. Replaces the hash by a newer one of the same password after a login, and sets it on `user`, unless the stored hash changed since the user was loaded. Resolves to whether it did so. `verifyPassword()` then has to verify Argon2id hashes. |
 
 ### SessionStore
 
